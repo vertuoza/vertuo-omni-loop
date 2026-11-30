@@ -249,6 +249,79 @@ with your PRD's number. It is `/omni:yolo` for several repositories:
 
 It never merges into any repository's default branch. You do.
 
+### Sub-sessions: one session per repository
+
+By default `/omni:ultra-yolo` builds every wave from one session, which starts one agent per slice
+in every target. With **sub-sessions** on, it stays the **lead** and builds each wave through one
+**sub-session** per target repository with slices in that wave, all started at once. A sub-session
+is a session of its own, not an agent inside the lead's, so it starts one agent per slice of its
+repository, and you can watch it or step into it.
+
+**Turn it on.** Only the workspace's owner switches it, on the Omni page:
+
+- **Sub-sessions for every product**, above the list on the Products page: Off or On, Off when the
+  workspace is created;
+- **Sub-sessions** in a product's settings: Follow the workspace (the default), On or Off.
+
+Every member sees both switches. The kit reads the flag with `omni session flag` (`--product <key>`
+when the repository is in several products): `sub-sessions: on (product)`,
+`sub-sessions: off (workspace)` and so on. A page it cannot read prints
+`sub-sessions: off · <why>`, and the build runs as before. The lead reads the flag once, when it
+starts, and keeps it for the whole run. Off, nothing changes.
+
+**What the lead keeps.** The plan, the target pull requests, the order of the waves, relaying every
+decision into the one outbox, adopting the medium ones, ticking the slices, finishing each target
+and the gate. Each wave, it runs `omni session wave`, waits until every sub-session has written its
+result, then relays, adopts and ticks.
+
+**What a sub-session does.** It runs `/omni:ultra-wave <n> --only <owner/repo> --cap <k>`: it claims
+that repository's slices of the wave, builds them with at most `<k>` agents at once, merges each
+sub-pull request into that repository's feature branch through the gate, and writes a result file:
+each slice merged, left open with its reason, or failed. It relays, adopts and ticks nothing.
+
+**Inside its own repository.** A sub-session always starts inside the target's own checkout, never in
+the plan repository or a folder above several repositories, so it reads only that repository's own
+instructions and code. It runs the target's own kit when it has one, else the lead's. The lead
+refuses to open one anywhere else, and says so: `<repo>: not opened: <folder> is not inside <repo>'s
+checkout`.
+
+**Where it opens.** The lead picks once, from where it runs:
+
+| the lead runs in | a sub-session is |
+|---|---|
+| a runner job | a child job on the target repository, listed under the lead's job on the Runners page |
+| T3 Code | a T3 thread whose project is the target's checkout |
+| Warp | an interactive `claude` session in a new Warp tab |
+| a terminal inside tmux | an interactive `claude` session in a new tmux window |
+| anything else | a headless `claude -p` session |
+
+`omni session opener` prints the one a lead here would use. `omni session opener warp` (or `t3`,
+`tmux`, `headless`) makes it yours: it is kept on your machine, never committed, and
+`omni session opener --clear` forgets it. The lead's own session prints one line per event:
+
+```text terminal
+wave 2 · acme/api: sub-session opened in warp
+acme/api: s3 merged, s4 left open (gate)
+acme/web: taken over by mona
+acme/api: done
+```
+
+**The agent cap.** The lead splits `limits.parallelSteps` across the wave's sub-sessions: the sum
+never passes it and each one gets at least one agent. A repository past the cap waits for a free
+one.
+
+**Step in.** Each sub-session's first message says what it is doing, and ends with `the lead waits
+for my result; type here to take over`. Type into it and it is **taken over** by you: it has no time
+limit any more, and the lead merges and relays nothing for that repository until its result is
+written. When a sub-session ends, its thread, tab or window stays open: the lead closes nothing you
+may be reading, and closing it is yours.
+
+**When one fails.** A sub-session that ends without a result file, or whose transcript stays silent
+past `limits.claimStaleMinutes`, fails: its slices count as failed slices, and the next wave retries
+them. On a runner, a child job no slot takes within 10 minutes is cancelled, and the lead builds that
+repository's part of the wave itself. Stopping the lead's job stops its children, and a mission counts
+only the lead's job.
+
 ### A target's smoke, for a bug only the build shows
 
 `/omni:mega-bug-fix` runs the same two commands in a target, then one more when it needs it. A target
