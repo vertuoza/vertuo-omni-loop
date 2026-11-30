@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { KnowledgePacksDb } from '../knowledge-packs/knowledge-packs.repository';
-import { readLawsOf } from './business-laws-load';
+import { loadBusinessLaws, readLawsOf } from './business-laws-load';
 
+const reader = vi.hoisted(() => ({ kind: 'unreadable' }));
 vi.mock('server-only', () => ({}));
-vi.mock('./constituents/knowledge-reader', () => ({ knowledgeReader: () => Promise.resolve({ kind: 'unreadable' }) }));
+vi.mock('./constituents/knowledge-reader', () => ({ knowledgeReader: () => Promise.resolve(reader) }));
 
 // The laws the section reads from a law home's newest pack (PRD 2632 s6): the knowledge folder and the owners
 // come from the pack's own config, a stranger reads no pack, and a failed read says so. The database is a fake.
@@ -55,5 +56,55 @@ describe('the laws of a law home', () => {
     expect(await readLawsOf(fakeDb([{ data: [], error: null }]), 'acme/plan')).toEqual({ state: 'none', why: 'no-pack' });
     expect(await readLawsOf(fakeDb([{ data: null, error: { code: '42501', message: 'denied' } }]), 'acme/plan')).toEqual({ state: 'none', why: 'unreadable' });
     expect(await readLawsOf(fakeDb([{ data: [PACK], error: null }, { data: null, error: { message: 'boom' } }]), 'acme/plan')).toEqual({ state: 'none', why: 'unreadable' });
+  });
+});
+
+// The law variants (PRD 3375 s4) ride the same pack read as the laws, in the same folder, so laws and variants are always of one commit.
+describe('the law variants of a law home', () => {
+  const VARIANTS = JSON.stringify({
+    version: 1, audiences: [{ id: 'BETA', label: 'Beta' }],
+    variants: [{
+      id: 'new-quotes', condition: { kind: 'flag', key: 'new-quotes' }, feature: 'The new quote page', on: 'New page', off: 'Old page',
+      audiences: { BETA: 'on' }, laws: ['BL-QUOTES-1'], legal: [], checked: { how: 'live', on: '2026-11-20', release: null, note: null },
+    }],
+  });
+  const read = (files: { path: string; content: string }[]) =>
+    readLawsOf(fakeDb([{ data: [PACK], error: null }, { data: files.map((file) => ({ ...file, sha256: 'x' })), error: null }]), 'acme/plan');
+  const law = { path: '.omni-loop/knowledge/domains/quotes/business-laws.md', content: LAW };
+
+  it('returns the variants of the same pack, from the folder its config names', async () => {
+    const config = { path: '.omni-loop/config.yml', content: 'kit: 1\npaths:\n  knowledge: docs/knowledge/\n' };
+    const result = await read([
+      { path: 'docs/knowledge/domains/quotes/business-laws.md', content: LAW },
+      { path: 'docs/knowledge/product/law-variants.json', content: VARIANTS },
+      { path: '.omni-loop/knowledge/product/law-variants.json', content: '{ not json' },
+      config,
+    ]);
+    expect(result.state === 'read' && result.variants).toMatchObject({ state: 'read', variants: { variants: [{ id: 'new-quotes' }] } });
+    expect(result.state === 'read' && result.laws.map((l) => l.id)).toEqual(['BL-QUOTES-1']);
+  });
+
+  it('has no variants when the pack holds no file', async () => {
+    expect((await read([law])).state === 'read' && (await read([law]))).toMatchObject({ variants: { state: 'none' } });
+  });
+
+  it('returns the laws and a note, never unreadable, when the file does not read', async () => {
+    const result = await read([law, { path: '.omni-loop/knowledge/product/law-variants.json', content: '{ "version": 2 }' }]);
+    expect(result.state).toBe('read');
+    if (result.state !== 'read') return;
+    expect(result.laws).toHaveLength(1);
+    expect(result.variants).toMatchObject({ state: 'unreadable', note: expect.stringContaining('law-variants.json does not read') });
+  });
+});
+
+describe('the demo', () => {
+  it('shows one fictional variant on the fictional law, with no database', async () => {
+    reader.kind = 'demo';
+    const demo = await loadBusinessLaws('demo-product-1');
+    reader.kind = 'unreadable';
+    expect(demo.state).toBe('read');
+    if (demo.state !== 'read' || demo.variants.state !== 'read') throw new Error('the demo reads its variants');
+    expect(demo.variants.variants.variants).toHaveLength(1);
+    expect(demo.variants.variants.variants[0]?.laws).toEqual(demo.laws.map((l) => l.id));
   });
 });
