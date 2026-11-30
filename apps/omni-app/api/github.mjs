@@ -27429,6 +27429,7 @@ function scopeOf2(scope) {
 }
 function missionStore(connection) {
   const db = serviceDb(connection);
+  const missionJobs = (columns2, mission) => db.from("runner_jobs").select(columns2).eq("mission_id", mission).is("parent_job_id", null);
   async function roadmapsOf(mission) {
     if (mission.scope.roadmaps.length === 0) return [];
     const roadmaps = rowsOf(RoadmapRowSchema, await db.from("roadmaps").select(ROADMAP).eq("workspace_id", mission.workspace).eq("repo", mission.repo).in("number", mission.scope.roadmaps));
@@ -27443,7 +27444,7 @@ function missionStore(connection) {
     return (await roadmapsOf(mission)).map(({ rows }) => rows.map((row) => ({ prd: row.prd, rowId: row.row_id, blockers: row.blockers })));
   }
   async function keyedJobs(id, like) {
-    const jobs = rowsOf(AskRowSchema, await db.from("runner_jobs").select(ASK2).eq("mission_id", id).like("mission_key", like).order("queued_at"));
+    const jobs = rowsOf(AskRowSchema, await missionJobs(ASK2, id).like("mission_key", like).order("queued_at"));
     const chains = jobs.length === 0 ? /* @__PURE__ */ new Map() : await chainsOf(jobs);
     return jobs.map((row) => ({ row, attempts: (chains.get(row.id) ?? [row]).map(attemptOf) }));
   }
@@ -27739,7 +27740,7 @@ function missionStore(connection) {
       return facts;
     },
     async runs(id) {
-      const jobs = rowsOf(JobRowSchema2, await db.from("runner_jobs").select(JOB2).eq("mission_id", id).order("queued_at"));
+      const jobs = rowsOf(JobRowSchema2, await missionJobs(JOB2, id).order("queued_at"));
       const chains = await chainsOf(jobs);
       const runs = jobs.flatMap((job) => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
@@ -27781,11 +27782,11 @@ function missionStore(connection) {
     },
     send: ({ mission, prd, run, step, toFleet, skill, fix = null, resume = 0 }) => queue({ mission, toFleet, line: lineOf5(prd, step, skill, baseOf(mission, skill === "ultra-yolo"), fix), key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
     async care({ mission, line: line3, since, toFleet }) {
-      const sent = rowsOf(CareRowSchema, await db.from("runner_jobs").select(CARE).eq("mission_id", mission.id).eq("line", line3).gte("queued_at", since).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq("line", line3).gte("queued_at", since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: line3, key: null });
     },
     async committees(id) {
-      const jobs = rowsOf(JobRowSchema2, await db.from("runner_jobs").select(JOB2).eq("mission_id", id).like("mission_key", `mission:${id}:prd:%:approve:%`).order("queued_at"));
+      const jobs = rowsOf(JobRowSchema2, await missionJobs(JOB2, id).like("mission_key", `mission:${id}:prd:%:approve:%`).order("queued_at"));
       if (jobs.length === 0) return [];
       const decided = rowsOf(DecisionRowSchema, await db.from("mission_decisions").select(DECISION).eq("mission_id", id).eq("kind", "approve"));
       return jobs.flatMap((job) => {
@@ -27813,7 +27814,7 @@ function missionStore(connection) {
     },
     approve: ({ mission, prd, round, toFleet, author = null, resume = 0 }) => queue({ mission, toFleet, line: approveLine(prd, author), key: resumeKey(committeeKey(mission.id, prd, round), resume) }),
     async pmJobs(id) {
-      const jobs = rowsOf(AskRowSchema, await db.from("runner_jobs").select(ASK2).eq("mission_id", id).like("mission_key", `mission:${id}:pm:%`).order("queued_at"));
+      const jobs = rowsOf(AskRowSchema, await missionJobs(ASK2, id).like("mission_key", `mission:${id}:pm:%`).order("queued_at"));
       return jobs.flatMap((job) => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
         const round = step === null ? null : pmRoundOfKey(step.key);
@@ -27822,14 +27823,14 @@ function missionStore(connection) {
     },
     pm: ({ mission, round, line: line3, toFleet, resume = 0 }) => queue({ mission, toFleet, line: line3, key: resumeKey(pmKey(mission.id, round), resume) }),
     async asks(id) {
-      const rows = rowsOf(AskRowSchema, await db.from("runner_jobs").select(ASK2).eq("mission_id", id).is("mission_key", null).like("line", "/omni:committee % --item %").order("queued_at"));
+      const rows = rowsOf(AskRowSchema, await missionJobs(ASK2, id).is("mission_key", null).like("line", "/omni:committee % --item %").order("queued_at"));
       return rows.flatMap((row) => {
         const named = itemOfLine(row.line);
         return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
       });
     },
     async ask({ mission, prd, item, toFleet }) {
-      const sent = rowsOf(CareRowSchema, await db.from("runner_jobs").select(CARE).eq("mission_id", mission.id).is("mission_key", null).like("line", `${askPrefix(prd, item)}%`).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).is("mission_key", null).like("line", `${askPrefix(prd, item)}%`).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: askLine(prd, item, mission.hardToRevert ?? DEFAULT_BOUND), key: null });
     },
     async repairs(id) {

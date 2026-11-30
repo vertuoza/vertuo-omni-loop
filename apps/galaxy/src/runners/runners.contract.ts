@@ -458,7 +458,6 @@ export const TargetSchema = z.discriminatedUnion('kind', [
 export type Target = z.infer<typeof TargetSchema>;
 
 export const SendRequestSchema = z.object({ line: z.string().max(400), repo: RepoSchema, target: TargetSchema }).strict();
-export type SendRequest = z.infer<typeof SendRequestSchema>;
 
 /** A runner's fleet, set or cleared by a workspace owner. */
 export const FleetRequestSchema = z.object({ fleet: FleetSchema.nullable() }).strict();
