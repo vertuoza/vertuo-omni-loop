@@ -164,3 +164,157 @@ Requiring them is one change per field in the schema of `kit/lib/knowledge/law-v
 ```
 
 <!-- /omni-outbox-settled: s1-02-check-fields-may-be-left-out -->
+
+<!-- omni-outbox-settled: s4-01-read-carries-its-own-clock -->
+
+## s4-01-read-carries-its-own-clock — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-11-30
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-11-30
+- Slice: s4
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s4-01-read-carries-its-own-clock
+prd: 3375
+slice: s4
+rank: medium
+bears-on: none
+raised: 2026-11-30
+wave: 2
+---
+
+## The question, in plain words
+
+The Business laws table says how old each variant's check is, in days. Should the age be counted from the moment the page read the laws, or from the moment each part of the page is drawn?
+
+## The decision, in plain words
+
+The read of the laws notes the day it was made, and every part of the page counts a check's age from that one day, so the section and a domain's page always agree.
+
+## The intro, for fun
+
+Every check on the page now agrees on what day it is.
+
+## The punchline, for fun
+
+Nobody has to ask the clock twice.
+
+## The options, in plain words
+
+A. A. The read carries the day it was made, and the badges count from it, as built.
+B. B. Each component asks for the current day when it draws.
+
+## What I had to decide
+
+Whether the age of a variant's check, shown as `live · 12d`, comes from a day carried by the read of the pack (`today` in the read, set once per request, fixed in the demo), or from each component asking for the current day when it draws. Built as the first.
+
+## What I did meanwhile
+
+`business-laws-load.ts` sets `today` on the read; `business-laws-section.ts` computes every check badge from it, so the badges are pure and the tests fix the day. The Business laws section and a domain's page need no clock of their own.
+
+## What it costs to change later
+
+Changing it is one field removed from the read and one argument given by each caller; nothing stored changes.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec says the clock is always passed in, but not where it comes from on the page.
+
+```
+
+<!-- /omni-outbox-settled: s4-01-read-carries-its-own-clock -->
+
+<!-- omni-outbox-settled: s4-02-differs-column-without-a-file -->
+
+## s4-02-differs-column-without-a-file — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-11-30
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-11-30
+- Slice: s4
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s4-02-differs-column-without-a-file
+prd: 3375
+slice: s4
+rank: medium
+bears-on: none
+raised: 2026-11-30
+wave: 2
+---
+
+## The question, in plain words
+
+A product with no law variants file has nothing to show in the Differs for column. Should the Business laws table still show the column, with a dash on every law, or leave it out until a product adds a file?
+
+## The decision, in plain words
+
+The column shows for every product, with a dash on each law, and only a variants file that cannot be read takes it away.
+
+## The intro, for fun
+
+An empty column is still a column, until the file turns up.
+
+## The punchline, for fun
+
+A row of dashes tells people where the answer will go.
+
+## The options, in plain words
+
+A. A. Show the column with a dash on every law when there is no file, as built.
+B. B. Leave the column out until the product adds a file.
+
+## What I had to decide
+
+Whether the Differs for column is drawn when the product has no `law-variants.json`. The spec names the unreadable file as the one state that draws the table without its column, and says a law no variant names shows a dash, so it was built to draw the column in every state but the unreadable file.
+
+## What I did meanwhile
+
+`hasDiffersColumn` is false only when the file did not read; with no file every law shows a dash. The tests pin both states.
+
+## What it costs to change later
+
+Hiding the column with no file is one condition in `business-laws-section.ts` and the test that pins it; nothing stored changes.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec does not say what a product with no file sees in the table.
+
+```
+
+<!-- /omni-outbox-settled: s4-02-differs-column-without-a-file -->
