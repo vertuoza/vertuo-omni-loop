@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JobRow, RunnerRow } from './runners.repository';
+import { checkLine, checkLineShape, RunnerJobSchema } from './runners.contract';
 import { reachedRepos, runnersService, spansProduct } from './runners.service';
 import { KEY_APP_CREDENTIALS, OMNI_APP, OTHER_INSTALLATION, stubGithub, type Installed } from './fixtures/github.fake';
 import { API_KEY, fakeStore, jobRow, KEY_APP, OLGA, runnerRow, SHARED, T0, WORKSPACE, type KeyState, type ProductState } from './fixtures/store.fake';
@@ -173,5 +174,40 @@ describe('reachedRepos()', () => {
 
   it('is empty for a repository in no product', () => {
     expect(reachedRepos({ repo: PLAN, allowed: [], named: [], planned: [] })).toEqual([]);
+  });
+});
+
+// A sub-session's line (PRD omni-loop-36 s3): `--only <owner/repo>` and `--cap <k>` on `/omni:ultra-wave` only, as the kit's runner
+// checks them (kit/lib/runner/line.ts), in the app's own words: Send, the shape check and the job a runner receives agree.
+describe('--only and --cap in the line contract', () => {
+  const SUB = '/omni:ultra-wave omni-loop-36 --only vertuoza/vertuo-omni-loop --cap 2';
+  const job = (line: string) => ({ id: '00000000-0000-4000-8000-000000360003', line, repo: PLAN, sentBy: null, allowedSkills: [], sentByKey: null, github: null });
+
+  it('accepts them on /omni:ultra-wave, at Send, in the shape check and on the job a runner receives', () => {
+    expect(checkLine(SUB)).toEqual({ ok: true, kind: 'omni', skill: 'ultra-wave', args: 'omni-loop-36 --only vertuoza/vertuo-omni-loop --cap 2' });
+    expect(checkLineShape(SUB).ok).toBe(true);
+    expect(RunnerJobSchema.safeParse(job(SUB)).success).toBe(true);
+    expect(checkLine('/omni:ultra-wave 12 --cap 4').ok).toBe(true);
+  });
+
+  it.each(['ultra-yolo', 'ultra-yolo-fix', 'wave', 'yolo'])('refuses either on /omni:%s, and a runner never receives such a job', (skill) => {
+    for (const line of [`/omni:${skill} 12 --only demo-org/api`, `/omni:${skill} 12 --cap 2`]) {
+      expect(checkLine(line)).toEqual({ ok: false, reason: '--only and --cap run on /omni:ultra-wave only.' });
+      expect(RunnerJobSchema.safeParse(job(line)).success).toBe(false);
+    }
+  });
+
+  it.each(['12 --only api', '12 --only demo-org/api/x', '12 --only', '12 --only demo-org/api --only demo-org/web'])('refuses a malformed --only: %s', (args) => {
+    expect(checkLine(`/omni:ultra-wave ${args}`)).toEqual({ ok: false, reason: '--only takes one repository, as <owner>/<name>.' });
+    expect(RunnerJobSchema.safeParse(job(`/omni:ultra-wave ${args}`)).success).toBe(false);
+  });
+
+  it.each(['0', '-1', '1.5', 'two', '02'])('refuses a cap that is not a positive integer: %s', (cap) => {
+    expect(checkLine(`/omni:ultra-wave 12 --cap ${cap}`)).toEqual({ ok: false, reason: '--cap takes one positive whole number.' });
+    expect(RunnerJobSchema.safeParse(job(`/omni:ultra-wave 12 --cap ${cap}`)).success).toBe(false);
+  });
+
+  it('leaves a mission PM skill\'s own --cap as it was', () => {
+    expect(checkLine('/omni:roadmap --mission 12 --cap 2 --product omni-loop').ok).toBe(true);
   });
 });

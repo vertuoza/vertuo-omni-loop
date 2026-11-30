@@ -103,12 +103,49 @@ function argsToCheck(skill: string, args: string): string {
   return skill === 'repair' ? args.replace(STUCK_JOBS, '$1--jobs') : args;
 }
 
+/** The skill a sub-session runs (PRD omni-loop-36): `/omni:ultra-wave <prd> --only <owner/repo> --cap <k>`, one repository's part
+ * of a wave. Its two flags are refused on every other skill. */
+const SUB_SESSION_SKILL = 'ultra-wave';
+
+const ONLY_VALUE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const CAP_VALUE = /^[1-9]\d*$/;
+
+/** What is wrong with a line's `--only` and `--cap`, or null when nothing is (PRD omni-loop-36 s3): `elsewhere` either flag on a skill
+ * other than `/omni:ultra-wave`; `only` an `--only` that is not one `<owner>/<name>`, or is given twice; `cap` a `--cap` that is not
+ * one positive whole number, or is given twice. A PM skill's own `--cap` (the PRDs a mission's PM may write, PRD 2896) is its own flag
+ * and is left as it was. The app's line contract reads the same verdict, in its own words. */
+export function subSessionFault(skill: string, args: string): 'elsewhere' | 'only' | 'cap' | null {
+  const words = args.split(' ');
+  const at = (flag: string): number[] => words.flatMap((word, index) => (word === flag ? [index] : []));
+  const only = at('--only');
+  const cap = PM_SKILLS.includes(skill) ? [] : at('--cap');
+  if (only.length === 0 && cap.length === 0) return null;
+  if (skill !== SUB_SESSION_SKILL) return 'elsewhere';
+  const one = (indexes: number[], shape: RegExp): boolean => indexes.length <= 1 && indexes.every((index) => shape.test(words[index + 1] ?? ''));
+  if (!one(only, ONLY_VALUE)) return 'only';
+  return one(cap, CAP_VALUE) ? null : 'cap';
+}
+
+const SUB_SESSION_REFUSALS = {
+  elsewhere: '--only and --cap run on /omni:ultra-wave only',
+  only: '--only takes one repository, as <owner>/<name>',
+  cap: '--cap takes one positive whole number',
+} as const;
+
 function checkFixed(skill: string, args: string): RunnerLineCheck {
   if (!RUNNABLE_SKILLS.includes(skill) && !APP_SKILLS.includes(skill) && !FLEET_SKILLS.includes(skill)) return { ok: false, reason: `/omni:${skill} does not run on a runner` };
   if (!ARGS.test(argsToCheck(skill, args))) return { ok: false, reason: BAD_ARGS };
-  if (skill === 'mission' && !MISSION_ARGS.test(args)) return { ok: false, reason: MISSION_REFUSAL };
-  if (skill === 'tech-review' && !TECH_REVIEW_ARGS.test(args)) return { ok: false, reason: TECH_REVIEW_REFUSAL };
-  return { ok: true, kind: 'omni', skill, args };
+  const refused = shapeRefusal(skill, args);
+  return refused ? { ok: false, reason: refused } : { ok: true, kind: 'omni', skill, args };
+}
+
+/** Why a runnable skill's arguments are off the one shape it takes on a runner, or null: `/omni:mission`'s and `/omni:tech-review`'s
+ * fixed lines, and a sub-session's `--only` and `--cap`. */
+function shapeRefusal(skill: string, args: string): string | null {
+  if (skill === 'mission' && !MISSION_ARGS.test(args)) return MISSION_REFUSAL;
+  if (skill === 'tech-review' && !TECH_REVIEW_ARGS.test(args)) return TECH_REVIEW_REFUSAL;
+  const fault = subSessionFault(skill, args);
+  return fault ? SUB_SESSION_REFUSALS[fault] : null;
 }
 
 function checkOwn(skill: string, args: string, allowed: readonly string[]): RunnerLineCheck {
