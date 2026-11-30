@@ -52,7 +52,7 @@ const variants = (edit: (file: File) => void = () => {}): string => {
       },
     ],
   };
-  edit(file as unknown as File);
+  edit(file);
   return `${JSON.stringify(file, null, 2)}\n`;
 };
 
