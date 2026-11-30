@@ -318,3 +318,157 @@ Hiding the column with no file is one condition in `business-laws-section.ts` an
 ```
 
 <!-- /omni-outbox-settled: s4-02-differs-column-without-a-file -->
+
+<!-- omni-outbox-settled: s5-01-territory-count-and-legal-block -->
+
+## s5-01-territory-count-and-legal-block — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-11-30
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-11-30
+- Slice: s5
+- Wave: 3
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s5-01-territory-count-and-legal-block
+prd: 3375
+slice: s5
+rank: medium
+bears-on: none
+raised: 2026-11-30
+wave: 3
+---
+
+## The question, in plain words
+
+The Law variants count in the sub-menu and the block on a Legal entry's page need small changes in files this slice was not given. Do you agree they are made here?
+
+## The decision, in plain words
+
+Six files outside the slice's list were touched by a few lines each: the shape of the Knowledge tab gains a variants count, the loader that already counts the laws counts the variants too, the table's variant reader also matches Legal entries, one line of the table is shared with the Legal page, and the Legal page's region reads the laws as the domain page does.
+
+## The intro, for fun
+
+The menu wanted a number and the number lived next door.
+
+## The punchline, for fun
+
+Six small knocks on the neighbours' doors, and nobody was out.
+
+## The options, in plain words
+
+A. A. Make the small changes in those files, as built.
+B. B. Keep to the slice's list: no count on the sub-menu entry and no Differs for block on a Legal entry's page.
+
+## What I had to decide
+
+Touched outside the territory: product-knowledge.contract.ts (an optional lawVariants count on the tab), business-laws-load.ts (loadLawCount also puts the variants count), business-laws-section.ts (variantsOfLaw also matches a variant's legal ids, as the kit's variantLines does), BusinessLawsSection.tsx (VariantLine exported), BusinessLawsRegion.tsx (EntryRegion also reads the laws for a Legal entry). The sub-menu count and the Legal block cannot be built without them.
+
+## What I did meanwhile
+
+Each change is a few lines, optional and backwards compatible: a tab with no lawVariants draws no count, and a Legal page given no laws draws no block.
+
+## What it costs to change later
+
+Undoing it is reverting those few lines and dropping the count and the block; nothing stored changes.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec and the plan name no file for the sub-menu count or the Legal page region, and the plan row lists none of them.
+
+```
+
+<!-- /omni-outbox-settled: s5-01-territory-count-and-legal-block -->
+
+<!-- omni-outbox-settled: s5-02-law-variants-page-wording -->
+
+## s5-02-law-variants-page-wording — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-11-30
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-11-30
+- Slice: s5
+- Wave: 3
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s5-02-law-variants-page-wording
+prd: 3375
+slice: s5
+rank: medium
+bears-on: none
+raised: 2026-11-30
+wave: 3
+---
+
+## The question, in plain words
+
+The spec leaves a few small things on the Law variants page open. Do you agree with how they were settled?
+
+## The decision, in plain words
+
+A file with no variant reads like no file and names where to add one, the notice shortens the commit, and an id the pack or the product does not hold shows as plain text, not a link.
+
+## The intro, for fun
+
+A page with nothing on it still has to say something.
+
+## The punchline, for fun
+
+It says it in seven words or fewer.
+
+## The options, in plain words
+
+A. A. These settings, as built.
+B. B. The full commit id in the notice, and every id a plain link to the Business laws or Legal section.
+
+## What I had to decide
+
+Choices the spec does not settle: an empty variants file reads as 'No law variant yet.' with 'Add one to <file>.'; the unreadable notice shortens the commit to 7 characters; a Laws id links to the law's file at the pack's commit (the Business laws table has no per-law anchor), a Legal id links to its page only when the product holds it active; the sub-menu count is 0 with no file and hidden when the file does not read; the matrix is drawn with the design system's Table (the page's own raw table is refused by the design ratchet), which has no row under a row, so each variant's On and off disclosure sits under its feature in the first cell, not on a row of its own as the mockup draws it; the demo's fictional variant text was shortened (in the loader, outside the territory) so the word pass finds nothing on the demo's Law variants page.
+
+## What I did meanwhile
+
+All of it is in law-variants-section.ts, one constant or one line each.
+
+## What it costs to change later
+
+Changing any of them is one line in that file and its test; nothing stored changes.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec gives the empty and unreadable texts and the matrix columns, not these small points; the design screen file does not either.
+
+```
+
+<!-- /omni-outbox-settled: s5-02-law-variants-page-wording -->
