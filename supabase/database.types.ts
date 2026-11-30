@@ -5484,6 +5484,7 @@ export type Database = {
           mission_key: string | null
           notify_url: string | null
           outcome: string | null
+          parent_job_id: string | null
           parts: Json | null
           pr_url: string | null
           prs: Json
@@ -5528,6 +5529,7 @@ export type Database = {
           mission_key?: string | null
           notify_url?: string | null
           outcome?: string | null
+          parent_job_id?: string | null
           parts?: Json | null
           pr_url?: string | null
           prs?: Json
@@ -5572,6 +5574,7 @@ export type Database = {
           mission_key?: string | null
           notify_url?: string | null
           outcome?: string | null
+          parent_job_id?: string | null
           parts?: Json | null
           pr_url?: string | null
           prs?: Json
@@ -5617,6 +5620,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "missions"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "runner_jobs_parent_same_workspace"
+            columns: ["parent_job_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "runner_jobs"
+            referencedColumns: ["id", "workspace_id"]
           },
           {
             foreignKeyName: "runner_jobs_resumes_fkey"
@@ -9972,6 +9982,7 @@ export type Database = {
           mission_key: string | null
           notify_url: string | null
           outcome: string | null
+          parent_job_id: string | null
           parts: Json | null
           pr_url: string | null
           prs: Json
@@ -10031,6 +10042,7 @@ export type Database = {
           mission_key: string | null
           notify_url: string | null
           outcome: string | null
+          parent_job_id: string | null
           parts: Json | null
           pr_url: string | null
           prs: Json

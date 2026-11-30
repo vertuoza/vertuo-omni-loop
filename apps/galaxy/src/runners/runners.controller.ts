@@ -4,8 +4,9 @@ import { refuse, reply } from '../business-api/reply';
 import {
   AnswerRequestSchema, AskRequestSchema, CheckpointLinkReplySchema, CheckpointRecordReplySchema, CheckpointRequestSchema, FleetRequestSchema, HealthReplySchema, HealthReportSchema, JobLinesQuerySchema, JobLinesSchema, JobQuestionsSchema, JobReplySchema,
   GithubTokenReplySchema, JobUpdateReplySchema, JobUpdateSchema, KitRunnersSchema, NextQuerySchema, PrdJobsQuerySchema, PrdJobsSchema, RegisterReplySchema, RegisterRequestSchema,
-  RUNNER_REFUSALS, RunnerJobSchema, RunnerReplySchema, RunnersQuerySchema, SendRequestSchema, type CheckpointLinkReply, type CheckpointRecordReply,
+  RUNNER_REFUSALS, RunnerJobSchema, RunnerReplySchema, RunnersQuerySchema, type CheckpointLinkReply, type CheckpointRecordReply,
 } from './runners.contract';
+import { ChildSendRequestSchema } from './runners.parent';
 import type { CheckpointsService, RunnersService, Served, StepTimer } from './runners.service';
 
 // The runners' routes (PRD 1830 s1; ADR-0095), as plain functions of a Request, so they are tested with
@@ -66,7 +67,7 @@ const BAD_NEXT = 'Name the runner as `runner=<id>`.';
 const BAD_REPORT = 'The body must be {"status": "running" | "done" | "failed" | "cancelled", "logTail"?, "from"? with "lines"? (at most 2,000 of 600 characters), "prUrl"?, "exitCode"?, "reason"?}.';
 const BAD_HEALTH = 'The body must be {"cpu", "load1", "cores", "memUsed", "memTotal", "diskFree", "diskTotal"}, each a number of 0 or more or null, with "paused"? (80 characters or null), "limits"? ({"maxMemory", "minDiskGb", "maxLoad"}) and "accounts"? (a list of {"id", "agent", "state", "resetsAt"?}), and nothing else.';
 const BAD_LINES = 'Ask for the lines as `after=<sequence number>`, or with no query.';
-const BAD_SEND = 'The body must be {"line": "/omni:<skill> <arguments>", "repo": "owner/name", "target": {"kind": "any"} | {"kind": "fleet", "fleet": "<fleet>"} | {"kind": "runner", "runner": "<id>"}}.';
+const BAD_SEND = 'The body must be {"line": "/omni:<skill> <arguments>", "repo": "owner/name", "target": {"kind": "any"} | {"kind": "fleet", "fleet": "<fleet>"} | {"kind": "runner", "runner": "<id>"}}, and for a child job "parent": "<its lead job id>".';
 const BAD_RUNNERS = 'Name the repository as `repo=owner/name`.';
 const BAD_JOBS = 'Name the repository as `repo=owner/name` and the PRD as `prd=<number>`.';
 const BAD_FLEET = 'The body must be {"fleet": "<fleet>"} or {"fleet": null}.';
@@ -249,10 +250,10 @@ export async function prdJobs(request: Request, deps: RunnersDeps): Promise<Resp
   }, (jobs) => ({ jobs }));
 }
 
-/** POST /api/runners/jobs: queues a job from the browser, or from a service with the kit's sign-in (the header wins). */
+/** POST /api/runners/jobs: queues a job from the browser, or from a service with the kit's sign-in (the header wins); a child job names its lead (`parent`, PRD omni-loop-36 s4). */
 export async function sendJob(request: Request, deps: RunnersDeps): Promise<Response> {
   return answer(await eitherCaller(request, deps), deps, JobReplySchema, async (service, caller) => {
-    const body = await bodyAs(request, SendRequestSchema);
+    const body = await bodyAs(request, ChildSendRequestSchema);
     return body === null ? refuse(RUNNER_REFUSALS.malformed, BAD_SEND) : service.send(caller, body);
   }, (job) => ({ job }));
 }

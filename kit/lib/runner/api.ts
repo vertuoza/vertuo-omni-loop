@@ -248,8 +248,9 @@ export type KitReads = {
   prdJobs(repo: string, prd: PrdNumber): Promise<PrdJob[]>;
   /** The lines of job `job` after sequence number `after`. */
   lines(job: string, after: number): Promise<JobLinesRead>;
-  /** Queues `line` for `repo`; answers the job's id. A refusal throws `RunnerRefused` with the app's words. */
-  send(request: { line: string; repo: string; target: SendTarget }): Promise<{ id: string }>;
+  /** Queues `line` for `repo`, a child job under its lead `parent` when given (PRD omni-loop-36 s4); answers the job's id. A refusal
+   * throws `RunnerRefused` with the app's words. */
+  send(request: { line: string; repo: string; target: SendTarget; parent?: string }): Promise<{ id: string }>;
 };
 
 /** What a running job asks the person (PRD 2255): the issue its skill stopped on, why it stopped, and the questions. */
@@ -398,7 +399,7 @@ export function runnerApi(wiring: Wiring): RunnerApi & KitReads {
       return reply.data;
     },
     async send(request) {
-      const response = await call('POST', '/api/runners/jobs', { body: request, allow: [400, 403] });
+      const response = await call('POST', '/api/runners/jobs', { body: request, allow: [400, 403, 404, 409] });
       if (!response.ok) {
         const error = z.object({ error: z.string() }).safeParse(await json(response));
         throw new RunnerRefused(error.success ? error.data.error : `refused (${String(response.status)})`);

@@ -615,6 +615,12 @@ jobs:
         # nobody signed in writes either column; product_sub_sessions() answers a member the two values and
         # refuses a stranger (PRD omni-loop-36 s1, AC-9).
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/sub_sessions.sql
+      - name: Child runner jobs
+        # A free slot takes a lead's queued child before an older resume or fresh job; a child's lead is a job of its own
+        # workspace, never itself, never one that ended or was asked to stop, and never changed once set; nobody signed in
+        # sets it; a lead asked to stop cancels its queued and claimed children at once, asks its running ones to stop and
+        # leaves its ended ones, down to their own children (PRD omni-loop-36 s4, AC-7 the store half, BR-PRODUCT-63).
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/runner_jobs_parent.sql
 
   deploy:
     if: github.event_name != 'pull_request' && vars.SUPABASE_PROJECT_ID != ''
