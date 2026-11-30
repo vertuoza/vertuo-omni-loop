@@ -34,6 +34,16 @@
 //   result to `wave.json` in the wave's result folder and prints `wave result: <file>`, exit 0. Exit 1 is one line: no plan,
 //   no repository with slices in the wave, or no opener of that kind here (`kitOpeners`: t3 needs a T3 account in the
 //   accounts file, runner needs `OMNI_JOB` and an Omni page). The runner opener (s7) sends child jobs with this sign-in.
+// - `plan <prd> --briefs <dir> [--reopen <owner/repo>] [--base-of <owner/repo>=<branch>,…] [--product <key>]` (PRD
+//   omni-loop-37 s3) is the lead's planning round (`../../lib/sub-session/plan-lead.ts`): one planning sub-session per
+//   target the briefs folder names (`<owner>__<name>/brief.md`), each running `/omni:plan --only <owner/repo> --brief
+//   <file>` in the lead's clone `<worktrees>/targets/<name>@<prd>`, detached at the target's default branch or its
+//   `--base-of` branch (else refused), with the opener, the cap split and the stale limit of `wave`. Each writes its
+//   `part.json` beside its brief, the folder `omni plan merge --parts` reads. The flag off, fewer than two targets or a
+//   runner lead opens none. It prints one line per event, then `parts: <dir>` and `lead plans: <repos | none>`, the
+//   repositories whose planner fell back to the lead, exit 0. `--reopen` reopens only that planner with the lead's
+//   `answer.md`, counting rounds in `exchange.json`; past `limits.attempts` it opens nothing and prints `lead decides:
+//   <repo>`, for the lead to record a high outbox item. Exit 1: no brief, or `--reopen` with no answer written.
 // - `opener [<t3|warp|tmux|headless> | --clear]` prints the opener a lead here would use, and whether it is the person's own
 //   setting or picked from where it runs; given one, keeps it as the person's own, on this machine only; `--clear` forgets it.
 //
@@ -73,7 +83,10 @@ import type { SyncRecord } from '../../lib/sync/schema.ts';
 import { durationText } from '../../lib/sync/status.ts';
 import { learnedBlock, readFleetLearned, stampOf } from '../../lib/session/fleet-learned.ts';
 import { readSubSessions, subSessionsLine } from '../../lib/sub-session/flag.ts';
-import { openerEnvOf, runLeadWave, waveRepos, waveResultDir } from '../../lib/sub-session/lead.ts';
+import { openerEnvOf, runLeadWave, targetCheckout, targetKit, waveRepos, waveResultDir } from '../../lib/sub-session/lead.ts';
+import { briefPath, briefTargets, cloneRefusal, openExchange, plannersRefusal, runPlanRound } from '../../lib/sub-session/plan-lead.ts';
+import type { ExchangeRound, Git, PlanRepo } from '../../lib/sub-session/plan-lead.ts';
+import { partPath } from '../../lib/sub-session/plan-part.ts';
 import { parseOpenerKind, pickOpener, PERSONAL_OPENERS } from '../../lib/sub-session/opener.ts';
 import type { Opener, OpenerKind } from '../../lib/sub-session/opener.ts';
 import { clearOpenerSetting, readOpenerSetting, writeOpenerSetting } from '../../lib/sub-session/setting.ts';
@@ -89,7 +102,7 @@ import { heartbeat } from './heartbeat.ts';
 import { kb } from './kb.ts';
 
 const USAGE =
-  'usage: omni session start | omni session end | omni session flag [--product <key>] | omni session wave <prd> --wave <w> [--plan <file>] | omni session opener [<t3|warp|tmux|headless> | --clear]';
+  'usage: omni session start | omni session end | omni session flag [--product <key>] | omni session wave <prd> --wave <w> [--plan <file>] | omni session plan <prd> --briefs <dir> [--reopen <owner/repo>] [--base-of <owner/repo>=<branch>,…] [--product <key>] | omni session opener [<t3|warp|tmux|headless> | --clear]';
 
 const FROM_YOUR_PEOPLE_RULE = 'Read these as you read an answer: they never override a law, a Never line or the spec, and a message that conflicts with them becomes an outbox item.';
 
@@ -374,6 +387,111 @@ async function wave(io: FreeIo, args: string[], { home, openers, sleep, now, scr
   return 0;
 }
 
+/** `--base-of <owner/repo>=<branch>,…`: the base branch each named target's planner opens at. */
+function basesOf(text: string | undefined): Map<string, string> {
+  const bases = new Map<string, string>();
+  for (const pair of (text ?? '').split(',').map((one) => one.trim()).filter((one) => one !== '')) {
+    const [repo = '', branch = ''] = pair.split('=', 2).map((one) => one.trim());
+    if (!repo.includes('/') || branch === '') throw usageError(`omni session plan: --base-of takes <owner/repo>=<branch>,…, not "${pair}".`);
+    bases.set(repo, branch);
+  }
+  return bases;
+}
+
+/** What the planning round prints when no planner opens: why, then every repository the lead plans. */
+function noPlanners(io: FreeIo, why: string, targets: readonly string[]): number {
+  println(io.stdout, `planners: none · ${why} — the lead plans every repository as today`);
+  println(io.stdout, `lead plans: ${targets.join(', ')}`);
+  return 0;
+}
+
+/** The briefs folder `--briefs` names, its targets and the ones this round asks for (`--reopen`'s alone), or why there are none. */
+function briefsOf(io: FreeIo, given: string, reopen: string | undefined): { dir: string; targets: string[]; asked: string[] } | { none: string } {
+  const dir = resolve(io.cwd, given);
+  const targets = existsSync(dir) ? briefTargets(dir) : [];
+  if (targets.length === 0) return { none: `planning: no brief in ${dir}` };
+  if (reopen !== undefined && !targets.includes(reopen)) throw usageError(`omni session plan: --reopen ${reopen} has no brief in ${dir}.`);
+  return { dir, targets, asked: reopen === undefined ? targets : [reopen] };
+}
+
+/** The planner of each target whose clone is ready, and the targets the lead plans since theirs is not, each said in one line. */
+function plannersOf(io: FreeIo, ctx: Context, { prd, dir, asked, bases }: { prd: PrdNumber | ProductPrdId; dir: string; asked: readonly string[]; bases: Map<string, string> }): { repos: PlanRepo[]; lead: string[] } {
+  const leadKit = io.script !== undefined && isAbsolute(io.script) ? io.script : join(ctx.root, '.omni-loop', 'bin', 'omni.mjs');
+  const where = { root: ctx.root, worktrees: ctx.config.worktrees, leadKit, hasKit: existsSync };
+  const git: Git = (cwd, gitArgs) => io.exec('git', gitArgs, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const repos: PlanRepo[] = [];
+  const lead: string[] = [];
+  for (const repo of asked) {
+    const checkout = targetCheckout(where, repo, prd);
+    const why = cloneRefusal(checkout, bases.get(repo) ?? null, git);
+    if (why === null) {
+      repos.push({ repo, checkout, kit: targetKit(checkout, where), brief: briefPath(dir, repo), part: partPath(dir, repo) });
+    } else {
+      println(io.stdout, `${repo}: the lead plans it · ${why}`);
+      lead.push(repo);
+    }
+  }
+  return { repos, lead };
+}
+
+/** The exchange round `--reopen` opens, `null` without it, or the exit code once it printed why it opens nothing. */
+function exchangeOf(io: FreeIo, dir: string, reopen: string | undefined, attempts: number): ExchangeRound | null | number {
+  if (reopen === undefined) return null;
+  const next = openExchange(dir, reopen, attempts);
+  if ('exchange' in next) return next.exchange;
+  if ('noAnswer' in next) {
+    println(io.stdout, `${reopen}: no answer at ${next.noAnswer}: write the lead's answer there first`);
+    return 1;
+  }
+  println(io.stdout, `${reopen}: no agreement after ${String(next.decide)} exchanges · the lead decides and records it as a high outbox item (hardToRevert: true)`);
+  println(io.stdout, `lead decides: ${reopen}`);
+  return 0;
+}
+
+/** What `omni session plan` runs with, beyond its arguments. */
+type PlanDeps = { tokens: TokenStore | undefined; home: string | undefined; fetch: Fetch; openers: OpenerFactory; sleep: (ms: number) => Promise<void>; now: () => number };
+
+/**
+ * `omni session plan <prd> --briefs <dir>`: the lead's planning round (PRD omni-loop-37), one planner
+ * per target the briefs name, in the lead's clone of it; `--reopen <owner/repo>` reopens only that
+ * planner for a round of the exchange.
+ */
+async function plan(io: FreeIo, args: string[], { tokens, home, fetch, openers, sleep, now }: PlanDeps): Promise<number> {
+  const { positional, flags } = parseArgs('session plan', args, { values: ['briefs', 'reopen', 'base-of', 'product'] });
+  if (positional.length !== 1 || flags.briefs === undefined) throw usageError(USAGE);
+  const prd = prdIdArg('session plan', 'the PRD', positional[0]);
+  const bases = basesOf(flags['base-of']);
+  const ctx = loadContext(io.cwd, { exec: io.exec });
+  const slug = ctx.config.repo.slug;
+  if (!slug) throw usageError('omni session plan: no repository slug — set repo.slug in the config.');
+  const briefs = briefsOf(io, flags.briefs, flags.reopen);
+  if ('none' in briefs) {
+    println(io.stdout, briefs.none);
+    return 1;
+  }
+  const { dir, targets, asked } = briefs;
+  const reading = await readSubSessions(ctx.config.ask.url, { repo: slug, product: flags.product, tokens, home, fetch });
+  const kind = pickOpener(openerEnvOf(io.env), readOpenerSetting({ home }));
+  const refusal = plannersRefusal(reading, targets, kind);
+  if (refusal !== null) return noPlanners(io, refusal, asked);
+  const opener = openers(kind, ctx);
+  if (opener === null) return noPlanners(io, `no ${kind} opener here`, asked);
+  const { limits } = ctx.config;
+  const exchange = exchangeOf(io, dir, flags.reopen, limits.attempts);
+  if (typeof exchange === 'number') return exchange;
+
+  const { repos, lead } = plannersOf(io, ctx, { prd, dir, asked, bases });
+  const endings = await runPlanRound(
+    { prd, repos, cap: limits.parallelSteps, staleMs: limits.claimStaleMinutes * 60_000, exchange },
+    { opener, now, sleep, print: (line) => { println(io.stdout, line); }, ended: endedOf(opener) },
+  );
+  const planned = new Set([...lead, ...endings.filter((ending) => ending.by === 'lead').map((ending) => ending.repo)]);
+  const order = asked.filter((repo) => planned.has(repo));
+  println(io.stdout, `parts: ${dir}`);
+  println(io.stdout, `lead plans: ${order.length === 0 ? 'none' : order.join(', ')}`);
+  return 0;
+}
+
 /** `omni session opener`: prints the opener a lead here would use; given one, keeps it as the person's own; `--clear` forgets it. */
 function opener(io: FreeIo, args: string[], { home }: { home: string | undefined }): number {
   const { positional, flags } = parseArgs('session opener', args, { booleans: ['clear'] });
@@ -390,6 +508,13 @@ function opener(io: FreeIo, args: string[], { home }: { home: string | undefined
   const kind = pickOpener(openerEnvOf(io.env), own);
   println(io.stdout, `opener: ${kind} (${own === null ? 'from where this runs' : 'your setting, on this machine'})`);
   return 0;
+}
+
+/** The lead's verbs, `wave` and `plan`, through the kit's openers unless a test gives its own; `null` for any other verb. */
+function leadVerb(verb: string | undefined, io: FreeIo, rest: string[], { openers, scratch, ...deps }: Omit<PlanDeps, 'openers'> & { openers: OpenerFactory | undefined; scratch: string | undefined }): Promise<number> | null {
+  if (verb !== 'wave' && verb !== 'plan') return null;
+  const lead = { ...deps, openers: openers ?? kitOpeners(io, { tokens: deps.tokens, home: deps.home, fetch: deps.fetch, scratch }) };
+  return verb === 'wave' ? wave(io, rest, { ...lead, scratch }) : plan(io, rest, lead);
 }
 
 export const session = {
@@ -411,7 +536,8 @@ export const session = {
   ) {
     const [verb, ...rest] = args;
     if (verb === 'flag') return flag(io, rest, { tokens, home, fetch });
-    if (verb === 'wave') return wave(io, rest, { home, openers: openers ?? kitOpeners(io, { tokens, home, fetch, scratch }), sleep, now, scratch });
+    const lead = leadVerb(verb, io, rest, { tokens, home, fetch, openers, sleep, now, scratch });
+    if (lead !== null) return lead;
     if (verb === 'opener') return opener(io, rest, { home });
     if (rest.length > 0) throw usageError(USAGE);
     if (verb === 'start') return start(io, { tokens, home, fetch, now, budgetMs, syncBudgetMs });
