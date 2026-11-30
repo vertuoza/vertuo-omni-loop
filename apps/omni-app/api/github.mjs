@@ -22393,7 +22393,6 @@ var MergedSchema2 = z88.looseObject({
   head: z88.looseObject({ ref: z88.string() })
 });
 var mergedOf = (one) => one.merged_at == null || one.merge_commit_sha == null ? null : { number: one.number, base: one.base.ref, head: one.head.ref, merge: one.merge_commit_sha };
-var partOf2 = (body, prd) => (body ?? "").split("\n").some((line3) => line3.trim() === `Part of ${prd}`);
 var PullSchema6 = z88.looseObject({
   html_url: z88.string(),
   title: z88.string(),
@@ -22563,7 +22562,7 @@ function missionJoins({ octokitFor }) {
         const pulls = await paginate(
           async (page) => TargetPullsSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, base: branch, state: "all", per_page: PER_PAGE, page })).data)
         );
-        for (const one of pulls) if (partOf2(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
+        for (const one of pulls) if (saysPartOf(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
       }
       return found;
     },
