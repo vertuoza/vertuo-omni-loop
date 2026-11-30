@@ -494,6 +494,41 @@ domains. A business law works under any `laws.source`, and does not count toward
 be judged against and why, and `omni kb laws --paths` shows them for the files you change.
 `/omni:brainstorm` names each one in the spec's Risks, and `/omni:plan` and `/omni:do-work` read them.
 
+**Law variants.** A business law holds for every user, yet a product does not always deliver it the same
+way to everyone: a rollout group gets a feature behind a flag first, new tenants start on another screen.
+The law home keeps that in one file, `product/law-variants.json`, beside the laws, so a pack carries it
+at the same commit. Audiences are declared once; each variant says, for each, whether its condition is
+`on` or `off`, the laws and Legal entries it touches, and how it was checked.
+
+```json file=product/law-variants.json
+{
+  "version": 1,
+  "staleAfterDays": 30,
+  "audiences": [{ "id": "BETA", "label": "Beta" }, { "id": "GENERAL", "label": "General" }],
+  "variants": [
+    {
+      "id": "new-quote-screen",
+      "condition": { "kind": "flag", "key": "new-quote-screen" },
+      "feature": "Where a quote is sent",
+      "on": "Sending is a step of the quote screen",
+      "off": "Sending is a separate screen",
+      "audiences": { "BETA": "on", "GENERAL": "off" },
+      "laws": ["BL-QUOTES-1"],
+      "legal": [],
+      "checked": { "how": "live", "on": "2026-11-27", "release": "v3.15.9", "note": null }
+    }
+  ]
+}
+```
+
+`how` is `live` (seen in the running product), `code` (read in the code only) or `unchecked`. A check
+older than `staleAfterDays` reads `stale`. `omni check knowledge` refuses what is wrong in the file, by
+path. `omni kb business-laws` prints, under each law a variant names, a line such as `Differs for: Beta —
+Where a quote is sent (flag new-quote-screen) · checked live 2026-11-27 · v3.15.9`. `omni kb law-variants`
+prints the whole file in words, a block per variant, and `omni kb law-variants --base origin/main` prints
+only what changed in this checkout's file since that commit (`BETA: off → on`), so a pull request that
+rewrites the file is read as words, not JSON.
+
 **What a red does.** A spec on a product PRD's page is judged against the merged laws only, and a
 phase-0 pull request gets a `business laws` check. A red shows the law, its **Why**, the spec's words
 and its owner. On the page, Approve is off and the database refuses the approval too. A model that
