@@ -6,8 +6,10 @@
 // through the plan part's own schema (`kit/lib/sub-session/plan-part.ts`), so the two cannot drift.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ProductPrdIdSchema } from '../lib/ids.ts';
+import { answerPath, briefPath, planMessage } from '../lib/sub-session/plan-lead.ts';
 import { NO_RULES, PLAN_PART_FILE, partPath, readPart } from '../lib/sub-session/plan-part.ts';
 
 const TEXT = readFileSync(new URL('../plugin/skills/plan/SKILL.md', import.meta.url), 'utf8');
@@ -64,9 +66,18 @@ describe('/omni:plan --only <owner/repo> --brief <file> (PRD omni-loop-37)', () 
     expect(inOrder(ONLY, ['--brief <file>', 'the approved design', 'provides', 'needs'])).toBeNull();
   });
 
-  it('says in its first message what it plans, that it commits nothing, and that the lead waits for its part', () => {
-    expect(ONLY).toContain('first message');
-    expect(ONLY).toContain('Planning <owner/repo> for PRD <prd>: I commit, branch, install and push nothing; the lead waits for my part.');
+  it('describes the first message the lead sends: what it plans, that it commits nothing, and that the lead waits for its part', () => {
+    // The lead's own message (`planMessage`, s3), with its values put back as the skill's placeholders.
+    const placeholders = (text: string) =>
+      text.replaceAll('shop-12', '<prd>').replaceAll('example/api', '<owner/repo>').replaceAll('cap 2', 'cap <k>').replaceAll('/b/brief.md', '<file>').replaceAll('/b/part.json', '<part>').replaceAll('/b/answer.md', '<answer>');
+    const prd = ProductPrdIdSchema.parse('shop-12');
+    const first = placeholders(planMessage({ prd, repo: 'example/api', cap: 2, brief: '/b/brief.md', part: '/b/part.json', exchange: null }));
+    expect(RAW).toContain(first.split('\n').join('\n  '));
+    const reopened = placeholders(planMessage({ prd, repo: 'example/api', cap: 2, brief: '/b/brief.md', part: '/b/part.json', exchange: { round: 1, of: 3, answer: '/b/answer.md' } })).split('\n');
+    expect(ONLY).toContain(reopened[2]);
+    expect(reopened[0]).toContain('· exchange 1 of 3');
+    expect(ONLY).toContain('· exchange <round> of <attempts>');
+    expect(ONLY).toContain('commit, branch, install and push nothing; the lead waits for my part at <part>');
   });
 
   it('reads the ADRs and each slice\'s laws, and writes the rules line', () => {
@@ -84,7 +95,15 @@ describe('/omni:plan --only <owner/repo> --brief <file> (PRD omni-loop-37)', () 
 
   it('writes its part where the lead reads it, and commits, branches, installs and pushes nothing', () => {
     expect(partPath('<dir>', 'owner/name')).toBe(join('<dir>', 'owner__name', PLAN_PART_FILE));
-    expect(ONLY).toContain(`<brief folder>/<owner>__<name>/${PLAN_PART_FILE}`);
+    // The part goes beside the brief, the lead's answer too, in the folder `omni plan merge --parts` reads.
+    const dir = '<briefs>';
+    expect(partPath(dir, 'owner/name')).toBe(join(dirname(briefPath(dir, 'owner/name')), PLAN_PART_FILE));
+    expect(dirname(answerPath(dir, 'owner/name'))).toBe(dirname(briefPath(dir, 'owner/name')));
+    expect(ONLY).toContain(`<briefs>/<owner>__<name>/${PLAN_PART_FILE}`);
+    expect(ONLY).toContain('`brief.md` in this repository');
+    expect(ONLY).toContain('`answer.md` beside the brief');
+    expect(ONLY).toContain('omni session plan <prd> --briefs <dir> --reopen <owner/repo>');
+    expect(ONLY).toContain('omni plan merge --parts');
     expect(ONLY).toContain('commits, branches, installs and pushes nothing');
     for (const none of ['no worktree', 'no feature branch', 'no pull request', 'no `omni plan check`', 'no dossier push']) expect(ONLY).toContain(none);
   });

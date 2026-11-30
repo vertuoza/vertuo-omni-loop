@@ -57,9 +57,18 @@ the lead wrote, and hands them back as a **plan part**: the lead merges the part
 `plan.md`, checks it and hands it off. Step 0 and step 3 run as written, and the **Guardrails**
 that fit one part (search the knowledge first, never write code); the rest differs, as below.
 
-- **Its first message** is one line, before anything is read:
-  `Planning <owner/repo> for PRD <prd>: I commit, branch, install and push nothing; the lead waits for my part.`
-  A person who opens the sub-session reads from it what it does and that it touches nothing.
+- **Its first message** is the one `omni session plan` sends, so a person who opens the
+  sub-session reads from it what it does and that it touches nothing:
+
+  ```text
+  PRD <prd> · planning <owner/repo> · cap <k>
+  /omni:plan --only <owner/repo> --brief <file>
+  I plan this repository and commit, branch, install and push nothing; the lead waits for my part at <part>; type here to take over
+  ```
+
+  `<part>` is where the part goes (below). A reopened planner's message carries one more line
+  after the command, `the lead's answer to your questions is in <answer>: read it, then write your
+  part again`, and its first line ends `· exchange <round> of <attempts>`.
 - **Where it runs.** Its working folder is the lead's clone of `<owner/repo>`,
   `<worktrees>/targets/<name>@<prd>`, detached at the target's default branch or at the branch
   `--base-of` names for it: never a person's own checkout, never the plan repository nor a folder
@@ -72,16 +81,19 @@ that fit one part (search the knowledge first, never write code); the rest diffe
   else the lead's by its absolute path), otherwise the checkout's own
   `node .omni-loop/bin/omni.mjs`. It runs in the checkout, never in the plan repository.
 - **The brief, `--brief <file>`,** replaces step 1: it holds the PRD id, the approved design, this
-  repository's part of it, the contracts it provides and needs from the other repositories, and the
-  folder its part goes to. Read it whole, then the code it points at. The spec is the lead's: no
+  repository's part of it, and the contracts it provides and needs from the other repositories. It
+  is `brief.md` in this repository's folder of the lead's briefs folder, `<briefs>/<owner>__<name>/`.
+  Read it whole, then the code it points at. The spec is the lead's: no
   `omni prd`, no issue, and no `needs clarification` comment. What the brief leaves unsettled is a
   question in the part (below).
 - **Read the real code and the repository's rules.** Read `omni kb show architecture`, the
   repository's conventions (`omni conventions --root .` when it has an index) and
   `omni flow show` as step 1 item 4 says, then the files each slice will touch. For each slice, read
   the ADRs under the config's `paths.adr` whose subject covers its paths, and run
-  `node .omni-loop/bin/omni.mjs kb laws --paths <files>` on the files it will change: every law and
-  rule it prints under **Applies here** binds that slice.
+  `node .omni-loop/bin/omni.mjs kb laws --paths <files>` on the files it will change. It prints two
+  groups: **Applies here**, every law and rule whose ground those files are, which binds that slice
+  and goes on its rules line; and **Global**, what nothing narrows, the product's Legal entries
+  included, read but not listed. Its last line counts the locked laws of other areas it leaves out.
 - **The rules line.** Each slice names what it must keep, ids first, each with a few words:
   `- rules: ADR-0012 tenant data in its schema · BR-GANTT-3 default color names`. In a repository
   that has no ADR and no law, it is `- rules: none in this repository`. Name only ids this
@@ -94,10 +106,13 @@ that fit one part (search the knowledge first, never write code); the rest diffe
 - **Point `plan.slice`** runs once per slice, as in step 3, in this checkout.
 - **A contract question.** When a contract the brief names does not fit this repository's code
   (its shape, its name, who provides it), plan against the brief as written and put the question in
-  the part, its `contract` the contract's name. The lead answers it, and may reopen this
-  sub-session with its proposal: plan again from it, and write the part again.
-- **The part** is one JSON object, at `<brief folder>/<owner>__<name>/part.json` (the folder the
-  brief names wins). Its fields are exactly these, and nothing else:
+  the part, its `contract` the contract's name. The lead answers in `answer.md` beside the brief and
+  reopens only this planner (`omni session plan <prd> --briefs <dir> --reopen <owner/repo>`): read
+  the answer, plan again from it, and write the part again. Past `limits.attempts` rounds the lead
+  decides itself.
+- **The part** is one JSON object, `part.json` beside the brief, `<briefs>/<owner>__<name>/part.json`:
+  the path the first message names, and the folder `omni plan merge --parts` reads. Its fields are
+  exactly these, and nothing else:
   `prd` (the PRD, a number or `<key>-<n>`), `repo` (`<owner/repo>`), `role` (the repository's role
   in the brief), `readAt` (the 40-character head the code was read at, `git rev-parse HEAD`),
   `knowledge` (`own`, `imported` or `none`), `slices`, `conventions` (this repository's rows of the
@@ -138,7 +153,7 @@ that fit one part (search the knowledge first, never write code); the rest diffe
         "rules": "none in this repository"
       }
     ],
-    "conventions": [{ "layer": "api", "name": "GET /orders/:id/total", "source": "docs/api.md" }],
+    "conventions": [{ "layer": "api", "name": "GET /orders/:id/total", "source": "reference/api.md" }],
     "provides": [{ "contract": "order total", "slice": "s1" }],
     "needs": [],
     "questions": [
