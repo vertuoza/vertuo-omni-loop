@@ -22,7 +22,7 @@ import type { CheckpointsService, RunnersService, Served, StepTimer } from './ru
 //   GET   /api/runners?repo=               the kit's sign-in   the runners of the repository's workspace (PRD 2251)
 //   GET   /api/runners/jobs?repo=&prd=     the kit's sign-in   the PRD's jobs in the repository, newest first (PRD 2251)
 //   POST  /api/runners/jobs                either              queues a job (the kit's, PRD 1972)
-//   POST  /api/runners/jobs/<id>/cancel    the session         cancels a job
+//   POST  /api/runners/jobs/<id>/cancel    either              cancels a job (the kit's: a lead's child no slot took, PRD omni-loop-36 s7)
 //   PATCH /api/runners/<id>                the session         sets or clears a runner's fleet
 //   POST  /api/runners/jobs/<id>/questions the kit's sign-in   a running job asks its questions, once (PRD 2255)
 //   GET   /api/runners/jobs/<id>/questions the session or the kit's  a job's questions, and their answers once given
@@ -258,9 +258,10 @@ export async function sendJob(request: Request, deps: RunnersDeps): Promise<Resp
   }, (job) => ({ job }));
 }
 
-/** POST /api/runners/jobs/<id>/cancel: the sender or a workspace owner cancels a job. */
-export async function cancelJob(id: string, deps: RunnersDeps): Promise<Response> {
-  return answer(await sessionCaller(deps), deps, JobReplySchema, (service, caller) =>
+/** POST /api/runners/jobs/<id>/cancel: the sender or a workspace owner cancels a job, from the page, or from the kit with its sign-in
+ * when `request` carries it (a lead cancels its child no slot took, PRD omni-loop-36 s7). With no request, the page's session. */
+export async function cancelJob(id: string, deps: RunnersDeps, request?: Request): Promise<Response> {
+  return answer(await (request === undefined ? sessionCaller(deps) : eitherCaller(request, deps)), deps, JobReplySchema, (service, caller) =>
     IdSchema.safeParse(id).success ? service.cancel(caller, id) : Promise.resolve(refuse(RUNNER_REFUSALS.missing, BAD_ID)), (job) => ({ job }));
 }
 
