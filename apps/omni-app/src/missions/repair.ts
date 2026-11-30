@@ -37,7 +37,7 @@ import { createHash } from 'node:crypto';
 import { isProductPrdId, type IssueNumber } from 'omni-loop/kit/lib/ids.ts';
 import type { RepairRetro } from 'omni-loop/kit/lib/repair/retro.ts';
 import { compareVersions, parseVersion } from 'omni-loop/kit/lib/version/version.ts';
-import { checksOf, type PullRead } from './gate.ts';
+import { checksOf, noCheckWords, type PullRead } from './gate.ts';
 import { PrdIdSchema, type MissionPrd } from './store.prd.ts';
 import type { Attempt, NewEvent, RecordedEvent } from './supervisor.ts';
 
@@ -363,7 +363,7 @@ export function judgeFix(pull: PullRead, branch: string): FixLanding | { state: 
   if (failed.length > 0) return { state: 'refused', why: `${pr} is red: ${failed.map(({ name }) => `${name} failed`).join(', ')}` };
   const lacks = [
     ...(pull.draft ? [`${pr} is a draft`] : []),
-    ...(checks.length === 0 ? ['no check has run on its head'] : []),
+    ...(checks.length === 0 ? [noCheckWords(pull.runs)] : []),
     ...checks.flatMap(({ name, state }) => (state === 'not-finished' ? [`${name} not finished`] : state === 'not-judged' ? [`${name} not judged`] : [])),
   ];
   return lacks.length === 0 ? { state: 'merge' } : { state: 'waits', lacks };

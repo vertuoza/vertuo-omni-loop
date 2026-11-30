@@ -22216,7 +22216,8 @@ function readReviewMarker(body) {
 
 // apps/omni-app/src/missions/gate.ts
 var PASSED = "success";
-var UNDECIDED = /* @__PURE__ */ new Set(["neutral", "skipped", "cancelled"]);
+var SKIPS_JUDGING = /* @__PURE__ */ new Set(["neutral", "skipped"]);
+var UNDECIDED = /* @__PURE__ */ new Set(["cancelled"]);
 function runVerdict(run) {
   if (run.status !== "completed") return { name: run.name, state: "not-finished", why: null };
   const conclusion = run.conclusion ?? "none";
@@ -22228,8 +22229,9 @@ function judgedRun(runs) {
   const latestFirst = [...runs].sort((a, b) => b.id - a.id);
   const latest = latestFirst[0];
   if (latest === void 0 || latest.status !== "completed") return latest;
-  return latestFirst.find((run) => run.status === "completed" && run.conclusion !== "skipped") ?? latest;
+  return latestFirst.find((run) => run.status === "completed" && !SKIPS_JUDGING.has(run.conclusion ?? "")) ?? latest;
 }
+var isSkipped = (run) => run.status === "completed" && SKIPS_JUDGING.has(run.conclusion ?? "");
 function statusVerdict(status2) {
   if (status2.state === PASSED) return { name: status2.context, state: "pass", why: null };
   if (status2.state === "pending") return { name: status2.context, state: "not-finished", why: null };
@@ -22240,12 +22242,13 @@ function checksOf2(runs, statuses) {
   for (const run of runs) byName.set(run.name, [...byName.get(run.name) ?? [], run]);
   const judged4 = [...byName.values()].flatMap((named) => {
     const run = judgedRun(named);
-    return run === void 0 ? [] : [runVerdict(run)];
+    return run === void 0 || isSkipped(run) ? [] : [runVerdict(run)];
   });
   return [...judged4, ...statuses.map(statusVerdict)].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
-function checkLacks(checks) {
-  if (checks.length === 0) return ["no check has run on its head"];
+var noCheckWords = (runs) => runs.length === 0 ? "no check has run on its head" : "no check that decides has run on its head";
+function checkLacks(checks, runs) {
+  if (checks.length === 0) return [noCheckWords(runs)];
   return checks.flatMap(({ name, state, why }) => {
     if (state === "fail") return [`${name} failed`];
     if (state === "not-judged") return [`${name} not judged: ${why ?? "it ended without deciding"}`];
@@ -22290,7 +22293,7 @@ function judge3(pull, branch, answered = /* @__PURE__ */ new Set()) {
   if (pull.state !== "open") return { decision: "waits", lacks: [`${pr2} is closed`] };
   const lacks = [
     ...pull.draft ? [`${pr2} is a draft`] : [],
-    ...checkLacks(checksOf2(pull.runs, pull.statuses)),
+    ...checkLacks(checksOf2(pull.runs, pull.statuses), pull.runs),
     ...reviewLacks(pull.reviews, pull.head),
     ...itemLacks(pull.items, answered)
   ];
@@ -22782,7 +22785,7 @@ function judgeFix(pull, branch) {
   if (failed3.length > 0) return { state: "refused", why: `${pr2} is red: ${failed3.map(({ name }) => `${name} failed`).join(", ")}` };
   const lacks = [
     ...pull.draft ? [`${pr2} is a draft`] : [],
-    ...checks.length === 0 ? ["no check has run on its head"] : [],
+    ...checks.length === 0 ? [noCheckWords(pull.runs)] : [],
     ...checks.flatMap(({ name, state }) => state === "not-finished" ? [`${name} not finished`] : state === "not-judged" ? [`${name} not judged`] : [])
   ];
   return lacks.length === 0 ? { state: "merge" } : { state: "waits", lacks };

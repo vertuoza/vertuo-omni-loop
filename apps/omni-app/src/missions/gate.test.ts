@@ -113,10 +113,27 @@ describe('a high item the fleet carried or deferred is answered on the mission b
 });
 
 describe('a check that did not decide is never a pass (BL-GATE-1)', () => {
-  it('reads a neutral, skipped or cancelled end as not judged, with its reason', () => {
-    expect(lacksOf(pull({ runs: [run(1, 'outbox', 'neutral', { title: 'not measured: the budget file is missing' })] }))).toEqual(['outbox not judged: not measured: the budget file is missing']);
-    expect(lacksOf(pull({ runs: [run(1, 'test', 'skipped')] }))).toEqual(['test not judged: skipped']);
+  it('leaves a skipped or neutral run out, never counting it a pass: a pull request skips jobs on purpose (#3392)', () => {
+    // A pull request's CI as it reads on a ready target pull request: every deciding check green, the rest skipped by design.
+    const runs = [
+      run(1, 'test', 'success'),
+      run(2, 'lint', 'success'),
+      run(3, 'deploy', 'skipped'),
+      run(4, 'lint shard ${{ matrix.shard }}/2', 'skipped'),
+      run(5, 'test shard ${{ matrix.shard }}/3', 'skipped'),
+      run(6, 'outbox', 'neutral', { title: 'not measured: the budget file is missing' }),
+    ];
+    expect(judge(pull({ runs }), BRANCH)).toEqual({ decision: 'merge' });
+    expect(lacksOf(pull({ runs: [...runs, run(7, 'build', 'failure')] }))).toEqual(['build failed']);
+  });
+
+  it('waits when only skipped or neutral runs are on the head: no check that decides has run', () => {
+    expect(lacksOf(pull({ runs: [run(1, 'test', 'skipped'), run(2, 'outbox', 'neutral')] }))).toEqual(['no check that decides has run on its head']);
+  });
+
+  it('reads a cancelled end as not judged, with its reason', () => {
     expect(lacksOf(pull({ runs: [run(1, 'test', 'cancelled')] }))).toEqual(['test not judged: cancelled']);
+    expect(lacksOf(pull({ runs: [run(1, 'test', 'success'), run(2, 'lint', 'cancelled', { title: 'superseded' })] }))).toEqual(['lint not judged: superseded']);
   });
 
   it('reads a check still queued or running as not finished', () => {
@@ -149,8 +166,12 @@ describe('checksOf: one check per name, judged by the run that decided', () => {
     expect(checksOf([run(1, 'test', 'success'), run(2, 'test', null)], [])[0]?.state).toBe('not-finished');
   });
 
-  it('keeps a check that only ever skipped as not judged', () => {
-    expect(checksOf([run(1, 'fallow', 'skipped'), run(2, 'fallow', 'skipped')], [])).toEqual([{ name: 'fallow', state: 'not-judged', why: 'skipped' }]);
+  it('leaves out a check that only ever skipped or ended neutral', () => {
+    expect(checksOf([run(1, 'fallow', 'skipped'), run(2, 'fallow', 'skipped'), run(3, 'outbox', 'neutral')], [])).toEqual([]);
+  });
+
+  it('judges a check by its latest run that decided, a later neutral one passed over', () => {
+    expect(checksOf([run(1, 'test', 'failure'), run(2, 'test', 'neutral')], [])).toEqual([{ name: 'test', state: 'fail', why: 'failure' }]);
   });
 
   it('lists them in name order', () => {
