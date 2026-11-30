@@ -693,9 +693,12 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'omni session end',
       'omni session flag [--product <key>]',
       'omni session wave <prd> --wave <w> [--plan <file>]',
+      'omni session plan <prd> --briefs <dir> [--product <key>]',
+      'omni session plan <prd> --briefs <dir> --reopen <owner/repo>',
+      'omni session plan <prd> --briefs <dir> --base-of <owner/repo>=<branch>,…',
       'omni session opener [<t3|warp|tmux|headless> | --clear]',
     ],
-    summary: "a session's start and end, for any coding agent, with no hook, and the sub-sessions of a wave",
+    summary: "a session's start and end, for any coding agent, with no hook, and the sub-sessions of a wave or a plan",
     detail:
       'start is what an agent runs first: it prints the constituents (as omni constituents does), then ' +
       'the sync block (as omni sync does: from the cache when it is under 15 minutes old, else after a ' +
@@ -719,7 +722,16 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'and the lead merges and relays nothing for it until its result is written. The lead closes ' +
       'nothing a sub-session opened. A sub-session opens where the lead runs: a child job on a runner, ' +
       'a T3 thread in T3 Code, a Warp tab in Warp, a tmux window inside tmux, a headless claude -p ' +
-      'session anywhere else. opener prints the opener a lead here would use; opener <t3|warp|tmux|headless> ' +
+      'session anywhere else. plan <prd> --briefs <dir> is the lead of /omni:mega-brainstorm, the flag ' +
+      'covering planning too: with two or more target repositories, it opens one planning sub-session per ' +
+      'brief (<owner>__<name>/brief.md), in the lead\'s clone of that target detached at its default branch ' +
+      'or its --base-of branch, running /omni:plan --only <owner/repo> --brief <file>, which writes its ' +
+      'part.json beside the brief and commits, branches, installs and pushes nothing. It prints one line ' +
+      'per event, then parts: <dir> and lead plans: <repos | none>, the repositories the lead plans ' +
+      'itself (no part, silent past limits.claimStaleMinutes, or a clone not ready). The flag off, one ' +
+      'target or a runner lead prints planners: none · <why>, and the lead plans as before. --reopen ' +
+      '<owner/repo> reopens only that planner with the lead\'s answer.md; past limits.attempts it prints ' +
+      'lead decides: <repo>, and the lead records its final word as a high outbox item. opener prints the opener a lead here would use; opener <t3|warp|tmux|headless> ' +
       'makes it yours, kept on this machine, never committed, and --clear forgets it.',
   },
   {
@@ -1098,8 +1110,11 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'plan',
     kind: 'command',
     who: 'skills',
-    usage: ['omni plan check <prd>', 'omni plan moved <prd> [--json]', 'omni plan landings <prd> [--json] [--repo <name>]'],
-    summary: "grade a PRD's plan, see what moved in its targets, or list its landings",
+    usage: [
+      'omni plan check <prd>', 'omni plan moved <prd> [--json]', 'omni plan landings <prd> [--json] [--repo <name>]',
+      'omni plan merge <prd> --parts <dir> [--out <file>] [--title <text>]',
+    ],
+    summary: "grade a PRD's plan, see what moved in its targets, list its landings, or merge its planners' parts",
     detail:
       "check grades PRD n's plan.md before anyone builds from it: every blocker names a slice of the " +
       'same plan in an earlier wave of the same landing, no id is used twice, no two slices of one ' +
@@ -1111,7 +1126,14 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'moved with the files changed under its slices\' territories, ok, or unreachable; exit 0 ' +
       'whatever the states, 1 with not a plan repository. landings prints the chain of landing ' +
       'branches the PRD is opened as: each branch, the branch it is cut from, its title suffix, the ' +
-      'landing it is merged after and its slices; --repo keeps one target of a plan repository.',
+      'landing it is merged after and its slices; --repo keeps one target of a plan repository. ' +
+      "merge writes one plan.md from the parts the planning sub-sessions wrote under --parts (omni session " +
+      "plan): the Repositories table, each target read at its part's commit, every slice, a consumer " +
+      'blocked by its provider, the waves within limits.parallelSteps, and the line planned: sub-sessions; ' +
+      "--out names the file (a product PRD's has no folder). A missing or invalid part writes nothing, " +
+      'exit 1. For a plan that says planned: sub-sessions, check also refuses a slice with no - rules: line ' +
+      'in a repository with ADRs or laws (rules: none in this repository where there are none), and an ' +
+      'ADR or law id that repository does not hold.',
   },
   {
     name: 'roadmap',
@@ -1689,7 +1711,10 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'repository or not, and makes a product PRD (mobile-12) on the Omni page instead: no issue, ' +
       'no branch and no PR in any repository, every repository it lands in on phase 0 on the server. ' +
       "With --plan-only <key>-<n> it writes only that product PRD's plan and pushes it to its page; sent by a " +
-      "mission with --mission <m>, it ends on the omni plan: record, the PM's approval of the plan version it pushed.",
+      "mission with --mission <m>, it ends on the omni plan: record, the PM's approval of the plan version it pushed. " +
+      'With sub-sessions on and two or more target repositories, it stays the lead and plans each one in a ' +
+      'planning sub-session opened in its clone, settles their questions (the lead has the final word, as a ' +
+      'high outbox item), then merges the parts and checks the plan; off, it plans as before.',
     group: 'multi-repo',
     when: 'Use it when one idea needs changes in several repositories and this is their plan repository.',
     example: {
