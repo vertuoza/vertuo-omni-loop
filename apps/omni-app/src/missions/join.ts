@@ -61,7 +61,8 @@ export type MissionJoins = {
   landed?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<boolean>;
 };
 
-/** `GET /repos/{owner}/{repo}/pulls`: a product PRD's target pull requests, read by their body's `Part of <id>` (PRD omni-loop-21 s9b). */
+/** `GET /repos/{owner}/{repo}/pulls`: a product PRD's target pull requests, read by their body's `Part of <id>` line, alone or followed by
+ * ` · <page link>` as /omni:ultra-yolo writes it (`saysPartOf`; PRD omni-loop-21 s9b, bug #3383). */
 const TargetPullsSchema = z.array(z.looseObject({ number: z.number().int().positive(), body: z.string().nullish() }));
 
 /** `GET /search/issues`: the merged pull requests a search finds, read by number (bug #3371). */
@@ -81,9 +82,6 @@ type Listed = z.infer<typeof MergedSchema>;
 /** A pull request as a merged one, or null while it is not merged. */
 const mergedOf = (one: Listed): MergedPull | null =>
   one.merged_at == null || one.merge_commit_sha == null ? null : { number: one.number, base: one.base.ref, head: one.head.ref, merge: one.merge_commit_sha };
-
-/** Whether a pull request's body says it is part of product PRD `prd`: a `Part of <id>` line. */
-const partOf = (body: string | null | undefined, prd: ProductPrdId): boolean => (body ?? '').split('\n').some((line) => line.trim() === `Part of ${prd}`);
 
 /** `GET /repos/{owner}/{repo}/pulls/{pull_number}`: the fields the gate reads. */
 const PullSchema = z.looseObject({
@@ -324,7 +322,7 @@ export function missionJoins({ octokitFor }: { octokitFor: (installation: number
         const pulls = await paginate(async (page) =>
           TargetPullsSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/pulls', { owner, repo, base: branch, state: 'all', per_page: PER_PAGE, page })).data),
         );
-        for (const one of pulls) if (partOf(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
+        for (const one of pulls) if (saysPartOf(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
       }
       return found;
     },
