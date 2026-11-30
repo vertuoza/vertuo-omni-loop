@@ -402,11 +402,34 @@ describe('the help table in this repository', () => {
     ]) {
       const ultra = skills.find((e) => e.name === name);
       assertDefined(ultra, 'ultra');
-      expect(ultra, name).toMatchObject({ who: 'you', usage: [usage], label });
+      expect(ultra, name).toMatchObject({ who: 'you', label });
+      expect(ultra.usage[0], name).toBe(usage);
       expect(skills.indexOf(ultra), name).toBe(skills.findIndex((e) => e.name === twin) + 1);
       expect(ultra.detail, name).toMatch(/\bplan repository\b/);
       expect(ultra.detail, name).toMatch(/\bnever merges into any default branch\b/);
     }
+  });
+
+  it('names sub-sessions: the flag, the openers, the take-over rule and omni session opener (PRD omni-loop-36)', () => {
+    const named = (name: string) => {
+      const found = ENTRIES.find((e) => e.name === name);
+      assertDefined(found, name);
+      return found;
+    };
+    const session = named('session');
+    expect(session.usage).toEqual(expect.arrayContaining(['omni session flag [--product <key>]', 'omni session wave <prd> --wave <w> [--plan <file>]', 'omni session opener [<t3|warp|tmux|headless> | --clear]']));
+    expect(session.detail).toMatch(/sub-sessions: on \(product\)/);
+    expect(session.detail).toMatch(/sub-sessions: off · <why>/);
+    for (const opener of ['T3 thread', 'Warp tab', 'tmux window', 'headless', 'child job']) expect(session.detail).toContain(opener);
+    expect(session.detail).toMatch(/taken over by <login>/);
+    expect(session.detail).toMatch(/no time limit/);
+    expect(session.detail).toMatch(/kept on this machine, never committed/);
+    expect(named('ultra-wave').usage).toContain('/omni:ultra-wave <n> --only <owner/repo> --cap <k>');
+    expect(named('ultra-wave').detail).toMatch(/result file/);
+    expect(named('ultra-yolo').detail).toMatch(/sub-session/);
+    expect(named('ultra-yolo').detail).toMatch(/off, it builds as before/);
+    expect(named('runner').usage).toContain("omni runner send '<line>' --parent <job> [--repo <owner/repo>]");
+    expect(named('runner').detail).toMatch(/--parent <job>/);
   });
 
   it('groups the skills by what you want to do, in the spec\'s order, with its titles (PRD 580)', () => {

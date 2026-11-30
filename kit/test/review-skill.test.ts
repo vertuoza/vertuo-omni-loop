@@ -120,6 +120,21 @@ describe('the review skill', () => {
     expect(handOff).toContain("decide the Reviewer's findings on PR #<pr>");
   });
 
+  // Bug #3410: on a runner the Reviewer of a product PRD ran `node .omni-loop/bin/omni.mjs` in the checkout of its target PR's head,
+  // whose kit was the PR's own and older than the skill: `omni review post` refused the product id, and one job posted under a bare
+  // number instead.
+  it('runs every omni from the kit of the checkout it started in, never from a checkout of the PR head', () => {
+    expect(FLAT).toContain('`omni` below is `node <home>/.omni-loop/bin/omni.mjs`');
+    expect(FLAT).toContain('`<home>` is the top of the checkout this run started in (`git rev-parse --show-toplevel`)');
+    expect(TEXT.match(/node \.omni-loop\/bin\/omni\.mjs/g) ?? []).toEqual([]);
+    expect(FLAT).toContain('never checks the PR head out in `<home>`');
+  });
+
+  it("never posts a product PRD's review under another PRD's id, and stops on a kit refusal with a line the mission reads", () => {
+    expect(section('From a product')).toContain("never under a bare number or another PRD's id");
+    expect(FLAT).toContain('`review: omni <command> refused: <its first line>`');
+  });
+
   it('names only commands the CLI has', () => {
     for (const command of ['config', 'session', 'prd', 'kb', 'review', 'care', 'status', 'flow', 'dossier', 'hold']) expect(COMMAND_TABLE, command).toHaveProperty(command);
   });

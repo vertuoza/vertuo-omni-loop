@@ -102,7 +102,7 @@ import { levelRefusal } from 'omni-loop/kit/lib/mission/brief.ts';
 import { resumeCap } from './resume.ts';
 import { dropLine, dropSet, droppedOf, standingAsks } from 'omni-loop/kit/lib/mission/drop.ts';
 import { decisionsOf, deferredOf, reworkLine, reworksOf, type DecisionPrd, type DeferredDecision, type FleetDecision } from 'omni-loop/kit/lib/mission/overturn.ts';
-import { withDecisions, type ItemCommittee, type ItemVerdict, type OpenAt } from './answers.ts';
+import { answerEvents, withDecisions, type ItemCommittee, type ItemVerdict, type OpenAt } from './answers.ts';
 import { itemDecisionOf, recordedOf, sendsCommittees, type Committee } from './committee.ts';
 import { addedOf, isOwnJob, pmAsks, pmDispatched, pmEvents, pmNext, pmWait, pmWorking, withAdded, withPm, type Home, type PmEvent, type PmJob, type PmView } from './pm.ts';
 import { addedProductsOf, decisionEvent, isRetry, productPlansOf, reviewDispatched, reviewStateOf, unnamedStateOf, type PlanDecision, type ReviewState, type ReviewView, type TechJob } from './tech.ts';
@@ -116,7 +116,7 @@ import { retroSkillLine } from './milestone.ts';
 import type { MissionAgrees, MissionAnswers } from './settle.ts';
 import type { MissionDrops, Reopened } from './drop.ts';
 import { checksOf, judge, type OpenItems } from './gate.ts';
-import { joinProduct, type MissionJoins } from './join.ts';
+import { joinProduct, type MissionJoins, type ProductJoin, type TargetPull } from './join.ts';
 import { careLine, keptWaits, type FeatureAt, type MissionKeepUps } from './keep-up.ts';
 import {
   answerLinks,
@@ -153,10 +153,13 @@ import {
   cut,
   lineOf,
   productStateOf,
+  reviewNext,
   withProducts,
   type ProductRun,
   type ProductState,
+  type ProductStepRun,
   type ProductsRun,
+  type ReviewNext,
   eventsOf,
   featurePrOf,
   landedOf,
@@ -268,9 +271,9 @@ async function supervise(store: MissionStore, sought: MissionRecord, now: number
   const kept = await keepUp({ store, mission, inPlan, facts, runs, joined, off, toFleet, installation: ready.installation, keepUps: github.keepUps });
   const held = holdOf(kept, await redBranch({ mission, at, joined, joins: github.joins }));
   const { branch, joins } = await joinAll({ mission, inPlan, facts, runs, joined, off, installation: ready.installation, joins: github.joins, hold: held.hold });
-  const answered = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
+  const { products: productAsks, ...answered } = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
   const view: CommitteeView = { alone: mission.level === 'alone', committees: decided, answers: answered, resumes: resumeCap(mission) };
-  const productRead = await productRepairAt(store, mission, facts);
+  const productRead = await productRepairAt(store, mission, facts, { joins: github.joins, installation: ready.installation, branch: baseOf(mission, inPlan) });
   const readRepair = await repairsOf({ store, mission, runs, recorded: dropped.recorded, branch: baseOf(mission, inPlan), installation: ready.installation, joins: github.joins, budget: MISSION_REPAIRS, kits: github.kits, ...productRead.at });
   // Bug #3345: the repairs sent for a product build held on another PRD spend none of the 3 per cause or the 9 per mission.
   const { stuck } = readRepair;
@@ -290,7 +293,7 @@ async function supervise(store: MissionStore, sought: MissionRecord, now: number
   const states = after.states;
   const pmSent = await sendPmAll({ store, mission, pm, inPlan, toFleet, sends: unready === null, planned: planned.events, retro: after.retro });
   const fresh = sent.length + approved.length + asked.length + repaired.length;
-  const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early });
+  const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early, landed: productRead.landed, asks: productAsks });
   // The product PRDs' repairs sent this run (bug #3302) are the mission's too: its events and its 9 count them.
   const repairs: RepairView = { ...sentRepairs, jobs: [...sentRepairs.jobs, ...products.repaired] };
   // The mission pull requests, then the landing once every row joined (PRD omni-loop-21 s15), and the person's Agree and Overturn.
@@ -302,16 +305,36 @@ async function supervise(store: MissionStore, sought: MissionRecord, now: number
   const events = eventsOf({ mission: { ...mission, status: budget.said }, facts, states, runs: all, next: finished, toFleet, skill, recorded: recordedKeys(dropped.recorded), joins, landings: landing.landed, committees, asks, repairs, qa, resumes: resumeCap(mission) });
   // A product PRD's repair events (bug #3302) name its id: recorded beside the repository PRDs', each once.
   const productRepairs = unrecorded(repairEvents(repairs, { where: whereOf(mission, toFleet), mission: mission.number }).filter((one) => !ofRepository(one)), recordedKeys(dropped.recorded));
+  // Bug #3363: a product PRD's item committees, each sent and decided, name its id: recorded beside the repository PRDs', each once.
+  const productAnswers = unrecorded(answerEvents([...productAsks, ...products.asked], whereOf(mission, toFleet)), recordedKeys(dropped.recorded));
   const retro = await retrosOf({ store, mission, next: finished, states, runs: all, recorded: dropped.recorded, events, stuck, left: leftOf(repairs), toFleet, inPlan, sends: unready === null, over: budget.over });
   const next = retro.next;
-  await store.record(mission.id, [...pmSent, ...budget.events, ...outside.events, ...products.events, ...productRepairs, ...landed.events, ...events, ...retro.events], new Date(now));
+  await store.record(mission.id, [...pmSent, ...budget.events, ...outside.events, ...products.events, ...productRepairs, ...productAnswers, ...landed.events, ...events, ...retro.events], new Date(now));
   const moved = await store.update(mission.id, budget.from, next);
   const running = atWork(states, retro.running) || products.moving;
-  return { next, running, moved, sent: sent.length + repaired.length + products.sent + landed.events.length, events: events.length + retro.events.length + products.events.length + productRepairs.length + landed.events.length };
+  return { next, running, moved, sent: sent.length + repaired.length + products.sent + landed.events.length, events: events.length + retro.events.length + products.events.length + productRepairs.length + productAnswers.length + landed.events.length };
 }
 
 /** What a run reads for its product PRDs' repairs: where they are settled and land, and the builds held on another PRD (bug #3345). */
-type ProductRepairRead = { at: Pick<RepairRunAt, 'products' | 'repos'>; early: ReadonlySet<string>; held: ReadonlySet<string> };
+type ProductRepairRead = { at: Pick<RepairRunAt, 'products' | 'repos'>; early: ReadonlySet<string>; held: ReadonlySet<string>; landed: ReadonlySet<MissionPrd> };
+
+/** Where a run asks GitHub whether a PRD outside the scope is on the mission branch (bug #3371): its joins, installation and branch. */
+type LandedAt = { joins: MissionJoins | null; installation: number | null; branch: string | null };
+
+/**
+ * The PRDs outside the scope that the latest builds of `runs` ended held on and whose merged work GitHub shows on the mission branch
+ * in one of `repos` (bug #3371, ./join.ts › landed): an earlier mission's pull request merged them into the default branch the branch
+ * was cut from. None without GitHub, a branch or a read; a read that fails leaves the PRD off the branch.
+ */
+async function landedOutside(runs: readonly ProductRun[], scope: ReadonlySet<MissionPrd>, repos: readonly string[], { joins, installation, branch }: LandedAt): Promise<Set<MissionPrd>> {
+  const landed = new Set<MissionPrd>();
+  if (joins?.landed === undefined || installation === null || branch === null) return landed;
+  const named = runs.flatMap((one) => one.attempts.at(-1)?.heldOn ?? []).filter((prd): prd is ProductPrdId => typeof prd === 'string' && !scope.has(prd));
+  for (const prd of new Set(named)) {
+    if (await joins.landed({ installation, repos, prd, branch }).catch(() => false)) landed.add(prd);
+  }
+  return landed;
+}
 
 /**
  * What a run reads for its product PRDs' repairs (bug #3302): their builds, which a repair is settled on, and the repositories the
@@ -319,16 +342,17 @@ type ProductRepairRead = { at: Pick<RepairRunAt, 'products' | 'repos'>; early: R
  * wait on joined (`early`) and every build held on another PRD (`held`, ./held.ts), read once a build was sent. None for a mission
  * with no product PRD, or a store with none.
  */
-async function productRepairAt(store: MissionStore, mission: MissionRecord, facts: readonly PrdFacts[]): Promise<ProductRepairRead> {
-  if (store.products === undefined || mission.products === undefined) return { at: {}, early: new Set(), held: new Set() };
+async function productRepairAt(store: MissionStore, mission: MissionRecord, facts: readonly PrdFacts[], look: LandedAt): Promise<ProductRepairRead> {
+  if (store.products === undefined || mission.products === undefined) return { at: {}, early: new Set(), held: new Set(), landed: new Set() };
   const runs = await store.products.runs(mission.id);
   const at = { products: runs, repos: (await store.branches(mission.id)).map((one) => one.repo) };
-  if (runs.length === 0) return { at, early: new Set(), held: new Set() };
+  if (runs.length === 0) return { at, early: new Set(), held: new Set(), landed: new Set() };
   const products = await store.products.facts(mission);
   const events = await store.events(mission.id);
   const done = new Set<MissionPrd>([...productsJoined(events), ...facts.filter((fact) => fact.stage === 'merged').map((fact) => fact.prd)]);
   const blockers = new Map(products.map((one) => [one.prd, one.blockers]));
-  return { at, ...heldBuildsOf(runs, events, { blockers, scope: new Set(products.map((one) => one.prd)), done }) };
+  const scope = new Set<MissionPrd>(products.map((one) => one.prd));
+  return { at, ...heldBuildsOf(runs, events, { blockers, scope, done }), landed: await landedOutside(runs, scope, at.repos, look) };
 }
 
 /** Whether a PRD's job or its repair is at work, or a stuck repair or a milestone retro (`retros`, PRD 3065). */
@@ -643,7 +667,7 @@ async function approveAll(store: MissionStore, mission: MissionRecord, facts: re
 }
 
 /** What a run sends: builds and steps, approvals' committees (PRD 2896 s9), items' committees (s10), repairs (PRD 2980). */
-type SentAll = { sent: Run[]; approved: Committee[]; asked: ItemCommittee[]; repaired: RepairJob[] };
+type SentAll = { sent: Run[]; approved: Committee[]; asked: ItemCommittee<PrdNumber>[]; repaired: RepairJob[] };
 
 /** Nothing sent: the mission's branch is not ready. */
 const NOTHING_SENT: SentAll = { sent: [], approved: [], asked: [], repaired: [] };
@@ -682,24 +706,30 @@ type AnswerRun = {
 /** Whether a job ended: done, failed or cancelled. */
 const ended = ({ status }: { status: string }): boolean => status === 'done' || status === 'failed' || status === 'cancelled';
 
+/** Whether an item committee is a repository PRD's, or a product PRD's (bug #3363). */
+const repositoryAsk = (one: ItemCommittee): one is ItemCommittee<PrdNumber> => !isProductPrdId(one.prd);
+const productAsk = (one: ItemCommittee): one is ItemCommittee<ProductPrdId> => isProductPrdId(one.prd);
+
 /**
  * The item committees of a mission at `alone` (PRD 2896 s10), each that ended decided once (./answers.ts, ./settle.ts), and the
- * items open at the head of each PRD that waits on answers. Below `alone`, none is read.
+ * items open at the head of each PRD that waits on answers. Below `alone`, none is read. A product PRD's (bug #3363) apart: its
+ * items are on the Omni page, which ./supervisor.ts › redGate reads.
  */
-async function answerAll(run: AnswerRun): Promise<AnswersView> {
-  if (run.mission.level !== 'alone') return { open: new Map(), committees: [] };
+async function answerAll(run: AnswerRun): Promise<AnswersView & { products: readonly ItemCommittee<ProductPrdId>[] }> {
+  if (run.mission.level !== 'alone') return { open: new Map(), committees: [], products: [] };
   const committees: ItemCommittee[] = [];
   for (const one of withDecisions(await run.store.asks(run.mission.id), run.recorded)) {
     committees.push(one.decision !== null || !ended(one.attempt) ? one : { ...one, decision: await decideAsk(run, one) });
   }
-  return { open: await openAtHeads(run, committees), committees };
+  const repository = committees.filter(repositoryAsk);
+  return { open: await openAtHeads(run, repository), committees: repository, products: committees.filter(productAsk) };
 }
 
 /**
  * The items open at the head of each PRD that waits on answers, by PRD, read through the merge gate's reads (./join.ts), while the
  * mission runs or waits with its branch prepared. A PRD whose items were not read is absent: it waits for a person, as below `alone`.
  */
-async function openAtHeads({ mission, facts, runs, branch, installation, github }: AnswerRun, committees: readonly ItemCommittee[]): Promise<Map<PrdNumber, readonly OpenAt[]>> {
+async function openAtHeads({ mission, facts, runs, branch, installation, github }: AnswerRun, committees: readonly ItemCommittee<PrdNumber>[]): Promise<Map<PrdNumber, readonly OpenAt[]>> {
   const open = new Map<PrdNumber, readonly OpenAt[]>();
   const joins = github.joins;
   if (installation === null || joins === null || !sendsCommittees(mission.status)) return open;
@@ -727,7 +757,8 @@ const listedOf = (items: OpenItems): readonly OpenAt[] | undefined => ('notRead'
 async function decideAsk(run: AnswerRun, one: ItemCommittee): Promise<ItemVerdict> {
   const log = one.attempt.status === 'done' ? await run.store.committeeLog(one.job) : null;
   const { verdicts, decision } = itemDecisionOf(one.prd, one, log);
-  const settled = decision.outcome === 'escalated' ? null : await settleAsk(run, one, verdicts);
+  // Bug #3363: a product PRD's item stays open on its page for a person; the decision kept is its answer for the mission branch.
+  const settled = decision.outcome === 'escalated' || !repositoryAsk(one) ? null : await settleAsk(run, one, verdicts);
   const taken = settled === null || settled.ok ? decision : { outcome: 'escalated' as const, why: [settled.why], option: null };
   const kept = await run.store.decideItem(run.mission, { prd: one.prd, item: one.item, job: one.job, verdicts, decision: taken });
   if (kept.outcome === 'deferred') return { outcome: 'deferred', why: kept.why, verdicts, option: kept.option ?? 'A' };
@@ -737,7 +768,7 @@ async function decideAsk(run: AnswerRun, one: ItemCommittee): Promise<ItemVerdic
 /** An item the fleet carried or deferred, settled with option A on its PRD's feature branch; why it cannot be, when it cannot. */
 async function settleAsk(
   { mission, runs, branch, installation, now, github }: AnswerRun,
-  one: ItemCommittee,
+  one: ItemCommittee<PrdNumber>,
   verdicts: ReturnType<typeof itemDecisionOf>['verdicts'],
 ): Promise<{ ok: true } | { ok: false; why: string }> {
   const pr = featurePrOf(runs, one.prd);
@@ -749,9 +780,9 @@ async function settleAsk(
 }
 
 /** The item committees this run sends (PRD 2896 s10): one per high item of a PRD that waits on its committee, while the mission runs or waits. */
-async function askAll({ store, mission, facts, states, toFleet }: { store: MissionStore; mission: MissionRecord; facts: readonly PrdFacts[]; states: ReadonlyMap<PrdNumber, PrdState>; toFleet: boolean }): Promise<ItemCommittee[]> {
+async function askAll({ store, mission, facts, states, toFleet }: { store: MissionStore; mission: MissionRecord; facts: readonly PrdFacts[]; states: ReadonlyMap<PrdNumber, PrdState>; toFleet: boolean }): Promise<ItemCommittee<PrdNumber>[]> {
   if (!sendsCommittees(mission.status)) return [];
-  const made: ItemCommittee[] = [];
+  const made: ItemCommittee<PrdNumber>[] = [];
   for (const { prd } of facts) {
     const state = states.get(prd);
     if (state?.state !== 'answering') continue;
@@ -1259,9 +1290,9 @@ async function redBranch({ mission, at, joined, joins }: { mission: MissionRecor
 // ── Product PRDs (PRD omni-loop-21 s9b, item s7-05) ──────────────────────────────
 
 /** What a run did of the mission's product PRDs: what they leave for its conclusion, the events and builds sent, and, for the landing (s15), their rows and those on the branch, in the order they joined. */
-type ProductsDone = ProductsRun & { events: NewStoredEvent[]; sent: number; rows: readonly StoredProduct[]; on: readonly MissionPrd[]; repaired: readonly RepairJob[] };
+type ProductsDone = ProductsRun & { events: NewStoredEvent[]; sent: number; rows: readonly StoredProduct[]; on: readonly MissionPrd[]; repaired: readonly RepairJob[]; asked: readonly ItemCommittee<ProductPrdId>[] };
 
-const NO_PRODUCTS: ProductsDone = { pending: false, moving: false, waits: [], events: [], sent: 0, rows: [], on: [], repaired: [] };
+const NO_PRODUCTS: ProductsDone = { pending: false, moving: false, waits: [], events: [], sent: 0, rows: [], on: [], repaired: [], asked: [] };
 
 /** What a run's product PRDs are read from: the mission, its repository PRDs' states, its installation and GitHub. */
 type ProductAt = {
@@ -1280,6 +1311,10 @@ type ProductAt = {
   repairs: RepairView;
   /** Bug #3345: the product builds sent before a PRD of the scope they wait on joined (./held.ts): none of their ends counts. */
   early?: ReadonlySet<string>;
+  /** Bug #3371: the PRDs outside the scope that a build ended held on and whose merged work is on the mission branch. */
+  landed?: ReadonlySet<MissionPrd>;
+  /** Bug #3363: the item committees the mission sent for its product PRDs, each with its decision once recorded. */
+  asks?: readonly ItemCommittee<ProductPrdId>[];
 };
 
 /** What a run read of the PM product PRDs' plan jobs, reviews and decisions (PRD omni-loop-26), each ended job's decision recorded. */
@@ -1414,8 +1449,9 @@ async function productAll(at: ProductAt): Promise<ProductsDone> {
   const ready = await productBranch(at, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined], pending: true, waits: [ready.why], events: reviews.events };
   const runs = await products.runs(at.mission.id);
+  const steps = await products.steps(at.mission.id);
   const answered = answeredOf(await at.store.decisions(at.mission.id));
-  const done = await productSteps({ ...at, ...ready, products, runs, joined, answered, reviews, rounds: nextPlanRound(at.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
+  const done = await productSteps({ ...at, ...ready, products, runs, steps, joined, answered, reviews, rounds: nextPlanRound(at.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
   return { ...done, events: [...reviews.events, ...done.events] };
 }
 
@@ -1427,6 +1463,8 @@ type ProductSteps = ProductAt & {
   held: ReadonlyMap<MissionPrd, string>;
   products: MissionProducts;
   runs: readonly ProductRun[];
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs whose build ended ready. */
+  steps: readonly ProductStepRun[];
   joined: Set<MissionPrd>;
   answered: ReadonlyMap<MissionPrd, ReadonlySet<string>>;
   reviews: Reviews;
@@ -1471,13 +1509,22 @@ async function reviewStep(at: ProductSteps, fact: StoredProduct, state: Exclude<
   step.events.push({ ...sent, sentence: cut(sent.sentence) });
 }
 
+/** What each product PRD's state is read against this run (./supervisor.ts › productStateOf). */
+function productWhere(at: ProductSteps, facts: readonly StoredProduct[]) {
+  const done = new Set<MissionPrd>([...at.joined, ...[...at.states].flatMap(([prd, state]) => (state.state === 'merged' || state.state === 'joined' ? [prd] : []))]);
+  const answers = { alone: at.mission.level === 'alone', asks: at.asks ?? [] };
+  return { joined: at.joined, done, branch: at.branch, resumes: resumeCap(at.mission), repairs: at.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at.early ?? new Set<string>(), landed: at.landed ?? new Set<MissionPrd>(), answers };
+}
+
 /** Each product PRD in scope order: its build sent, at work, joined, or what it waits on. */
 async function productSteps(at: ProductSteps, facts: readonly StoredProduct[]): Promise<ProductsDone> {
-  const done = new Set<MissionPrd>([...at.joined, ...[...at.states].flatMap(([prd, state]) => (state.state === 'merged' || state.state === 'joined' ? [prd] : []))]);
-  const where = { joined: at.joined, done, branch: at.branch, resumes: resumeCap(at.mission), repairs: at.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at.early ?? new Set<string>() };
-  // A repair runs on its PRD's own slot (PRD 2980), as a build at work does.
-  const busy = facts.filter((fact) => ['running', 'repairing'].includes(productStateOf(fact, at.runs, where).state)).length;
-  const step: ProductStep = { room: at.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at.repairs, repaired: [] };
+  const where = productWhere(at, facts);
+  // A repair runs on its PRD's own slot (PRD 2980), as a build at work does, and so does a Reviewer step at work (bug #3404).
+  const busy = facts.filter((fact) => {
+    const state = productStateOf(fact, at.runs, where);
+    return ['running', 'repairing'].includes(state.state) || (state.state === 'ready' && reviewNext(fact.prd, state.run.run, at.steps).next === 'running');
+  }).length;
+  const step: ProductStep = { room: at.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at.repairs, repaired: [], asked: [] };
   for (const fact of facts) {
     const held = at.held.get(fact.prd);
     if (held !== undefined && !at.joined.has(fact.prd)) {
@@ -1487,40 +1534,104 @@ async function productSteps(at: ProductSteps, facts: readonly StoredProduct[]): 
     const review = reviewOf(at, fact);
     if (review.state !== 'build') await reviewStep(at, fact, review, step);
     else await productStep(at, fact, productStateOf(fact, at.runs, where), step);
-    if (at.joined.has(fact.prd)) done.add(fact.prd);
+    if (at.joined.has(fact.prd)) where.done.add(fact.prd);
   }
   const sent = step.events.filter((one) => one.kind === 'dispatched').length;
   const pending = facts.some((fact) => !at.joined.has(fact.prd));
   const waits = pending ? step.waits : [`every product PRD is on ${at.branch}: a person lands it`];
-  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length, rows: facts, on: [...at.joined], repaired: step.repaired };
+  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length + step.asked.length, rows: facts, on: [...at.joined], repaired: step.repaired, asked: step.asked };
 }
 
 /**
  * What a run's product steps add up to as they go: the slots left, whether one moved, what they wait on, the events, and the mission's
  * repairs with those sent for its product PRDs (bug #3302), which count toward its 9 as they go.
  */
-type ProductStep = { room: number; moving: boolean; waits: string[]; events: NewStoredEvent[]; repairs: RepairView; repaired: RepairJob[] };
+type ProductStep = { room: number; moving: boolean; waits: string[]; events: NewStoredEvent[]; repairs: RepairView; repaired: RepairJob[]; asked: ItemCommittee<ProductPrdId>[] };
 
 /** One product PRD's step: its build sent while a slot is left, back to the PM or a person when its plan names no repository (bug #3304), at work, joined once Ready, or what it waits on. */
 async function productStep(at: ProductSteps, fact: StoredProduct, state: ReturnType<typeof productStateOf>, step: ProductStep): Promise<void> {
   if (await productRepairStep(at, fact, state, step)) return;
-  if (state.state === 'running') step.moving = true;
+  if (state.state === 'answering') await askProduct(at, fact.prd, state, step);
+  else if (state.state === 'running') step.moving = true;
   else if (state.state === 'blocked') step.waits.push(heldWords(fact.prd, state.by, at.branch));
   else if (state.state === 'waits') step.waits.push(state.why);
   else if (state.state === 'startable') await startStep(at, fact, state.run, step);
-  else if (state.state === 'ready') await joinStep(at, fact, step);
+  else if (state.state === 'ready') await joinStep(at, fact, state.run.run, step);
 }
 
-/** A product PRD whose build ended Ready: joined, or what it lacks. */
-async function joinStep(at: ProductSteps, fact: StoredProduct, step: ProductStep): Promise<void> {
+/**
+ * A product PRD whose build ended on its red gate at `alone` (bug #3363): one committee job per high item to send, with no mission key,
+ * as a repository PRD's (./answers.ts), taking no slot of `mandate.parallel`: no code runs. It waits on them, saying so.
+ */
+async function askProduct(at: ProductSteps, prd: ProductPrdId, state: Extract<ProductState, { state: 'answering' }>, step: ProductStep): Promise<void> {
+  step.moving = true;
+  step.waits.push(state.why);
+  for (const item of state.send) {
+    const job = await at.store.ask({ mission: at.mission, prd, item, toFleet: at.toFleet });
+    if (job !== null) step.asked.push({ prd, item, job, attempt: { id: job, status: 'queued', outcome: null, reason: null, prUrl: null }, decision: null });
+  }
+}
+
+/**
+ * A product PRD whose build of run `run` ended Ready: joined, or what it lacks. Bug #3404: while the merge gate lacks the Reviewer's
+ * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join. Bug #3427: a merge
+ * GitHub refused for the conflicts with the mission branch goes to the fleet (`conflictStep`), and a pass the fleet's merge moved the
+ * head past sends the Reviewer's round 2.
+ */
+async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
+  if (reviewNext(fact.prd, run, at.steps).next === 'running') {
+    step.moving = true;
+    return;
+  }
   const joined = await joinOneProduct(at, fact);
   if ('lacks' in joined) {
-    step.waits.push(joined.lacks);
+    const { unreviewed, stale, conflict } = joined.waiting ?? {};
+    if (conflict !== undefined) await conflictStep(at, fact, conflict, joined.lacks, step);
+    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, stale === true), step)))) step.waits.push(joined.lacks);
     return;
   }
   step.events.push(joined.event);
   at.joined.add(fact.prd);
   step.moving = true;
+}
+
+/**
+ * A product PRD whose target pull request `target` GitHub refused to merge for its conflicts with the mission branch (bug #3427): no
+ * product decision, so the fleet takes it. Its build goes again, `/omni:ultra-yolo <key>-<n> --base-of …`, whose finish merges the
+ * mission branch into each target and resolves the conflict, then follows its CI; sent as a care job, outside `mandate.parallel` and
+ * its runs, its ready build standing, once per head of the mission branch in that repository. Already sent for this head, it waits,
+ * naming the fleet's job: a person is needed only once that job ended and it still conflicts.
+ */
+async function conflictStep(at: ProductSteps, fact: StoredProduct, target: TargetPull, lacks: string, step: ProductStep): Promise<void> {
+  const line = lineOf(fact.prd, 'build', 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const since = (await at.github.joins?.movedAt?.({ installation: at.installation, repo: target.repo, branch: at.branch })) ?? SINCE_EVER;
+  const job = await at.store.care({ mission: at.mission, line, since, toFleet: at.toFleet });
+  if (job === null) {
+    step.waits.push(cut(`${lacks}; the fleet sent ${line} to merge ${at.branch} into it: if it still conflicts once that job ended, resolve it by hand`));
+    return;
+  }
+  step.moving = true;
+  const pr = `${target.repo} #${String(target.pr)}`;
+  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pr} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}, which merges the branch in and resolves it.`) });
+}
+
+/**
+ * A product PRD's Reviewer step (bug #3404): sent under its ready build's run, `/omni:review <key>-<n>` for a round and
+ * `/omni:ultra-yolo-fix <key>-<n> --for-review --base-of …` for the fix between them; or what it waits on. False when only the
+ * gate's words say what it waits on.
+ */
+async function reviewerStep(at: ProductSteps, fact: StoredProduct, run: number, next: ReviewNext, step: ProductStep): Promise<boolean> {
+  if (next.next === 'running') return false;
+  if (next.next === 'waits') {
+    if (next.why !== null) step.waits.push(next.why);
+    return next.why !== null;
+  }
+  step.moving = true;
+  const line = lineOf(fact.prd, next.step, 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const job = await at.products.send({ mission: at.mission, prd: fact.prd, run, line, toFleet: at.toFleet, step: next.step, resume: next.resume });
+  const resumed = next.resume === 0 ? '' : `, resume ${String(next.resume)}`;
+  if (job !== null) step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}, ${next.step}${resumed}).`) });
+  return true;
 }
 
 /** A product PRD's repair step (bug #3302): its repair sent, or at work, saying so; false for any other state. */
@@ -1571,15 +1682,18 @@ async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): 
   return { kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}).`) };
 }
 
+/** What a product PRD's join that did not happen read (bug #3404, #3427): whether the Reviewer's pass lacks, is stale, or a conflict refused it. */
+type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'conflict'>;
+
 /** A product PRD whose build ended Ready, at the merge gate of every repository's mission branch: its `prd-joined`, or what it lacks. */
-async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string }> {
+async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; waiting?: Waiting }> {
   const joins = at.github.joins;
   const lacks = (why: string): { lacks: string } => ({ lacks: cut(`PRD ${fact.prd} waits to join ${at.branch}: ${why}`) });
   if (joins?.targets === undefined) return lacks('the app has no GitHub access to its target pull requests here');
   const targets = await joins.targets({ installation: at.installation, repos: fact.targets, prd: fact.prd, branch: at.branch });
   const answered = at.answered.get(fact.prd) ?? new Set<string>();
   const joined = await joinProduct(joins, { installation: at.installation, targets, branch: at.branch, items: fact.items, answered });
-  if (!joined.joined) return lacks(joined.lacks.join('; '));
+  if (!joined.joined) return { ...lacks(joined.lacks.join('; ')), waiting: joined };
   const named = joined.pulls.map(({ repo, pr }) => `${repo} #${String(pr)}`).join(', ');
   const link = joined.pulls[0]?.url ?? null;
   return { event: { kind: 'prd-joined', role: 'supervisor', prd: fact.prd, job: null, link, sentence: cut(`PRD ${fact.prd} joined ${at.branch}: ${named} squash-merged.`) } };

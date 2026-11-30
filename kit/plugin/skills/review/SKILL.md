@@ -5,8 +5,18 @@ description: The Reviewer's skill — reviews PRD n's feature branch on its feat
 
 # Review: one GitHub review of a PRD's branch, before it goes ready
 
-`omni` below is `node .omni-loop/bin/omni.mjs`. Never import the kit, and never name a path, label,
+`omni` below is `node <home>/.omni-loop/bin/omni.mjs`. Never import the kit, and never name a path, label,
 branch shape or command you can read with `omni config <key>`.
+
+**One kit, the home checkout's** (bug #3410). `<home>` is the top of the checkout this run started in
+(`git rev-parse --show-toplevel`), read once at step 0, before anything is checked out: on a runner,
+the job's own checkout, cut from the default branch, whose kit is the one this skill came with. A
+checkout of a pull request's head carries that pull request's kit, which may be older than this skill
+and refuse what it hands it. So every `omni` command runs as `node <home>/.omni-loop/bin/omni.mjs`,
+by that path, whatever folder it runs in: a command that reads a worktree or a target's clone (`omni
+prd`, `kb laws`, `kb show`, `review look-for`) runs with that folder as its working directory, and the
+others from `<home>`. The Reviewer reads the PR head's files and runs `git` in its own worktree or
+clone, and never checks the PR head out in `<home>`.
 
 The **Reviewer** checks the Engineer's work before it becomes the pull request a person reads: it
 answers `pass`, or `changes` with at most five findings, over at most two rounds, and then a person
@@ -23,11 +33,11 @@ it resolves is its own, never a person's.
 a finding, or the stop line that ends it.
 
 **Flow points.** It follows one point, `yolo.ready` (step 6), as `/omni:yolo` does: run
-`node .omni-loop/bin/omni.mjs flow show yolo.ready` and follow every `before` hook, then the kit's
+`node <home>/.omni-loop/bin/omni.mjs flow show yolo.ready` and follow every `before` hook, then the kit's
 step, then every `after` hook. A hook is Markdown to follow; an input it leaves as `{name}` is filled
 from this step. Following a hook ends on its verdict line (`omni-hook yolo.ready: pass`, or
 `omni-hook yolo.ready: fail <why>`): write what it produced, that line last, to a scratch file and
-run `node .omni-loop/bin/omni.mjs flow verdict yolo.ready --from <file>`. `ok` carries on; `not ok`
+run `node <home>/.omni-loop/bin/omni.mjs flow verdict yolo.ready --from <file>`. `ok` carries on; `not ok`
 stops the point. With no `flow`, `flow show` prints `hooks none` and `kitStep: run`.
 
 ## Never
@@ -45,21 +55,73 @@ stops the point. With no `flow`, `flow show` prints `hooks none` and `kitStep: r
 
 ## Input
 
-`<n>`: a PRD number. With none, say that this skill takes one, and stop.
+`<n>`: a PRD number, or a product PRD's id (`<key>-<n>`, as `omni-loop-28`): see **From a product**.
+With none, say that this skill takes one, and stop.
 
 ## Step 0
 
-Run `node .omni-loop/bin/omni.mjs config`. If it fails, say so in one line and stop. Keep the JSON:
+First read `<home>`: `git rev-parse --show-toplevel`, in the folder the run started in. Then run
+`node <home>/.omni-loop/bin/omni.mjs config`. If it fails, say so in one line and stop. Keep the JSON:
 `<remote>` is `repo.remote`, `<default branch>` is `repo.defaultBranch`, and `<feature branch>` is
 `branches.feature` with `{topic}` filled by the PRD folder's topic (the folder `omni prd` names is
 `<n>-<topic>`).
 
-Then, before any other step, print the briefing: `node .omni-loop/bin/omni.mjs session start`. Its
+Then, before any other step, print the briefing: `node <home>/.omni-loop/bin/omni.mjs session start`. Its
 rules bind every step below.
 
 **Every stop** ends the run on one line, `review: <why>`, its last: never a hand-off line, so a
 mission reads the job as stopped and sends it again once. Remove the worktree first, when there is
-one (step 7).
+one (step 7). An `omni` command that refuses what this skill hands it (an id, a subcommand or a flag it
+does not take) is never worked around, by another checkout's `omni` or another argument: stop with
+`review: omni <command> refused: <its first line>`, which a mission reads as the kit's refusal and
+sends once more.
+
+Given a product PRD's id, follow **From a product** below from here on.
+
+## From a product (`<key>-<n>`)
+
+A **product PRD** (◆, PRD 1548) has no feature PR here: its pull requests are the one target feature
+PR per target that `/omni:ultra-yolo`'s **From a product** opened, each saying `Part of <key>-<n>`,
+into the branch its build was sent with (a mission's branch under `--base-of`). A mission sends this
+run once the PRD's build ended ready and the merge gate of its branch lacks the Reviewer's pass on a
+target PR (bug #3404). It runs from any kitted checkout of a repository the product holds, and every
+step below runs as written, with these differences.
+
+- **Step 1, the target PRs.** The list is `/omni:mega-pr-care`'s **From a product** step 1: for each
+  target of the plan (`node <home>/.omni-loop/bin/omni.mjs dossier get <key>-<n> plan`), its open target
+  feature PR, kept only when its body's first line is `Part of <key>-<n> · <page link>`. None open:
+  stop with `review: PRD <key>-<n> has no open target PR`. Each target is checked out detached at its
+  PR's head in its clone, `<worktrees>/targets/<name>@<key>-<n>` (on a runner, with `OMNI_JOB` set,
+  `<worktrees>/targets/job-<id>/<name>`), made as `/omni:ultra-yolo` step 2 makes one. No `omni prd`
+  `repos:` stop applies. Each target PR's base, `<base>`, is its own (`gh pr view <pr> --repo <slug>
+  --json baseRefName`): every diff below reads `<remote>/<base>...HEAD` in place of the default
+  branch. The round is read per target PR:
+  `node <home>/.omni-loop/bin/omni.mjs review read <key>-<n> --pr <pr> --repo <slug> --json`, by the table
+  of step 1, item 5; a round-1 `pass` that is not on the PR's head (`gh pr view --json headRefOid`)
+  reviews round 2 on what changed since.
+- **Step 2, the PRD** is its spec and plan from the server: `node <home>/.omni-loop/bin/omni.mjs dossier get
+  <key>-<n> spec` and `… plan`. The rules are each target's own: `kb laws`, `kb show` and
+  `review look-for` run with that target's clone as the working directory, the `omni` still `<home>`'s
+  (**One kit, the home checkout's**).
+- **Steps 3 to 5** run once per target PR, in the plan's merge order: its own findings, at most five,
+  its own verification pass, and its own review, posted with
+  `node <home>/.omni-loop/bin/omni.mjs review post <key>-<n> --file <file> --pr <pr> --repo <slug> --json`:
+  under the product PRD's own id, as `review read` too, never under a bare number or another PRD's id.
+  Round 2's threads are that PR's (`gh api graphql` on its `reviewThreads`), each judged by the reply
+  the Engineer left with `omni care reply`, as step 4's table says.
+- **Step 6 is skipped:** the target PRs are already ready (`/omni:ultra-yolo` marked them once
+  `omni status <key>-<n>` was green), and this run never marks one ready or moves one back to draft.
+- **Step 7, the hand-off.** Each clone's checkout is left as it was found. The report names each
+  target PR with its review's link, round and verdict. The last line is, with `<prd>` the id:
+
+  | the run ended | its last line |
+  |---|---|
+  | a pass on every target PR, each on its head | `/omni:mega-pr-care <prd>` |
+  | findings on a target PR, round 1 or round 2 | `/omni:ultra-yolo-fix <prd> --for-review` |
+  | on a stop | `review: <why>` |
+
+  On round 2's findings the line before it reads `waits on a person: decide the Reviewer's findings
+  on <slug> #<pr>, …`, and there is no round 3.
 
 ## 1. Find the feature PR and the round
 
@@ -68,12 +130,12 @@ one (step 7).
    stop with `review: PRD <n> has no open feature PR`. Keep its number, `<pr>`.
 2. Check the feature branch out in a worktree of its own, under `worktrees`:
    `git worktree add --detach <path> <remote>/<feature branch>`. Every read below runs there.
-3. `node .omni-loop/bin/omni.mjs prd <n>` in the worktree. A `repos:` line: stop with
+3. `node <home>/.omni-loop/bin/omni.mjs prd <n>` in the worktree. A `repos:` line: stop with
    `review: PRD <n> spans repositories: the Reviewer reviews one repository's feature PR`. Keep its
    `state:` line and its files.
 4. `git diff --stat <remote>/<default branch>...HEAD` printing nothing: stop with
    `review: PRD <n>'s feature branch holds no change`.
-5. **The round.** `node .omni-loop/bin/omni.mjs review read <n> --pr <pr> --json`:
+5. **The round.** `node <home>/.omni-loop/bin/omni.mjs review read <n> --pr <pr> --json`:
 
    | it reads | this run |
    |---|---|
@@ -93,11 +155,11 @@ In the worktree, and in full:
 1. **The PRD:** its spec (its **Acceptance criteria** and **Scope** first) and its plan (each
    slice's territory), from the files `omni prd <n>` listed.
 2. **The changed files:** `git diff --name-only <remote>/<default branch>...HEAD`.
-3. **The rules:** `node .omni-loop/bin/omni.mjs kb laws --paths <changed files>` (each law, rule and
+3. **The rules:** `node <home>/.omni-loop/bin/omni.mjs kb laws --paths <changed files>` (each law, rule and
    business law they touch, with its id), then `omni kb show testing`, `omni kb show conventions`
    and `omni kb show architecture`, and `omni kb show review`: its **Push back** list is what the
    Engineer would answer a finding with.
-4. **What to look for:** `node .omni-loop/bin/omni.mjs review look-for`. It prints the kit default's
+4. **What to look for:** `node <home>/.omni-loop/bin/omni.mjs review look-for`. It prints the kit default's
    six, in order of harm (correctness, security and data, tests that prove it, scope, laws and
    conventions, design and complexity), then each item the repository's own `look-for` section adds.
    A repository extends the list and never shortens it: review against every item it prints.
@@ -129,7 +191,7 @@ Only in round 2. Round 1 left its findings as inline threads, and the Engineer a
 1. **Round 1's commit:**
    `gh api repos/<owner>/<repo>/pulls/<pr>/reviews --paginate --jq '.[] | select(.body | startswith("<!-- omni-review: 1 ")) | .commit_id'`
    prints the commit round 1 reviewed (fetch it when the worktree lacks it).
-2. **Round 1's threads and the replies:** `node .omni-loop/bin/omni.mjs care state <n>`. Its
+2. **Round 1's threads and the replies:** `node <home>/.omni-loop/bin/omni.mjs care state <n>`. Its
    `threads` hold every review thread with its comments; round 1's are the ones whose first comment
    ends `Reviewer · agent · round 1 of 2`. Each gets one outcome, from the Engineer's reply (its
    care `verdict`) and the code at the head:
@@ -176,7 +238,7 @@ Only in round 2. Round 1 left its findings as inline threads, and the Engineer a
    ```
 
    `pass` holds no finding; `changes` holds 1 to 5.
-4. **Post it:** `node .omni-loop/bin/omni.mjs review post <n> --file <file> --pr <pr> --json`. It
+4. **Post it:** `node <home>/.omni-loop/bin/omni.mjs review post <n> --file <file> --pr <pr> --json`. It
    checks the verdict, then posts one review on the feature PR in `COMMENT` mode at its head, its
    summary naming the round and the count (`Round 1 of 2: 2 findings`) under the marker
    `<!-- omni-review: <round> <verdict> -->`, with one inline thread per finding. A review is never
@@ -197,7 +259,7 @@ when all three hold:
 - **a draft:** `gh pr view <pr> --json isDraft` prints `isDraft` true;
 - **the gate green:** `omni status <n>` exits 0.
 
-**The ready gate.** Run `node .omni-loop/bin/omni.mjs config ready.checks`. It prints `off` (or fails):
+**The ready gate.** Run `node <home>/.omni-loop/bin/omni.mjs config ready.checks`. It prints `off` (or fails):
 there is no gate, go on to the point `yolo.ready`. It prints `mission` or `all`: the PR is gated, since
 only a mission, or a person, sends this run. Then, in this order:
 
@@ -205,7 +267,7 @@ only a mission, or a person, sends this run. Then, in this order:
    `labels.readyCheck` when `omni config labels.readyCheck` prints one, else `omni:ready-check`. The
    label starts, on the draft's latest commit, the full checks, the e2e job and the preview; a later
    push runs them again. The PR stays a draft.
-2. **The verdict.** Run `node .omni-loop/bin/omni.mjs ready <n> --json` (its lines, without
+2. **The verdict.** Run `node <home>/.omni-loop/bin/omni.mjs ready <n> --json` (its lines, without
    `--json`, name each check). Exit 0 is five checks `pass`: go on to the point `yolo.ready`. Anything
    else leaves the PR a draft, and the first check that is not `pass` is the finding:
    - A check `not finished` (its runs are still going): watch the head commit's checks as

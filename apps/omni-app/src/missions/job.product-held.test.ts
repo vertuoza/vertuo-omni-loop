@@ -27,14 +27,14 @@ const P31 = parseProductPrdId('omni-loop-31');
 const BRANCH = 'mission/19-settings';
 const HEAD = 'b'.repeat(40);
 
-const record = (prds: ProductPrdId[]): MissionRecord => ({
+const record = (prds: ProductPrdId[], level: MissionRecord['level'] = 'alone'): MissionRecord => ({
   id: ID,
   workspace: 'ws-1',
   repo: 'demo-org/widgets',
   fleet: 'night-shift',
   number: parseIssue(19),
   title: 'Settings',
-  level: 'alone',
+  level,
   status: 'running',
   waitingOn: null,
   parallel: prds.length,
@@ -102,7 +102,7 @@ const DONE_NO_WORD = { status: 'done', outcome: null } as const;
 type Fake = ReturnType<typeof fakeMissionStore>;
 
 /** Mission #3319's shape: omni-loop-28, 30 and 31 of a plain list (or `prds`), their builds' run 1 sent at once. */
-async function sentAtOnce(prds: ProductPrdId[] = [P28, P30, P31]) {
+async function sentAtOnce(prds: ProductPrdId[] = [P28, P30, P31], level: MissionRecord['level'] = 'alone') {
   const merged = new Set<string>();
   const targets: Record<string, TargetPull[]> = Object.fromEntries(prds.map((prd) => [prd, [{ repo: 'demo-org/widgets', pr: parsePr(Number(prd.slice(-2))) }]]));
   const joins: MissionJoins = {
@@ -113,7 +113,7 @@ async function sentAtOnce(prds: ProductPrdId[] = [P28, P30, P31]) {
     },
     targets: ({ prd }) => Promise.resolve(targets[prd] ?? []),
   };
-  const fake = fakeMissionStore({ mission: record(prds), facts: [], products: prds.map(product) });
+  const fake = fakeMissionStore({ mission: record(prds, level), facts: [], products: prds.map(product) });
   const run = () => missionHandler({ store: fake.store, branches, joins, refresh: () => Promise.resolve('again'), now: () => NOW, log: () => undefined })(claimed);
   await run();
   const builds = () => fake.productJobs().map(({ key }) => key);
@@ -243,8 +243,9 @@ describe('a product build held on another PRD waits for it (bug #3345)', () => {
 
   // Mission #3319 at 12:54 UTC: omni-loop-28's build built its 4 slices, and its gate ended red on one open high item. Its last line,
   // `/omni:ultra-yolo-fix omni-loop-28`, was read as a build that ended without its result, and run 2 of the same build was sent.
+  // Below `alone` a person answers it; at `alone` the fleet's committee does (bug #3363, ./job.product-committee.test.ts).
   it('a build that ended on its red gate waits for its open items, sends nothing again and spends no repair, then builds again once they are answered', async () => {
-    const { fake, run, builds } = await sentAtOnce();
+    const { fake, run, builds } = await sentAtOnce([P28, P30, P31], 'own-branch');
     const item = 's1-02-parts-live-in-omni-ui';
     fake.setProduct(P28, { items: { ranks: ['high'], open: [{ id: item, rank: 'high' }] } });
     const red = ['12:54:02 **Red gate:** 1 open item waits on omni-loop › Questions: parts live in @omni/ui as built (A), or @omni/design.', '12:54:02 ', '12:54:02 /omni:ultra-yolo-fix omni-loop-28'].join('\n');
@@ -260,5 +261,62 @@ describe('a product build held on another PRD waits for it (bug #3345)', () => {
     await run();
     expect(builds().filter((one) => one.includes(P28))).toEqual([key(P28, 1), key(P28, 2)]);
     expect(fake.productJobs().filter((one) => one.prd === P28).at(-1)?.line).toBe(BUILD(P28));
+  });
+});
+
+// Bug #3373, mission #3319 at 20:31 UTC: run 5 of omni-loop-28's build marked its target PR #3303 ready into the mission branch and
+// ended on `/omni:mega-pr-care omni-loop-28`, the line /omni:ultra-yolo ends a build on once its target PRs read ready. The runner sets
+// no result word for an ultra-yolo job, so the mission read the build as one that stopped mid-way and sent run 6.
+describe('a product build that ended ready on its hand-off joins the mission branch (bug #3373)', () => {
+  const READY_28 = [
+    '20:31:02 **Ready:** #3303 into mission/19-settings, green, marked ready.',
+    '20:31:02 Nothing is left held or stuck.',
+    '20:31:02 ',
+    '20:31:02 /omni:mega-pr-care omni-loop-28',
+  ].join('\n');
+
+  it('joins the build at the next run, its target PR merged into the mission branch, and sends no build again', async () => {
+    const { fake, run, builds } = await sentAtOnce([P28]);
+    fake.endProduct(P28, DONE_NO_WORD, READY_28);
+    await run();
+    expect(fake.events().filter((one) => one.kind === 'prd-joined').map((one) => one.prd)).toEqual([P28]);
+    expect(builds()).toEqual([key(P28, 1)]);
+    expect(fake.repairJobs()).toEqual([]);
+  });
+
+  it('joins it once a build sent again in the meantime ends the same way', async () => {
+    const { fake, run, builds } = await sentAtOnce([P28]);
+    fake.endProduct(P28, DONE_NO_WORD, '20:10:00 I stopped here.');
+    await run();
+    expect(builds()).toEqual([key(P28, 1), key(P28, 2)]);
+    fake.endProduct(P28, DONE_NO_WORD, READY_28);
+    await run();
+    expect(fake.events().filter((one) => one.kind === 'prd-joined').map((one) => one.prd)).toEqual([P28]);
+    expect(builds()).toEqual([key(P28, 1), key(P28, 2)]);
+  });
+
+  // Mission #3319 at 20:46 UTC: before the fix, the ready build was read as stopped, sent again as runs 6 to 8, and repaired until the
+  // mission spent its repairs. Once the fix is deployed the same records read again: the PRD joins, and those repairs count none.
+  it('joins a PRD whose earlier build ended ready, and gives back the resumes and repairs spent on the builds sent after it', async () => {
+    const { fake, run, builds } = await sentAtOnce([P28]);
+    // Before the fix: the ready build reads as one that stopped mid-way (no log read), and each build sent after it stops too.
+    fake.endProduct(P28, { status: 'done', outcome: 'stopped' }, READY_28);
+    for (let turn = 0; turn < 40 && !(fake.mission().waitingOn ?? '').includes('by hand'); turn += 1) {
+      await run();
+      if (queuedLast(fake.repairJobs(), P28)) fake.endRepairJob(P28, { status: 'done', outcome: 'ready' }, flake(P28));
+      else if (queuedLast(fake.productJobs(), P28)) fake.endProduct(P28, { status: 'failed', outcome: null, reason: 'exit code 1' });
+    }
+    expect(fake.repairRows().length).toBeGreaterThan(0);
+    expect(fake.mission().waitingOn ?? '').toContain('by hand');
+    const sent = builds().length;
+    expect(sent).toBeGreaterThan(1);
+
+    // The fix deployed: build 1's log is read, and it ended ready.
+    fake.rewriteProduct(P28, 1, { outcome: null });
+    await run();
+    expect(fake.events().filter((one) => one.kind === 'prd-joined').map((one) => one.prd)).toEqual([P28]);
+    expect(builds()).toHaveLength(sent);
+    expect(fake.mission().waitingOn ?? '').not.toContain('by hand');
+    expect(fake.mission().waitingOn ?? '').not.toContain('repairs');
   });
 });

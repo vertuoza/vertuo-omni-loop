@@ -284,8 +284,15 @@ Run it **before any fix**:
   framework). Under the first two, stop (stop rule 3): first look for the merged pull request that
   already fixed the bug (**Who fixed it**, below), then comment on the issue; a person decides. Under
   the third, move up a level, below.
-- **It cannot run in this session** (a harness or a service the session lacks): the evidence is the
-  sentence `Red not proven here — <why>; CI is the proof`, and the skill carries on.
+- **It cannot run in this session** (a harness or a service the session lacks): first run the
+  narrowest command the repository documents for one test or one file (its agent notes, such as
+  `AGENTS.md` or `CLAUDE.md`, the `testing` form, or a package script), from the directory it names.
+  A note that such tests "run in CI" is no reason when the same notes name that command. A browser
+  the command lacks is installed through the repository's own Playwright (`playwright install chromium`,
+  run with the repository's package runner), as `omni before-after` fetches its Chromium. Only when that
+  command cannot run is the evidence the sentence `Red not proven here — <why>; CI is the proof`, where
+  `<why>` names the command run and the harness its output says is missing (`chromium is not installed`,
+  `no .env`, `docker is not running`), never that the tests run in CI; and the skill carries on.
 
 **Move up to the smoke level.** Under the third reading, write the reproduction as one more case of
 what `commands.smoke` checks (the failing route added to the routes it loads, or the equivalent), then
@@ -687,7 +694,7 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    | `omni bug film`, `omni bug ci` or `omni proof push --kind` exits 2 (the pinned omni does not know them) | `the pinned omni is too old: run omni update` |
    | `omni bug film` exits 1 otherwise | its line |
    | `omni proof push` exits 1 (`off`, `no sign-in (omni signin)`, `unreachable`, `none`, `refused (…)`) | `proof push: <its line>` |
-   | at level C, red was not seen in this session (`Red not proven here`) | `red not proven here` |
+   | at level C, red was not seen in this session (`Red not proven here`) | `red not proven here — <why>`, the why step 7 wrote |
 
    **The Proved on line.** A produced proof says where it comes from, on one line under the GIF:
 

@@ -63,6 +63,7 @@ import { territoryOf } from 'omni-loop/kit/lib/mission/drop.ts';
 import { endedHalfway, halfwayEvent, resumeOf, resumeStep, resumeWords } from './resume.ts';
 import { approvalNext, approveLine, verdictWords, type Committee } from './committee.ts';
 import { answerEvents, answersNext, itemsOpen, type ItemCommittee, type OpenAt } from './answers.ts';
+import { endedReady, KIT_REFUSED } from './held.ts';
 import { NO_REPAIRS, ofRepository, repairEvents, repairingWords, repairNext, type RepairView, type SentAfter } from './repair.ts';
 import type { QaPosted } from 'omni-loop/kit/lib/qa/verdict.ts';
 import type { IssueNumber } from 'omni-loop/kit/lib/ids.ts';
@@ -223,7 +224,7 @@ export type PrdState =
  * What a run read of the PRDs' items at `alone` (PRD 2896 s10): the items open at the head of each PRD's feature pull request that
  * waits on answers, by PRD (a PRD not read is absent), and the item committees the mission sent.
  */
-export type AnswersView = { open: ReadonlyMap<PrdNumber, readonly OpenAt[]>; committees: readonly ItemCommittee[] };
+export type AnswersView = { open: ReadonlyMap<PrdNumber, readonly OpenAt[]>; committees: readonly ItemCommittee<PrdNumber>[] };
 
 /**
  * The committees a run read (PRD 2896 s9), and whether the mission is at `alone`, where a PRD not approved goes to its committee;
@@ -688,7 +689,7 @@ function answering(fact: PrdFacts, latest: Run, around: Around): PrdState {
     if (latest.run >= LAST_RUN) return { state: 'waits', on: 'answer', why: 'its questions are answered, and its run was sent again once already' };
     return gate(fact, latest.run + 1, latest.step, around);
   }
-  const next = answersNext(open, around.view.answers?.committees ?? []);
+  const next = answersNext(open, (around.view.answers?.committees ?? []).filter((one) => one.prd === fact.prd));
   if (next.send.length > 0 || next.deciding) return { state: 'answering', send: next.send };
   return { state: 'waits', on: 'answer', why: next.person.length > 0 ? next.person.join('; ') : null };
 }
@@ -1208,7 +1209,7 @@ export function eventsOf({
   /** The committees the mission sent (PRD 2896 s9), each with its decision once recorded. */
   committees?: readonly Committee[];
   /** The item committees the mission sent (PRD 2896 s10), each with its decision once recorded. */
-  asks?: readonly ItemCommittee[];
+  asks?: readonly ItemCommittee<PrdNumber>[];
   /** The mission's repairs (PRD 2980): each repair sent, its retro, its end and its Omni Loop bug report. */
   repairs?: RepairView;
   /** The QA pair as the run read it (PRD 3001): each fix's feature branch and landing. */
@@ -1235,8 +1236,8 @@ export function eventsOf({
 // ── Product PRDs (PRD omni-loop-21 s9b, item s7-05) ──────────────────────────────
 // A product PRD of the scope (`<key>-<n>`, or a row of a product roadmap `<key>-R<n>`, expanded by ./expand.ts) runs beside the
 // repository's PRDs, on the mission branch of every repository its plan names: held until its blockers joined, built once its approval
-// stands with `/omni:ultra-yolo <id> --base-of …` (no QA pair, no Reviewer: its target pull requests carry its gate), joined through
-// ./join.ts › joinProduct once its build ended Ready. A build that ended halfway or held is sent again as its next run, as a repository
+// stands with `/omni:ultra-yolo <id> --base-of …` (no QA pair: its target pull requests carry its gate), joined through
+// ./join.ts › joinProduct once its build ended Ready and the Reviewer passed each target pull request (bug #3404, `reviewNext`). A build that ended halfway or held is sent again as its next run, as a repository
 // PRD's step is (bug #3287): at `alone` while it ended halfway at most `mandate.resumes` times (the resume step, ./resume.ts), below it
 // and for a hold once (the table). A build its runner lost (bug #3330) is no failure: no skill the database resumes, it is sent again
 // as its next run, within the same cap at `alone` and once below it. Past that, or once it failed, it gets a repair as a repository PRD's step does (bug #3302,
@@ -1247,7 +1248,8 @@ export function eventsOf({
 export type ProductFact = { prd: ProductPrdId; approval: Approval; blockers: readonly MissionPrd[]; targets: readonly string[]; items?: OpenItems };
 
 /** One build the mission sent for a product PRD: its run, its job and its attempts, the job's first. */
-export type ProductRun = { prd: ProductPrdId; run: number; job: string; attempts: Attempt[] };
+/** A product PRD's build: its run, its job and the job's attempts, and when it was sent (bug #3369: the job's `queued_at`), absent when not read. */
+export type ProductRun = { prd: ProductPrdId; run: number; job: string; attempts: Attempt[]; sentAt?: string };
 
 /** Where a product PRD is: on the branch, held by its blockers, waiting for a person, its build to send or at work, or to join. */
 export type ProductState =
@@ -1259,7 +1261,9 @@ export type ProductState =
   | { state: 'ready'; run: ProductRun }
   /** Its build failed, was held twice or spent its resumes (bug #3302): its repair to send, or at work, saying so. */
   | { state: 'repairable'; k: number; failedJob: string; why: string }
-  | { state: 'repairing'; why: string };
+  | { state: 'repairing'; why: string }
+  /** Its build ended on its red gate at `alone` (bug #3363): the fleet's committee answers its high items, `send` those to send now. */
+  | { state: 'answering'; send: readonly string[]; why: string };
 
 /** The product PRD's latest build, the one with the highest run. */
 const latestProduct = (runs: readonly ProductRun[], prd: ProductPrdId): ProductRun | null =>
@@ -1354,15 +1358,30 @@ type ProductWhere = {
   repairs?: RepairView;
   scope?: ReadonlySet<MissionPrd>;
   early?: ReadonlySet<string>;
+  /** Bug #3371: the PRDs outside the scope whose merged work GitHub shows on the mission branch (./join.ts › landed). */
+  landed?: ReadonlySet<MissionPrd>;
+  /** Bug #3363: whether the mission runs at `alone`, and the item committees it sent for its product PRDs, each with its decision. */
+  answers?: RedGateAt;
 };
+
+/** What a product PRD's red gate is read against (bug #3363): the mission at `alone` or not, and the item committees it sent. */
+type RedGateAt = { alone: boolean; asks: readonly ItemCommittee[] };
+
+
+/** What a product PRD's ended build is read against (bug #3345): the PRDs done, the scope, the builds sent early, those landed (bug #3371). */
+type HeldAt = { done: ReadonlySet<MissionPrd>; scope: ReadonlySet<MissionPrd> | undefined; early: ReadonlySet<string>; landed: ReadonlySet<MissionPrd> };
 
 /**
  * Where a product PRD's ended build waits on other PRDs (bug #3345), or null: blocked while a PRD of the scope its spec, its roadmap
  * or its held line names is not on the branch, so it is neither sent again nor repaired; sent again as its next run once they all are,
  * when it was sent before one joined (none of its ends counts); waiting for a person when it was held on a PRD outside the scope that
  * is not on the branch. A build that ended Ready, or failed after its blockers joined, is read as before.
+ *
+ * Bug #3371: a PRD outside the scope whose merged work is on the mission branch (`landed`: an earlier mission's pull request merged it
+ * into the default branch the mission branch was cut from) is on the branch: a build held only on such PRDs is sent again as its next
+ * run, the first time; a second build held so is read as any build held twice (BR-PRODUCT-139), never as waiting for the PRD.
  */
-function heldBuild(fact: ProductFact, latest: ProductRun, last: Attempt, { done, scope, early }: { done: ReadonlySet<MissionPrd>; scope: ReadonlySet<MissionPrd> | undefined; early: ReadonlySet<string> }): ProductState | null {
+function heldBuild(fact: ProductFact, own: readonly ProductRun[], latest: ProductRun, last: Attempt, { done, scope, early, landed }: HeldAt): ProductState | null {
   const end = endOf(last);
   if (end === 'ready') return null;
   const inScope = (prd: MissionPrd): boolean => scope === undefined || scope.has(prd);
@@ -1370,25 +1389,85 @@ function heldBuild(fact: ProductFact, latest: ProductRun, last: Attempt, { done,
   const by = [...new Set([...fact.blockers, ...named])].filter((one) => one !== fact.prd && inScope(one) && !done.has(one));
   if (by.length > 0) return { state: 'blocked', by };
   if (early.has(latest.job)) return end === 'failed' ? null : { state: 'startable', run: latest.run + 1 };
-  const outside = named.filter((one) => !inScope(one) && !done.has(one));
+  return heldOutside(fact, own, latest, end, named.filter((one) => !inScope(one) && !done.has(one)), landed);
+}
+
+/**
+ * Where a build held on PRDs outside the scope (`outside`) is, or null for none: waiting for a person on those not on the branch;
+ * sent again as its next run, the first time, when every one is (`landed`, bug #3371); else read as any other end.
+ */
+function heldOutside(fact: ProductFact, own: readonly ProductRun[], latest: ProductRun, end: JobEnd | null, outside: readonly MissionPrd[], landed: ReadonlySet<MissionPrd>): ProductState | null {
   if (outside.length === 0) return null;
-  const names = outside.map((one) => `PRD ${String(one)}`).join(', ');
+  const off = outside.filter((one) => !landed.has(one));
+  if (off.length === 0) return heldOnLanded(own, landed) > 1 || end === 'failed' ? null : { state: 'startable', run: latest.run + 1 };
+  const names = off.map((one) => `PRD ${String(one)}`).join(', ');
   return { state: 'waits', why: `PRD ${fact.prd}: its build waits on ${names}, outside the mission's scope and not on its branch: merge it, or add it to the scope` };
 }
+
+/** How many of a PRD's builds ended held on a PRD of `landed` (bug #3371). */
+const heldOnLanded = (own: readonly ProductRun[], landed: ReadonlySet<MissionPrd>): number =>
+  own.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).some((prd) => landed.has(prd))).length;
 
 /**
  * Where a product PRD's build that ended on its red gate is (bug #3345), or null for any other end: never a failure, so neither sent
  * again nor repaired while a high or human-action item of its page is open, waiting for its answer, saying which; sent again as its next
- * run once none is, its gate read again there. The fleet's committee answers a repository PRD's items only, so a person answers these.
+ * run once none is, its gate read again there.
+ *
+ * Bug #3363: at `alone`, each open high item goes to the fleet's committee (`answering`), as a repository PRD's does (./answers.ts); one
+ * it carried or deferred counts as answered for the mission branch only (BR-PRODUCT-145), and stays open on the page for a person. A
+ * person is asked only for what the committee sent to one, a human-action item, or an item that does not read. Once the fleet answered,
+ * the build goes again once: a second red gate after that waits for a person. Bug #3369: only a build sent after the fleet's latest
+ * answer counts as that second red gate; one that ended red before the committee answered counts for nothing.
  */
-function redGate(fact: ProductFact, latest: ProductRun, last: Attempt): ProductState | null {
+function redGate(fact: ProductFact, own: readonly ProductRun[], latest: ProductRun, last: Attempt, { alone, asks }: RedGateAt): ProductState | null {
   if (last.gateRed !== true || endOf(last) === 'ready') return null;
   const items = fact.items;
   if (items !== undefined && 'notRead' in items) return { state: 'waits', why: `PRD ${fact.prd}: its gate is red, and its items do not read: ${items.notRead}` };
-  const open = (items?.open ?? []).filter(({ rank }) => rank === null || rank === 'high' || rank === 'human-action');
-  if (open.length === 0) return { state: 'startable', run: latest.run + 1 };
+  const mine = asks.filter((one) => one.prd === fact.prd);
+  const answered = fleetAnswered(mine);
+  const open = stillOpenOf(items?.open ?? [], answered);
+  return open.length === 0 ? redCleared(fact.prd, own, latest, answeredSince(mine)) : redOpen(fact.prd, open, alone ? mine : null);
+}
+
+/** A red gate with items open (`open`): below `alone` (`asks` null) a person answers them; at it, the fleet's committee (bug #3363). */
+function redOpen(prd: ProductPrdId, open: readonly OpenAt[], asks: readonly ItemCommittee[] | null): ProductState {
   const ids = open.map(({ id }) => id ?? 'an item that does not read').join(', ');
-  return { state: 'waits', why: `PRD ${fact.prd}: its gate is red on ${open.length === 1 ? '1 open item' : `${String(open.length)} open items`} (${ids}): answer them on its page, and the mission builds it again` };
+  const red = `PRD ${prd}: its gate is red on ${open.length === 1 ? '1 open item' : `${String(open.length)} open items`} (${ids})`;
+  if (asks === null) return { state: 'waits', why: `${red}: answer them on its page, and the mission builds it again` };
+  const next = answersNext(open, asks);
+  if (next.send.length > 0 || next.deciding) return { state: 'answering', send: next.send, why: `${red}: the fleet's committee answers them for the mission branch` };
+  return { state: 'waits', why: `${red}: ${next.person.join('; ')}, and the mission builds it again once they are answered` };
+}
+
+/** The items the fleet's committee carried or deferred (bug #3363): answered for the mission branch only. */
+const fleetAnswered = (asks: readonly ItemCommittee[]): Set<string> => new Set(asks.filter((one) => one.decision !== null && one.decision.outcome !== 'escalated').map((one) => one.item));
+
+/** The open high, human-action and unreadable items of `open`, a high one the fleet answered (`answered`) counted answered. */
+const stillOpenOf = (open: readonly OpenAt[], answered: ReadonlySet<string>): OpenAt[] =>
+  open.filter(({ id, rank }) => (rank === null || rank === 'high' || rank === 'human-action') && !(rank === 'high' && id !== null && answered.has(id)));
+
+/**
+ * When the fleet's latest answered committee of a PRD (`asks`) was sent (bug #3369): null when the fleet answered none, undefined when
+ * a time does not read. No build is sent while a committee decides, so a build sent after it was sent after the fleet answered.
+ */
+function answeredSince(asks: readonly ItemCommittee[]): number | undefined | null {
+  const sent = asks.filter((one) => one.decision !== null && one.decision.outcome !== 'escalated').map((one) => (one.sentAt === undefined ? Number.NaN : Date.parse(one.sentAt)));
+  if (sent.length === 0) return null;
+  return sent.some(Number.isNaN) ? undefined : Math.max(...sent);
+}
+
+/** The most builds of a product PRD that end on its red gate once the fleet answered some of its items, when the times do not read. */
+const FLEET_RED_MAX = 2;
+
+/**
+ * A red gate none of whose items is open any more: built again, once only after the fleet answered some (`since`, when its latest
+ * answered committee was sent; undefined when that does not read, null when the fleet answered none). Bug #3369: a build that ended
+ * red before then counts for nothing; one sent after it, ending red again, waits for a person. Times that do not read count every red.
+ */
+function redCleared(prd: ProductPrdId, own: readonly ProductRun[], latest: ProductRun, since: number | undefined | null): ProductState {
+  const reds = own.filter((one) => one.attempts.at(-1)?.gateRed === true && (typeof since !== 'number' || one.sentAt === undefined || Date.parse(one.sentAt) > since)).length;
+  if (since !== null && reds >= (since === undefined ? FLEET_RED_MAX : 1)) return { state: 'waits', why: `PRD ${prd}: its gate stayed red once the fleet answered its items, and its build was sent again once already` };
+  return { state: 'startable', run: latest.run + 1 };
 }
 
 /**
@@ -1396,21 +1475,87 @@ function redGate(fact: ProductFact, latest: ProductRun, last: Attempt): ProductS
  * on the branch or merged (`done`), then waiting for its approval, its build to send, at work, or ready to join. A build that ended
  * while what it waits on was off the branch is held too (bug #3345, `heldBuild`), and the ends of builds sent before then count none.
  */
-export function productStateOf(fact: ProductFact, runs: readonly ProductRun[], { joined, done, branch, resumes = null, repairs = NO_REPAIRS, scope, early = new Set() }: ProductWhere): ProductState {
+export function productStateOf(fact: ProductFact, runs: readonly ProductRun[], { joined, done, branch, resumes = null, repairs = NO_REPAIRS, scope, early = new Set(), landed = new Set(), answers = { alone: false, asks: [] } }: ProductWhere): ProductState {
   if (joined.has(fact.prd)) return { state: 'joined' };
   const own = runs.filter((one) => one.prd === fact.prd);
   const latest = latestProduct(own, fact.prd);
   const last = latest?.attempts.at(-1);
   if (latest !== null && last !== undefined) {
     if (endOf(last) === null) return { state: 'running' };
+    // Bug #3373: a build that ended ready joins, whatever the builds sent after it ended on.
+    const ready = own.find(endedReady);
+    if (ready !== undefined) return { state: 'ready', run: ready };
     // A build sent early, or one that ended on its red gate, is no failure and no stop mid-way: its end counts none.
     const counted = own.filter((one) => one === latest || (!early.has(one.job) && one.attempts.at(-1)?.gateRed !== true));
-    return heldBuild(fact, latest, last, { done, scope, early }) ?? redGate(fact, latest, last) ?? productEnded(fact, counted, last, { resumes, repairs });
+    return heldBuild(fact, own, latest, last, { done, scope, early, landed }) ?? redGate(fact, own, latest, last, answers) ?? productEnded(fact, counted, last, { resumes, repairs });
   }
   const by = fact.blockers.filter((one) => !done.has(one));
   if (by.length > 0) return { state: 'blocked', by };
   if (fact.approval !== 'standing') return { state: 'waits', why: `PRD ${fact.prd}: ${fact.approval === 'voided' ? 'approve it again' : 'approve it'} on its page (${branch})` };
   return { state: 'startable', run: 1 };
+}
+
+/** A product PRD's steps after its build (bug #3404): the Reviewer's round 1, the fix of its findings, and its round 2. */
+export type ReviewStep = Extract<Step, 'review:1' | 'fix:1' | 'review:2'>;
+
+/** A Reviewer step or fix the mission sent for a product PRD, under the run of its build that ended ready: its fresh job's number, its job and attempts. */
+export type ProductStepRun = { prd: ProductPrdId; run: number; step: ReviewStep; resume: number; job: string; attempts: Attempt[] };
+
+/** What a product PRD the merge gate holds for the Reviewer does next: a step to send, one at work, or what it waits on (null: only the gate's words). */
+export type ReviewNext = { next: 'send'; step: ReviewStep; resume: number } | { next: 'running' } | { next: 'waits'; why: string | null };
+
+/** `round 1 of the Reviewer`, `the fix of the Reviewer's findings`, `round 2 of the Reviewer`. */
+const reviewStepWords = (step: ReviewStep): string => (step === 'fix:1' ? "the fix of the Reviewer's findings" : `round ${step === 'review:1' ? '1' : '2'} of the Reviewer`);
+
+/** Where each Reviewer step goes on each end it hands off on, as a repository PRD's (PRD 2871): the step to send, a person, or the gate's words. */
+const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
+  'review:1 changes': 'fix:1',
+  'review:1 ready': 'gate',
+  'fix:1 review': 'review:2',
+  'fix:1 ready': 'review:2',
+  'review:2 changes': 'decide',
+  'review:2 ready': 'gate',
+};
+
+/**
+ * Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. Bug #3427: a pass the head moved past since
+ * (`stale`, the fleet merged the mission branch in) sends round 2 after round 1, which reviews what changed; after round 2 a person.
+ */
+function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, stale: boolean): ReviewNext | null {
+  const to = HANDED_OFF[`${step} ${end}`];
+  if (to === undefined) return null;
+  if (to === 'gate' && stale) {
+    if (step === 'review:1') return { next: 'send', step: 'review:2', resume: 0 };
+    return { next: 'waits', why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
+  }
+  if (to === 'gate') return { next: 'waits', why: null };
+  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  return { next: 'send', step: to, resume: 0 };
+}
+
+/**
+ * What product PRD `prd`, its build of run `run` ended ready, does while the merge gate lacks the Reviewer's pass on a target pull
+ * request (bug #3404): the Reviewer's round 1 (`/omni:review <key>-<n>`) once none was sent, the fix of its findings after it, then
+ * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings, and there is no round
+ * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why; one that
+ * last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass
+ * the gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427). No new
+ * build and no repair: the build's ready end stands.
+ */
+export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[], stale = false): ReviewNext {
+  const latest = steps
+    .filter((one) => one.prd === prd && one.run === run)
+    .reduce<ProductStepRun | null>((last, one) => (last === null || stepRank(one.step) > stepRank(last.step) || (one.step === last.step && one.resume > last.resume) ? one : last), null);
+  if (latest === null) return { next: 'send', step: 'review:1', resume: 0 };
+  const last = latest.attempts.at(-1);
+  const end = last === undefined ? null : endOf(last);
+  if (end === null) return { next: 'running' };
+  const handed = reviewHandedOff(prd, latest.step, end, stale);
+  if (handed !== null) return handed;
+  // Bug #3410: a stop on the kit's refusal of an `omni` command is cured by a resend on the job's own kit: it goes once more.
+  const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
+  if (end !== 'cancelled' && latest.resume + 1 < sends) return { next: 'send', step: latest.step, resume: latest.resume + 1 };
+  return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 
 /** What the product PRDs left for the mission: whether one is not on the branch yet, one moved or is at work, and what they wait on. */

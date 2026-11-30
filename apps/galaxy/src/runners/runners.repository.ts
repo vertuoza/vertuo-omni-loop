@@ -98,6 +98,8 @@ const JobRow = z.object({
   waits: z.number().int().min(0).max(6).catch(0).optional(),
   queued_at: z.string(),
   claimed_at: z.string().nullable(),
+  /** The lead job a child job belongs to (PRD omni-loop-36 s4); null for every other job, and one out of shape reads as none. */
+  parent_job_id: z.string().nullable().catch(null).optional(),
   running_at: z.string().nullable(),
   ended_at: z.string().nullable(),
 });
@@ -108,7 +110,7 @@ const RUNNER_COLUMNS = 'id, workspace_id, owner, name, fleet, slots, repos, vers
 /** A mission's mandate, as far as a runner's job reads it: its level, none for a mission made before PRD 2896. */
 const MissionMandateRow = z.object({ mandate: z.object({ level: z.string().optional() }).loose() });
 
-const JOB_COLUMNS = 'id, workspace_id, line, repo, to_runner, to_fleet, sent_by, sent_by_app, sent_by_key, status, runner_id, cancel_requested, log_tail, pr_url, exit_code, reason, tokens, parts, released, release_error, outcome, fixed_by, prs, follow_ups, acting_for, notify_url, cancelled_by_key, cancelled_for, slices_merged, slices_total, mission_id, mission_key, continues, resumes, attempt, resume_after, limited_until, waits, queued_at, claimed_at, running_at, ended_at';
+const JOB_COLUMNS = 'id, workspace_id, line, repo, to_runner, to_fleet, sent_by, sent_by_app, sent_by_key, status, runner_id, cancel_requested, log_tail, pr_url, exit_code, reason, tokens, parts, released, release_error, outcome, fixed_by, prs, follow_ups, acting_for, notify_url, cancelled_by_key, cancelled_for, slices_merged, slices_total, mission_id, mission_key, continues, resumes, attempt, resume_after, limited_until, waits, queued_at, claimed_at, running_at, ended_at, parent_job_id';
 
 /** A job's questions (PRD 2255), as runner_job_questions holds a row: open while `closed_at` is null; closed
  * with answers it was answered, without them dismissed. */
@@ -195,7 +197,11 @@ const SAMPLE_COLUMNS = 'runner_id, workspace_id, at, cpu, mem_used, mem_total, d
 export type NewRunner = { workspaceId: string; owner: string; name: string; slots: number; repos: string[]; version: string; seenAt: string; githubApp: boolean };
 
 /** A new job's columns. */
-export type NewJob = { workspaceId: string; line: string; repo: string; toRunner: string | null; toFleet: string | null; sentBy: string; sentByKey: string | null };
+export type NewJob = {
+  workspaceId: string; line: string; repo: string; toRunner: string | null; toFleet: string | null; sentBy: string; sentByKey: string | null;
+  /** The lead job of a child job (PRD omni-loop-36 s4), stored only when given. */
+  parentJobId?: string | undefined;
+};
 
 /** What a key's start adds to a new job (PRD 2425 s8): whom it said it acts for and the link its changes are pinged to, each written only when given. */
 export type KeyStart = { actingFor?: string | undefined; notifyUrl?: string | undefined };
@@ -438,6 +444,7 @@ export function runnersRepository(db: RunnersDb) {
         sent_by_key: job.sentByKey,
         ...(job.actingFor === undefined ? {} : { acting_for: job.actingFor }),
         ...(job.notifyUrl === undefined ? {} : { notify_url: job.notifyUrl }),
+        ...(job.parentJobId === undefined ? {} : { parent_job_id: job.parentJobId }),
       }).select(JOB_COLUMNS).single(), JobRow, 'runner_jobs'),
 
     /** Queues the job a key relaunches (PRD 2425 s7): a new job that carries the first on, with whom the key said it acted for and the

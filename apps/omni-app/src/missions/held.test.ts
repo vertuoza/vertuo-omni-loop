@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePrd, parseProductPrdId } from 'omni-loop/kit/lib/ids.ts';
-import { gateRedOf, heldBuildsOf, heldOnOf, specBlockersOf, withoutHeld } from './held.ts';
+import { endedOf, gateRedOf, heldBuildsOf, heldOnOf, specBlockersOf, stepEndedOf, withoutHeld } from './held.ts';
 import { NO_REPAIRS, type RepairRow } from './repair.ts';
 
 // Bug #3345: what a product PRD's build waits on, read from what its build ended on and from its spec, and which builds were sent
@@ -78,6 +78,20 @@ describe('heldBuildsOf: the builds sent before a PRD they wait on joined the mis
   });
 });
 
+describe('heldBuildsOf: the builds sent after a build of their PRD ended ready (bug #3373)', () => {
+  const build = (run: number, outcome: string | null, status: 'done' | 'failed' = 'done') => ({ prd: P28, run, job: `b${String(run)}`, attempts: [{ id: `b${String(run)}`, status, outcome, reason: null, prUrl: null }] });
+  const at = { blockers: new Map<typeof P28, (typeof P28)[]>(), scope: new Set([P28]), done: new Set<typeof P28>() };
+
+  it('names every build of the PRD from its first ready end on, and none before it', () => {
+    const runs = [build(4, 'stopped'), build(5, 'ready'), build(6, 'stopped'), build(7, null, 'failed'), build(8, 'ready')];
+    expect([...heldBuildsOf(runs, [], at).held]).toEqual(['b5', 'b6', 'b7', 'b8']);
+  });
+
+  it('names none when no build ended ready', () => {
+    expect([...heldBuildsOf([build(1, 'stopped'), build(2, null, 'failed')], [], at).held]).toEqual([]);
+  });
+});
+
 describe('heldBuildsOf and withoutHeld: a held build\'s repairs count none', () => {
   it('names a build that ended on a held line as held, even sent after its blocker joined', () => {
     const one = { prd: P31, run: 2, job: 'b31-2', attempts: [{ id: 'b31-2', status: 'done' as const, outcome: null, reason: null, prUrl: null, heldOn: [P27] }] };
@@ -110,5 +124,53 @@ describe('gateRedOf: a build that ended on its red gate', () => {
     expect(gateRedOf(ended('/omni:ultra-yolo-fix omni-loop-30'), P28)).toBe(false);
     expect(gateRedOf('/omni:ultra-yolo-fix omni-loop-28\nthen I stopped', P28)).toBe(false);
     expect(gateRedOf('', P28)).toBe(false);
+  });
+});
+
+// Bug #3373: /omni:ultra-yolo ends a build that marked its target PRs ready on `/omni:mega-pr-care <id>`, and the runner sets no result
+// word for an ultra-yolo job. The mission read that build as one that stopped mid-way and sent it again.
+describe('endedOf: a build that ended ready on its hand-off', () => {
+  const done = { id: 'job-5', status: 'done', outcome: null, reason: null, prUrl: null } as const;
+  const ended = (last: string) => `20:31:02 Nothing is left held or stuck.\n20:31:02 \n20:31:02 ${last}\nSessionEnd hook [node "x" heartbeat --end || true] failed: Hook cancelled`;
+
+  it('reads ready when the last line is /omni:mega-pr-care <id>, with or without backticks', () => {
+    expect(endedOf(done, ended('/omni:mega-pr-care omni-loop-28'), P28)).toMatchObject({ outcome: 'ready' });
+    expect(endedOf(done, ended('`/omni:mega-pr-care omni-loop-28`'), P28)).toMatchObject({ outcome: 'ready' });
+  });
+
+  it('reads no result word for another PRD, another last line, or an earlier hand-off', () => {
+    expect(endedOf(done, ended('/omni:mega-pr-care omni-loop-30'), P28).outcome).toBeNull();
+    expect(endedOf(done, ended('/omni:ultra-yolo omni-loop-28'), P28).outcome).toBeNull();
+    expect(endedOf(done, '/omni:mega-pr-care omni-loop-28\nthen I stopped', P28).outcome).toBeNull();
+    expect(endedOf(done, ended('/omni:ultra-yolo-fix omni-loop-28'), P28)).toMatchObject({ outcome: null, gateRed: true });
+  });
+});
+
+// Bug #3404: a product PRD's Reviewer step and the fix between its rounds end on their hand-off line, and the runner sets no result
+// word for either: the mission reads it from the last line, as it reads a build's.
+describe("stepEndedOf: a product PRD's Reviewer step or fix, by its hand-off", () => {
+  const done = { id: 'job-6', status: 'done', outcome: null, reason: null, prUrl: null } as const;
+  const ended = (last: string) => `20:31:02 Round 1 posted.\n20:31:02 ${last}\nSessionEnd hook [node "x" heartbeat --end || true] failed: Hook cancelled`;
+
+  it('reads a pass, the findings and the fix handed back from the last line', () => {
+    expect(stepEndedOf(done, ended('/omni:mega-pr-care omni-loop-28'), P28).outcome).toBe('ready');
+    expect(stepEndedOf(done, ended('`/omni:ultra-yolo-fix omni-loop-28 --for-review`'), P28).outcome).toBe('changes');
+    expect(stepEndedOf(done, ended('/omni:review omni-loop-28'), P28).outcome).toBe('review');
+  });
+
+  it('reads no result word for another PRD, a red gate, a stop line or an earlier hand-off', () => {
+    expect(stepEndedOf(done, ended('/omni:review omni-loop-30'), P28).outcome).toBeNull();
+    expect(stepEndedOf(done, ended('/omni:ultra-yolo-fix omni-loop-28'), P28).outcome).toBeNull();
+    expect(stepEndedOf(done, ended('review: PRD omni-loop-28 has no open target PR'), P28).outcome).toBeNull();
+    expect(stepEndedOf(done, '/omni:review omni-loop-28\nthen I stopped', P28).outcome).toBeNull();
+  });
+
+  // Bug #3410: the runner writes `PR: <link>` after a hand-off that names a pull request, and a Reviewer that ran an older kit ended
+  // on that kit's refusal, which a resend on the job's own kit cures.
+  it("reads the hand-off before the runner's own PR line, and a stop on an omni command's refusal as the kit's", () => {
+    expect(stepEndedOf(done, `${ended('/omni:mega-pr-care omni-loop-28')}\nPR: https://github.com/acme/widgets/pull/12`, P28).outcome).toBe('ready');
+    expect(stepEndedOf(done, ended('review: `omni review post` refused the product id omni-loop-28 on this kit; update the kit and send the Reviewer again'), P28).outcome).toBe('kit-refused');
+    expect(stepEndedOf(done, ended('review: omni review post refused product PRD id omni-loop-28 (kit too old)'), P28).outcome).toBe('kit-refused');
+    expect(stepEndedOf(done, ended('review: GitHub refused the review: HTTP 422'), P28).outcome).toBeNull();
   });
 });

@@ -4,8 +4,10 @@
 //
 //   the checks     every check run and commit status on the head is green. Each check is the latest run of its name that
 //                  decided: a run skipped by a draft's push is passed over for the one the ready pull request ran. A check
-//                  still queued or running is `not finished`; one that ended neutral, skipped or cancelled is `not judged`,
-//                  with its reason, never a pass (BL-GATE-1); no check at all on the head holds it too
+//                  whose runs all ended skipped or neutral is left out, as the ready check does (kit/lib/ready/checks.ts):
+//                  a pull request skips jobs on purpose, and a left-out check is never counted a pass (BL-GATE-1). A check
+//                  still queued or running is `not finished`; one that ended cancelled is `not judged`, with its reason,
+//                  never a pass; no check at all on the head, or only left-out ones (#3392), holds it too
 //   the Reviewer   its latest review carrying the marker `/omni:review` posts (PRD 2871) says `pass`, on the head itself
 //   the outbox     no open item ranked high or human-action at the head; an item that cannot be read holds it as one would.
 //                  A high item the fleet's committee carried or deferred counts as answered, here only (PRD omni-loop-21 s8,
@@ -60,8 +62,10 @@ export type PullRead = {
 export type Gate = { decision: 'joined' } | { decision: 'merge' } | { decision: 'waits'; lacks: string[] };
 
 const PASSED = 'success';
+/** The job did not run, or took no side: left out, never a pass (BL-GATE-1). A pull request skips jobs on purpose (#3392). */
+const SKIPS_JUDGING = new Set(['neutral', 'skipped']);
 /** Ended without deciding: never a pass (BL-GATE-1). */
-const UNDECIDED = new Set(['neutral', 'skipped', 'cancelled']);
+const UNDECIDED = new Set(['cancelled']);
 
 /** A check run's state, once it is the one its name is judged by. */
 function runVerdict(run: CheckRun): CheckVerdict {
@@ -77,8 +81,11 @@ function judgedRun(runs: readonly CheckRun[]): CheckRun | undefined {
   const latestFirst = [...runs].sort((a, b) => b.id - a.id);
   const latest = latestFirst[0];
   if (latest === undefined || latest.status !== 'completed') return latest;
-  return latestFirst.find((run) => run.status === 'completed' && run.conclusion !== 'skipped') ?? latest;
+  return latestFirst.find((run) => run.status === 'completed' && !SKIPS_JUDGING.has(run.conclusion ?? '')) ?? latest;
 }
+
+/** Whether a run is left out of the gate: it completed skipped or neutral. */
+const isSkipped = (run: CheckRun): boolean => run.status === 'completed' && SKIPS_JUDGING.has(run.conclusion ?? '');
 
 /** A commit status's state: success passes, pending is not finished, anything else fails. */
 function statusVerdict(status: CommitStatus): CheckVerdict {
@@ -87,20 +94,23 @@ function statusVerdict(status: CommitStatus): CheckVerdict {
   return { name: status.context, state: 'fail', why: status.description ?? status.state };
 }
 
-/** Every check of the head, one per name, in name order: its check runs, then its commit statuses. */
+/** Every check of the head, one per name, in name order: its check runs (a check that only skipped or ended neutral left out), then its commit statuses. */
 export function checksOf(runs: readonly CheckRun[], statuses: readonly CommitStatus[]): CheckVerdict[] {
   const byName = new Map<string, CheckRun[]>();
   for (const run of runs) byName.set(run.name, [...(byName.get(run.name) ?? []), run]);
   const judged = [...byName.values()].flatMap((named) => {
     const run = judgedRun(named);
-    return run === undefined ? [] : [runVerdict(run)];
+    return run === undefined || isSkipped(run) ? [] : [runVerdict(run)];
   });
   return [...judged, ...statuses.map(statusVerdict)].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
+/** Why no check judges the head: none ran, or only left-out ones did (#3392). */
+export const noCheckWords = (runs: readonly CheckRun[]): string => (runs.length === 0 ? 'no check has run on its head' : 'no check that decides has run on its head');
+
 /** What the checks lack, in words; none when every one passed. */
-function checkLacks(checks: readonly CheckVerdict[]): string[] {
-  if (checks.length === 0) return ['no check has run on its head'];
+function checkLacks(checks: readonly CheckVerdict[], runs: readonly CheckRun[]): string[] {
+  if (checks.length === 0) return [noCheckWords(runs)];
   return checks.flatMap(({ name, state, why }) => {
     if (state === 'fail') return [`${name} failed`];
     if (state === 'not-judged') return [`${name} not judged: ${why ?? 'it ended without deciding'}`];
@@ -119,11 +129,17 @@ export function latestVerdict(reviews: readonly ListedReview[]): { round: number
 }
 
 /** What the Reviewer's verdict lacks, in words; none when it passed the head. */
-function reviewLacks(reviews: readonly ListedReview[], head: string): string[] {
+export function reviewLacks(reviews: readonly ListedReview[], head: string): string[] {
   const latest = latestVerdict(reviews);
   if (latest === null) return ['the Reviewer has not reviewed it'];
   if (latest.verdict !== 'pass') return [`the Reviewer asked for changes in round ${String(latest.round)}`];
   return latest.commit === head ? [] : ['the Reviewer passed an older commit, not its head'];
+}
+
+/** Whether the Reviewer's latest verdict is a pass on a commit before `head` (bug #3427: the fleet merged the mission branch in since). */
+export function passedOlder(reviews: readonly ListedReview[], head: string): boolean {
+  const latest = latestVerdict(reviews);
+  return latest?.verdict === 'pass' && latest.commit !== head;
 }
 
 /** `1 high item`, `2 high items`. */
@@ -166,7 +182,7 @@ export function judge(pull: PullRead, branch: string, answered: ReadonlySet<stri
   if (pull.state !== 'open') return { decision: 'waits', lacks: [`${pr} is closed`] };
   const lacks = [
     ...(pull.draft ? [`${pr} is a draft`] : []),
-    ...checkLacks(checksOf(pull.runs, pull.statuses)),
+    ...checkLacks(checksOf(pull.runs, pull.statuses), pull.runs),
     ...reviewLacks(pull.reviews, pull.head),
     ...itemLacks(pull.items, answered),
   ];

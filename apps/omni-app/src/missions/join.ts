@@ -10,7 +10,9 @@
 //   merge   `PUT …/pulls/{n}/merge`, squash, its commit titled as the pull request (`<title> (#<n>)`, the repository's
 //           squash title), pinned to the head the gate judged: a push since then makes GitHub refuse it. A refusal (not
 //           mergeable, the head moved, a conflict) is an answer, never a throw: the PRD waits, and the next run reads again.
-//           A base that is the default branch is refused before any request (N-PRODUCT-15)
+//           A base that is the default branch is refused before any request (N-PRODUCT-15). A refusal for the pull request's
+//           conflicts with its base says so (bug #3427): the supervisor sends a product PRD's to the fleet
+//   moved   when a mission branch's head was committed (bug #3427): the fleet resolves a conflict with it once per head
 //   product a product PRD (PRD omni-loop-21 s7) joins each repository's mission branch: every target pull request read and judged,
 //           its outbox the product PRD's items as the server holds them, then each merged only once every one passes
 //
@@ -27,7 +29,8 @@ import { messageOf, RefSchema, statusOf, type GitHubClient } from '../outbox-che
 import { readBaseConfig } from '../outbox-check/github.ts';
 import { paginate, PER_PAGE } from '../retro/github.ts';
 import { snapshot } from '../snapshot/snapshot.ts';
-import { judge, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
+import { landedIn, saysPartOf, type LandedReads, type MergedPull } from 'omni-loop/kit/lib/ultra/landed.ts';
+import { judge, passedOlder, reviewLacks, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
 
 /**
  * Where a pull request is: the installation, the repository (`owner/name`), the PRD and its pull request. A stuck repair's fix whose
@@ -35,8 +38,8 @@ import { judge, type CheckRun, type CommitStatus, type Gate, type OpenItems, typ
  */
 export type PullAt = { installation: number; repo: string; prd: PrdNumber | null; pr: PrNumber };
 
-/** What a merge did: merged, or why GitHub refused it. */
-export type Merged = { ok: true } | { ok: false; why: string };
+/** What a merge did: merged, or why GitHub refused it; `conflict` when it refused it for the pull request's conflicts with its base (bug #3427). */
+export type Merged = { ok: true } | { ok: false; why: string; conflict?: true };
 
 /** The checks on a mission branch's head: its sha, every check run and commit status. */
 export type BranchChecks = { head: string; runs: readonly CheckRun[]; statuses: readonly CommitStatus[] };
@@ -52,13 +55,40 @@ export type MissionJoins = {
    * body says `Part of <id>`, as /omni:ultra-yolo opens them, in order. A GitHub that cannot say leaves it out: no product PRD joins.
    */
   targets?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<TargetPull[]>;
+  /**
+   * Whether product PRD `prd`'s merged work is on `branch` in one of `repos` (bug #3371, omni-loop/kit/lib/ultra/landed.ts): a
+   * merged pull request saying `Part of <prd>`, or the pull request that merged its base onward, has its merge commit on the branch. A
+   * GitHub that cannot say leaves it out: the PRD is read as not on the branch.
+   */
+  landed?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<boolean>;
+  /**
+   * When `branch` in `repo` last moved: its head commit's time (bug #3427), so the fleet resolves a target pull request's conflict with it
+   * once per head. A GitHub that cannot say leaves it out: once ever.
+   */
+  movedAt?: (at: { installation: number; repo: string; branch: string }) => Promise<string | null>;
 };
 
-/** `GET /repos/{owner}/{repo}/pulls`: a product PRD's target pull requests, read by their body's `Part of <id>` (PRD omni-loop-21 s9b). */
+/** `GET /repos/{owner}/{repo}/pulls`: a product PRD's target pull requests, read by their body's `Part of <id>` line, alone or followed by
+ * ` · <page link>` as /omni:ultra-yolo writes it (`saysPartOf`; PRD omni-loop-21 s9b, bug #3383). */
 const TargetPullsSchema = z.array(z.looseObject({ number: z.number().int().positive(), body: z.string().nullish() }));
 
-/** Whether a pull request's body says it is part of product PRD `prd`: a `Part of <id>` line. */
-const partOf = (body: string | null | undefined, prd: ProductPrdId): boolean => (body ?? '').split('\n').some((line) => line.trim() === `Part of ${prd}`);
+/** `GET /search/issues`: the merged pull requests a search finds, read by number (bug #3371). */
+const FoundSchema = z.looseObject({ items: z.array(z.looseObject({ number: z.number().int().positive() })) });
+
+/** `GET /repos/{owner}/{repo}/pulls…`: a pull request as omni-loop/kit/lib/ultra/landed.ts reads it, merged or not. */
+const MergedSchema = z.looseObject({
+  number: z.number().int().positive(),
+  body: z.string().nullish(),
+  merged_at: z.string().nullish(),
+  merge_commit_sha: z.string().nullish(),
+  base: z.looseObject({ ref: z.string() }),
+  head: z.looseObject({ ref: z.string() }),
+});
+type Listed = z.infer<typeof MergedSchema>;
+
+/** A pull request as a merged one, or null while it is not merged. */
+const mergedOf = (one: Listed): MergedPull | null =>
+  one.merged_at == null || one.merge_commit_sha == null ? null : { number: one.number, base: one.base.ref, head: one.head.ref, merge: one.merge_commit_sha };
 
 /** `GET /repos/{owner}/{repo}/pulls/{pull_number}`: the fields the gate reads. */
 const PullSchema = z.looseObject({
@@ -87,6 +117,12 @@ const ReviewsSchema = z.array(z.looseObject({ body: z.string().nullish(), commit
 
 /** What GitHub answers a refused merge with: not mergeable (405), the head moved (409), or a refusal it explains (422). */
 const REFUSED = new Set([405, 409, 422]);
+
+/** GitHub's words for a merge refused on the pull request's conflicts with its base: `Pull Request has merge conflicts`. */
+const CONFLICTS = /merge conflict/i;
+
+/** `GET /repos/{owner}/{repo}/commits/{ref}`: its committer's time. */
+const CommitTimeSchema = z.looseObject({ commit: z.looseObject({ committer: z.looseObject({ date: z.string().nullish() }).nullish() }) });
 
 /** Thrown when a merge would land on the default branch: the App merges into a mission branch only. */
 export class DefaultBranchMergeError extends Error {
@@ -148,7 +184,18 @@ export type TargetJoined = TargetPull & { url: string };
  * What a product PRD's join did: every target pull request on its repository's mission branch, or what the gate or GitHub lacks
  * for the rest, the ones on it already named.
  */
-export type ProductJoin = { joined: true; pulls: TargetJoined[] } | { joined: false; pulls: TargetJoined[]; lacks: string[] };
+export type ProductJoin =
+  | { joined: true; pulls: TargetJoined[] }
+  | {
+      joined: false;
+      pulls: TargetJoined[];
+      lacks: string[];
+      unreviewed?: true;
+      /** Bug #3427: the Reviewer's latest pass on a target pull request is on a commit before its head. */
+      stale?: true;
+      /** Bug #3427: the target pull request whose merge GitHub refused for its conflicts with the mission branch. */
+      conflict?: TargetPull;
+    };
 
 /** A target pull request read and judged: its read, and the gate's answer on it. */
 type Judged = { target: TargetPull; pull: PullRead; gate: Gate };
@@ -188,7 +235,12 @@ export async function joinProduct(
     judged.push({ target, pull, gate: judge(pull, branch, answered) });
   }
   const lacks = judged.flatMap(({ target, gate }) => (gate.decision === 'waits' ? gate.lacks.map((lack) => lackOf(target, lack)) : []));
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks };
+  // Bug #3404: whether a target lacks the Reviewer's pass on its head, which sends the Reviewer to a product PRD; bug #3427: whether that
+  // pass is on an older commit, which sends its round 2.
+  const waiting = judged.filter(({ gate }) => gate.decision === 'waits');
+  const unreviewed = waiting.some(({ pull }) => reviewLacks(pull.reviews, pull.head).length > 0);
+  const stale = waiting.some(({ pull }) => passedOlder(pull.reviews, pull.head));
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...(unreviewed ? { unreviewed: true as const } : {}), ...(stale ? { stale: true as const } : {}) };
   return mergeAll(joins, installation, judged);
 }
 
@@ -198,10 +250,41 @@ async function mergeAll(joins: MissionJoins, installation: number, judged: reado
   for (const { target, pull, gate } of judged) {
     const at = { installation, repo: target.repo, prd: null, pr: target.pr };
     const merged = gate.decision === 'joined' ? { ok: true as const } : await joins.merge({ ...at, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
-    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target, merged.why)] };
+    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target, merged.why)], ...(merged.conflict === true ? { conflict: target } : {}) };
     pulls.push({ ...target, url: pull.url });
   }
   return { joined: true, pulls };
+}
+
+/** What omni-loop/kit/lib/ultra/landed.ts reads of `owner/repo` through GitHub's REST API, against `branch` (bug #3371). */
+function landedReads(octokit: GitHubClient, { owner, repo, branch }: { owner: string; repo: string; branch: string }): LandedReads {
+  const pull = async (number: number): Promise<MergedPull | null> =>
+    mergedOf(MergedSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', { owner, repo, pull_number: number })).data));
+  return {
+    async partOf(prd) {
+      const q = `repo:${owner}/${repo} is:pr is:merged in:body "Part of ${prd}"`;
+      const found = FoundSchema.parse((await octokit.request('GET /search/issues', { q, per_page: PER_PAGE })).data).items;
+      const pulls = await Promise.all(found.map(async (one) => {
+        const read = MergedSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', { owner, repo, pull_number: one.number })).data);
+        return saysPartOf(read.body, prd) ? mergedOf(read) : null;
+      }));
+      return pulls.filter((one) => one !== null);
+    },
+    async from(head) {
+      const listed = z.array(MergedSchema).parse((await octokit.request('GET /repos/{owner}/{repo}/pulls', { owner, repo, head: `${owner}:${head}`, state: 'closed', per_page: PER_PAGE })).data);
+      const merged = await Promise.all(listed.filter((one) => one.merged_at != null).map((one) => pull(one.number)));
+      return merged.filter((one) => one !== null);
+    },
+    async within(sha) {
+      try {
+        const compared = z.looseObject({ status: z.string() }).parse((await octokit.request('GET /repos/{owner}/{repo}/compare/{basehead}', { owner, repo, basehead: `${sha}...${branch}`, per_page: 1 })).data);
+        return compared.status === 'ahead' || compared.status === 'identical';
+      } catch (error) {
+        if (statusOf(error) === 404) return false;
+        throw error;
+      }
+    },
+  };
 }
 
 /** The joins of a mission, through `octokitFor(installation)`. */
@@ -255,9 +338,17 @@ export function missionJoins({ octokitFor }: { octokitFor: (installation: number
         return { ok: true };
       } catch (error) {
         const status = statusOf(error);
-        if (typeof status === 'number' && REFUSED.has(status)) return { ok: false, why: `GitHub refused the merge: ${String(messageOf(error)).split('\n')[0] ?? ''}` };
+        const message = String(messageOf(error)).split('\n')[0] ?? '';
+        if (typeof status === 'number' && REFUSED.has(status)) return { ok: false, why: `GitHub refused the merge: ${message}`, ...(CONFLICTS.test(message) ? { conflict: true as const } : {}) };
         throw error;
       }
+    },
+
+    async movedAt({ installation, repo: slug, branch }) {
+      const [owner = '', repo = ''] = slug.split('/');
+      const octokit = await octokitFor(installation);
+      const ref = RefSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/git/ref/{ref}', { owner, repo, ref: `heads/${branch}` })).data).object.sha;
+      return CommitTimeSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/commits/{ref}', { owner, repo, ref })).data).commit.committer?.date ?? null;
     },
 
     async targets({ installation, repos, prd, branch }) {
@@ -268,9 +359,18 @@ export function missionJoins({ octokitFor }: { octokitFor: (installation: number
         const pulls = await paginate(async (page) =>
           TargetPullsSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/pulls', { owner, repo, base: branch, state: 'all', per_page: PER_PAGE, page })).data),
         );
-        for (const one of pulls) if (partOf(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
+        for (const one of pulls) if (saysPartOf(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
       }
       return found;
+    },
+
+    async landed({ installation, repos, prd, branch }) {
+      const octokit = await octokitFor(installation);
+      for (const slug of repos) {
+        const [owner = '', repo = ''] = slug.split('/');
+        if ((await landedIn(prd, landedReads(octokit, { owner, repo, branch }))).landed) return true;
+      }
+      return false;
     },
   };
 }

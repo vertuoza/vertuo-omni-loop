@@ -441,9 +441,10 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
     getRoadmap: ({ key, seq, repo }: { key: string; seq: number; repo: string | null }) =>
       call('GET', `/api/dossiers/get?${new URLSearchParams({ product: key, roadmap: String(seq), kind: 'roadmap', ...(repo ? { repo } : {}) })}`),
     /** PRD 1548 s7: product PRD `<key>-<seq>`'s outbox items, each with its settlement or none; a 404 when
-     * there is no such PRD. `../outbox/server-store.ts` reads the reply. */
-    readOutboxItems: ({ key, seq, repo }: { key: string; seq: number; repo: string | null }) =>
-      call('GET', `/api/outbox/items?${new URLSearchParams({ product: key, prd: String(seq), ...(repo ? { repo } : {}) })}`),
+     * there is no such PRD. With `into` a mission branch (bug #3363), each item a fleet answered for it says
+     * `fleet: true`. `../outbox/server-store.ts` reads the reply. */
+    readOutboxItems: ({ key, seq, repo, into = null }: { key: string; seq: number; repo: string | null; into?: string | null }) =>
+      call('GET', `/api/outbox/items?${new URLSearchParams({ product: key, prd: String(seq), ...(repo ? { repo } : {}), ...(into ? { into } : {}) })}`),
     /** PRD 1548 s7: raises the item `body` on product PRD `<key>-<seq>`, or rewrites it while it is open;
      * with `adopt`, a medium item adopted at once. */
     putOutboxItem: ({ key, seq, repo, body, adopt }: { key: string; seq: number; repo: string | null; body: string; adopt: boolean }) =>
@@ -490,6 +491,11 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
     /** PRD 1299: where `repo`'s (owner/name) new PRDs are born, `pr` or `server`, as its row on the Omni
      * page says. `../approval/flag.ts` reads the reply. @returns {Promise<{ phase0: 'pr' | 'server' }>} */
     readPhase0Flag: (repo: string) => call('GET', `/api/repositories/phase0?${new URLSearchParams({ repo })}`),
+    /** PRD omni-loop-36: the sub-sessions values of the product a terminal in `repo` (owner/name) works
+     * on, `product` naming it when the repository is in several; `../sub-session/flag.ts` reads the reply.
+     * @returns {Promise<{ name: string, key: string | null, workspace: 'off' | 'on', product: 'follow' | 'on' | 'off' }>} */
+    readSubSessions: ({ repo, product }: { repo: string; product?: string | undefined }) =>
+      call('GET', `/api/products/sub-sessions?${new URLSearchParams({ repo, ...(product === undefined ? {} : { product }) })}`),
     /** PRD 1364: the repository links of the product named `product`, in the workspace that lists the
      * plan repository `repo` (owner/name); `../product/targets.ts` reads the reply.
      * @returns {Promise<{ product: { name: string }, targets: Array<{ repo: string, role: string | null, knowledge: string,

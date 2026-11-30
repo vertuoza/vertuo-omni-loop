@@ -6,6 +6,9 @@ import { PRODUCTS_HREF, productHomeHref } from './model';
 import { firstToOpen, homeTotals, tileRepositories } from './products-home.model';
 import type { ArchivedProduct, ProductCard, ProductsList } from './products.service';
 import { SituationNotice, type Situation } from './ProductsScreen';
+import { WorkspaceSubSessionsSwitch } from './sub-sessions-switch';
+import type { ProductsSubSessions } from './sub-sessions-switch.load';
+import { tileNote } from './sub-sessions-switch.model';
 
 // Products in the sidebar, drawn (PRD 1364 s8; drawn again by #1598, pick D): /app/products opens on four
 // totals (products, repositories, PRDs, what waits on the person reading), then one tile per product, all
@@ -16,7 +19,8 @@ import { SituationNotice, type Situation } from './ProductsScreen';
 // which opens a product home's Repositories & approvers tab with that repository picked (PRD 1364 s11):
 // the only product's straight away, or one of the products, chosen from a list; with no product yet,
 // Settings › Products, where one is made. Products are optional: a workspace with none says so and still
-// lists its repositories.
+// lists its repositories. Above the list, the workspace's `Sub-sessions for every product` switch, and a
+// product that reads On says so on its tile (PRD omni-loop-36 s9).
 
 /** The Repositories & approvers tab of `product`, Add a repository starting on `repo`. */
 const addHref = (product: string, repo: string) => `${repositoriesTabHref(product)}?add=${encodeURIComponent(repo)}`;
@@ -64,15 +68,19 @@ function TileStatus({ product }: { product: ProductCard }) {
   return <span className="products-waiting" data-waiting={waiting || undefined}>{waiting ? `${String(product.waiting)} waiting on you` : 'Nothing waiting'}</span>;
 }
 
-const tileLine = (product: ProductCard) =>
-  `${plural(product.prds, 'PRD', 'PRDs')} · ${product.repositories.length === 0 ? 'No repository yet' : plural(product.repositories.length, 'repository', 'repositories')}`;
+const tileLine = (product: ProductCard, note: string | null) =>
+  [
+    plural(product.prds, 'PRD', 'PRDs'),
+    product.repositories.length === 0 ? 'No repository yet' : plural(product.repositories.length, 'repository', 'repositories'),
+    ...(note === null ? [] : [note]),
+  ].join(' · ');
 
-function Tile({ product, first }: { product: ProductCard; first: boolean }) {
+function Tile({ product, first, note }: { product: ProductCard; first: boolean; note: string | null }) {
   const home = productHomeHref(product.id);
   return (
     <li className="products-tile" data-waiting={product.waiting > 0 || undefined} data-product={product.id}>
       <Link className="products-tile-name" href={home}>{product.name}</Link>
-      <span className="products-tile-line">{tileLine(product)}</span>
+      <span className="products-tile-line">{tileLine(product, note)}</span>
       <TileRepositoryList product={product} />
       <span className="products-tile-foot">
         <TileStatus product={product} />
@@ -129,13 +137,15 @@ function ArchivedProducts({ list, now }: { list: ProductsList; now: number }) {
   );
 }
 
-function ProductsHomeList({ list, now }: { list: ProductsList; now: number }) {
+function ProductsHomeList({ list, now, subSessions }: { list: ProductsList; now: number; subSessions: ProductsSubSessions | null }) {
   const leading = firstToOpen(list.products);
+  const noteOf = (product: string) => (subSessions === null ? null : tileNote(subSessions.view.value, subSessions.products[product]));
   return (
     <div className="ask-col products">
       <header className="products-head">
         <h1 id="products-home-title">Products</h1>
       </header>
+      {subSessions === null ? null : <WorkspaceSubSessionsSwitch view={subSessions.view} />}
       <section className="products-list" aria-labelledby="products-home-title">
         {list.products.length === 0
           ? <p className="products-empty">{NO_PRODUCTS_YET} <Link href={PRODUCTS_HREF}>Open Settings › Products →</Link></p>
@@ -143,7 +153,7 @@ function ProductsHomeList({ list, now }: { list: ProductsList; now: number }) {
             <>
               <Totals list={list} />
               <ul className="products-tiles">
-                {list.products.map((p) => <Tile key={p.id} product={p} first={p.id === leading} />)}
+                {list.products.map((p) => <Tile key={p.id} product={p} first={p.id === leading} note={noteOf(p.id)} />)}
               </ul>
             </>
           )}
@@ -168,7 +178,8 @@ function ProductsHomeList({ list, now }: { list: ProductsList; now: number }) {
   );
 }
 
-/** `now` reads the archived lines' time (the server's, by default). */
-export function ProductsHome({ view, now = Date.now() }: { view: ProductsHomeView; now?: number }) {
-  return view.kind === 'products' ? <ProductsHomeList list={view.list} now={now} /> : <SituationNotice view={view} />;
+/** `now` reads the archived lines' time (the server's, by default); `subSessions`, the workspace's switch,
+ * left out when absent or unreadable. */
+export function ProductsHome({ view, now = Date.now(), subSessions = null }: { view: ProductsHomeView; now?: number; subSessions?: ProductsSubSessions | null }) {
+  return view.kind === 'products' ? <ProductsHomeList list={view.list} now={now} subSessions={subSessions} /> : <SituationNotice view={view} />;
 }

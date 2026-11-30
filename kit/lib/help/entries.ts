@@ -79,7 +79,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'status',
     kind: 'command',
     who: 'you',
-    usage: ['omni status [--fetch]', 'omni status <prd> [--labels a,b] [--base <ref> | --changes]'],
+    usage: ['omni status [--fetch]', 'omni status <prd> [--labels a,b] [--base <ref> | --changes]', 'omni status <key>-<n> [--into <mission branch>]'],
     label: 'omni status',
     summary: 'your PRDs, the inbox, the outbox, what has shipped',
     also: [['omni status <n>', 'the outbox gate for PRD n (exit 0 green, 1 red)'], ['omni status <key>-<n>', 'a product PRD\'s gate, read from the Omni page']],
@@ -202,6 +202,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     usage: [
       'omni committee check <prd> --approve [--author <role>] [--json]',
       'omni committee record <prd> --approve --file <votes.json> [--author <role>]',
+      'omni committee check|record <key>-<n> --item <id> [--bound <0-1>] …',
     ],
     summary: "What a fleet's committee reads before it votes on PRD n, and its decision",
     detail:
@@ -338,7 +339,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'kb',
     kind: 'command',
     who: 'you',
-    usage: ['omni kb show <form> [--json] [--all]', 'omni kb status [--json]', 'omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json]', 'omni kb graph --product <key> <id> [--depth <1-3>] [--json]', 'omni kb graph push', 'omni kb index [--json]', 'omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]', 'omni kb get <id> [--json]', 'omni kb legal', 'omni kb glossary', 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', '  [--product <name>] [--json]', 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', '  [--product <name>] [--json]', 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb domains', 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', '  [--product <name>] [--json]', 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', '  [--product <name>] [--json]', 'omni kb business-laws [--domain <key> | --spec <file>] [--json]', 'omni kb next-id <prefix> [--json]', 'omni kb init'],
+    usage: ['omni kb show <form> [--json] [--all]', 'omni kb status [--json]', 'omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json]', 'omni kb graph --product <key> <id> [--depth <1-3>] [--json]', 'omni kb graph push', 'omni kb index [--json]', 'omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]', 'omni kb get <id> [--json]', 'omni kb legal', 'omni kb glossary', 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', '  [--product <name>] [--json]', 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', '  [--product <name>] [--json]', 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb domains', 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', '  [--product <name>] [--json]', 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', '  [--product <name>] [--json]', 'omni kb business-laws [--domain <key> | --spec <file>] [--json]', 'omni kb law-variants [--base <ref>]', 'omni kb next-id <prefix> [--json]', 'omni kb init'],
     label: 'omni kb show <form>',
     summary: 'one form of the playbook',
     detail:
@@ -376,7 +377,12 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "it was taken, the glossary read from the local copy. A business law lives in the product's law home, its " +
       'plan repository when set, else its only repository: anywhere else business-laws reads the newest pack of the ' +
       'law home (omni kb pack get) and says so, and says when that pack is the last one fetched. A business law is ' +
-      "never a locked law; laws --paths lists the ones of the files' domains. next-id <prefix> (PRD 3015) " +
+      "never a locked law; laws --paths lists the ones of the files' domains. Under each law a variant names, " +
+      'business-laws prints a Differs for line: the audiences the variant turns on, its feature and condition, and ' +
+      'how recently it was checked (PRD 3375). law-variants prints the law variants of the law home ' +
+      '(product/law-variants.json) in words, a block per variant; --base <ref> prints only what changed in this ' +
+      "checkout's file since <ref>, each changed field as old → new, and exits 0 whatever it finds. " +
+      'next-id <prefix> (PRD 3015) ' +
       'prints the next free id of a register prefix (an id without its number, as BR-PIPELINE or N-PRODUCT): ' +
       'one past the highest number in the working tree, on the default branch as last fetched and in the head ' +
       'of every open pull request into it, read through gh; --json prints { id, past }, naming each place ' +
@@ -438,7 +444,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'runner',
     kind: 'command',
     who: 'you',
-    usage: ['omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h]', 'omni runner sender', "omni runner send '<line>' [--to <runner|fleet>]", 'omni runner follow <n>'],
+    usage: ['omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h]', 'omni runner sender', "omni runner send '<line>' [--to <runner|fleet>]", "omni runner send '<line>' --parent <job> [--repo <owner/repo>]", 'omni runner follow <n>'],
     label: 'omni runner',
     summary: 'run the lines the Omni app sends, on this machine',
     detail:
@@ -466,7 +472,10 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'when its version changed or the update failed. sender prints the line /omni:pr writes in a ' +
       'pull request a job opens, naming who sent it and the runner. send "<line>" [--to <runner|fleet>] ' +
       'queues a line for this repository\'s workspace with your own sign-in and prints the job\'s id, then follow it: omni runner follow <n> when the line names a PRD (a line no ' +
-      'runner runs is refused before any call; --to names a runner, else a fleet). follow <n> finds the PRD\'s ' +
+      'runner runs is refused before any call; --to names a runner, else a fleet). --parent <job> queues ' +
+      'it as a child job of that job, of the same workspace, which a free slot takes before any other ' +
+      'and which stops with it; --repo <owner/repo> runs it in that repository, as a lead\'s sub-session ' +
+      'does. follow <n> finds the PRD\'s ' +
       'newest job in this repository and prints one line per milestone until it ends (queued, claimed by <runner>, ' +
       'waiting for approval, PR: <link>, <k>/<total> slices merged, then Waiting on answers, Held, Ready, Done, ' +
       'Failed: <reason>, Cancelled or Runner lost, with the PRD page link): exit 0 on done, 1 on failed, cancelled ' +
@@ -679,8 +688,14 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'session',
     kind: 'command',
     who: 'skills',
-    usage: ['omni session start', 'omni session end'],
-    summary: "a session's start and end, for any coding agent, with no hook",
+    usage: [
+      'omni session start',
+      'omni session end',
+      'omni session flag [--product <key>]',
+      'omni session wave <prd> --wave <w> [--plan <file>]',
+      'omni session opener [<t3|warp|tmux|headless> | --clear]',
+    ],
+    summary: "a session's start and end, for any coding agent, with no hook, and the sub-sessions of a wave",
     detail:
       'start is what an agent runs first: it prints the constituents (as omni constituents does), then ' +
       'the sync block (as omni sync does: from the cache when it is under 15 minutes old, else after a ' +
@@ -689,7 +704,23 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "OMNI_SESSION_ID, else CLAUDE_CODE_SESSION_ID, else the one stored for this checkout; with none, " +
       'it makes one and stores it, so every later omni command of the checkout uses the same session. ' +
       'end is what an agent runs last: it closes the session on your ask page and tells the Omni page ' +
-      'the session stopped. Both print what they can and always exit 0, the Omni page reachable or not.',
+      'the session stopped. Both print what they can and always exit 0, the Omni page reachable or not. ' +
+      'flag reads whether this product builds its waves in sub-sessions, set by the workspace owner on ' +
+      'the Omni page (Off by default for the workspace; each product follows it or says On or Off): ' +
+      'sub-sessions: on (product), sub-sessions: off (workspace) and so on, or sub-sessions: off · <why> ' +
+      'when the page cannot be read, and /omni:ultra-yolo then runs as before. --product names the ' +
+      'product when the repository is in several. wave <prd> --wave <w> is the lead of /omni:ultra-yolo: ' +
+      'it opens one sub-session per target repository with slices in that wave, each a session of its ' +
+      'own inside that repository\'s checkout running /omni:ultra-wave <prd> --only <owner/repo> --cap <k>, ' +
+      'the agent cap limits.parallelSteps split across them; it prints one line per event (sub-session ' +
+      'opened in <opener>, s3 merged, s4 left open, taken over by <login>, done, failed) and ends on ' +
+      'wave result: <file>. A sub-session with no result file, or silent past limits.claimStaleMinutes, ' +
+      'fails. A message the lead did not send marks it taken over by <login>: it then has no time limit, ' +
+      'and the lead merges and relays nothing for it until its result is written. The lead closes ' +
+      'nothing a sub-session opened. A sub-session opens where the lead runs: a child job on a runner, ' +
+      'a T3 thread in T3 Code, a Warp tab in Warp, a tmux window inside tmux, a headless claude -p ' +
+      'session anywhere else. opener prints the opener a lead here would use; opener <t3|warp|tmux|headless> ' +
+      'makes it yours, kept on this machine, never committed, and --clear forgets it.',
   },
   {
     name: 'decide',
@@ -1748,7 +1779,9 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "once its CI is green, then runs one outbox gate in the plan repository. Green, it ships and " +
       'marks the plan PR ready last; red, /omni:ultra-yolo-fix takes the answers. In a target it ' +
       'runs only its own committed setup, then its own committed preflight, and it never merges into ' +
-      'any default branch.',
+      'any default branch. With sub-sessions on (omni session flag, read once when it starts), it is ' +
+      'the lead: each wave goes through omni session wave, one sub-session per repository, then it ' +
+      'relays, adopts and ticks; off, it builds as before.',
     group: 'multi-repo',
     when: "Use it when a multi-repository PRD's phase-0 PR is merged in its plan repository and you want it built in every target.",
     example: {
@@ -1974,7 +2007,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'ultra-wave',
     kind: 'skill',
     who: 'you',
-    usage: ['/omni:ultra-wave <n>'],
+    usage: ['/omni:ultra-wave <n>', '/omni:ultra-wave <n> --only <owner/repo> --cap <k>'],
     label: '/omni:ultra-wave <n>',
     summary: 'build one wave across repositories',
     detail:
@@ -1983,7 +2016,10 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "target's feature branch, relays every decision into the plan repository's outbox and " +
       'adopts its medium ones. /omni:ultra-yolo runs it for each wave. In a target it runs only its ' +
       'own committed setup, then its own committed preflight, and it never merges into any default ' +
-      'branch.',
+      'branch. With --only <owner/repo> --cap <k>, the line of a sub-session the lead of ' +
+      '/omni:ultra-yolo opens, it builds that repository\'s part of the wave from inside its checkout, ' +
+      'at most k slice agents at once, merges into its feature branch only, and writes a result file ' +
+      'for the lead, relaying, adopting and ticking nothing.',
     group: 'multi-repo',
     when: 'Use it when you want one wave of a multi-repository PRD built; /omni:ultra-yolo runs it for each wave.',
     example: {

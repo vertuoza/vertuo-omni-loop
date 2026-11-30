@@ -6,7 +6,7 @@ import "zod";
 var EnvError = class extends Error {
   problems;
   constructor(problems) {
-    super(`environment: ${problems.map((problem) => problem.reason).join("; ")}`);
+    super(`environment: ${problems.map((problem2) => problem2.reason).join("; ")}`);
     this.name = "EnvError";
     this.problems = problems;
   }
@@ -215,8 +215,8 @@ var SECRETS = Object.freeze([
 ]);
 var BEARER = /\b(Bearer)\s+[A-Za-z0-9\-._~+/]+=*/gi;
 var MASK = "[masked]";
-function maskSecrets(text20) {
-  let out = plainText(text20);
+function maskSecrets(text21) {
+  let out = plainText(text21);
   for (const pattern2 of SECRETS) out = out.replace(pattern2, MASK);
   return out.replace(BEARER, `$1 ${MASK}`);
 }
@@ -372,9 +372,9 @@ async function readContent(response) {
   const decoder = new TextDecoder();
   let buffer = "";
   let content = "";
-  const line3 = (text20) => {
-    if (!text20.startsWith("data:")) return false;
-    const data = text20.slice(5).trim();
+  const line3 = (text21) => {
+    if (!text21.startsWith("data:")) return false;
+    const data = text21.slice(5).trim();
     if (data === "[DONE]") return true;
     let raw;
     try {
@@ -393,9 +393,9 @@ async function readContent(response) {
     buffer += decoder.decode(value, { stream: true });
     let newline = buffer.indexOf("\n");
     while (newline !== -1) {
-      const text20 = buffer.slice(0, newline).replace(/\r$/, "");
+      const text21 = buffer.slice(0, newline).replace(/\r$/, "");
       buffer = buffer.slice(newline + 1);
-      if (line3(text20)) {
+      if (line3(text21)) {
         reader.cancel().catch(() => {
         });
         return content;
@@ -406,12 +406,12 @@ async function readContent(response) {
   line3(buffer + decoder.decode());
   return content;
 }
-function parseJson(text20) {
-  const start = text20.indexOf("{");
-  const end = text20.lastIndexOf("}");
+function parseJson(text21) {
+  const start = text21.indexOf("{");
+  const end = text21.lastIndexOf("}");
   if (start === -1 || end < start) return void 0;
   try {
-    return JSON.parse(text20.slice(start, end + 1));
+    return JSON.parse(text21.slice(start, end + 1));
   } catch {
     return void 0;
   }
@@ -560,10 +560,10 @@ var CREDENTIALS = [
   [/\b(bearer)\s+[^\s"',;]+/gi, `$1 ${MASK2}`],
   [/([?&][^=&#\s"']*(?:key|token|secret|code|signature)[^=&#\s"']*=)[^&#\s"']*/gi, `$1${MASK2}`]
 ];
-function maskCredentials(text20) {
-  return CREDENTIALS.reduce((masked, [shape, replacement]) => masked.replace(shape, replacement), text20);
+function maskCredentials(text21) {
+  return CREDENTIALS.reduce((masked, [shape, replacement]) => masked.replace(shape, replacement), text21);
 }
-var cut = (text20) => text20.length > MAX_TEXT ? text20.slice(0, MAX_TEXT) : text20;
+var cut = (text21) => text21.length > MAX_TEXT ? text21.slice(0, MAX_TEXT) : text21;
 function errorOf(value) {
   if (value instanceof Error) {
     return { name: maskCredentials(value.name), message: cut(maskCredentials(value.message)) };
@@ -646,7 +646,8 @@ var SCHEDULES = Object.freeze([
   { kind: "search-eval-promote", periodMinutes: 1440, maxTries: 3 },
   { kind: "search-eval-run", periodMinutes: 1440, maxTries: 3 },
   { kind: "checkpoints-forget", periodMinutes: 60, maxTries: 3 },
-  { kind: "commander-notebook", periodMinutes: 1440, maxTries: 3 }
+  { kind: "commander-notebook", periodMinutes: 1440, maxTries: 3 },
+  { kind: "runner-jobs-expire", periodMinutes: 15, maxTries: 3 }
 ]);
 var SUPERVISOR_WATCH = Object.freeze({ kind: "supervisor-watch", periodMinutes: 2, maxTries: 2 });
 var LANED_SCHEDULES = Object.freeze([SUPERVISOR_WATCH]);
@@ -1357,14 +1358,14 @@ function readHead(head) {
   return { title: head[at4]?.match(TITLE)?.[1] ?? null, opener: opener ?? null };
 }
 function readBody(raw) {
-  const text20 = raw.replace(COMMENT, "").trim();
-  const lines2 = text20.split("\n").map((line3) => line3.trim()).filter(Boolean);
+  const text21 = raw.replace(COMMENT, "").trim();
+  const lines2 = text21.split("\n").map((line3) => line3.trim()).filter(Boolean);
   const questions = lines2.map((line3) => line3.match(HOLE)?.[1]).filter((question) => Boolean(question));
   if (lines2.length === 0) return { kind: "empty", text: "", see: null, questions: [] };
-  if (questions.length === lines2.length) return { kind: "holes", text: text20, see: null, questions };
+  if (questions.length === lines2.length) return { kind: "holes", text: text21, see: null, questions };
   const see = lines2.length === 1 ? lines2[0]?.match(SEE) ?? null : null;
-  if (see) return { kind: "pointer", text: text20, see: { path: see[1] ?? "", anchor: see[2] ?? null }, questions: [] };
-  return { kind: "text", text: text20, see: null, questions };
+  if (see) return { kind: "pointer", text: text21, see: { path: see[1] ?? "", anchor: see[2] ?? null }, questions: [] };
+  return { kind: "text", text: text21, see: null, questions };
 }
 function readSection(heading, lines2) {
   const at4 = lines2.findIndex((line3) => line3.trim() !== "");
@@ -1406,8 +1407,8 @@ function readSlots(sections, { file, errors, oldSpellings }) {
   }
   return { slots, unmarked };
 }
-function parseForm(text20, { file = null } = {}) {
-  const block = text20.match(FRONT_MATTER_BLOCK);
+function parseForm(text21, { file = null } = {}) {
+  const block = text21.match(FRONT_MATTER_BLOCK);
   if (!block) return { ok: false, errors: [withFile2(file, 'missing its front matter (a "---" fenced header)')] };
   const [, rawFrontMatter, body] = block;
   const errors = [];
@@ -1626,8 +1627,8 @@ var VoiceRoundSchema = z11.object({
 var VoiceSchema = z11.object({ rounds: z11.array(VoiceRoundSchema) });
 var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0;
-function countSentences(text20) {
-  return text20.split(/[.!?]+(?=\s|$)/).filter((part) => part.trim().length > 0).length;
+function countSentences(text21) {
+  return text21.split(/[.!?]+(?=\s|$)/).filter((part) => part.trim().length > 0).length;
 }
 function citationProblems(citations, field4) {
   if (!Array.isArray(citations) || citations.length === 0) {
@@ -1637,9 +1638,9 @@ function citationProblems(citations, field4) {
     (citation, i) => typeof citation === "string" && CITATION.test(citation) ? [] : [`${field4}[${i}] ${JSON.stringify(citation)} is neither persona:<name> nor a claim id like size#2.`]
   );
 }
-function lineProblems(text20, field4) {
-  if (!isText(text20)) return [`${field4} must be a sentence.`];
-  const count4 = countSentences(text20);
+function lineProblems(text21, field4) {
+  if (!isText(text21)) return [`${field4} must be a sentence.`];
+  const count4 = countSentences(text21);
   return count4 > MAX_SENTENCES ? [`${field4} holds ${count4} sentences; two at most.`] : [];
 }
 function personaProblems(persona, i) {
@@ -1683,10 +1684,10 @@ function roundProblems(round) {
     ...fitProblems(round.fit)
   ];
 }
-function parseVoice(text20) {
+function parseVoice(text21) {
   let voice;
   try {
-    voice = JSON.parse(text20);
+    voice = JSON.parse(text21);
   } catch {
     return { ok: false, voice: null, errors: ["not valid JSON."] };
   }
@@ -1703,7 +1704,7 @@ function parseVoice(text20) {
     if (!known) errors.push(`${name}: stage ${JSON.stringify(stage ?? null)} is not one of ${STAGES_SAID}.`);
     else if (seen.has(stage)) errors.push(`${name}: the stage comes twice.`);
     if (known) seen.add(stage);
-    errors.push(...roundProblems(round).map((problem) => `${name}: ${problem}`));
+    errors.push(...roundProblems(round).map((problem2) => `${name}: ${problem2}`));
   });
   if (errors.length) return { ok: false, voice: null, errors };
   const read2 = VoiceSchema.safeParse(voice);
@@ -1890,8 +1891,8 @@ import { z as z16 } from "zod";
 var NAME = String.raw`[A-Za-z_][\w-]*`;
 var PART = String.raw`(?:#(${NAME})|\.(${NAME})|\[\s*(${NAME})\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s"']+))\s*)?\])`;
 var COMPOUND = new RegExp(String.raw`^(\*|${NAME})?((?:${PART})*)$`);
-function parseCompound(text20) {
-  const compound = COMPOUND.exec(text20.trim());
+function parseCompound(text21) {
+  const compound = COMPOUND.exec(text21.trim());
   if (!compound || compound[0] === "") return null;
   const [, tag, parts = ""] = compound;
   const matched = [...parts.matchAll(new RegExp(PART, "g"))];
@@ -2019,8 +2020,8 @@ var hooksSection = z15.record(z15.string(), pointHooks).superRefine((hooks, issu
       } else if (!point.modes.includes(mode)) {
         issues.addIssue({ code: "custom", path: key, message: `${name} takes ${point.modes.join(" and ")} hooks only` });
       }
-      const problem = hookRefProblem(ref);
-      if (problem) issues.addIssue({ code: "custom", path: key, message: problem });
+      const problem2 = hookRefProblem(ref);
+      if (problem2) issues.addIssue({ code: "custom", path: key, message: problem2 });
     }
   }
 });
@@ -2142,20 +2143,20 @@ function fenceOf(line3) {
 function closes(open, fence) {
   return fence !== null && fence.char === open.char && fence.length >= open.length && fence.info === "";
 }
-function readLines(text20) {
+function readLines(text21) {
   let open = null;
-  return text20.split("\n").map((raw, index) => {
-    const text21 = raw.replace(/\r$/, "");
-    const fence = fenceOf(text21);
+  return text21.split("\n").map((raw, index) => {
+    const text22 = raw.replace(/\r$/, "");
+    const fence = fenceOf(text22);
     if (open === null) {
       open = fence;
-      return { text: text21, index, kind: fence === null ? "prose" : "open", info: fence?.info ?? "" };
+      return { text: text22, index, kind: fence === null ? "prose" : "open", info: fence?.info ?? "" };
     }
     if (closes(open, fence)) {
       open = null;
-      return { text: text21, index, kind: "close", info: "" };
+      return { text: text22, index, kind: "close", info: "" };
     }
-    return { text: text21, index, kind: "inside", info: "" };
+    return { text: text22, index, kind: "inside", info: "" };
   });
 }
 function gherkinOpening(lines2, start) {
@@ -2739,14 +2740,14 @@ var ConfigSchema = z16.object({
     }),
     mainRedAfter: syncHours.default("24h")
   })
-}).strict().superRefine(({ pr, flow, agents, tiers }, issues) => {
+}).strict().superRefine(({ pr: pr2, flow, agents, tiers }, issues) => {
   for (const agent of Object.keys(tiers ?? {})) {
     if (!isOneOf(agents, agent)) {
       issues.addIssue({ code: "custom", path: ["tiers", agent], message: `${agent} is not in agents (${agents.join(", ")})` });
     }
   }
   const hooks = flow?.hooks?.["pr.open"];
-  if (pr.openWith !== null && hooks !== void 0 && hooksByMode(hooks).replace !== null) {
+  if (pr2.openWith !== null && hooks !== void 0 && hooksByMode(hooks).replace !== null) {
     issues.addIssue({
       code: "custom",
       path: ["flow", "hooks", "pr.open", "replace"],
@@ -3053,7 +3054,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 
 // kit/lib/markers.ts
-var escape = (text20) => text20.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function makeMarkers(prefix) {
   const p = escape(prefix);
   return Object.freeze({
@@ -3186,8 +3187,8 @@ var FIELD_KEY = {
   "Glossary term": "glossaryTerm"
 };
 var FIELD_NAMES = keysOf(FIELD_KEY);
-function idsCitedIn(text20) {
-  return [...new Set(text20.match(ID_TOKEN) ?? [])];
+function idsCitedIn(text21) {
+  return [...new Set(text21.match(ID_TOKEN) ?? [])];
 }
 function codeOf(name) {
   return name.replace(/-/g, "").toUpperCase();
@@ -3299,10 +3300,10 @@ function readPending(file, id, value) {
     problems: [`${file}: ${id} \u2014 "Enforced by: ${value}" is not "Enforced by: pending #<n>", its law issue's number.`]
   };
 }
-function splitEntries(text20) {
+function splitEntries(text21) {
   const entries = [];
   let current = null;
-  for (const line3 of text20.split("\n")) {
+  for (const line3 of text21.split("\n")) {
     const match = line3.match(ENTRY_HEADING);
     if (match) {
       if (current) entries.push(current);
@@ -3317,8 +3318,8 @@ function splitEntries(text20) {
   if (current) entries.push(current);
   return entries;
 }
-function parseEntryFile(file, text20, place2) {
-  return splitEntries(text20).map(({ id, lines: lines2 }) => {
+function parseEntryFile(file, text21, place2) {
+  return splitEntries(text21).map(({ id, lines: lines2 }) => {
     const { fields, counts: counts2, fieldAt } = readFields(lines2);
     const statement2 = (fieldAt === -1 ? lines2 : lines2.slice(0, fieldAt)).filter((line3) => line3.trim().length > 0).join(" ").trim();
     const kind = place2.kind ?? (fields.kindLine === "rule" || fields.kindLine === "invariant" ? fields.kindLine : null);
@@ -3389,8 +3390,8 @@ function memorySource(texts2) {
     }
   };
 }
-function glossaryTermOf(text20) {
-  return readFields(text20.split("\n")).fields.glossaryTerm ?? null;
+function glossaryTermOf(text21) {
+  return readFields(text21.split("\n")).fields.glossaryTerm ?? null;
 }
 function productDir(ctx) {
   return `${ctx.layout.knowledgeRoot}/product`;
@@ -3556,9 +3557,9 @@ var PUNCHLINES = Object.freeze([
   "Small print, big relief once it is settled."
 ]);
 var BANTER_POOL = Object.freeze({ intros: INTROS, punchlines: PUNCHLINES });
-function stableHash(text20) {
+function stableHash(text21) {
   let hash = 2166136261;
-  for (const byte of new TextEncoder().encode(text20)) {
+  for (const byte of new TextEncoder().encode(text21)) {
     hash ^= byte;
     hash = Math.imul(hash, 16777619);
   }
@@ -3656,8 +3657,8 @@ var ExcusesSchema = z19.string().trim().transform((raw, ctx) => {
     return z19.NEVER;
   }
   const problems = paths.flatMap((path, index) => {
-    const problem = excusePathProblem(path);
-    if (problem !== null) return [problem];
+    const problem2 = excusePathProblem(path);
+    if (problem2 !== null) return [problem2];
     return paths.indexOf(path) === index ? [] : [`${path} is listed twice`];
   });
   if (problems.length > 0) {
@@ -3746,8 +3747,8 @@ function parseHeadingSections(body) {
   }));
 }
 function validateSections(body) {
-  const found = parseHeadingSections(body);
-  const foundHeadings = found.map((section4) => section4.heading);
+  const found2 = parseHeadingSections(body);
+  const foundHeadings = found2.map((section4) => section4.heading);
   const errors = [];
   const presentPlain = PLAIN_SECTIONS.filter((heading) => foundHeadings.includes(heading));
   if (presentPlain.length === 1) {
@@ -3811,18 +3812,18 @@ function validateSections(body) {
       );
     }
   }
-  for (const section4 of found) {
+  for (const section4 of found2) {
     if (expectedSections.includes(section4.heading) && section4.content.length === 0) {
       errors.push(`section "## ${section4.heading}" has no content`);
     }
   }
   const sections = Object.fromEntries(
-    found.map((section4) => [section4.heading, section4.content])
+    found2.map((section4) => [section4.heading, section4.content])
   );
   return { errors, sections };
 }
-function parseOutboxItem(text20, { file = null } = {}) {
-  const read2 = readFrontMatterBlock(text20, file, OutboxItemFrontMatterSchema);
+function parseOutboxItem(text21, { file = null } = {}) {
+  const read2 = readFrontMatterBlock(text21, file, OutboxItemFrontMatterSchema);
   if (read2.body === null) return { ok: false, errors: read2.errors };
   const errors = [...read2.errors];
   const { errors: sectionErrors, sections } = validateSections(read2.body);
@@ -3854,8 +3855,8 @@ function parseOutboxItem(text20, { file = null } = {}) {
   };
   return { ok: true, item };
 }
-function readFrontMatterBlock(text20, file, schema) {
-  const blockMatch = text20.match(FRONT_MATTER_BLOCK2);
+function readFrontMatterBlock(text21, file, schema) {
+  const blockMatch = text21.match(FRONT_MATTER_BLOCK2);
   if (!blockMatch) {
     return { body: null, errors: [withFile(file, 'missing a front-matter block (a "---" fenced header)')], data: null };
   }
@@ -3911,17 +3912,17 @@ var REGISTER_OR_ADR_ID = /\bN\d+\b|\bBR-[A-Z0-9]+-\d+\b|\bADR-\d{4}\b/g;
 var CAMEL_CASE_WORD = /\b[a-z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*\b/g;
 var SCREAMING_CASE_WORD = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
 var BACKTICK_SPAN = /`[^`\n]+`/g;
-function countSentences2(text20) {
-  const trimmed4 = (text20 ?? "").trim();
+function countSentences2(text21) {
+  const trimmed4 = (text21 ?? "").trim();
   if (!trimmed4) return 0;
   const matches = trimmed4.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [];
   return matches.filter((sentence2) => sentence2.trim().length > 0).length;
 }
-function uniqueMatches(text20, pattern2) {
-  return [...new Set(text20.match(pattern2) ?? [])];
+function uniqueMatches(text21, pattern2) {
+  return [...new Set(text21.match(pattern2) ?? [])];
 }
-function plainWordsProblems(text20) {
-  const value = text20 ?? "";
+function plainWordsProblems(text21) {
+  const value = text21 ?? "";
   const problems = [];
   const backticks = uniqueMatches(value, BACKTICK_SPAN);
   if (backticks.length > 0) {
@@ -3958,8 +3959,8 @@ function plainWordsProblems(text20) {
   }
   return problems;
 }
-function funLineProblems(text20) {
-  const value = (text20 ?? "").trim();
+function funLineProblems(text21) {
+  const value = (text21 ?? "").trim();
   const problems = plainWordsProblems(value);
   const length = Array.from(value).length;
   if (length > FUN_LINE_MAX_LENGTH) {
@@ -4009,8 +4010,8 @@ function outboxItemFiles({ ctx }) {
 import { existsSync as existsSync11, mkdirSync as mkdirSync2, readFileSync as readFileSync9, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname, isAbsolute as isAbsolute2, join as join14, relative } from "node:path";
 import { z as z20 } from "zod";
-function parseItem(text20, file) {
-  return parseOutboxItem(text20, { file });
+function parseItem(text21, file) {
+  return parseOutboxItem(text21, { file });
 }
 var VERDICTS = ["agreed", "drifted"];
 var ADOPTED_VERDICT = "adopted";
@@ -4091,14 +4092,14 @@ var AFFIRMATIONS = /* @__PURE__ */ new Set([
   "thats right"
 ]);
 var STATED_VERDICT_LINE = /^[ \t]*verdict:[ \t]*(agreed|drifted)[ \t]*$/im;
-function normalizeApostrophes(text20) {
-  return text20.replace(/[‘’ʼ]/g, "'");
+function normalizeApostrophes(text21) {
+  return text21.replace(/[‘’ʼ]/g, "'");
 }
-function normalizeWhole(text20) {
-  return normalizeApostrophes(text20).toLowerCase().replace(/\s+/g, " ").trim();
+function normalizeWhole(text21) {
+  return normalizeApostrophes(text21).toLowerCase().replace(/\s+/g, " ").trim();
 }
-function openingClause(text20) {
-  const [first] = normalizeApostrophes(text20).split(/[,.;:!?\n]|—|–|--/);
+function openingClause(text21) {
+  const [first] = normalizeApostrophes(text21).split(/[,.;:!?\n]|—|–|--/);
   return (first ?? "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
 function markerFound(haystack, marker2) {
@@ -4127,12 +4128,12 @@ function judgeAnswer({
     };
   }
   const haystack = normalizeWhole(answer);
-  const found = CONTRADICTION_MARKERS.filter((marker2) => markerFound(haystack, marker2));
-  if (found.length > 0) {
+  const found2 = CONTRADICTION_MARKERS.filter((marker2) => markerFound(haystack, marker2));
+  if (found2.length > 0) {
     return {
       verdict: "drifted",
       basis: "contradiction-marker",
-      reason: `the answer says ${found.map((marker2) => `"${marker2}"`).join(", ")}, which reads as a change to the recorded choice`
+      reason: `the answer says ${found2.map((marker2) => `"${marker2}"`).join(", ")}, which reads as a change to the recorded choice`
     };
   }
   const opening = openingClause(answer);
@@ -4221,8 +4222,8 @@ function renderSettledEntry({
   );
   return lines2.join("\n");
 }
-function parseSettledEntries(text20, markers) {
-  return latestPerId(rawSettledEntries(text20, markers));
+function parseSettledEntries(text21, markers) {
+  return latestPerId(rawSettledEntries(text21, markers));
 }
 function latestPerId(entries) {
   const byId = /* @__PURE__ */ new Map();
@@ -4238,8 +4239,8 @@ function closedEntry({ id, fields, blocks: blocks2 }) {
   const became = (fields.Became ?? "").split(",").map((part) => part.trim()).filter(Boolean);
   return { id, verdict: fields.Verdict, closed: /^yes\b/.test(fields.Closed ?? ""), fields, answerText: answerText2, itemText, became };
 }
-function rawSettledEntries(text20, markers) {
-  const lines2 = text20.split("\n");
+function rawSettledEntries(text21, markers) {
+  const lines2 = text21.split("\n");
   const entries = [];
   let current = null;
   for (let index = 0; index < lines2.length; index += 1) {
@@ -4416,9 +4417,9 @@ function patternMatcher(pattern2) {
   const regex = new RegExp(`^${anchored ? "" : "(?:.*/)?"}${globSource(body)}${under}$`);
   return (path) => regex.test(path);
 }
-function parseCodeowners(text20) {
+function parseCodeowners(text21) {
   const rules = [];
-  for (const line3 of text20.split("\n")) {
+  for (const line3 of text21.split("\n")) {
     const [pattern2, ...rest] = line3.trim().split(/\s+/);
     if (pattern2 === void 0 || pattern2 === "" || pattern2.startsWith("#")) continue;
     const comment = rest.findIndex((token2) => token2.startsWith("#"));
@@ -4429,8 +4430,8 @@ function parseCodeowners(text20) {
 }
 function readCodeowners(read2) {
   for (const file of CODEOWNERS_FILES) {
-    const text20 = read2(file);
-    if (text20 !== null) return { file, rules: parseCodeowners(text20) };
+    const text21 = read2(file);
+    if (text21 !== null) return { file, rules: parseCodeowners(text21) };
   }
   return { file: null, rules: [] };
 }
@@ -4492,8 +4493,8 @@ function blockSpan(lines2) {
   }
   return { begin, end };
 }
-function ownersBlockIn(text20) {
-  const lines2 = text20.split("\n");
+function ownersBlockIn(text21) {
+  const lines2 = text21.split("\n");
   const span = blockSpan(lines2);
   return span === null ? null : lines2.slice(span.begin, span.end + 1).map((line3) => line3.replace(/\r$/, "")).join("\n");
 }
@@ -4533,14 +4534,14 @@ var HEADING3 = /^##\s+(.*?)\s*$/;
 var ID = /^BL-([A-Z0-9]+)-[1-9]\d*$/;
 var FIELD = /^(Why|Also):\s*(.*)$/;
 var keysOf2 = (value) => value.split(",").map((part) => part.replace(/`/g, "").trim()).filter(Boolean);
-function blocks(text20) {
-  const found = [];
-  for (const line3 of text20.split("\n")) {
+function blocks(text21) {
+  const found2 = [];
+  for (const line3 of text21.split("\n")) {
     const match = line3.match(HEADING3);
-    if (match) found.push({ heading: match[1] ?? "", lines: [] });
-    else found.at(-1)?.lines.push(line3);
+    if (match) found2.push({ heading: match[1] ?? "", lines: [] });
+    else found2.at(-1)?.lines.push(line3);
   }
-  return found;
+  return found2;
 }
 function readBody3(raw) {
   const lines2 = raw.map((line3) => line3.trim());
@@ -4563,14 +4564,14 @@ function idProblem(file, id, place2) {
   if (match[1] !== code2) return `${file}: ${id} \u2014 names ${match[1] ?? ""}, but it sits in the ${place2.domain} folder: write BL-${code2}-<n>.`;
   return null;
 }
-function parseBusinessLaws(file, text20, place2) {
-  return blocks(text20).map(({ heading, lines: lines2 }) => {
+function parseBusinessLaws(file, text21, place2) {
+  return blocks(text21).map(({ heading, lines: lines2 }) => {
     const { statement: statement2, why, also } = readBody3(lines2);
     const problems = [
       idProblem(file, heading, place2),
       statement2 === "" ? `${file}: ${heading} \u2014 has no statement.` : null,
       why === null ? `${file}: ${heading} \u2014 is missing a "Why:" line: a business law says why it exists, and a red shows it.` : null
-    ].filter((problem) => problem !== null);
+    ].filter((problem2) => problem2 !== null);
     return { id: heading, statement: statement2, why, also: also === null ? [] : keysOf2(also), scope: place2.scope, domain: place2.domain, file, problems };
   });
 }
@@ -4819,18 +4820,18 @@ function parseEntries(content) {
   return { errors, entries };
 }
 function validateBody(body) {
-  const found = parseHeadingSections(body);
-  if (found.length === 0) {
+  const found2 = parseHeadingSections(body);
+  if (found2.length === 0) {
     return { errors: [`missing section: "## ${RISKY_CHANGES_HEADING}"`], entries: [] };
   }
   const errors = [];
-  const unexpected = found.filter((section4) => section4.heading !== RISKY_CHANGES_HEADING);
+  const unexpected = found2.filter((section4) => section4.heading !== RISKY_CHANGES_HEADING);
   if (unexpected.length > 0) {
     errors.push(
       `unexpected heading(s): ${unexpected.map((section4) => `"## ${section4.heading}"`).join(", ")}`
     );
   }
-  const riskyChangesSection = found.find((section4) => section4.heading === RISKY_CHANGES_HEADING);
+  const riskyChangesSection = found2.find((section4) => section4.heading === RISKY_CHANGES_HEADING);
   if (!riskyChangesSection) {
     errors.push(`missing section: "## ${RISKY_CHANGES_HEADING}"`);
     return { errors, entries: [] };
@@ -4839,8 +4840,8 @@ function validateBody(body) {
   errors.push(...entryErrors);
   return { errors, entries };
 }
-function parseAccount(text20, { file = null } = {}) {
-  const read2 = readFrontMatterBlock(text20, file, AccountFrontMatterSchema);
+function parseAccount(text21, { file = null } = {}) {
+  const read2 = readFrontMatterBlock(text21, file, AccountFrontMatterSchema);
   if (read2.body === null) return { ok: false, errors: read2.errors };
   const { errors: bodyErrors, entries } = validateBody(read2.body);
   const errors = [...read2.errors, ...bodyErrors.map((message) => withFile(file, message))];
@@ -4875,8 +4876,8 @@ function readAccounts(prd, { ctx }) {
   const names = readdirSync7(`${ctx.root}/${dir}`).filter((name) => name.endsWith(".md")).sort();
   return names.map((name) => {
     const file = `${dir}/${name}`;
-    const text20 = readRepoFile(ctx, file);
-    const parsed3 = parseAccount(text20, { file });
+    const text21 = readRepoFile(ctx, file);
+    const parsed3 = parseAccount(text21, { file });
     if (!parsed3.ok) return parsed3;
     const unresolved = parsed3.account.entries.flatMap(
       (entry) => entry.account.kind === "item" && !ranks.has(entry.account.id) ? [entry.account.id] : []
@@ -4945,8 +4946,8 @@ function openItemFiles(prd, { ctx }) {
   return outboxItemFiles({ ctx }).filter((file) => file.startsWith(prefix));
 }
 function describeItem(file, { ctx }) {
-  const text20 = readRepoFile(ctx, file);
-  const parsed3 = parseOutboxItem(text20, { file });
+  const text21 = readRepoFile(ctx, file);
+  const parsed3 = parseOutboxItem(text21, { file });
   return parsed3.ok ? { file, id: parsed3.item.id, rank: parsed3.item.rank } : { file, id: null, rank: null };
 }
 function openItems(prd, { ctx }) {
@@ -5270,8 +5271,8 @@ function readSettledEntries(prd, { ctx }) {
 function adoptedEntriesForPrd(prd, { ctx }) {
   return readSettledEntries(prd, { ctx }).filter((entry) => entry.verdict === ADOPTED_VERDICT);
 }
-function firstSentence(text20) {
-  const trimmed4 = (text20 ?? "").trim();
+function firstSentence(text21) {
+  const trimmed4 = (text21 ?? "").trim();
   const match = trimmed4.match(/[^.!?]+(?:[.!?]+|$)/);
   return (match ? match[0] : trimmed4).trim();
 }
@@ -5287,8 +5288,8 @@ function answeredOutcome(entry) {
   const reworkedBy = entry.closed ? (entry.fields?.Closed ?? "").match(REWORKED_BY)?.[1] : null;
   return reworkedBy ? `reworked in #${reworkedBy}` : "to be reworked";
 }
-function quoteReply(text20) {
-  const oneLine4 = (text20 ?? "").replace(/\s+/g, " ").trim();
+function quoteReply(text21) {
+  const oneLine4 = (text21 ?? "").replace(/\s+/g, " ").trim();
   const truncated = oneLine4.length > 120 ? `${oneLine4.slice(0, 117)}\u2026` : oneLine4;
   return `"${truncated}"`;
 }
@@ -5309,17 +5310,17 @@ var MONTH_NAMES = [
 function formatApprovedAt(approvedAt) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(approvedAt ?? "");
   if (!match) return approvedAt ?? "";
-  const [, , month, day3] = match;
-  return `${Number(day3)} ${MONTH_NAMES[Number(month) - 1]}`;
+  const [, , month, day4] = match;
+  return `${Number(day4)} ${MONTH_NAMES[Number(month) - 1]}`;
 }
-function tableCell(text20) {
-  return (text20 ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+function tableCell(text21) {
+  return (text21 ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
 }
-function quoted2(text20) {
-  return (text20 ?? "").trim().split("\n").map((line3) => line3.trim() === "" ? ">" : `> ${line3}`).join("\n");
+function quoted2(text21) {
+  return (text21 ?? "").trim().split("\n").map((line3) => line3.trim() === "" ? ">" : `> ${line3}`).join("\n");
 }
-function funLine(text20) {
-  return `_${(text20 ?? "").trim().replace(/\s*\n\s*/g, " ")}_`;
+function funLine(text21) {
+  return `_${(text21 ?? "").trim().replace(/\s*\n\s*/g, " ")}_`;
 }
 function formatOptionsTable(options, mark) {
   return [
@@ -5756,16 +5757,16 @@ function numericReference(ref) {
   const code2 = Number.parseInt(ref.slice(hex ? 2 : 1), hex ? 16 : 10);
   return code2 > 0 && code2 <= 1114111 ? String.fromCodePoint(code2) : null;
 }
-function decodeEntities(text20) {
-  return text20.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref) => (ref.startsWith("#") ? numericReference(ref) : NAMED[ref.toLowerCase()]) ?? whole);
+function decodeEntities(text21) {
+  return text21.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref) => (ref.startsWith("#") ? numericReference(ref) : NAMED[ref.toLowerCase()]) ?? whole);
 }
 function past(html, marker2, from) {
   const at4 = html.indexOf(marker2, from);
   return at4 === -1 ? html.length : at4 + marker2.length;
 }
 var top = ({ root, stack }) => stack[stack.length - 1] ?? root;
-function addText(reader, text20) {
-  if (text20 !== "") top(reader).children.push({ kind: "text", text: decodeEntities(text20) });
+function addText(reader, text21) {
+  if (text21 !== "") top(reader).children.push({ kind: "text", text: decodeEntities(text21) });
 }
 function skipDeclaration(html, lt) {
   if (html.startsWith("<!--", lt)) return past(html, "-->", lt + 4);
@@ -5881,13 +5882,13 @@ var quiet = (attribute, value) => attribute === "srcset" ? value.trim() === "" :
 function loadsOf({ tag, attributes }) {
   const named = (attribute, value) => `<${tag} ${attribute}="${value}">`;
   const read2 = LINKS.has(tag) ? FETCHED : [...FETCHED, ...REFERENCES];
-  const found = read2.flatMap((attribute) => {
+  const found2 = read2.flatMap((attribute) => {
     const value = attributes.get(attribute);
     return value === void 0 || quiet(attribute, value) ? [] : [named(attribute, value)];
   });
   const data = attributes.get("data");
-  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found.push(named("data", data));
-  return found;
+  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found2.push(named("data", data));
+  return found2;
 }
 function metaVersion({ tag, attributes }) {
   const content = attributes.get("content");
@@ -5949,20 +5950,20 @@ function stateViolation(section4) {
   return `${placeOf(section4)} has data-state "${section4.state}", not ${SECTION_STATES[0]}, ${SECTION_STATES[1]} or ${SECTION_STATES[2]}`;
 }
 var plural = (count4, one, many) => `${count4} ${count4 === 1 ? one : many}`;
-var quote = (text20) => `"${text20}"`;
+var quote = (text21) => `"${text21}"`;
 var screenOf = ({ name, ref }) => `screen ${quote(name)}${ref !== null && REFERENCE.test(ref) ? ` (${ref})` : ""}`;
 function marksViolations(screen) {
   const { ref, when, viewport } = screen;
-  const found = [];
-  if (ref === null) found.push(`${screenOf(screen)} has no data-ref`);
-  else if (!REFERENCE.test(ref)) found.push(`${screenOf(screen)} has data-ref ${quote(ref)}, not <number>.<letter> as 2.C`);
-  if (when === null) found.push(`${screenOf(screen)} has no data-when (today or after)`);
-  else if (!SIDES.has(when)) found.push(`${screenOf(screen)} has data-when ${quote(when)}, not today or after`);
-  if (viewport === null) found.push(`${screenOf(screen)} has no data-viewport (a width in CSS pixels, ${WIDTH_MIN} to ${WIDTH_MAX})`);
+  const found2 = [];
+  if (ref === null) found2.push(`${screenOf(screen)} has no data-ref`);
+  else if (!REFERENCE.test(ref)) found2.push(`${screenOf(screen)} has data-ref ${quote(ref)}, not <number>.<letter> as 2.C`);
+  if (when === null) found2.push(`${screenOf(screen)} has no data-when (today or after)`);
+  else if (!SIDES.has(when)) found2.push(`${screenOf(screen)} has data-when ${quote(when)}, not today or after`);
+  if (viewport === null) found2.push(`${screenOf(screen)} has no data-viewport (a width in CSS pixels, ${WIDTH_MIN} to ${WIDTH_MAX})`);
   else if (!WIDTH.test(viewport) || Number(viewport) < WIDTH_MIN || Number(viewport) > WIDTH_MAX) {
-    found.push(`${screenOf(screen)} has data-viewport ${quote(viewport)}, not a whole number of CSS pixels from ${WIDTH_MIN} to ${WIDTH_MAX}`);
+    found2.push(`${screenOf(screen)} has data-viewport ${quote(viewport)}, not a whole number of CSS pixels from ${WIDTH_MIN} to ${WIDTH_MAX}`);
   }
-  return found;
+  return found2;
 }
 function referenced(screens) {
   return screens.flatMap((screen) => screen.ref !== null && REFERENCE.test(screen.ref) && screen.when !== null && SIDES.has(screen.when) ? [{ screen, ref: screen.ref, when: screen.when }] : []);
@@ -5993,25 +5994,25 @@ function numberViolations(screens) {
   const spread = [...numbersOf2].filter(([, numbers2]) => numbers2.size > 1).map(([name, numbers2]) => `screen ${quote(name)} sits under numbers ${[...numbers2].join(" and ")}, not one`);
   return [...mixed, ...spread];
 }
-function namedScreens(text20) {
-  const line3 = /^\s*screens:(.*)$/im.exec(text20)?.[1] ?? "";
+function namedScreens(text21) {
+  const line3 = /^\s*screens:(.*)$/im.exec(text21)?.[1] ?? "";
   return new Set(line3.split("\xB7").map((name) => name.trim()).filter((name) => name !== ""));
 }
 function sectionViolations(read2) {
-  const found = [];
+  const found2 = [];
   const own = read2.sections.flatMap((section4, index) => section4.name === PIXEL_PERFECT ? [{ section: section4, index }] : []);
-  if (own.length === 0) found.push(`no ${quote(PIXEL_PERFECT)} section`);
-  else if (own.length > 1) found.push(`${own.length} ${quote(PIXEL_PERFECT)} sections, not one for the page`);
+  if (own.length === 0) found2.push(`no ${quote(PIXEL_PERFECT)} section`);
+  else if (own.length > 1) found2.push(`${own.length} ${quote(PIXEL_PERFECT)} sections, not one for the page`);
   for (const { section: section4, index } of own) {
-    if (section4.tab !== PIXEL_PERFECT) found.push(`${placeOf(section4)} sits outside the ${quote(PIXEL_PERFECT)} tab`);
+    if (section4.tab !== PIXEL_PERFECT) found2.push(`${placeOf(section4)} sits outside the ${quote(PIXEL_PERFECT)} tab`);
     const held2 = read2.screens.filter((screen) => screen.section === index);
-    if (section4.state === "filled" && held2.length === 0) found.push(`${placeOf(section4)} is filled but holds no marked screen (data-screen)`);
+    if (section4.state === "filled" && held2.length === 0) found2.push(`${placeOf(section4)} is filled but holds no marked screen (data-screen)`);
     const named = namedScreens(section4.text);
     for (const name of new Set(held2.map((screen) => screen.name))) {
-      if (!named.has(name)) found.push(`${placeOf(section4)}: its screens: line does not name screen ${quote(name)}`);
+      if (!named.has(name)) found2.push(`${placeOf(section4)}: its screens: line does not name screen ${quote(name)}`);
     }
   }
-  return found;
+  return found2;
 }
 function screenViolations(read2) {
   const outside = read2.screens.filter(({ tab }) => tab !== PIXEL_PERFECT).map((screen) => `${screenOf(screen)} sits ${screen.tab === null ? "outside any tab" : `in the ${quote(screen.tab)} tab`}, not the ${quote(PIXEL_PERFECT)} tab`);
@@ -6056,8 +6057,8 @@ function unrecognizedKeyMessage(key) {
   const named = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key) ? ` \u2014 an inbox spec names no ${key}` : "";
   return `unexpected field "${key}"${named}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
 }
-function parseSpec(text20, { file = null } = {}) {
-  const blockMatch = text20.match(FRONT_MATTER_BLOCK3);
+function parseSpec(text21, { file = null } = {}) {
+  const blockMatch = text21.match(FRONT_MATTER_BLOCK3);
   if (!blockMatch) {
     return {
       ok: false,
@@ -6313,8 +6314,8 @@ function prerequisitesOf(section4) {
   for (const id of cards.keys()) if (!ids.has(id)) faults.push(`${WHERE}: the card "### ${id}" is for no row of the table.`);
   return { prerequisites, faults };
 }
-function parseRoadmap(text20) {
-  const block = FRONT_MATTER_BLOCK4.exec(text20);
+function parseRoadmap(text21) {
+  const block = FRONT_MATTER_BLOCK4.exec(text21);
   if (!block) return { ok: false, errors: ['no front matter: a roadmap.md opens with a "---" fenced header.'] };
   const [, raw = "", body = ""] = block;
   const front = frontMatter(raw, FrontMatterSchema3);
@@ -6345,8 +6346,8 @@ function roadmapWaves(roadmap) {
   const waves = [...new Set(roadmap.prds.map((row) => row.wave))].sort((a, b) => a - b);
   return waves.map((wave) => ({ wave, rows: roadmap.prds.filter((row) => row.wave === wave) }));
 }
-function parseProductRoadmap(text20) {
-  const block = FRONT_MATTER_BLOCK4.exec(text20);
+function parseProductRoadmap(text21) {
+  const block = FRONT_MATTER_BLOCK4.exec(text21);
   if (!block) return { ok: false, errors: ['no front matter: a roadmap.md opens with a "---" fenced header.'] };
   const [, raw = "", body = ""] = block;
   const front = frontMatter(raw, ProductFrontMatterSchema);
@@ -6396,7 +6397,7 @@ function unknownBlockers(roadmap, rows) {
   );
 }
 function cycles(roadmap, rows) {
-  const found = [];
+  const found2 = [];
   const seenCycles = /* @__PURE__ */ new Set();
   const done = /* @__PURE__ */ new Set();
   const walk3 = (id, path) => {
@@ -6406,7 +6407,7 @@ function cycles(roadmap, rows) {
       const key = [...loop].sort().join(",");
       if (!seenCycles.has(key)) {
         seenCycles.add(key);
-        found.push(`${loop[0]}: a cycle \u2014 ${[...loop, id].join(" \u2192 ")}.`);
+        found2.push(`${loop[0]}: a cycle \u2014 ${[...loop, id].join(" \u2192 ")}.`);
       }
       return;
     }
@@ -6415,7 +6416,7 @@ function cycles(roadmap, rows) {
     done.add(id);
   };
   for (const row of roadmap.prds) walk3(row.id, []);
-  return found;
+  return found2;
 }
 function waveOrder(roadmap, rows) {
   const violations = [];
@@ -6485,16 +6486,16 @@ function prerequisiteViolations(roadmap, rows) {
   ]);
 }
 function upstream(row, rows) {
-  const found = /* @__PURE__ */ new Map();
+  const found2 = /* @__PURE__ */ new Map();
   const queue = [...row.blockedBy];
   while (queue.length > 0) {
     const id = queue.shift() ?? "";
     const blocker = rows.get(id);
-    if (blocker === void 0 || found.has(id) || id === row.id) continue;
-    found.set(id, blocker);
+    if (blocker === void 0 || found2.has(id) || id === row.id) continue;
+    found2.set(id, blocker);
     queue.push(...blocker.blockedBy);
   }
-  return [...found.values()];
+  return [...found2.values()];
 }
 var PLAN_TARGETS = { is: (repo) => `${repo} is not a target of plan.targets`, readOnly: "read-only target" };
 function rowRepoViolations(row, { names, readOnly }, source) {
@@ -6589,8 +6590,8 @@ function knownAreas(ctx) {
     readdirSync9(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
   );
 }
-function violationsForFile(file, folder, text20, ctx) {
-  const parsed3 = parseSpec(text20, { file });
+function violationsForFile(file, folder, text21, ctx) {
+  const parsed3 = parseSpec(text21, { file });
   if (!parsed3.ok) {
     return { record: null, violations: parsed3.errors };
   }
@@ -6610,8 +6611,8 @@ function violationsForFile(file, folder, text20, ctx) {
       }
     }
   }
-  for (const { criterion, line: line3, problem } of parseCriteria(text20).problems) {
-    violations.push(`${file}: ${criterion} (line ${line3}): ${problem}.`);
+  for (const { criterion, line: line3, problem: problem2 } of parseCriteria(text21).problems) {
+    violations.push(`${file}: ${criterion} (line ${line3}): ${problem2}.`);
   }
   return { record, violations };
 }
@@ -6651,8 +6652,8 @@ function gradeFolder(specFile, ctx) {
   if (!existsSync19(join21(ctx.root, specFile))) {
     violations.push(`${specFile}: spec.md is missing.`);
   } else {
-    const text20 = readRepoFile(ctx, specFile);
-    const graded = violationsForFile(specFile, folder, text20, ctx);
+    const text21 = readRepoFile(ctx, specFile);
+    const graded = violationsForFile(specFile, folder, text21, ctx);
     violations.push(...graded.violations);
     if (graded.record) record = { ...graded.record, file: specFile, folder };
   }
@@ -6700,14 +6701,14 @@ var NOT_ACTIVE_ON_PR = "omni-loop is not active on this PR";
 function evaluate({
   base,
   head,
-  pr,
+  pr: pr2,
   changes = null,
   comments = [],
   now = () => (/* @__PURE__ */ new Date()).toISOString()
 }) {
   const configFile = join23(base, CONFIG_FILE);
   if (!existsSync21(configFile)) {
-    return skipped(NOT_ACTIVE_ON_REPO, `No \`${CONFIG_FILE}\` on the base branch \`${pr.baseRef}\`.`);
+    return skipped(NOT_ACTIVE_ON_REPO, `No \`${CONFIG_FILE}\` on the base branch \`${pr2.baseRef}\`.`);
   }
   let config;
   try {
@@ -6718,9 +6719,9 @@ function evaluate({
     return { conclusion: "failure", title: firstLine5, summary: error.message, comment: null };
   }
   const ctx = createContext(head, config);
-  const kind = pullKind(pr, config);
+  const kind = pullKind(pr2, config);
   if ("skip" in kind) return skipped(NOT_ACTIVE_ON_PR, kind.skip);
-  const labels = pr.labels ?? [];
+  const labels = pr2.labels ?? [];
   const knowledge = config.laws.source === "knowledge" ? diskSource(base) : null;
   if (kind.kind === "fix") return fixVerdict2(kind.topic, { ctx, labels, changes: changes ?? [], base: knowledge, comments, now });
   if (kind.kind !== "feature") return lawsVerdict(kind.kind, { ctx, changes: changes ?? [], base: knowledge });
@@ -6782,18 +6783,18 @@ function topicOf(headRef, template) {
   const topic = headRef.slice(prefix.length, headRef.length - suffix.length);
   return topic || null;
 }
-function pullKind(pr, config) {
+function pullKind(pr2, config) {
   const { repo, branches } = config;
-  if (pr.baseRef !== repo.defaultBranch) {
-    return { skip: `The base \`${pr.baseRef}\` is not the default branch \`${repo.defaultBranch}\`.` };
+  if (pr2.baseRef !== repo.defaultBranch) {
+    return { skip: `The base \`${pr2.baseRef}\` is not the default branch \`${repo.defaultBranch}\`.` };
   }
   const shapes = [["feature", branches.feature]];
   if (config.laws.source === "knowledge") shapes.push(["law", branches.law], ["knowledge", branches.knowledge], ["fix", branches.fix]);
   for (const [kind, template] of shapes) {
-    const topic = topicOf(pr.headRef, template);
+    const topic = topicOf(pr2.headRef, template);
     if (topic !== null) return { kind, topic };
   }
-  return { skip: `The head \`${pr.headRef}\` does not match \`${branches.feature}\`.` };
+  return { skip: `The head \`${pr2.headRef}\` does not match \`${branches.feature}\`.` };
 }
 function prdDirs(config) {
   const { inbox, shipped } = foldersLayout(".", config.paths).dirs;
@@ -6808,7 +6809,7 @@ var CLOSES = /Closes #\d+/;
 var PART_OF = /^Part of ([\w.-]+\/[\w.-]+)#(\d+)\b/;
 function planPrdOf(body, slug) {
   if (CLOSES.test(body)) return null;
-  const match = proseLines(body).map((line3) => PART_OF.exec(line3)).find((found) => found !== null);
+  const match = proseLines(body).map((line3) => PART_OF.exec(line3)).find((found2) => found2 !== null);
   if (!match) return null;
   const [, repo = "", prd = ""] = match;
   if (repo.toLowerCase() === slug.toLowerCase()) return null;
@@ -6868,7 +6869,7 @@ var PART_OF2 = /^ {0,3}Part of ([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*)-([1-9]\d{0,9
 var KEY_MAX = 40;
 var SEQ_MAX = 2 ** 31 - 1;
 function productPrdOf(body) {
-  const match = proseLines(body ?? "").map((line3) => PART_OF2.exec(line3)).find((found) => found !== null);
+  const match = proseLines(body ?? "").map((line3) => PART_OF2.exec(line3)).find((found2) => found2 !== null);
   if (!match) return null;
   const [, key = "", digits = ""] = match;
   const seq = Number(digits);
@@ -6989,8 +6990,8 @@ async function publish(octokit, { owner, repo, checkRunId, pullNumber, headSha, 
     repo,
     pull_number: pullNumber
   });
-  const pr = PullHeadSchema.parse(data);
-  if (pr.head.sha !== headSha) return { checkRunId, comment: "head-moved" };
+  const pr2 = PullHeadSchema.parse(data);
+  if (pr2.head.sha !== headSha) return { checkRunId, comment: "head-moved" };
   const { id, body } = verdict.comment;
   if (id === null) {
     await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", {
@@ -7307,25 +7308,25 @@ async function readPull2(octokit, { owner, repo, prNumber }) {
 }
 async function readBaseConfig(octokit, { owner, repo, baseSha, dest, ignoreUnknownKeys = false }) {
   const folder = await snapshot(octokit, { owner, repo, ref: baseSha, paths: [CONFIG_FILE], dest });
-  let text20;
+  let text21;
   try {
-    text20 = readFileSync18(join26(folder, CONFIG_FILE), "utf8");
+    text21 = readFileSync18(join26(folder, CONFIG_FILE), "utf8");
   } catch {
     return { folder, config: null, error: null };
   }
   try {
-    return { folder, config: parseConfig(text20, CONFIG_FILE, { ignoreUnknownKeys }), error: null };
+    return { folder, config: parseConfig(text21, CONFIG_FILE, { ignoreUnknownKeys }), error: null };
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     return { folder, config: null, error };
   }
 }
 async function checkTarget(octokit, { owner, repo, prNumber, headSha }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
   const folder = mkdtempSync3(join26(tmpdir3(), "omni-name-"));
   let read2;
   try {
-    read2 = await readBaseConfig(octokit, { owner, repo, baseSha: pr.baseSha, dest: folder });
+    read2 = await readBaseConfig(octokit, { owner, repo, baseSha: pr2.baseSha, dest: folder });
   } finally {
     rmSync4(folder, { recursive: true, force: true });
   }
@@ -7333,26 +7334,26 @@ async function checkTarget(octokit, { owner, repo, prNumber, headSha }) {
   if (!config && !error) return { active: false, name: DEFAULT_CHECK_NAME, gated: false, reason: null };
   if (!config) return { active: true, name: DEFAULT_CHECK_NAME, gated: true, reason: null };
   const name = config.ci.outboxContext;
-  const product = pr.baseRef === config.repo.defaultBranch ? productPrdOf(pr.body) : null;
+  const product = pr2.baseRef === config.repo.defaultBranch ? productPrdOf(pr2.body) : null;
   if (product) return { active: true, name, gated: false, reason: null, deferTo: null, product };
-  const deferTo = pr.baseRef === config.repo.defaultBranch ? planPrdOf(pr.body, `${owner}/${repo}`) : null;
-  const feature = pullKind(pr, config);
-  if ("skip" in feature) return skippedUnlessKnowledge(pr, config, { name, reason: feature.skip, deferTo });
+  const deferTo = pr2.baseRef === config.repo.defaultBranch ? planPrdOf(pr2.body, `${owner}/${repo}`) : null;
+  const feature = pullKind(pr2, config);
+  if ("skip" in feature) return skippedUnlessKnowledge(pr2, config, { name, reason: feature.skip, deferTo });
   if (feature.kind !== "feature") {
     return deferTo ? { active: true, name, gated: false, reason: null, deferTo } : { active: true, name, gated: true, reason: null };
   }
-  const ref = headSha ?? pr.headSha;
+  const ref = headSha ?? pr2.headSha;
   const names = [];
   for (const dir of prdDirs(config)) names.push(...await folderNamesAt(octokit, { owner, repo, ref, dir }));
   const prd = prdOfTopic(feature.topic, names, config);
   return "skip" in prd ? { active: true, name, gated: false, reason: prd.skip, deferTo } : { active: true, name, gated: true, reason: null };
 }
-function isKnowledgePull(pr, config) {
-  const kind = pullKind(pr, { ...config, laws: { ...config.laws, source: "knowledge" } });
+function isKnowledgePull(pr2, config) {
+  const kind = pullKind(pr2, { ...config, laws: { ...config.laws, source: "knowledge" } });
   return !("skip" in kind) && kind.kind === "knowledge";
 }
-function skippedUnlessKnowledge(pr, config, { name, reason: reason2, deferTo }) {
-  if (deferTo === null && isKnowledgePull(pr, config)) return { active: true, name, gated: true, reason: null };
+function skippedUnlessKnowledge(pr2, config, { name, reason: reason2, deferTo }) {
+  if (deferTo === null && isKnowledgePull(pr2, config)) return { active: true, name, gated: true, reason: null };
   return { active: true, name, gated: false, reason: reason2, deferTo };
 }
 async function planPrOf(octokit, plan) {
@@ -7496,11 +7497,11 @@ import { z as z26 } from "zod";
 function partOf(body, slug) {
   return body.trimStart().startsWith("Part of ") ? planPrdOf(body, slug) : null;
 }
-function subjectOf(pr, config, slug) {
-  if (pr.baseRef !== config.repo.defaultBranch) return { skip: `The base \`${pr.baseRef}\` is not the default branch.` };
-  const target2 = partOf(pr.body, slug);
+function subjectOf(pr2, config, slug) {
+  if (pr2.baseRef !== config.repo.defaultBranch) return { skip: `The base \`${pr2.baseRef}\` is not the default branch.` };
+  const target2 = partOf(pr2.body, slug);
   if (target2) return { kind: "target", ...target2 };
-  const kind = pullKind(pr, config);
+  const kind = pullKind(pr2, config);
   if ("skip" in kind) return kind;
   if (kind.kind !== "feature") return { skip: `A ${kind.kind} pull request names no PRD.` };
   return { kind: "feature", topic: kind.topic };
@@ -7803,22 +7804,22 @@ async function checkApproved({ octokitFor, readRecord: readRecord3, galaxyUrl, a
   return { checkRunId, name: target2.name, prd: named, state: verdict.state, conclusion: verdict.conclusion };
 }
 async function targetOf(octokit, { owner, repo, prNumber }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
-  const product = productPrdOf(pr.body);
-  const config = await configAt(octokit, { owner, repo, ref: pr.baseSha });
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
+  const product = productPrdOf(pr2.body);
+  const config = await configAt(octokit, { owner, repo, ref: pr2.baseSha });
   const name = config?.ci.approvedContext ?? null;
   if (!config || name === null) return null;
   if (product) return { kind: "product", name, prd: product };
-  const subject = subjectOf(pr, config, `${owner}/${repo}`);
+  const subject = subjectOf(pr2, config, `${owner}/${repo}`);
   if ("skip" in subject) return null;
   let at4;
   let which;
   if (subject.kind === "feature") {
-    at4 = { owner, repo, ref: pr.headSha, config };
+    at4 = { owner, repo, ref: pr2.headSha, config };
     which = (folder2) => folder2.topic === subject.topic;
   } else {
     const feature = await featurePullOf(octokit, { slug: subject.repo, prd: subject.prd });
-    if ("held" in feature) return { kind: "repo", name, prd: subject.prd, held: feature.held, head: pr.headSha };
+    if ("held" in feature) return { kind: "repo", name, prd: subject.prd, held: feature.held, head: pr2.headSha };
     const [planOwner = "", planRepo = ""] = subject.repo.split("/");
     at4 = { owner: planOwner, repo: planRepo, ref: feature.pull.headSha, config: feature.config };
     which = (folder2) => folder2.prd === subject.prd;
@@ -7829,8 +7830,8 @@ async function targetOf(octokit, { owner, repo, prNumber }) {
   return { kind: "repo", name, prd: folder.prd, source, dir: folder.dir };
 }
 async function checkNameOf(octokit, { owner, repo, prNumber }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
-  return (await configAt(octokit, { owner, repo, ref: pr.baseSha }))?.ci.approvedContext ?? null;
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
+  return (await configAt(octokit, { owner, repo, ref: pr2.baseSha }))?.ci.approvedContext ?? null;
 }
 async function judgedAt(octokit, target2, ask3) {
   if ("held" in target2) return { reading: heldReading(target2.held), head: target2.head };
@@ -7989,10 +7990,10 @@ import { existsSync as existsSync23, mkdirSync as mkdirSync6, readFileSync as re
 import { dirname as dirname7, join as join32 } from "node:path";
 import { z as z29 } from "zod";
 var CeilingsSchema = z29.record(z29.string().min(1), z29.number().int().nonnegative());
-function parseCeilings(text20, file) {
+function parseCeilings(text21, file) {
   let raw;
   try {
-    raw = JSON.parse(text20);
+    raw = JSON.parse(text21);
   } catch (error) {
     throw new Error(`${file}: not valid JSON \u2014 ${messageOf2(error)}`);
   }
@@ -8263,8 +8264,8 @@ var LAW_LINE = /^(?:[-*]\s+)?`?([A-Z0-9-]+)`?\s+[—–-]\s+(.+)$/;
 function thesisPath(ctx) {
   return `${productDir(ctx)}/${THESIS_FILE}`;
 }
-function parseThesis(file, text20) {
-  const lines2 = text20.split("\n");
+function parseThesis(file, text21) {
+  const lines2 = text21.split("\n");
   const start = lines2.findIndex((line3) => LAWS_HEADING.test(line3.trim()));
   if (start === -1) return { file, lawsSection: null, laws: [] };
   const rest = lines2.slice(start + 1);
@@ -8357,40 +8358,40 @@ var TITLE3 = /^#\s+(.+?)\s*$/m;
 var PRD_HEADER = /\*\*PRD:\*\*\s*#(\d+)\b/;
 var LAYERS_HEADER = /\*\*Layers:\*\*[ \t]*([^·\n]*)/;
 var DOMAIN_HEADER = /\*\*Domain:\*\*[ \t]*([^·\s]*)/;
-var headerOf = (text20) => text20.split(/^##\s/m)[0] ?? "";
-function headerLayers(text20) {
-  const value = LAYERS_HEADER.exec(headerOf(text20))?.[1] ?? "";
+var headerOf = (text21) => text21.split(/^##\s/m)[0] ?? "";
+function headerLayers(text21) {
+  const value = LAYERS_HEADER.exec(headerOf(text21))?.[1] ?? "";
   return value.split(",").map((part) => part.replace(/`/g, "").trim()).filter(Boolean);
 }
-function headerDomain(text20) {
-  const value = (DOMAIN_HEADER.exec(headerOf(text20))?.[1] ?? "").replace(/`/g, "");
+function headerDomain(text21) {
+  const value = (DOMAIN_HEADER.exec(headerOf(text21))?.[1] ?? "").replace(/`/g, "");
   return value === "" ? null : value;
 }
-function headerPrd(text20) {
-  const prd = PrdNumberSchema.safeParse(Number(PRD_HEADER.exec(headerOf(text20))?.[1]));
+function headerPrd(text21) {
+  const prd = PrdNumberSchema.safeParse(Number(PRD_HEADER.exec(headerOf(text21))?.[1]));
   return prd.success ? prd.data : null;
 }
-function tagsOf(text20) {
-  const layers = headerLayers(text20);
-  const domain = headerDomain(text20);
+function tagsOf(text21) {
+  const layers = headerLayers(text21);
+  const domain = headerDomain(text21);
   return { ...layers.length > 0 ? { layers } : {}, ...domain === null ? {} : { domain } };
 }
 var levelOf = (record) => record.level ?? "repo";
 var STATUS_HEADER = /\*\*Status:\*\*[ \t]*([^·\n]*)/;
-function headerStatus(text20) {
-  const value = (STATUS_HEADER.exec(headerOf(text20))?.[1] ?? "").replace(/`/g, "").trim();
+function headerStatus(text21) {
+  const value = (STATUS_HEADER.exec(headerOf(text21))?.[1] ?? "").replace(/`/g, "").trim();
   return value === "" ? null : value;
 }
-function parseDecisionRecord(file, text20) {
+function parseDecisionRecord(file, text21) {
   const name = file.split("/").pop() ?? file;
   return {
     number: name.match(RECORD)?.[1] ?? "",
     file,
-    title: text20.match(TITLE3)?.[1] ?? null,
-    status: headerStatus(text20),
-    text: text20,
-    prd: headerPrd(text20),
-    ...tagsOf(text20)
+    title: text21.match(TITLE3)?.[1] ?? null,
+    status: headerStatus(text21),
+    text: text21,
+    prd: headerPrd(text21),
+    ...tagsOf(text21)
   };
 }
 function readFolder(root, dir, level) {
@@ -8450,9 +8451,9 @@ function configValue(config, key) {
   if (value === null) return { ok: false, reason: "is not set in the config" };
   return { ok: false, reason: "holds no single value" };
 }
-function fillConfig(text20, config) {
+function fillConfig(text21, config) {
   const unresolved = [];
-  const filled = text20.replace(CONFIG_PLACEHOLDER, (placeholder, key) => {
+  const filled = text21.replace(CONFIG_PLACEHOLDER, (placeholder, key) => {
     const value = configValue(config, key);
     if (value.ok) return value.text;
     unresolved.push({ key, reason: value.reason });
@@ -8482,8 +8483,8 @@ function headingsOf(lines2) {
   }
   return headings;
 }
-function sectionOf(text20, anchor) {
-  const lines2 = text20.split("\n");
+function sectionOf(text21, anchor) {
+  const lines2 = text21.split("\n");
   const headings = headingsOf(lines2);
   const start = headings.find((heading) => heading.anchor === anchor);
   if (!start) return null;
@@ -8661,11 +8662,11 @@ function formShowText(resolved, records, laws = null, { all = false } = {}) {
   if (laws) lines2.push("", ...laws);
   return lines2.join("\n");
 }
-var harmless = (problem) => problem.startsWith("kit default ");
+var harmless = (problem2) => problem2.startsWith("kit default ");
 function measureForm(ctx, form2) {
   const target2 = form2 === BRIEFING ? BRIEFING : `form:${form2}`;
   const resolved = resolveForm(form2, { ctx, template: formTemplate(form2) });
-  const broken = resolved.problems.filter((problem) => !harmless(problem));
+  const broken = resolved.problems.filter((problem2) => !harmless(problem2));
   if (broken.length > 0) return { target: target2, error: broken.join("; ") };
   const records = form2 === DECISIONS_FORM ? readDecisions({ ctx }) : null;
   const laws = form2 === BRIEFING ? briefingLaws(ctx).lines : null;
@@ -8867,7 +8868,7 @@ function fixLines(verdict, { prd, growth, ceilingsFile }) {
   const skill = prd === null ? "" : `\`/omni:pr-care\` (or \`/omni:yolo-fix ${prd}\`) handles it by itself. Or `;
   return [`Fix it for me: ${skill}${skill ? "paste" : "Paste"} this into Claude: ${prompt}`];
 }
-var capitalised = (text20) => `${text20.charAt(0).toUpperCase()}${text20.slice(1)}`;
+var capitalised = (text21) => `${text21.charAt(0).toUpperCase()}${text21.slice(1)}`;
 function roomLines({ target: target2, bytes, ceiling }, { prd, ceilingsFile }) {
   if (prd === null) {
     return [
@@ -8948,8 +8949,8 @@ import { join as join43 } from "node:path";
 import { existsSync as existsSync30, readdirSync as readdirSync16, readFileSync as readFileSync30 } from "node:fs";
 import { join as join42 } from "node:path";
 var ADR_ID = /^ADR-(\d{4})$/;
-function invariantAdrs(text20, heading) {
-  const lines2 = text20.split("\n");
+function invariantAdrs(text21, heading) {
+  const lines2 = text21.split("\n");
   const start = lines2.findIndex((line3) => line3.trim() === heading.trim());
   if (start === -1) return /* @__PURE__ */ new Set();
   const level = group(/^#+/.exec(heading.trim()), 0).length;
@@ -9024,8 +9025,8 @@ var FUN_SECTION_FIELDS = [
 function describe(file, detail) {
   return `${file}: ${detail}`;
 }
-function checkItemText(file, text20, { laws }) {
-  const parsed3 = parseItem(text20, file);
+function checkItemText(file, text21, { laws }) {
+  const parsed3 = parseItem(text21, file);
   if (!parsed3.ok) return parsed3.errors;
   const { item } = parsed3;
   const violations = [];
@@ -9055,15 +9056,15 @@ function checkItemText(file, text20, { laws }) {
     );
   } else {
     for (const { heading, field: field4 } of PLAIN_SECTION_FIELDS) {
-      for (const problem of plainWordsProblems(item.sections[field4])) {
-        violations.push(describe(file, `"## ${heading}" ${problem}`));
+      for (const problem2 of plainWordsProblems(item.sections[field4])) {
+        violations.push(describe(file, `"## ${heading}" ${problem2}`));
       }
     }
   }
   for (const { heading, field: field4 } of FUN_SECTION_FIELDS) {
     if (item.sections[field4] === void 0) continue;
-    for (const problem of funLineProblems(item.sections[field4])) {
-      violations.push(describe(file, `"## ${heading}" ${problem}`));
+    for (const problem2 of funLineProblems(item.sections[field4])) {
+      violations.push(describe(file, `"## ${heading}" ${problem2}`));
     }
   }
   if (RANKS_NEEDING_OPTIONS.includes(item.rank)) {
@@ -9091,7 +9092,7 @@ function optionsViolations(file, options) {
   }
   return list2.flatMap(
     (option) => plainWordsProblems(option.text).map(
-      (problem) => describe(file, `option "${option.letter}" ${problem}`)
+      (problem2) => describe(file, `option "${option.letter}" ${problem2}`)
     )
   );
 }
@@ -9140,9 +9141,9 @@ function markdownFiles(dir) {
 function spendFolder(ids, dir) {
   for (const name of markdownFiles(dir)) ids.add(basename8(name, ".md"));
 }
-function writeInto(out, id, text20) {
+function writeInto(out, id, text21) {
   mkdirSync7(out.abs, { recursive: true });
-  writeFileSync10(join44(out.abs, `${id}.md`), text20);
+  writeFileSync10(join44(out.abs, `${id}.md`), text21);
   return join44(out.shown, `${id}.md`);
 }
 
@@ -9166,12 +9167,12 @@ function itemRefusal({
   prd,
   file,
   name,
-  text: text20,
+  text: text21,
   taken
 }) {
-  const violations = checkItemText(file, text20, { laws });
+  const violations = checkItemText(file, text21, { laws });
   if (violations.length > 0) return violations.join("; ");
-  const parsed3 = parseOutboxItem(text20, { file });
+  const parsed3 = parseOutboxItem(text21, { file });
   if (!parsed3.ok) return parsed3.errors.join("; ");
   const { item } = parsed3;
   if (item.prd !== prd) return `it belongs to PRD ${item.prd}, not PRD ${prd}`;
@@ -9183,9 +9184,9 @@ function accountRefusal({
   prd,
   destination,
   name,
-  text: text20
+  text: text21
 }) {
-  const parsed3 = parseAccount(text20, { file: name });
+  const parsed3 = parseAccount(text21, { file: name });
   if (!parsed3.ok) return parsed3.errors.join("; ");
   if (parsed3.account.prd !== prd) return `it belongs to PRD ${parsed3.account.prd}, not PRD ${prd}`;
   if (existsSync33(destination)) return `an account of that name is already in the outbox of PRD ${prd}`;
@@ -9279,10 +9280,10 @@ function parseReplyLines(body) {
   return lines2;
 }
 function interpretAnswer({
-  text: text20,
+  text: text21,
   options
 }) {
-  const trimmed4 = plainText(text20).trim();
+  const trimmed4 = plainText(text21).trim();
   if (RECOMMENDATION_RE.test(trimmed4)) {
     return { statedVerdict: "agreed", recorded: RECOMMENDATION_TEXT };
   }
@@ -9495,7 +9496,7 @@ function appendObjection({
   writeFileSync12(absoluteSettled, `${existing}${separator}${entry}`);
   return { ok: true, settledFile };
 }
-function readReplies({ ctx, prd, pr, post: post2 = false }, client) {
+function readReplies({ ctx, prd, pr: pr2, post: post2 = false }, client) {
   const comments = client.listComments();
   const items = openItemsForPrd(prd, { ctx });
   const adopted = adoptedEntriesForPrd(prd, { ctx });
@@ -9509,7 +9510,7 @@ function readReplies({ ctx, prd, pr, post: post2 = false }, client) {
       approvedAt: answer.approvedAt,
       channel: {
         kind: "feature-pull-request",
-        number: pr,
+        number: pr2,
         ...answer.url ? { url: answer.url } : {}
       },
       ...answer.statedVerdict ? { statedVerdict: answer.statedVerdict } : {}
@@ -9606,9 +9607,9 @@ function gitOutboxStore(ctx) {
       if (out !== null) spendFolder(ids, out.abs);
       return ids;
     }),
-    writeItem: ({ prd, id, text: text20 }, out) => promised(() => {
+    writeItem: ({ prd, id, text: text21 }, out) => promised(() => {
       const outboxDir = outboxDirOf(ctx, repoPrd(prd));
-      return writeInto(out ?? { abs: join47(ctx.root, outboxDir), shown: outboxDir }, id, text20);
+      return writeInto(out ?? { abs: join47(ctx.root, outboxDir), shown: outboxDir }, id, text21);
     }),
     adopt: (itemText) => promised(() => adoptItem({ ctx, itemText })),
     settle: (ref, answer) => promised(() => settleItem({ ctx, file: ref, answer })),
@@ -9646,7 +9647,9 @@ var RowSchema = z33.object({
   item: OutboxItemIdSchema,
   rank: z33.enum(RANK_VALUES),
   body: z33.string(),
-  settlement: SettlementSchema.nullable()
+  settlement: SettlementSchema.nullable(),
+  /** Bug #3363: read `into` a mission branch, the fleet's committee answered it for that branch; absent otherwise, and from an older page. */
+  fleet: z33.boolean().optional()
 });
 var ItemsReplySchema = z33.object({ prdId: ProductPrdIdSchema, items: z33.array(RowSchema) });
 var ServerAnswerSchema = AnswerSchema.partial({ approvedBy: true, approvedAt: true, channel: true });
@@ -9683,9 +9686,9 @@ function serverOutboxStore({ ctx, connect, now }) {
       throw new OutboxServerError(error.reason ?? `the Omni page refused the call (${error.status})`, error.status);
     }
   }
-  async function rows(prd) {
+  async function rows(prd, into = null) {
     const { key, seq } = productPrdParts(prd);
-    const reply = ItemsReplySchema.safeParse(await ask3((client) => client.readOutboxItems({ key, seq, repo })));
+    const reply = ItemsReplySchema.safeParse(await ask3((client) => client.readOutboxItems({ key, seq, repo, ...into === null ? {} : { into } })));
     if (!reply.success) throw new OutboxServerError("the Omni page answered the outbox items out of shape", 200);
     return reply.data.items;
   }
@@ -9715,13 +9718,13 @@ function serverOutboxStore({ ctx, connect, now }) {
       if (out !== null) spendFolder(ids, out.abs);
       return ids;
     },
-    async writeItem({ prd, id, text: text20 }, out) {
+    async writeItem({ prd, id, text: text21 }, out) {
       const product = productPrd(prd);
-      if (out !== null) return writeInto(out, id, text20);
+      if (out !== null) return writeInto(out, id, text21);
       const ref = refOf(product, id);
-      const refusal4 = itemRefusal({ laws: lawsFor(ctx), prd: product, file: ref, name: `${id}.md`, text: text20, taken: /* @__PURE__ */ new Set() });
+      const refusal4 = itemRefusal({ laws: lawsFor(ctx), prd: product, file: ref, name: `${id}.md`, text: text21, taken: /* @__PURE__ */ new Set() });
       if (refusal4 !== null) throw new Error(`${ref}: ${refusal4}`);
-      await put2(product, text20, false);
+      await put2(product, text21, false);
       return ref;
     },
     async adopt(itemText) {
@@ -9744,16 +9747,16 @@ function serverOutboxStore({ ctx, connect, now }) {
       const row = named === null ? void 0 : (await openRows(named.prd)).find((open) => open.item === named.id);
       const item = named === null || row === void 0 ? null : parsedRow(named.prd, row);
       if (named === null || row === void 0 || item === null) return { ok: false, errors: [`${ref}: no such open item.`] };
-      const { text: text20, statedVerdict = null } = given.data;
-      const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text20, statedVerdict });
+      const { text: text21, statedVerdict = null } = given.data;
+      const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text21, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
         return { ok: false, errors: [`${ref}: the verdict is undetermined \u2014 ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`] };
       }
       const { key, seq } = productPrdParts(named.prd);
       return answered(async () => {
-        await ask3((client) => client.settleOutboxItem({ key, seq, repo, item: named.id, verdict, basis: judgement.basis, answer: text20 }));
-        const entryAnswer = { text: text20, approvedBy: given.data.approvedBy ?? "the signed-in person", approvedAt: given.data.approvedAt ?? new Date(now()).toISOString(), channel: null };
+        await ask3((client) => client.settleOutboxItem({ key, seq, repo, item: named.id, verdict, basis: judgement.basis, answer: text21 }));
+        const entryAnswer = { text: text21, approvedBy: given.data.approvedBy ?? "the signed-in person", approvedAt: given.data.approvedAt ?? new Date(now()).toISOString(), channel: null };
         const entry = renderSettledEntry({ item, itemText: row.body, answer: entryAnswer, judgement, markers: ctx.markers });
         return { ok: true, verdict, basis: judgement.basis, entry, settledFile: ledgerOf2(named.prd), removedFile: ref };
       });
@@ -9766,14 +9769,14 @@ function serverOutboxStore({ ctx, connect, now }) {
       const refused10 = [];
       for (const name of markdownFiles(dir)) {
         const from = join48(dir, name);
-        const text20 = readFileSync34(from, "utf8");
+        const text21 = readFileSync34(from, "utf8");
         const id = name.slice(0, -".md".length);
-        const reason2 = itemRefusal({ laws, prd: product, file: refOf(product, id), name, text: text20, taken });
+        const reason2 = itemRefusal({ laws, prd: product, file: refOf(product, id), name, text: text21, taken });
         if (reason2 !== null) {
           refused10.push({ file: from, reason: reason2 });
           continue;
         }
-        await put2(product, text20, false);
+        await put2(product, text21, false);
         unlinkSync2(from);
         taken.add(id);
         moved.push({ from, to: refOf(product, id) });
@@ -9783,9 +9786,10 @@ function serverOutboxStore({ ctx, connect, now }) {
       }
       return { moved, refused: refused10 };
     },
-    async gate(prd, { labels = [] }) {
+    async gate(prd, { labels = [], into = null }) {
       const product = productPrd(prd);
-      const items = (await openRows(product)).map((row) => {
+      const open = (await rows(product, into)).filter((row) => row.settlement === null && !(into !== null && row.fleet === true && row.rank === "high"));
+      const items = open.map((row) => {
         const file = refOf(product, row.item);
         return parsedRow(product, row) === null ? { file, id: null, rank: null } : { file, id: row.item, rank: row.rank };
       });
@@ -9901,24 +9905,24 @@ async function foldersAt(octokit, { owner, repo, ref, dir }) {
   }
   return [];
 }
-async function prdOfPull(octokit, ctx, { owner, repo, pr }) {
-  const product = productPrdOf(pr.body);
+async function prdOfPull(octokit, ctx, { owner, repo, pr: pr2 }) {
+  const product = productPrdOf(pr2.body);
   if (product) return parseProductPrdId(product.id);
   const { inbox, outbox, shipped } = ctx.layout.dirs;
-  const open = await foldersAt(octokit, { owner, repo, ref: pr.headSha, dir: inbox });
-  const done = await foldersAt(octokit, { owner, repo, ref: pr.headSha, dir: shipped });
-  const prd = prdOfBranch(pr.headRef, { branches: ctx.config.branches, folders: [...open, ...done] });
+  const open = await foldersAt(octokit, { owner, repo, ref: pr2.headSha, dir: inbox });
+  const done = await foldersAt(octokit, { owner, repo, ref: pr2.headSha, dir: shipped });
+  const prd = prdOfBranch(pr2.headRef, { branches: ctx.config.branches, folders: [...open, ...done] });
   if (prd === null) return null;
   const ours = (name) => parseFolderName(name)?.prd === prd;
   const paths = [...open.filter(ours).flatMap((name) => [`${inbox}/${name}`, `${outbox}/${name}`]), ...done.filter(ours).map((name) => `${shipped}/${name}`)];
-  await snapshot(octokit, { owner, repo, ref: pr.headSha, paths, dest: ctx.root });
+  await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths, dest: ctx.root });
   return prd;
 }
-async function rangeOf(octokit, { owner, repo, pr }) {
-  const { data } = await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${pr.baseSha}...${pr.headSha}`, per_page: 100, page: 1 });
+async function rangeOf(octokit, { owner, repo, pr: pr2 }) {
+  const { data } = await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${pr2.baseSha}...${pr2.headSha}`, per_page: 100, page: 1 });
   const compare2 = CompareSchema.parse(data);
   const commits = (compare2.commits ?? []).map(({ sha, commit }) => ({ sha, subject: (commit?.message ?? "").split("\n")[0] ?? "" }));
-  return { base: compare2.merge_base_commit?.sha ?? pr.baseSha, commits: commits.reverse() };
+  return { base: compare2.merge_base_commit?.sha ?? pr2.baseSha, commits: commits.reverse() };
 }
 function baseCeilings(folder, file) {
   const path = join49(folder, file);
@@ -9930,7 +9934,7 @@ function baseCeilings(folder, file) {
   }
 }
 var reasonOf = (error) => error instanceof Error ? error.message : String(error);
-async function growthOf(octokit, ctx, { owner, repo, pr, targets, range, baseFolder }) {
+async function growthOf(octokit, ctx, { owner, repo, pr: pr2, targets, range, baseFolder }) {
   const asked = /* @__PURE__ */ new Set();
   const changedBy = /* @__PURE__ */ new Map();
   const size = (path) => {
@@ -9951,16 +9955,16 @@ async function growthOf(octokit, ctx, { owner, repo, pr, targets, range, baseFol
   await snapshot(octokit, { owner, repo, ref: range.base, paths: [...sessionPaths(ctx, contextBudget(ctx.config).file), ...pointedPaths(ctx)], dest: baseFolder });
   gather();
   for (const path of asked) {
-    const { data } = await octokit.request("GET /repos/{owner}/{repo}/commits", { owner, repo, sha: pr.headSha, path, per_page: 100 });
+    const { data } = await octokit.request("GET /repos/{owner}/{repo}/commits", { owner, repo, sha: pr2.headSha, path, per_page: 100 });
     changedBy.set(path, new Set(CommitsSchema.parse(data).map(({ sha }) => sha)));
   }
   return gather();
 }
-async function measurePull(octokit, { owner, repo, pr }, { readOutboxRows, log: log2 }) {
+async function measurePull(octokit, { owner, repo, pr: pr2 }, { readOutboxRows, log: log2 }) {
   const head = mkdtempSync6(join49(tmpdir6(), "omni-budgets-head-"));
   const base = mkdtempSync6(join49(tmpdir6(), "omni-budgets-base-"));
   try {
-    await snapshot(octokit, { owner, repo, ref: pr.headSha, paths: [CONFIG_FILE], dest: head });
+    await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths: [CONFIG_FILE], dest: head });
     let ctx;
     try {
       ctx = createContext(head, parseConfig(readFileSync35(join49(head, CONFIG_FILE), "utf8"), CONFIG_FILE));
@@ -9969,17 +9973,17 @@ async function measurePull(octokit, { owner, repo, pr }, { readOutboxRows, log: 
       return notMeasuredOutput(`the head's ${CONFIG_FILE} cannot be read \u2014 ${reasonOf(error)}`);
     }
     const { file } = contextBudget(ctx.config);
-    await snapshot(octokit, { owner, repo, ref: pr.headSha, paths: sessionPaths(ctx, file), dest: head });
-    await snapshot(octokit, { owner, repo, ref: pr.headSha, paths: pointedPaths(ctx), dest: head });
+    await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths: sessionPaths(ctx, file), dest: head });
+    await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths: pointedPaths(ctx), dest: head });
     let ceilings;
     try {
       ceilings = readCeilings({ root: head, file });
     } catch (error) {
       return unreadableCeilingsOutput(reasonOf(error));
     }
-    const range = await rangeOf(octokit, { owner, repo, pr });
+    const range = await rangeOf(octokit, { owner, repo, pr: pr2 });
     await snapshot(octokit, { owner, repo, ref: range.base, paths: [file], dest: base });
-    const prd = await prdOfPull(octokit, ctx, { owner, repo, pr });
+    const prd = await prdOfPull(octokit, ctx, { owner, repo, pr: pr2 });
     const verdicts = ratchet({
       base: baseCeilings(base, file),
       head: ceilings,
@@ -9987,7 +9991,7 @@ async function measurePull(octokit, { owner, repo, pr }, { readOutboxRows, log: 
       raises: await raisesFor({ ctx, prd, repository: `${owner}/${repo}`, readOutboxRows, log: log2 })
     });
     const red = verdicts.filter(({ verdict }) => verdict === "over-budget" || verdict === "needs-yes").map(({ target: target2 }) => target2);
-    const growth = red.length === 0 ? {} : await growthOf(octokit, ctx, { owner, repo, pr, targets: red, range, baseFolder: base });
+    const growth = red.length === 0 ? {} : await growthOf(octokit, ctx, { owner, repo, pr: pr2, targets: red, range, baseFolder: base });
     return budgetsOutput(verdicts, { prd, ceilingsFile: file, growth });
   } catch (error) {
     if (error instanceof SnapshotBoundError) return notMeasuredOutput(error.message);
@@ -10003,14 +10007,14 @@ var SILENT2 = Object.freeze({ posted: false, reason: "budgets are off here, or t
 function budgetsStages({ octokitFor, readOutboxRows, log: log2 }, { installationId, owner, repo, prNumber, headSha }) {
   return {
     target: async () => budgetedPull(await octokitFor(installationId), { owner, repo, prNumber }),
-    measure: async (pr) => measurePull(await octokitFor(installationId), { owner, repo, pr: { ...pr, headSha } }, { readOutboxRows, log: log2 }),
+    measure: async (pr2) => measurePull(await octokitFor(installationId), { owner, repo, pr: { ...pr2, headSha } }, { readOutboxRows, log: log2 }),
     publish: async (output) => postBudgets(await octokitFor(installationId), { owner, repo, headSha, output })
   };
 }
 async function budgetedPull(octokit, { owner, repo, prNumber }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
-  const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr.baseSha });
-  return config && contextBudget(config).enabled ? pr : null;
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
+  const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr2.baseSha });
+  return config && contextBudget(config).enabled ? pr2 : null;
 }
 async function postBudgets(octokit, { owner, repo, headSha, output }) {
   const { data } = await octokit.request("POST /repos/{owner}/{repo}/check-runs", {
@@ -10027,12 +10031,12 @@ async function postBudgets(octokit, { owner, repo, headSha, output }) {
   return CreatedSchema.parse(data).id;
 }
 async function postNotMeasured(octokit, { owner, repo, prNumber, headSha }, reason2) {
-  let pr = null;
+  let pr2 = null;
   try {
-    pr = await budgetedPull(octokit, { owner, repo, prNumber });
+    pr2 = await budgetedPull(octokit, { owner, repo, prNumber });
   } catch {
   }
-  if (!pr) return { ...SILENT2 };
+  if (!pr2) return { ...SILENT2 };
   const output = notMeasuredOutput(`the check could not run \u2014 ${firstLine(reason2)}`);
   return { checkRunId: await postBudgets(octokit, { owner, repo, headSha, output }), name: BUDGETS_CHECK_NAME, conclusion: output.conclusion };
 }
@@ -10047,9 +10051,9 @@ function budgetsHandler({
 }) {
   return async (job) => {
     const stages = budgetsStages({ octokitFor, readOutboxRows, log: log2 }, requestOf2(job.payload));
-    const pr = await stages.target();
-    if (!pr) return { outcome: "skipped", reason: "budgets are off here, or the loop is not installed" };
-    await stages.publish(await stages.measure(pr));
+    const pr2 = await stages.target();
+    if (!pr2) return { outcome: "skipped", reason: "budgets are off here, or the loop is not installed" };
+    await stages.publish(await stages.measure(pr2));
     return { outcome: "done" };
   };
 }
@@ -10115,10 +10119,10 @@ var CANON_SPEC_LIMIT = 4e4;
 var MAX_QUOTE = 300;
 var CACHE_LIMIT = 200;
 var JUDGE_NOT_CONFIGURED = "no-secret";
-var plain = (text20) => (text20 ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-function quoted3(text20, quote2) {
+var plain = (text21) => (text21 ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+function quoted3(text21, quote2) {
   const q = plain(quote2);
-  return q.length > 0 && plain(text20).includes(q);
+  return q.length > 0 && plain(text21).includes(q);
 }
 var SYSTEM = [
   "You check a product spec against the product's canon: its Statement (what the product is), its Never lines (what it must never become or do), its Legal entries (what the law requires of it), the business claims its team confirmed, and its personas.",
@@ -10412,12 +10416,12 @@ var SUNDAY = 0;
 var isWeekend = (date) => date.getUTCDay() === SATURDAY || date.getUTCDay() === SUNDAY;
 function workingStart(date) {
   if (!isWeekend(date)) return date;
-  const days = date.getUTCDay() === SATURDAY ? 2 : 1;
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days));
+  const days2 = date.getUTCDay() === SATURDAY ? 2 : 1;
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days2));
 }
-function addWorkingDays(start, days) {
+function addWorkingDays(start, days2) {
   let at4 = workingStart(start);
-  for (let left = days; left > 0; ) {
+  for (let left = days2; left > 0; ) {
     at4 = new Date(at4.getTime() + DAY_MS);
     if (!isWeekend(at4)) left -= 1;
   }
@@ -10609,8 +10613,8 @@ var WAITING_RANKS = /* @__PURE__ */ new Set(["high", "human-action"]);
 function settingsOf(config) {
   return { owners: config.laws.owners, leadership: config.laws.leadership, workingDays: config.limits.escalationWorkingDays };
 }
-function heldItems(config, head, pr) {
-  const kind = pullKind(pr, config);
+function heldItems(config, head, pr2) {
+  const kind = pullKind(pr2, config);
   if ("skip" in kind || kind.kind !== "feature") return [];
   const prd = prdOfTopic(kind.topic, prdDirs(config).flatMap((dir) => prdFoldersIn(join50(head, dir)).map((folder) => folder.name)), config);
   if ("skip" in prd) return [];
@@ -10620,10 +10624,10 @@ function heldLaws(gate2) {
   if (gate2 === null) return [];
   return [...new Set(gate2.awaiting.map((one) => one.law))].map((law) => ({ thing: law, kind: "law" }));
 }
-function heldAt({ config, head, pr, gate: gate2 }) {
+function heldAt({ config, head, pr: pr2, gate: gate2 }) {
   const settings = settingsOf(config);
   if (!escalates(settings)) return null;
-  return { settings, held: [...heldLaws(gate2), ...heldItems(config, head, pr)] };
+  return { settings, held: [...heldLaws(gate2), ...heldItems(config, head, pr2)] };
 }
 
 // apps/omni-app/src/escalation/sweep.ts
@@ -10667,20 +10671,20 @@ function recordIn(comments) {
 }
 async function sweepPull(octokit, { owner, repo, prNumber, now, settings }) {
   const comments = await listComments(octokit, { owner, repo, prNumber });
-  const found = recordIn(comments);
-  if (found === null) return "none";
+  const found2 = recordIn(comments);
+  if (found2 === null) return "none";
   const read2 = await settings();
   if (read2 === null || !escalates(read2)) return "none";
-  const moved = moveDue(found.lines, read2, now, comments.flatMap((comment) => readAsk(comment.body)));
+  const moved = moveDue(found2.lines, read2, now, comments.flatMap((comment) => readAsk(comment.body)));
   if (moved.due.length > 0) {
     await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo, issue_number: prNumber, body: renderAsk(moved.due) });
   }
   const body = renderRecord(moved.lines);
-  if (body !== found.record.body) {
-    await octokit.request("PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}", { owner, repo, comment_id: found.record.id, body });
+  if (body !== found2.record.body) {
+    await octokit.request("PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}", { owner, repo, comment_id: found2.record.id, body });
   }
   if (moved.due.length > 0) return "asked";
-  return body === found.record.body ? "unchanged" : "moved";
+  return body === found2.record.body ? "unchanged" : "moved";
 }
 async function sweepRepository(octokit, { owner, repo, now, log: log2 }) {
   const pulls = await paginate(
@@ -11001,13 +11005,13 @@ async function fleetsOf({ store, workspaces, data, look: look2 }) {
   }
   if (pending.length === 0) return fleets;
   const answers = /* @__PURE__ */ new Map();
-  let found = false;
+  let found2 = false;
   for (const workspace of pending) {
     const answer = await store.jobFleet({ workspace, url: data.url });
     answers.set(workspace, answer.fleet);
-    found ||= answer.found;
+    found2 ||= answer.found;
   }
-  if (found) for (const [workspace, fleet] of answers) fleets.set(workspace, fleet);
+  if (found2) for (const [workspace, fleet] of answers) fleets.set(workspace, fleet);
   else if (look2 < LOOKS) return null;
   return fleets;
 }
@@ -11326,17 +11330,17 @@ function localPacks(root, repo) {
   const dir = join53(root, PACKS_DIR);
   if (!existsSync37(dir)) return [];
   const name = packName(repo);
-  const found = [];
+  const found2 = [];
   for (const entry of readdirSync18(dir)) {
     if (!entry.startsWith(`${name}@`) || entry.endsWith(".partial")) continue;
     const folder = join53(PACKS_DIR, entry);
     try {
       const meta = MetaSchema.parse(JSON.parse(readFileSync37(join53(root, folder, PACK_FILE), "utf8")));
-      if (entry === `${name}@${meta.sha}` && (repo === name || meta.repository.toLowerCase() === repo.toLowerCase())) found.push({ ...meta, folder });
+      if (entry === `${name}@${meta.sha}` && (repo === name || meta.repository.toLowerCase() === repo.toLowerCase())) found2.push({ ...meta, folder });
     } catch {
     }
   }
-  return found.sort((a, b) => Date.parse(b.committedAt) - Date.parse(a.committedAt));
+  return found2.sort((a, b) => Date.parse(b.committedAt) - Date.parse(a.committedAt));
 }
 var newestPack = (root, repo) => localPacks(root, repo)[0] ?? null;
 function packFile(root, pack2, path) {
@@ -11367,8 +11371,8 @@ function parseFlowConfig(source, file) {
   if (all.landings !== void 0) picked.landings = all.landings;
   if (isRecord3(all.pr) && all.pr.openWith !== void 0) picked.pr = { openWith: all.pr.openWith };
   if (all.contracts !== void 0) picked.contracts = all.contracts;
-  const { flow, landings, pr, contracts } = parseConfig(stringify(picked), file);
-  return flow === void 0 ? { landings, pr, contracts } : { flow, landings, pr, contracts };
+  const { flow, landings, pr: pr2, contracts } = parseConfig(stringify(picked), file);
+  return flow === void 0 ? { landings, pr: pr2, contracts } : { flow, landings, pr: pr2, contracts };
 }
 function copyFolder(repo, { ctx }) {
   return join54(ctx.config.paths.knowledge, "repos", at(repo.split("/"), 1, `the name of ${repo}`));
@@ -11423,20 +11427,20 @@ function targetFlows({ root, config }) {
 
 // kit/lib/inbox/territory.ts
 var NOTHING = /^[—–-]?$/;
-function sliceIdOf(text20) {
-  const id = WorkSliceIdSchema.safeParse(text20);
-  if (!id.success) throw new Error(`This plan's slice table names "${text20}", which is no slice id like s1.`);
+function sliceIdOf(text21) {
+  const id = WorkSliceIdSchema.safeParse(text21);
+  if (!id.success) throw new Error(`This plan's slice table names "${text21}", which is no slice id like s1.`);
   return id.data;
 }
 function blockedByCell(cell4) {
-  const text20 = (cell4 ?? "").trim();
-  if (NOTHING.test(text20)) return [];
-  return text20.split(/[\s,]+/).map((token2) => token2.replace(/`/g, "").trim()).filter(Boolean).map(sliceIdOf);
+  const text21 = (cell4 ?? "").trim();
+  if (NOTHING.test(text21)) return [];
+  return text21.split(/[\s,]+/).map((token2) => token2.replace(/`/g, "").trim()).filter(Boolean).map(sliceIdOf);
 }
 function territoryPrefixes(cell4) {
-  const text20 = (cell4 ?? "").trim();
-  if (NOTHING.test(text20)) return [];
-  return [...text20.matchAll(/`([^`]+)`/g)].map((match) => (match[1] ?? "").trim()).filter(Boolean);
+  const text21 = (cell4 ?? "").trim();
+  if (NOTHING.test(text21)) return [];
+  return [...text21.matchAll(/`([^`]+)`/g)].map((match) => (match[1] ?? "").trim()).filter(Boolean);
 }
 function prefixOf(declaration) {
   return declaration.replace(/\*+$/, "");
@@ -11510,12 +11514,12 @@ function sliceTable(markdown) {
   return { column: (name) => header.indexOf(name), rows: bodyRows(lines2, headerIndex) };
 }
 var TIERS2 = ["deep", "build", "light"];
-function isTier(text20) {
-  return TIERS2.some((tier) => tier === text20);
+function isTier(text21) {
+  return TIERS2.some((tier) => tier === text21);
 }
 function tierCell(cell4) {
-  const text20 = plainCell(cell4);
-  return isTier(text20) ? text20 : null;
+  const text21 = plainCell(cell4);
+  return isTier(text21) ? text21 : null;
 }
 function unknownTiers(markdown) {
   let table;
@@ -11535,13 +11539,13 @@ function unknownTiers(markdown) {
   return unknown;
 }
 function landingCell(cell4) {
-  const text20 = plainCell(cell4);
-  return NOTHING.test(text20) ? 1 : Number(text20);
+  const text21 = plainCell(cell4);
+  return NOTHING.test(text21) ? 1 : Number(text21);
 }
 function contractCell(cell4) {
-  const text20 = plainCell(cell4);
-  if (NOTHING.test(text20)) return null;
-  const kinds = text20.split(",").map((word) => word.trim().toLowerCase()).filter(Boolean);
+  const text21 = plainCell(cell4);
+  if (NOTHING.test(text21)) return null;
+  const kinds = text21.split(",").map((word) => word.trim().toLowerCase()).filter(Boolean);
   if (kinds.length === 0) return null;
   return kinds.length === 1 && kinds[0] === "none" ? "none" : { kinds };
 }
@@ -11723,9 +11727,9 @@ function gradedLandings(slices, rows) {
 function repositoryFlowViolations(slices, { config, targets }) {
   const planName = config.repo.slug === null ? null : shortName3(config.repo.slug);
   return [...byRepository(slices)].flatMap(([repo, group2]) => {
-    const found = repo === null ? void 0 : targets.get(repo);
-    const unreadable = found !== void 0 && !found.ok ? [`flow: ${repo}'s imported flow at ${found.file} cannot be read \u2014 ${found.reason}`] : [];
-    const own = repo === planName ? config : found?.ok ? found.config : NO_FLOW;
+    const found2 = repo === null ? void 0 : targets.get(repo);
+    const unreadable = found2 !== void 0 && !found2.ok ? [`flow: ${repo}'s imported flow at ${found2.file} cannot be read \u2014 ${found2.reason}`] : [];
+    const own = repo === planName ? config : found2?.ok ? found2.config : NO_FLOW;
     const named = planRuleViolations(group2, resolveFlow(own)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
     return [...unreadable, ...named];
   });
@@ -11805,18 +11809,18 @@ function targetReachViolations(slices, targets) {
 }
 function contractAsk(slice, { config, multi, targets }) {
   if (config.plan === void 0) return config.contracts.declare ? config.contracts : null;
-  const found = multi && slice.repo !== null ? targets.get(slice.repo) : void 0;
-  return found?.ok === true && found.config.contracts.declare ? found.config.contracts : null;
+  const found2 = multi && slice.repo !== null ? targets.get(slice.repo) : void 0;
+  return found2?.ok === true && found2.config.contracts.declare ? found2.config.contracts : null;
 }
 function contractViolations(slice, asks) {
   const { contract } = slice;
   const words = contract === null || contract === "none" ? [] : contract.kinds;
   const beside = words.includes("none") ? [`${slice.id}: contract: "none" beside a kind \u2014 one or the other`] : [];
   if (asks === null) return beside;
-  const choices = `${asks.kinds.join(", ")} or none`;
-  if (contract === null) return [`${slice.id}: contract: declares nothing \u2014 ${choices}`];
+  const choices2 = `${asks.kinds.join(", ")} or none`;
+  if (contract === null) return [`${slice.id}: contract: declares nothing \u2014 ${choices2}`];
   const strangers = words.filter((word) => word !== "none" && !asks.kinds.includes(word));
-  return [...strangers.map((word) => `${slice.id}: contract: "${word}" is no kind of this repository \u2014 ${choices}`), ...beside];
+  return [...strangers.map((word) => `${slice.id}: contract: "${word}" is no kind of this repository \u2014 ${choices2}`), ...beside];
 }
 function contractPageViolations(slice, asks, page) {
   const { contract } = slice;
@@ -12046,7 +12050,7 @@ function phase0Prds({ head, config, topic }) {
 async function evaluateInbox({
   base,
   head,
-  pr,
+  pr: pr2,
   repo,
   changes,
   commits,
@@ -12056,7 +12060,7 @@ async function evaluateInbox({
 }) {
   const config = readConfigAt(base);
   if (!config) return null;
-  const topic = phase0Topic(pr.headRef, config.branches.phase0);
+  const topic = phase0Topic(pr2.headRef, config.branches.phase0);
   if (topic === null) return null;
   const name = config.ci.inboxContext;
   const ctx = createContext(head, config);
@@ -12073,7 +12077,7 @@ async function evaluateInbox({
       prd,
       conclusion: "failure",
       title,
-      summary: `${title} under \`${config.paths.delivery}\` on the head branch \`${pr.headRef}\`${roadmapLine}.`,
+      summary: `${title} under \`${config.paths.delivery}\` on the head branch \`${pr2.headRef}\`${roadmapLine}.`,
       gates: [],
       canon: null
     };
@@ -12393,23 +12397,23 @@ function inboxFailureHook({ octokitFor }) {
   };
 }
 async function phase0CheckName(octokit, { owner, repo, prNumber }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
   const folder = mkdtempSync8(join56(tmpdir8(), "omni-inbox-name-"));
   try {
-    const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr.baseSha, dest: folder });
-    if (!config || phase0Topic(pr.headRef, config.branches.phase0) === null) return null;
+    const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr2.baseSha, dest: folder });
+    if (!config || phase0Topic(pr2.headRef, config.branches.phase0) === null) return null;
     return config.ci.inboxContext;
   } finally {
     rmSync12(folder, { recursive: true, force: true });
   }
 }
 async function evaluateAt(octokit, { owner, repo, prNumber, headSha, canon, laws }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
   const base = mkdtempSync8(join56(tmpdir8(), "omni-inbox-base-"));
   const head = mkdtempSync8(join56(tmpdir8(), "omni-inbox-head-"));
   try {
-    const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr.baseSha, dest: base });
-    const topic = config ? phase0Topic(pr.headRef, config.branches.phase0) : null;
+    const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr2.baseSha, dest: base });
+    const topic = config ? phase0Topic(pr2.headRef, config.branches.phase0) : null;
     if (!config || topic === null) return null;
     const ctx = createContext(head, config);
     const { dirs } = ctx.layout;
@@ -12418,8 +12422,8 @@ async function evaluateAt(octokit, { owner, repo, prNumber, headSha, canon, laws
     const read2 = await Promise.all(prds.map(async (prd) => [prd, await readIssue(octokit, { owner, repo, number: prd })]));
     const issues = new Map(read2);
     const issue = (prd) => issues.get(prd) ?? null;
-    const { changes, commits } = await compareFacts(octokit, { owner, repo, baseSha: pr.baseSha, headSha });
-    return await evaluateInbox({ base, head, pr: { headRef: pr.headRef }, repo: `${owner}/${repo}`, changes, commits, issue, canon, laws });
+    const { changes, commits } = await compareFacts(octokit, { owner, repo, baseSha: pr2.baseSha, headSha });
+    return await evaluateInbox({ base, head, pr: { headRef: pr2.headRef }, repo: `${owner}/${repo}`, changes, commits, issue, canon, laws });
   } finally {
     rmSync12(base, { recursive: true, force: true });
     rmSync12(head, { recursive: true, force: true });
@@ -12673,8 +12677,8 @@ import { tmpdir as tmpdir9 } from "node:os";
 import { join as join60 } from "node:path";
 
 // apps/omni-app/src/outbox-check/delivery-scope.ts
-function deliveryFetched(config, pr) {
-  const kind = pullKind(pr, config);
+function deliveryFetched(config, pr2) {
+  const kind = pullKind(pr2, config);
   if ("skip" in kind) return () => true;
   const own = ownFolder(kind);
   const delivery2 = `${config.paths.delivery.replace(/\/+$/, "")}/`;
@@ -12719,9 +12723,9 @@ function answerText(option, answer) {
 }
 function openItem(ctx, prd, item) {
   for (const file of openItemFiles(prd, { ctx })) {
-    const text20 = readRepoFile(ctx, file);
-    const parsed3 = parseItem(text20, file);
-    if (parsed3.ok && parsed3.item.id === item) return { file, text: text20 };
+    const text21 = readRepoFile(ctx, file);
+    const parsed3 = parseItem(text21, file);
+    if (parsed3.ok && parsed3.item.id === item) return { file, text: text21 };
   }
   return null;
 }
@@ -12756,8 +12760,8 @@ function settleByFleet({ ctx, prd, item, answer }) {
     },
     markers: ctx.markers
   });
-  const text20 = `${existing}${existing.endsWith("\n") ? "\n" : "\n\n"}${entry}`;
-  return { ok: true, settledFile, text: text20, entry, deletes: [open.file] };
+  const text21 = `${existing}${existing.endsWith("\n") ? "\n" : "\n\n"}${entry}`;
+  return { ok: true, settledFile, text: text21, entry, deletes: [open.file] };
 }
 function fleetAnswered(prd, { ctx }) {
   const outboxDir = ctx.layout.outboxDir(prd);
@@ -12780,21 +12784,21 @@ function fleetHeldLines(answered) {
 
 // apps/omni-app/src/outbox-check/fleet-held.ts
 var folderNames2 = (absolute) => existsSync41(absolute) ? readdirSync20(absolute, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : [];
-function featurePrd(config, head, pr) {
-  const kind = pullKind(pr, config);
+function featurePrd(config, head, pr2) {
+  const kind = pullKind(pr2, config);
   if ("skip" in kind || kind.kind !== "feature") return null;
   const prd = prdOfTopic(kind.topic, prdDirs(config).flatMap((dir) => folderNames2(join58(head, dir))), config);
   return "skip" in prd ? null : prd.number;
 }
-function withFleetHeld(verdict, { config, head, pr }) {
-  const prd = config === null || verdict.conclusion === "skipped" ? null : featurePrd(config, head, pr);
+function withFleetHeld(verdict, { config, head, pr: pr2 }) {
+  const prd = config === null || verdict.conclusion === "skipped" ? null : featurePrd(config, head, pr2);
   if (config === null || prd === null) return verdict;
   const answered = fleetAnswered(prd, { ctx: createContext(head, config) });
   if (answered.length === 0) return verdict;
   const summary2 = `${verdict.summary}
 ${fleetHeldLines(answered).join("\n")}`;
   const overrideLabel = config.labels.outboxGo;
-  if ((pr.labels ?? []).includes(overrideLabel)) return { ...verdict, summary: summary2 };
+  if ((pr2.labels ?? []).includes(overrideLabel)) return { ...verdict, summary: summary2 };
   const n = answered.length;
   return { ...verdict, conclusion: "failure", title: `${String(n)} item${n === 1 ? "" : "s"} answered by a fleet: a person answers ${n === 1 ? "it" : "them"} first`, summary: summary2 };
 }
@@ -13039,27 +13043,27 @@ async function sayingBudget(where, log2, work) {
   }
 }
 async function evaluateAt2(octokit, { owner, repo, prNumber, headSha }) {
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
   const base = mkdtempSync9(join60(tmpdir9(), "omni-base-"));
   const head = mkdtempSync9(join60(tmpdir9(), "omni-head-"));
   try {
-    const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr.baseSha, dest: base });
+    const { config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr2.baseSha, dest: base });
     let comments = [];
     let changes = null;
     if (config) {
       const knowledge = config.laws.source === "knowledge" ? [config.paths.knowledge] : [];
-      if (knowledge.length > 0) await snapshot(octokit, { owner, repo, ref: pr.baseSha, paths: knowledge, dest: base });
-      const fetchIf = deliveryFetched(config, pr);
+      if (knowledge.length > 0) await snapshot(octokit, { owner, repo, ref: pr2.baseSha, paths: knowledge, dest: base });
+      const fetchIf = deliveryFetched(config, pr2);
       await snapshot(octokit, { owner, repo, ref: headSha, paths: [config.paths.delivery, ...knowledge], dest: head, fetchIf });
       comments = await listComments(octokit, { owner, repo, prNumber });
-      changes = await changedFiles(octokit, { owner, repo, baseSha: pr.baseSha, headSha });
+      changes = await changedFiles(octokit, { owner, repo, baseSha: pr2.baseSha, headSha });
     }
-    const facts = { baseRef: pr.baseRef, headRef: pr.headRef, headSha, labels: pr.labels };
+    const facts = { baseRef: pr2.baseRef, headRef: pr2.headRef, headSha, labels: pr2.labels };
     const verdict = withFleetHeld(evaluate({ base, head, pr: facts, changes, comments }), { config, head, pr: facts });
     if (!config || changes === null) return verdict;
     if (verdict.conclusion === "skipped" && businessLawFiles(changes, { ctx: createContext(head, config) }).length === 0) return verdict;
-    const gate2 = await lawGateAt(octokit, { owner, repo, prNumber, baseSha: pr.baseSha, headSha, config, base, head, changes });
-    const held2 = heldAt({ config, head, pr, gate: gate2 });
+    const gate2 = await lawGateAt(octokit, { owner, repo, prNumber, baseSha: pr2.baseSha, headSha, config, base, head, changes });
+    const held2 = heldAt({ config, head, pr: pr2, gate: gate2 });
     return held2 === null ? withLawGate(verdict, gate2) : { ...withLawGate(verdict, gate2), held: held2 };
   } finally {
     rmSync13(base, { recursive: true, force: true });
@@ -13645,9 +13649,9 @@ function serverEventHandler({ octokitFor, readTargets: readTargets2, recheck, lo
     const kept3 = [];
     let leftOut = 0;
     for (const pull of targets.pulls) {
-      const found = await readTarget2({ octokitFor, log: log2 }, targets, pull);
-      if (found === GONE_PULL) leftOut += 1;
-      else if (found) kept3.push(found);
+      const found2 = await readTarget2({ octokitFor, log: log2 }, targets, pull);
+      if (found2 === GONE_PULL) leftOut += 1;
+      else if (found2) kept3.push(found2);
     }
     if (kept3.length === 0) {
       const gone = leftOut === 0 ? "" : ` (${String(leftOut)} left out: GitHub answers 404 or 410 for them)`;
@@ -13705,7 +13709,7 @@ import {
 } from "node:fs";
 import { tmpdir as tmpdir10 } from "node:os";
 import { dirname as dirname14, join as join69 } from "node:path";
-import { z as z61 } from "zod";
+import { z as z62 } from "zod";
 
 // kit/lib/delivery/ship.ts
 import { execFileSync as execFileSync7 } from "node:child_process";
@@ -13737,7 +13741,7 @@ var FORBIDDEN = [
   { pattern: /`/, what: () => "a backtick" },
   { pattern: new RegExp(KIT_FOLDER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), what: () => `a path under ${KIT_FOLDER}` }
 ];
-var characters = (text20) => Array.from(text20).length;
+var characters = (text21) => Array.from(text21).length;
 function unquote(value) {
   const trimmed4 = value.trim();
   const first = trimmed4[0];
@@ -13765,8 +13769,8 @@ ${line3.trim()}`;
   }
   return { fields, errors };
 }
-function splitNote(text20) {
-  const match = text20.replace(/\r\n?/g, "\n").match(FRONT_MATTER_BLOCK5);
+function splitNote(text21) {
+  const match = text21.replace(/\r\n?/g, "\n").match(FRONT_MATTER_BLOCK5);
   return match ? { front: match[1] ?? "", body: match[2] ?? "" } : null;
 }
 function bodyLines(body) {
@@ -13783,8 +13787,8 @@ function notePrd(fields, errors) {
   errors.push(`prd "${prd}" is not a PRD number`);
   return null;
 }
-function parseReleaseNote(text20) {
-  const parts = splitNote(text20);
+function parseReleaseNote(text21) {
+  const parts = splitNote(text21);
   if (!parts) return { ok: false, errors: ['no front matter \u2014 a release note opens with a "---" fenced header holding prd and title'] };
   const { fields, errors } = readFields2(parts.front);
   for (const key of Object.keys(fields)) {
@@ -13826,14 +13830,14 @@ function descriptionViolations(lines2, description) {
   if (item) out.push(`description holds a list item ("${item}") \u2014 one paragraph of prose`);
   return out;
 }
-function contentViolations(name, text20) {
+function contentViolations(name, text21) {
   return FORBIDDEN.flatMap(({ pattern: pattern2, what }) => {
-    const match = text20.match(pattern2);
+    const match = text21.match(pattern2);
     return match ? [`${name} holds ${what(match[0])}`] : [];
   });
 }
-function gradeReleaseNote(text20, { prd }) {
-  const parsed3 = parseReleaseNote(text20);
+function gradeReleaseNote(text21, { prd }) {
+  const parsed3 = parseReleaseNote(text21);
   if (!parsed3.ok) return parsed3.errors;
   const { note } = parsed3;
   const out = [];
@@ -13842,7 +13846,7 @@ function gradeReleaseNote(text20, { prd }) {
     out.push(`version ${note.version === "" ? '""' : note.version} is not ${INITIAL_VERSION} \u2014 only the initial release's notes carry a version`);
   }
   out.push(...titleViolations(note.title));
-  out.push(...descriptionViolations(bodyLines(splitNote(text20)?.body ?? ""), note.description));
+  out.push(...descriptionViolations(bodyLines(splitNote(text21)?.body ?? ""), note.description));
   out.push(...contentViolations("title", note.title), ...contentViolations("description", note.description));
   return out;
 }
@@ -14003,6 +14007,147 @@ function settleAtMerge({
 import { existsSync as existsSync47, readFileSync as readFileSync44, statSync as statSync13 } from "node:fs";
 import { join as join65 } from "node:path";
 
+// kit/lib/knowledge/law-variants.ts
+import { z as z60 } from "zod";
+var LAW_VARIANTS_FILE = "law-variants.json";
+var LAW_VARIANTS_WARN_BYTES = 512 * 1024;
+var DEFAULT_STALE_AFTER_DAYS = 30;
+var DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
+var DAY_MS3 = 24 * 60 * 60 * 1e3;
+function isRealDay(value) {
+  if (!DAY_SHAPE.test(value)) return false;
+  const date = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+var dayOf = (date) => date.toISOString().slice(0, 10);
+var text13 = z60.string().min(1);
+var day = z60.string().refine(isRealDay, "must be a real day, YYYY-MM-DD");
+var legalId = z60.string().refine((id) => LEGAL_ID_SHAPE.test(id), { error: (issue) => `${String(issue.input)} is not shaped L-<CODE>-<n>` });
+var CheckedSchema = z60.strictObject({
+  how: z60.enum(["live", "code", "unchecked"]),
+  on: day.nullable().default(null),
+  release: z60.string().nullable().default(null),
+  note: z60.string().nullable().default(null)
+}).superRefine((checked2, issues) => {
+  if (checked2.how !== "unchecked" && checked2.on === null) issues.addIssue({ code: "custom", path: ["on"], message: "a live or code check needs its day" });
+});
+var AudienceSchema = z60.strictObject({ id: text13, label: text13, note: z60.string().optional() });
+var VariantSchema = z60.strictObject({
+  id: text13,
+  condition: z60.strictObject({ kind: text13, key: text13 }),
+  feature: text13,
+  on: text13,
+  off: text13,
+  audiences: z60.record(z60.string(), z60.enum(["on", "off"])).refine((map) => Object.keys(map).length > 0, "must map at least one audience"),
+  laws: z60.array(text13),
+  legal: z60.array(legalId),
+  checked: CheckedSchema
+});
+var LawVariantsSchema = z60.strictObject({
+  version: z60.literal(1),
+  about: z60.string().refine((about) => !about.includes("\n"), "must be one line").optional(),
+  staleAfterDays: z60.int().min(1).default(DEFAULT_STALE_AFTER_DAYS),
+  audiences: z60.array(AudienceSchema).min(1),
+  variants: z60.array(VariantSchema)
+});
+function pathText(path) {
+  return path.reduce((at4, key) => typeof key === "number" ? `${at4}[${String(key)}]` : at4 === "" ? String(key) : `${at4}.${String(key)}`, "");
+}
+var problem = (path, why) => path.length === 0 ? why : `${pathText(path)} \u2014 ${why}`;
+var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object" };
+function choices(values) {
+  const quoted4 = values.map((value) => JSON.stringify(value));
+  return quoted4.length < 2 ? quoted4.join("") : `${quoted4.slice(0, -1).join(", ")} or ${quoted4.at(-1) ?? ""}`;
+}
+function tooSmall({ origin, minimum }) {
+  if (origin === "string") return "must not be empty";
+  return origin === "array" ? `must hold at least ${String(minimum)}` : `must be ${String(minimum)} or more`;
+}
+function whyOf(issue) {
+  if (issue.code === "invalid_type") return issue.input === void 0 ? "is missing" : `must be ${KIND_WORDS[issue.expected] ?? issue.expected}`;
+  if (issue.code === "too_small") return tooSmall(issue);
+  if (issue.code === "invalid_value") return `must be ${choices(issue.values)}`;
+  return issue.message;
+}
+function issueProblems(issue) {
+  if (issue.code === "unrecognized_keys") return issue.keys.map((key) => problem([...issue.path, key], "not a known field"));
+  return [problem(issue.path, whyOf(issue))];
+}
+function parseLawVariants(source) {
+  let json2;
+  try {
+    json2 = JSON.parse(source);
+  } catch (error) {
+    return { ok: false, problems: [`does not parse as JSON: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  const parsed3 = LawVariantsSchema.safeParse(json2, { reportInput: true });
+  return parsed3.success ? { ok: true, value: parsed3.data } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+}
+function firstIndexes(ids) {
+  const first = /* @__PURE__ */ new Map();
+  ids.forEach((id, at4) => {
+    if (!first.has(id)) first.set(id, at4);
+  });
+  return first;
+}
+function duplicateAt(first, list2, id, at4, said5) {
+  const seen = first.get(id) ?? at4;
+  return seen === at4 ? [] : [problem([list2, at4, "id"], said5(`${list2}[${String(seen)}]`))];
+}
+function lawVariantProblems(file, { laws, today: today2 }) {
+  const declared = new Set(file.audiences.map(({ id }) => id));
+  const known = laws === null ? null : new Set(laws);
+  const firstAudience = firstIndexes(file.audiences.map(({ id }) => id));
+  const firstVariant = firstIndexes(file.variants.map(({ id }) => id));
+  const ofVariant = (variant, at4) => [
+    ...duplicateAt(firstVariant, "variants", variant.id, at4, (earlier) => `${variant.id} is already the id of ${earlier}`),
+    ...Object.keys(variant.audiences).filter((id) => !declared.has(id)).map((id) => problem(["variants", at4, "audiences", id], "not a declared audience")),
+    ...variant.laws.flatMap((id, n) => known === null || known.has(id) ? [] : [problem(["variants", at4, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
+    ...variant.checked.on !== null && variant.checked.on > dayOf(today2) ? [problem(["variants", at4, "checked", "on"], `${variant.checked.on} is after today, ${dayOf(today2)}`)] : []
+  ];
+  return [
+    ...file.audiences.flatMap(({ id }, at4) => duplicateAt(firstAudience, "audiences", id, at4, (earlier) => `${id} is already declared at ${earlier}`)),
+    ...file.variants.flatMap(ofVariant)
+  ];
+}
+function freshnessOf(checked2, staleAfterDays, today2) {
+  if (checked2.how === "unchecked" || checked2.on === null) return { state: "unchecked" };
+  const days2 = Math.floor((Date.parse(`${dayOf(today2)}T00:00:00Z`) - Date.parse(`${checked2.on}T00:00:00Z`)) / DAY_MS3);
+  return { state: days2 > staleAfterDays ? "stale" : "fresh", days: days2 };
+}
+function onLabels(file, variant) {
+  return file.audiences.filter(({ id }) => variant.audiences[id] === "on").map(({ label: label2 }) => label2);
+}
+function checkText(file, checked2, today2) {
+  const freshness = freshnessOf(checked2, file.staleAfterDays, today2);
+  if (freshness.state === "unchecked") return "not checked";
+  return [`checked ${checked2.how} ${checked2.on ?? ""}`, checked2.release, freshness.state === "stale" ? "stale" : null].filter((part) => part !== null).join(" \xB7 ");
+}
+function variantLines(file, id, today2) {
+  return file.variants.filter((variant) => variant.laws.includes(id) || variant.legal.includes(id)).map((variant) => {
+    const labels = onLabels(file, variant);
+    const who = labels.length === 0 ? "none" : labels.join(", ");
+    return `Differs for: ${who} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file, variant.checked, today2)}`;
+  });
+}
+function found(path, source) {
+  const read2 = parseLawVariants(source);
+  if (read2.ok) return { state: "read", file: path, variants: read2.value };
+  return { state: "unreadable", file: path, problems: read2.problems, note: `law variants: ${path} does not read \u2014 ${read2.problems[0] ?? "no problem named"}` };
+}
+var lawVariantsPath = (knowledgeRoot) => `${knowledgeRoot}/product/${LAW_VARIANTS_FILE}`;
+function lawVariantsOfPackFiles(files, knowledgeRoot = ".omni-loop/knowledge") {
+  const path = lawVariantsPath(knowledgeRoot);
+  const file = files.find((one) => one.path === path);
+  return file === void 0 ? { state: "none" } : found(path, file.content);
+}
+function readLawVariants({ ctx, source = diskSource(ctx.root) }) {
+  if (!source.files(productDir(ctx)).includes(LAW_VARIANTS_FILE)) return { state: "none" };
+  const path = `${productDir(ctx)}/${LAW_VARIANTS_FILE}`;
+  const content = source.read(path);
+  return { ...found(path, content), bytes: new TextEncoder().encode(content).length };
+}
+
 // kit/lib/codeowners-laws.ts
 import { existsSync as existsSync46, mkdirSync as mkdirSync11, readFileSync as readFileSync43, writeFileSync as writeFileSync16 } from "node:fs";
 import { dirname as dirname12, join as join64 } from "node:path";
@@ -14046,10 +14191,10 @@ function codeownersFile(ctx) {
 }
 function ownersBlockProblems(ctx, knowledge = readKnowledge({ ctx })) {
   if ((ctx.config.laws?.owners ?? []).length === 0) return [];
-  const { file, text: text20 } = codeownersFile(ctx);
+  const { file, text: text21 } = codeownersFile(ctx);
   let current;
   try {
-    current = text20 === null ? null : ownersBlockIn(text20);
+    current = text21 === null ? null : ownersBlockIn(text21);
   } catch (error) {
     return [`${file}: ${messageOf2(error)}.`];
   }
@@ -14095,8 +14240,8 @@ var DEFAULT_LAWS_MAX = 20;
 function violation(file, id, detail) {
   return { file, id, detail };
 }
-function formatViolation({ file, id, detail, text: text20 }) {
-  return text20 ?? `${file}: ${id} \u2014 ${detail}`;
+function formatViolation({ file, id, detail, text: text21 }) {
+  return text21 ?? `${file}: ${id} \u2014 ${detail}`;
 }
 var STATED_DATE = /^\d{4}-\d{2}-\d{2}$/;
 var PATH_LIKE = /^[\w.@-]+(?:\/[\w.@-]+)+(?:#\S*)?$/;
@@ -14248,11 +14393,11 @@ function idShapeViolations(entry) {
     )
   ];
 }
-function headingAnchors(text20) {
+function headingAnchors(text21) {
   const anchors = /* @__PURE__ */ new Set();
   const seen = /* @__PURE__ */ new Map();
   let fenced = false;
-  for (const line3 of text20.split("\n")) {
+  for (const line3 of text21.split("\n")) {
     if (/^\s*(```|~~~)/.test(line3)) fenced = !fenced;
     const match = !fenced && line3.match(/^#{1,6}\s+(.*?)\s*#*\s*$/);
     if (!match) continue;
@@ -14381,7 +14526,7 @@ function findEntryViolations(ctx, entries) {
   const violations = [];
   for (const entry of entries) {
     violations.push(...idShapeViolations(entry));
-    violations.push(...entry.problems.map((problem) => ({ text: problem })));
+    violations.push(...entry.problems.map((problem2) => ({ text: problem2 })));
     violations.push(...lockViolations(entry));
     if (entry.scope === "cross-domain" && !entry.kind) {
       violations.push(
@@ -14521,11 +14666,11 @@ function findDecisionTagViolations(ctx, knowledge) {
 }
 function findThesisViolations(ctx, entries) {
   if (ctx.copyOf) return [];
-  return thesisProblems(readThesis(ctx), entries, thesisPath(ctx)).map((text20) => ({ text: text20 }));
+  return thesisProblems(readThesis(ctx), entries, thesisPath(ctx)).map((text21) => ({ text: text21 }));
 }
 function findOwnersBlockViolations(ctx, knowledge) {
   if (ctx.copyOf) return [];
-  return ownersBlockProblems(ctx, knowledge).map((text20) => ({ text: text20 }));
+  return ownersBlockProblems(ctx, knowledge).map((text21) => ({ text: text21 }));
 }
 function aKind(kind) {
   if (kind === null) return "an entry of no kind";
@@ -14542,10 +14687,16 @@ function findLevelContradictions(ctx) {
 }
 function findBusinessLawViolations(ctx) {
   const owners = ctx.copyOf ? null : ctx.config.laws?.owners ?? [];
-  return businessLawProblems(readBusinessLaws({ ctx }), { owners, where: ctx.layout.knowledgeRoot }).map((text20) => ({ text: text20 }));
+  return businessLawProblems(readBusinessLaws({ ctx }), { owners, where: ctx.layout.knowledgeRoot }).map((text21) => ({ text: text21 }));
 }
-function findUnresolvedCitations(file, text20, resolve3) {
-  return idsCitedIn(text20).filter((id) => !LEGAL_ID_SHAPE.test(id) && !resolve3(id)).map((id) => violation(file, id, `is cited in ${file} but does not resolve to any entry.`));
+function findLawVariantViolations(ctx, today2) {
+  const read2 = readLawVariants({ ctx });
+  if (read2.state === "none") return [];
+  const problems = read2.state === "unreadable" ? read2.problems : lawVariantProblems(read2.variants, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), today: today2 });
+  return problems.map((problem2) => ({ text: `${read2.file}: ${problem2}` }));
+}
+function findUnresolvedCitations(file, text21, resolve3) {
+  return idsCitedIn(text21).filter((id) => !LEGAL_ID_SHAPE.test(id) && !resolve3(id)).map((id) => violation(file, id, `is cited in ${file} but does not resolve to any entry.`));
 }
 function findWishes(entries) {
   return entries.filter((entry) => entry.kind === "principle" && servedBy(entries, entry.id).length === 0).map(
@@ -14564,13 +14715,14 @@ function findProposals(entries) {
 function gradeKnowledge({
   ctx,
   files = [],
-  glossaryText
+  glossaryText,
+  now = () => /* @__PURE__ */ new Date()
 }) {
   const knowledge = readKnowledge({ ctx });
   const resolve3 = (id) => knowledge.entries.find((entry) => entry.id === id);
-  const text20 = glossaryText ?? (ctx.config.paths.glossary ? readRepoFile(ctx, ctx.config.paths.glossary) : "");
+  const text21 = glossaryText ?? (ctx.config.paths.glossary ? readRepoFile(ctx, ctx.config.paths.glossary) : "");
   const violations = [
-    ...findLayoutViolations(ctx, knowledge, { glossaryText: text20 }),
+    ...findLayoutViolations(ctx, knowledge, { glossaryText: text21 }),
     ...findOwningLibraryViolations(ctx, knowledge),
     ...findCrossDomainFileViolations(knowledge),
     ...findReusedIds(knowledge.entries),
@@ -14583,6 +14735,7 @@ function gradeKnowledge({
     ...findOwnersBlockViolations(ctx, knowledge),
     ...findLevelContradictions(ctx),
     ...findBusinessLawViolations(ctx),
+    ...findLawVariantViolations(ctx, now()),
     ...files.flatMap((file) => findUnresolvedCitations(file, readRepoFile(ctx, file), resolve3))
   ];
   return {
@@ -14595,7 +14748,7 @@ function gradeKnowledge({
 // kit/lib/knowledge/classify.ts
 import { existsSync as existsSync48, readFileSync as readFileSync45 } from "node:fs";
 import { join as join66 } from "node:path";
-import { z as z60 } from "zod";
+import { z as z61 } from "zod";
 
 // kit/lib/knowledge/look-rule.ts
 var LOOK_RULE = "An entry states what the product does and guarantees, never how it looks: no colour, size, layout, position, count of visual elements, font, or exact label or copy. A candidate that is only about the look stays local. A candidate that mixes both is written as the behaviour alone.";
@@ -14607,36 +14760,36 @@ var NEW_PRINCIPLE = "new";
 var CAPS = Object.freeze({ statement: 300, principle: 300, reason: 200 });
 var RECORD_ID = /^ADR-(\d{4})$/;
 function capped(field4, max) {
-  return z60.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`).max(max, `${field4} is over its cap of ${max} characters`);
+  return z61.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`).max(max, `${field4} is over its cap of ${max} characters`);
 }
-var text13 = (field4) => z60.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`);
+var text14 = (field4) => z61.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`);
 var statement = capped("statement", CAPS.statement);
 var reason = capped("reason", CAPS.reason);
 var MAX_ENFORCED_BY = 3;
-var enforcedBy = z60.array(text13("enforcedBy path"), { error: "enforcedBy must be a list of paths" }).min(1, "enforcedBy names at least one path, or is left out").max(MAX_ENFORCED_BY, `enforcedBy names at most ${MAX_ENFORCED_BY} paths`).optional();
-var worthALaw = z60.boolean({ error: "worthALaw must be true or false" }).optional();
-var ClassificationSchema = z60.discriminatedUnion(
+var enforcedBy = z61.array(text14("enforcedBy path"), { error: "enforcedBy must be a list of paths" }).min(1, "enforcedBy names at least one path, or is left out").max(MAX_ENFORCED_BY, `enforcedBy names at most ${MAX_ENFORCED_BY} paths`).optional();
+var worthALaw = z61.boolean({ error: "worthALaw must be true or false" }).optional();
+var ClassificationSchema = z61.discriminatedUnion(
   "kind",
   [
-    z60.object({
-      kind: z60.literal("adr"),
-      title: text13("title").refine((value) => !value.includes("\n"), "title must be one line"),
+    z61.object({
+      kind: z61.literal("adr"),
+      title: text14("title").refine((value) => !value.includes("\n"), "title must be one line"),
       statement,
       reason
     }).strict(),
-    z60.object({ kind: z60.literal("invariant"), place: text13("place"), statement, enforcedBy, worthALaw, reason }).strict(),
-    z60.object({
-      kind: z60.literal("rule"),
-      place: text13("place"),
+    z61.object({ kind: z61.literal("invariant"), place: text14("place"), statement, enforcedBy, worthALaw, reason }).strict(),
+    z61.object({
+      kind: z61.literal("rule"),
+      place: text14("place"),
       statement,
-      serves: text13("serves"),
-      principle: z60.object({ statement: capped("principle.statement", CAPS.principle), why: capped("principle.why", CAPS.principle) }).strict().optional(),
+      serves: text14("serves"),
+      principle: z61.object({ statement: capped("principle.statement", CAPS.principle), why: capped("principle.why", CAPS.principle) }).strict().optional(),
       enforcedBy,
       worthALaw,
       reason
     }).strict(),
-    z60.object({ kind: z60.literal("covered"), covers: text13("covers"), reason }).strict(),
-    z60.object({ kind: z60.literal("stays-here"), statement, reason }).strict()
+    z61.object({ kind: z61.literal("covered"), covers: text14("covers"), reason }).strict(),
+    z61.object({ kind: z61.literal("stays-here"), statement, reason }).strict()
   ],
   { error: () => `kind must be one of: ${CLASSIFICATION_KINDS.join(", ")}` }
 ).superRefine((reply, context) => {
@@ -14743,9 +14896,9 @@ function classificationJsonSchema(summary2) {
   };
 }
 function section2(heading, body) {
-  const text20 = plainText(body).trim();
-  if (text20 === "") return [];
-  return [`### ${heading}`, "", text20, ""];
+  const text21 = plainText(body).trim();
+  if (text21 === "") return [];
+  return [`### ${heading}`, "", text21, ""];
 }
 function itemSections(candidate) {
   const sections = candidate.item?.sections;
@@ -14853,8 +15006,8 @@ function toCandidate(entry, ledgerFile) {
     rank: entry.fields.Rank ?? (parsed3.ok ? parsed3.item.rank : null) ?? null
   };
 }
-function candidatesFromLedger(text20, { markers, ledgerFile = null }) {
-  const entries = parseSettledEntries(text20, markers);
+function candidatesFromLedger(text21, { markers, ledgerFile = null }) {
+  const entries = parseSettledEntries(text21, markers);
   return entries.filter((entry) => !writtenBack(entry)).map((entry) => toCandidate(entry, ledgerFile));
 }
 function harvestCandidates({ ctx, prd }) {
@@ -14877,7 +15030,7 @@ var SLUG_MAX = 64;
 var PREFIX = { principle: "P", rule: "BR", invariant: "N" };
 var LAYER = { principle: "principles.md", rule: "rules.md", invariant: "invariants.md" };
 var NONE_YET = /^None yet\./;
-var day = (value) => plainText(value).slice(0, 10);
+var day2 = (value) => plainText(value).slice(0, 10);
 var handle = (who) => String(who).startsWith("@") ? String(who) : `@${String(who)}`;
 var oneLine2 = (value) => plainText(value).replace(/\s+/g, " ").trim();
 function answeredByPerson(candidate) {
@@ -14885,7 +15038,7 @@ function answeredByPerson(candidate) {
   return candidate.verdict === "drifted" && /^yes\b/.test(candidate.closed ?? "");
 }
 function decidedLine(candidate) {
-  const when = day(candidate.approvedAt);
+  const when = day2(candidate.approvedAt);
   if (candidate.verdict === ADOPTED_VERDICT) {
     if (candidate.approvedBy === null || candidate.approvedBy === "nobody") {
       return `nobody \u2014 adopted when raised (medium), ${when}`;
@@ -14895,7 +15048,7 @@ function decidedLine(candidate) {
   return `${handle(candidate.approvedBy)} via ${candidate.channel}, ${when}`;
 }
 function mergedLine(merge) {
-  return `${handle(merge.by)}, ${day(merge.at)}, PR #${merge.pr}`;
+  return `${handle(merge.by)}, ${day2(merge.at)}, PR #${merge.pr}`;
 }
 function slugOf(title) {
   const slug = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -14917,7 +15070,7 @@ function sectionOf2(candidate, key) {
 function proofOf({
   proposed = [],
   changed,
-  pr,
+  pr: pr2,
   exists: exists2
 }) {
   const status2 = new Map(changed.map((file) => [file.path, file.status]));
@@ -14925,8 +15078,8 @@ function proofOf({
   const dropped = [];
   for (const path of new Set(proposed.map((p) => p.trim()))) {
     const given = status2.get(path);
-    if (given === "removed") dropped.push({ path, reason: `removed by #${pr}` });
-    else if (!KEPT_STATUSES.includes(given ?? "")) dropped.push({ path, reason: `not changed by #${pr}` });
+    if (given === "removed") dropped.push({ path, reason: `removed by #${pr2}` });
+    else if (!KEPT_STATUSES.includes(given ?? "")) dropped.push({ path, reason: `not changed by #${pr2}` });
     else if (!exists2(path)) dropped.push({ path, reason: "no longer in the tree" });
     else kept3.push(path);
   }
@@ -14969,8 +15122,8 @@ function makeFiles(ctx) {
       }
       return texts2.get(path) ?? null;
     },
-    write(path, text20) {
-      texts2.set(path, text20);
+    write(path, text21) {
+      texts2.set(path, text21);
       this.changed.add(path);
     },
     changed: /* @__PURE__ */ new Set(),
@@ -14979,8 +15132,8 @@ function makeFiles(ctx) {
     }
   };
 }
-function appendEntry(text20, entry, { heading }) {
-  let base = text20 ?? `# ${heading}
+function appendEntry(text21, entry, { heading }) {
+  let base = text21 ?? `# ${heading}
 `;
   if (!/^## /m.test(base)) {
     const lines2 = base.split("\n");
@@ -15018,7 +15171,7 @@ function renderRecord2({
   return [
     `# ADR-${number} \u2014 ${oneLine2(reply.title)}`,
     "",
-    `**Status:** ${status2} \xB7 **Date:** ${day(merge.at)} \xB7 **PRD:** #${prd} \xB7 **Decided:** ${decided} \xB7 **Merged:** ${merged}`,
+    `**Status:** ${status2} \xB7 **Date:** ${day2(merge.at)} \xB7 **PRD:** #${prd} \xB7 **Decided:** ${decided} \xB7 **Merged:** ${merged}`,
     "",
     "## Context",
     "",
@@ -15039,8 +15192,8 @@ function renderRecord2({
     ""
   ].join("\n");
 }
-function addLedgerLine(text20, { id, line: line3, markers }) {
-  const lines2 = text20.split("\n");
+function addLedgerLine(text21, { id, line: line3, markers }) {
+  const lines2 = text21.split("\n");
   const open = lines2.lastIndexOf(markers.settledOpen(id));
   if (open === -1) return null;
   const close = lines2.indexOf(markers.settledClose(id), open);
@@ -15085,7 +15238,7 @@ function writeRegisterEntry({
     ...serves ? [["Serves", serves]] : [],
     ["Source", source],
     ["Enforced by", enforced],
-    ["Stated", day(merge.at)],
+    ["Stated", day2(merge.at)],
     ["Decided", decided],
     ["Merged", merged],
     ...proposed ? [["Proposed", proposedLine]] : []
@@ -15246,7 +15399,7 @@ function landLaw({
 var REFUSED_TWICE = "the model's reply was refused twice";
 var NO_PLACE = "this repository has no knowledge folder and no decision-record folder";
 var CLASSIFY_SYSTEM = "You place settled decisions of a software delivery loop into its knowledge base. You never invent an id, a file or a place. Reply with one JSON object.";
-var PullFilesSchema = z61.array(z61.looseObject({ filename: z61.string().min(1), status: z61.string() })).transform((files) => files.map((file) => ({ path: file.filename, status: file.status })));
+var PullFilesSchema = z62.array(z62.looseObject({ filename: z62.string().min(1), status: z62.string() })).transform((files) => files.map((file) => ({ path: file.filename, status: file.status })));
 function keptPaths(changed) {
   return changed.filter((file) => KEPT_STATUSES.includes(file.status)).map((file) => file.path);
 }
@@ -15298,15 +15451,15 @@ function applyHarvestEdits({ root, edits }) {
     mkdirSync13(dirname14(join69(root, to)), { recursive: true });
     renameSync3(join69(root, from), join69(root, to));
   }
-  for (const { path, text: text20 } of edits.writes) {
+  for (const { path, text: text21 } of edits.writes) {
     mkdirSync13(dirname14(join69(root, path)), { recursive: true });
-    writeFileSync18(join69(root, path), text20);
+    writeFileSync18(join69(root, path), text21);
   }
 }
 function mergeWrites(writes) {
   const byPath = /* @__PURE__ */ new Map();
   for (const write2 of writes) byPath.set(write2.path, write2.text);
-  return [...byPath].map(([path, text20]) => ({ path, text: text20 }));
+  return [...byPath].map(([path, text21]) => ({ path, text: text21 }));
 }
 function prepareHarvest({
   ctx,
@@ -15332,7 +15485,7 @@ function prepareHarvest({
       const plan = planShip(scratch, n, { files: [...new Set(files)].sort(), read: (file) => readFileSync48(join69(scratch.root, file), "utf8") });
       if (!plan.ok) return { ok: false, errors: plan.reasons };
       moves = plan.moves;
-      rewrites = plan.rewrites.map(({ file, text: text20 }) => ({ path: movedPath(moves, file), text: text20 }));
+      rewrites = plan.rewrites.map(({ file, text: text21 }) => ({ path: movedPath(moves, file), text: text21 }));
       applyHarvestEdits({ root: scratch.root, edits: { deletes: [], moves, writes: rewrites } });
     }
     const edits = {
@@ -15610,23 +15763,23 @@ import { join as join70 } from "node:path";
 async function qualify(octokit, { owner, repo, prNumber, mergeSha }) {
   const read2 = await readPull(octokit, { owner, repo, prNumber });
   if (!read2.merged) return { skip: `#${prNumber} was closed, not merged.`, pr: read2 };
-  const pr = Object.assign(read2, { mergeSha });
+  const pr2 = Object.assign(read2, { mergeSha });
   const { config, error } = await configAt2(octokit, { owner, repo, sha: mergeSha });
   if (error) throw error;
-  if (!config) return { skip: `No \`${CONFIG_FILE}\` at the merge ${mergeSha}.`, pr };
+  if (!config) return { skip: `No \`${CONFIG_FILE}\` at the merge ${mergeSha}.`, pr: pr2 };
   const { defaultBranch } = config.repo;
-  if (pr.baseRef !== defaultBranch) {
-    return { skip: `The base \`${pr.baseRef}\` is not the default branch \`${defaultBranch}\`.`, pr };
+  if (pr2.baseRef !== defaultBranch) {
+    return { skip: `The base \`${pr2.baseRef}\` is not the default branch \`${defaultBranch}\`.`, pr: pr2 };
   }
-  const topic = topicOf2(pr.headRef, config.branches.feature);
-  if (topic === null) return { skip: `The head \`${pr.headRef}\` does not match \`${config.branches.feature}\`.`, pr };
+  const topic = topicOf2(pr2.headRef, config.branches.feature);
+  if (topic === null) return { skip: `The head \`${pr2.headRef}\` does not match \`${config.branches.feature}\`.`, pr: pr2 };
   const dirs = foldersLayout("", config.paths).dirs;
-  const found = await prdFolder(octokit, { owner, repo, sha: mergeSha, dirs, topic });
-  if (!found) {
-    return { skip: `No PRD folder for the topic \`${topic}\` under \`${config.paths.delivery}\` at the merge.`, pr };
+  const found2 = await prdFolder(octokit, { owner, repo, sha: mergeSha, dirs, topic });
+  if (!found2) {
+    return { skip: `No PRD folder for the topic \`${topic}\` under \`${config.paths.delivery}\` at the merge.`, pr: pr2 };
   }
-  const folder = `${dirs[found.state]}/${found.name}`;
-  const settledPath2 = found.state === "shipped" ? `${folder}/outbox/settled.md` : `${dirs.outbox}/${found.name}/settled.md`;
+  const folder = `${dirs[found2.state]}/${found2.name}`;
+  const settledPath2 = found2.state === "shipped" ? `${folder}/outbox/settled.md` : `${dirs.outbox}/${found2.name}/settled.md`;
   const files = await readFiles(octokit, {
     owner,
     repo,
@@ -15636,14 +15789,14 @@ async function qualify(octokit, { owner, repo, prNumber, mergeSha }) {
   const spec = files[`${folder}/spec.md`] ?? "";
   return {
     skip: null,
-    pr,
+    pr: pr2,
     config,
     prd: {
-      number: found.prd,
+      number: found2.prd,
       topic,
       title: specTitle(spec) ?? topic,
       problem: section3(spec, "Problem"),
-      state: found.state,
+      state: found2.state,
       folder,
       plan: files[`${folder}/plan.md`] ?? null,
       settled: files[settledPath2] ?? null
@@ -15690,9 +15843,9 @@ function section3(markdown, name) {
 }
 
 // apps/omni-app/src/verdict-comment/verdict-comment.ts
-async function upsertComment(octokit, { owner, repo, prNumber, marker: marker2, text: text20 }) {
+async function upsertComment(octokit, { owner, repo, prNumber, marker: marker2, text: text21 }) {
   const body = `${marker2}
-${String(text20).trimEnd()}
+${String(text21).trimEnd()}
 `;
   const comments = await listComments(octokit, { owner, repo, prNumber });
   const existing = comments.find((comment) => comment.body.includes(marker2));
@@ -15728,23 +15881,23 @@ import { tmpdir as tmpdir12 } from "node:os";
 import { join as join71 } from "node:path";
 
 // apps/omni-app/src/knowledge-harvest/schema.ts
-import { z as z62 } from "zod";
-var HarvestEventSchema = z62.looseObject({
-  installationId: z62.number(),
-  owner: z62.string(),
-  repo: z62.string(),
+import { z as z63 } from "zod";
+var HarvestEventSchema = z63.looseObject({
+  installationId: z63.number(),
+  owner: z63.string(),
+  repo: z63.string(),
   prNumber: PrNumberSchema
 });
-var PullMergeSchema = z62.looseObject({
-  merged: z62.boolean().nullish(),
-  merged_at: z62.string().nullish(),
-  merged_by: z62.looseObject({ login: z62.string().nullish() }).nullish(),
-  merge_commit_sha: z62.string().nullish(),
-  html_url: z62.string().nullish()
+var PullMergeSchema = z63.looseObject({
+  merged: z63.boolean().nullish(),
+  merged_at: z63.string().nullish(),
+  merged_by: z63.looseObject({ login: z63.string().nullish() }).nullish(),
+  merge_commit_sha: z63.string().nullish(),
+  html_url: z63.string().nullish()
 });
-var RefSchema3 = z62.looseObject({ object: z62.looseObject({ sha: z62.string() }) });
-var OpenPullSchema = z62.looseObject({ head: z62.looseObject({ ref: z62.string().nullish() }).nullish() });
-var CommitSchema = z62.looseObject({ message: z62.string().nullish() });
+var RefSchema3 = z63.looseObject({ object: z63.looseObject({ sha: z63.string() }) });
+var OpenPullSchema = z63.looseObject({ head: z63.looseObject({ ref: z63.string().nullish() }).nullish() });
+var CommitSchema = z63.looseObject({ message: z63.string().nullish() });
 function parsedOr2(schema, value, context) {
   const parsed3 = schema.safeParse(value);
   if (parsed3.success) return parsed3.data;
@@ -15752,131 +15905,131 @@ function parsedOr2(schema, value, context) {
   const field4 = issue && issue.path.length > 0 ? issue.path.join(".") : "(answer)";
   throw new Error(`${context}: ${field4}: ${issue?.message ?? parsed3.error.message}`);
 }
-var MergeSchema2 = z62.object({ by: z62.string(), at: z62.string(), pr: PrNumberSchema, url: z62.string().exactOptional() });
-var QualifiedSchema = z62.union([
-  z62.object({ skip: z62.string() }),
-  z62.object({
-    skip: z62.null(),
+var MergeSchema2 = z63.object({ by: z63.string(), at: z63.string(), pr: PrNumberSchema, url: z63.string().exactOptional() });
+var QualifiedSchema = z63.union([
+  z63.object({ skip: z63.string() }),
+  z63.object({
+    skip: z63.null(),
     config: ConfigSchema,
-    prd: z62.object({ number: PrdNumberSchema, topic: z62.string(), title: z62.string() }),
+    prd: z63.object({ number: PrdNumberSchema, topic: z63.string(), title: z63.string() }),
     merge: MergeSchema2
   }),
-  z62.object({
-    skip: z62.null(),
+  z63.object({
+    skip: z63.null(),
     config: ConfigSchema,
-    landing: z62.object({ branch: z62.string(), prds: z62.array(z62.object({ number: PrdNumberSchema, topic: z62.string(), title: z62.string(), pr: PrNumberSchema })).min(1) }),
+    landing: z63.object({ branch: z63.string(), prds: z63.array(z63.object({ number: PrdNumberSchema, topic: z63.string(), title: z63.string(), pr: PrNumberSchema })).min(1) }),
     merge: MergeSchema2
   })
 ]);
-var TipSchema = z62.string().min(1);
-var MoveSchema = z62.object({ from: z62.string(), to: z62.string() });
-var EditsSchema = z62.object({
-  deletes: z62.array(z62.string()),
-  moves: z62.array(MoveSchema),
-  writes: z62.array(z62.object({ path: z62.string(), text: z62.string() }))
+var TipSchema = z63.string().min(1);
+var MoveSchema = z63.object({ from: z63.string(), to: z63.string() });
+var EditsSchema = z63.object({
+  deletes: z63.array(z63.string()),
+  moves: z63.array(MoveSchema),
+  writes: z63.array(z63.object({ path: z63.string(), text: z63.string() }))
 });
-var ItemSectionsSchema = z62.object({
-  questionPlain: z62.string().nullable().exactOptional(),
-  decisionPlain: z62.string().nullable().exactOptional(),
-  options: z62.array(z62.object({ letter: z62.string(), text: z62.string() })).nullable().exactOptional(),
-  personSteps: z62.string().nullable().exactOptional(),
-  whatIHadToDecide: z62.string().nullable().exactOptional(),
-  whatIDidMeanwhile: z62.string().nullable().exactOptional(),
-  whatItCostsToChangeLater: z62.string().nullable().exactOptional()
+var ItemSectionsSchema = z63.object({
+  questionPlain: z63.string().nullable().exactOptional(),
+  decisionPlain: z63.string().nullable().exactOptional(),
+  options: z63.array(z63.object({ letter: z63.string(), text: z63.string() })).nullable().exactOptional(),
+  personSteps: z63.string().nullable().exactOptional(),
+  whatIHadToDecide: z63.string().nullable().exactOptional(),
+  whatIDidMeanwhile: z63.string().nullable().exactOptional(),
+  whatItCostsToChangeLater: z63.string().nullable().exactOptional()
 });
-var CandidateSchema = z62.object({
-  id: z62.string(),
-  verdict: z62.string().nullable(),
-  answer: z62.string(),
-  itemText: z62.string(),
-  item: z62.object({ sections: ItemSectionsSchema.nullable().exactOptional() }).nullable()
+var CandidateSchema = z63.object({
+  id: z63.string(),
+  verdict: z63.string().nullable(),
+  answer: z63.string(),
+  itemText: z63.string(),
+  item: z63.object({ sections: ItemSectionsSchema.nullable().exactOptional() }).nullable()
 });
-var SummarySchema = z62.object({
-  places: z62.object({ adr: z62.boolean(), knowledge: z62.boolean() }),
-  domains: z62.array(z62.object({ name: z62.string(), firstLine: z62.string().nullable() })),
-  principles: z62.array(z62.object({ id: z62.string(), place: z62.string(), statement: z62.string() })),
-  decisions: z62.array(z62.object({ number: z62.string(), title: z62.string().nullable() })),
-  laws: z62.array(
-    z62.object({ id: z62.string(), kind: z62.enum(["principle", "rule", "invariant"]).nullable(), place: z62.string(), statement: z62.string() })
+var SummarySchema = z63.object({
+  places: z63.object({ adr: z63.boolean(), knowledge: z63.boolean() }),
+  domains: z63.array(z63.object({ name: z63.string(), firstLine: z63.string().nullable() })),
+  principles: z63.array(z63.object({ id: z63.string(), place: z63.string(), statement: z63.string() })),
+  decisions: z63.array(z63.object({ number: z63.string(), title: z63.string().nullable() })),
+  laws: z63.array(
+    z63.object({ id: z63.string(), kind: z63.enum(["principle", "rule", "invariant"]).nullable(), place: z63.string(), statement: z63.string() })
   )
 });
-var SettledSchema = z62.object({
-  tip: z62.string(),
-  prepared: z62.object({
-    ok: z62.literal(true),
+var SettledSchema = z63.object({
+  tip: z63.string(),
+  prepared: z63.object({
+    ok: z63.literal(true),
     prd: PrdNumberSchema,
     edits: EditsSchema,
-    settled: z62.array(z62.object({ id: z62.string(), from: z62.enum(["open", "drift"]) })),
-    shipped: z62.array(MoveSchema),
-    candidates: z62.array(CandidateSchema),
+    settled: z63.array(z63.object({ id: z63.string(), from: z63.enum(["open", "drift"]) })),
+    shipped: z63.array(MoveSchema),
+    candidates: z63.array(CandidateSchema),
     summary: SummarySchema,
-    changed: z62.array(z62.object({ path: z62.string(), status: z62.string() }))
+    changed: z63.array(z63.object({ path: z63.string(), status: z63.string() }))
   })
 });
-var ClassificationOutSchema = z62.object({
-  id: z62.string(),
+var ClassificationOutSchema = z63.object({
+  id: z63.string(),
   reply: ClassificationSchema.nullable(),
-  reason: z62.string().nullable(),
-  error: z62.string().nullable()
+  reason: z63.string().nullable(),
+  error: z63.string().nullable()
 });
-var PlacedSchema = z62.object({
-  id: z62.string(),
-  kind: z62.enum(["adr", "invariant", "rule", "covered", "stays-here"]),
-  landedAs: z62.array(z62.string()),
-  files: z62.array(z62.string()),
-  ledgerFile: z62.string(),
-  ledgerLine: z62.string(),
-  decided: z62.string(),
-  status: z62.string().nullable(),
-  proposed: z62.boolean(),
-  reason: z62.string(),
-  enforcedBy: z62.array(z62.string()).exactOptional(),
-  dropped: z62.array(z62.object({ path: z62.string(), reason: z62.string() })).exactOptional(),
-  law: z62.object({ worth: z62.boolean(), decidedBy: z62.string(), confidence: z62.number().nullable(), issue: IssueNumberSchema.nullable() }).exactOptional()
+var PlacedSchema = z63.object({
+  id: z63.string(),
+  kind: z63.enum(["adr", "invariant", "rule", "covered", "stays-here"]),
+  landedAs: z63.array(z63.string()),
+  files: z63.array(z63.string()),
+  ledgerFile: z63.string(),
+  ledgerLine: z63.string(),
+  decided: z63.string(),
+  status: z63.string().nullable(),
+  proposed: z63.boolean(),
+  reason: z63.string(),
+  enforcedBy: z63.array(z63.string()).exactOptional(),
+  dropped: z63.array(z63.object({ path: z63.string(), reason: z63.string() })).exactOptional(),
+  law: z63.object({ worth: z63.boolean(), decidedBy: z63.string(), confidence: z63.number().nullable(), issue: IssueNumberSchema.nullable() }).exactOptional()
 });
-var LawIssueSchema = z62.object({
-  id: z62.string(),
-  entry: z62.string(),
-  register: z62.string(),
-  statement: z62.string(),
-  source: z62.string(),
-  title: z62.string(),
-  body: z62.string()
+var LawIssueSchema = z63.object({
+  id: z63.string(),
+  entry: z63.string(),
+  register: z63.string(),
+  statement: z63.string(),
+  source: z63.string(),
+  title: z63.string(),
+  body: z63.string()
 });
-var WrittenSchema = z62.object({
+var WrittenSchema = z63.object({
   edits: EditsSchema,
-  placed: z62.array(PlacedSchema),
-  notPlaced: z62.array(z62.object({ id: z62.string(), reason: z62.string() })),
-  checks: z62.object({ knowledge: z62.array(z62.string()), outbox: z62.array(z62.string()) }),
-  commit: z62.object({
-    files: z62.array(z62.object({ path: z62.string(), content: z62.string() })),
-    moves: z62.array(MoveSchema),
-    deletes: z62.array(z62.string())
+  placed: z63.array(PlacedSchema),
+  notPlaced: z63.array(z63.object({ id: z63.string(), reason: z63.string() })),
+  checks: z63.object({ knowledge: z63.array(z63.string()), outbox: z63.array(z63.string()) }),
+  commit: z63.object({
+    files: z63.array(z63.object({ path: z63.string(), content: z63.string() })),
+    moves: z63.array(MoveSchema),
+    deletes: z63.array(z63.string())
   }),
-  taken: z62.array(z62.string()),
-  lawIssues: z62.array(LawIssueSchema)
+  taken: z63.array(z63.string()),
+  lawIssues: z63.array(LawIssueSchema)
 });
-var LawWorthStateSchema = z62.object({
-  statement: z62.string(),
-  why: z62.string().nullable(),
-  principle: z62.string().nullable(),
-  domain: z62.string().nullable(),
-  prdTitle: z62.string().nullable()
+var LawWorthStateSchema = z63.object({
+  statement: z63.string(),
+  why: z63.string().nullable(),
+  principle: z63.string().nullable(),
+  domain: z63.string().nullable(),
+  prdTitle: z63.string().nullable()
 });
-var LawQuestionsSchema = z62.array(z62.object({ id: z62.string(), state: LawWorthStateSchema, old: z62.boolean() }));
-var LawJudgementSchema = z62.object({
-  worth: z62.object({ worth: z62.boolean(), decidedBy: z62.string(), confidence: z62.number().nullable() }).nullable(),
-  reason: z62.string().nullable()
+var LawQuestionsSchema = z63.array(z63.object({ id: z63.string(), state: LawWorthStateSchema, old: z63.boolean() }));
+var LawJudgementSchema = z63.object({
+  worth: z63.object({ worth: z63.boolean(), decidedBy: z63.string(), confidence: z63.number().nullable() }).nullable(),
+  reason: z63.string().nullable()
 });
-var LawIssueOpenedSchema = z62.object({ number: IssueNumberSchema, created: z62.boolean() });
-var ListedIssueSchema = z62.looseObject({ number: IssueNumberSchema, title: z62.string().nullish(), pull_request: z62.unknown().optional() });
-var PublishedSchema = z62.object({
-  branch: z62.string(),
-  commit: z62.string(),
-  committed: z62.boolean(),
-  pr: z62.object({ number: PrNumberSchema, url: z62.string(), created: z62.boolean() })
+var LawIssueOpenedSchema = z63.object({ number: IssueNumberSchema, created: z63.boolean() });
+var ListedIssueSchema = z63.looseObject({ number: IssueNumberSchema, title: z63.string().nullish(), pull_request: z63.unknown().optional() });
+var PublishedSchema = z63.object({
+  branch: z63.string(),
+  commit: z63.string(),
+  committed: z63.boolean(),
+  pr: z63.object({ number: PrNumberSchema, url: z63.string(), created: z63.boolean() })
 }).nullable();
-var CommentedSchema = z62.object({ commentId: CommentIdSchema, created: z62.boolean() });
+var CommentedSchema = z63.object({ commentId: CommentIdSchema, created: z63.boolean() });
 
 // apps/omni-app/src/knowledge-harvest/github.ts
 var OPEN_PULLS_UNEXPECTED = "GitHub answered the open pull requests unexpectedly";
@@ -15971,24 +16124,24 @@ async function openLawIssue(octokit, { owner, repo, label: label2, issue }) {
   const listed5 = await paginate(
     (page) => octokit.request("GET /repos/{owner}/{repo}/issues", { owner, repo, labels: label2, state: "open", per_page: PER_PAGE, page }).then(({ data: data2 }) => parsedOr2(ListSchema, data2, LAW_ISSUES_UNEXPECTED))
   );
-  const open = parsedOr2(ListedIssueSchema.array(), listed5, LAW_ISSUES_UNEXPECTED).find((found) => !found.pull_request && found.title === issue.title);
+  const open = parsedOr2(ListedIssueSchema.array(), listed5, LAW_ISSUES_UNEXPECTED).find((found2) => !found2.pull_request && found2.title === issue.title);
   if (open) return { number: open.number, created: false };
   const { data } = await octokit.request("POST /repos/{owner}/{repo}/issues", { owner, repo, title: issue.title, body: issue.body, labels: [label2] });
   return { number: parsedOr2(ListedIssueSchema, data, "GitHub answered the new law issue unexpectedly").number, created: true };
 }
 
 // apps/omni-app/src/knowledge-harvest/landing.ts
-import { z as z67 } from "zod";
+import { z as z68 } from "zod";
 
 // apps/omni-app/src/missions/landing.ts
 import { mkdtempSync as mkdtempSync13, rmSync as rmSync17 } from "node:fs";
 import { tmpdir as tmpdir13 } from "node:os";
 import { join as join72 } from "node:path";
-import { z as z66 } from "zod";
+import { z as z67 } from "zod";
 
 // apps/omni-app/src/missions/branch.ts
-import { z as z63 } from "zod";
-var RepoSchema = z63.looseObject({ default_branch: z63.string(), allow_rebase_merge: z63.boolean().optional() });
+import { z as z64 } from "zod";
+var RepoSchema = z64.looseObject({ default_branch: z64.string(), allow_rebase_merge: z64.boolean().optional() });
 var rebaseWhy = (repo) => `${repo} does not allow rebase merges: turn on "Allow rebase merging" in its settings, so the mission branch can land on the default branch; nothing was cut`;
 var notFoundWhy = (repo) => `${repo} is not found on GitHub, or the app is not installed on it: nothing was cut`;
 function missionBranches({ octokitFor }) {
@@ -16030,7 +16183,7 @@ async function prepareAll(branches, { installation, repos, branch }) {
   }
   return { cut: cut5, refused: refused10 };
 }
-var DefaultBranchSchema = z63.looseObject({ default_branch: z63.string() });
+var DefaultBranchSchema = z64.looseObject({ default_branch: z64.string() });
 async function missionRepo(octokitFor, { installation, repo: slug, branch }) {
   const [owner = "", repo = ""] = slug.split("/");
   const octokit = await octokitFor(installation);
@@ -16056,8 +16209,8 @@ var baseOfFlag = (bases) => bases.length === 0 ? "" : `${BASE_OF_FLAG} ${bases.m
 var OVERTURNED = "overturned";
 var REF = /^([1-9][0-9]*)(?:\/([a-z0-9][a-z0-9-]*))?$/;
 var refOf2 = ({ prd, item }) => item === null ? String(prd) : `${String(prd)}/${item}`;
-function parseRef(text20) {
-  const match = REF.exec(text20);
+function parseRef(text21) {
+  const match = REF.exec(text21);
   const prd = PrdNumberSchema.safeParse(Number(match?.[1]));
   return match && prd.success ? { prd: prd.data, item: match[2] ?? null } : null;
 }
@@ -16067,8 +16220,8 @@ var ANSWERED = /^The committee answered ([a-z0-9][a-z0-9-]*) of PRD ([1-9][0-9]*
 var VERDICT = "(?:pm|architect|reviewer) (?:yes|no|unsure|failed|timeout)";
 var VERDICTS2 = new RegExp(`^${VERDICT}(?:, ${VERDICT})*$`);
 function verdictsOf(rest) {
-  const text20 = rest.trim().replace(/\.$/, "");
-  return VERDICTS2.test(text20) ? text20 : null;
+  const text21 = rest.trim().replace(/\.$/, "");
+  return VERDICTS2.test(text21) ? text21 : null;
 }
 function decisionsOf(events) {
   const out = [];
@@ -16145,7 +16298,7 @@ function reworkLine(prd, base) {
   return "branch" in base ? `/omni:yolo-fix ${String(prd)} --base ${base.branch}` : `/omni:yolo-fix ${String(prd)}`;
 }
 var reworksOf = (deferred) => [...new Set(deferred.filter((one) => one.answer?.answer === "overturn").map((one) => one.prd))];
-var flat = (text20) => text20.replace(/\s+/g, " ").trim().replace(/\.$/, "");
+var flat = (text21) => text21.replace(/\s+/g, " ").trim().replace(/\.$/, "");
 function answerWords(one, name, links) {
   if (one.answer === null) return `[Agree](${links(name, "agree")}) \xB7 [Overturn](${links(name, "overturn")})`;
   return one.answer.answer === "agree" ? `Agreed by ${one.answer.by}.` : `Overturned by ${one.answer.by}: the fleet reworks PRD ${String(one.prd)} on the mission branch.`;
@@ -16169,12 +16322,12 @@ function deferredLines(deferred, links) {
 }
 
 // kit/lib/repair/retro.ts
-import { z as z65 } from "zod";
+import { z as z66 } from "zod";
 
 // kit/lib/repair/fingerprint.ts
 import { createHash as createHash4 } from "node:crypto";
-import { z as z64 } from "zod";
-var FingerprintSchema = z64.string().regex(/^[0-9a-f]{64}$/, "a fingerprint is 64 lowercase hex characters");
+import { z as z65 } from "zod";
+var FingerprintSchema = z65.string().regex(/^[0-9a-f]{64}$/, "a fingerprint is 64 lowercase hex characters");
 var REPAIR_CLASSES = ["code", "omni-loop", "flake", "person"];
 var VARYING = [
   [/(?:\/private)?\/(?:tmp|var\/folders)\/\S*/g, "<tmp>"],
@@ -16189,12 +16342,12 @@ var VARYING = [
   [/\d+(?:\.\d+)?/g, "#"],
   [/\s+/g, " "]
 ];
-function normaliseCause(text20) {
-  return VARYING.reduce((out, [shape, replacement]) => out.replace(shape, replacement), text20).trim();
+function normaliseCause(text21) {
+  return VARYING.reduce((out, [shape, replacement]) => out.replace(shape, replacement), text21).trim();
 }
 function fingerprint(cause) {
-  const text20 = [cause.class, normaliseCause(cause.place), normaliseCause(cause.signature)].join("\n");
-  return createHash4("sha256").update(text20, "utf8").digest("hex");
+  const text21 = [cause.class, normaliseCause(cause.place), normaliseCause(cause.signature)].join("\n");
+  return createHash4("sha256").update(text21, "utf8").digest("hex");
 }
 
 // kit/lib/repair/sensitive.ts
@@ -16218,17 +16371,17 @@ function isTokenRun(run) {
   if (run.length >= TOKEN_MIXED && /[a-z]/.test(run) && /[A-Z]/.test(run)) return true;
   return run.split(/[-_]/).some((part) => part.length >= TOKEN_LONG && /[a-z]/i.test(part) && !/^[0-9a-f]+$/i.test(part));
 }
-function holdsToken(text20) {
-  if (maskSecrets(text20) !== text20) return true;
-  const runs = text20.match(/[A-Za-z0-9+=_-]+/g) ?? [];
+function holdsToken(text21) {
+  if (maskSecrets(text21) !== text21) return true;
+  const runs = text21.match(/[A-Za-z0-9+=_-]+/g) ?? [];
   return runs.some(isTokenRun);
 }
-var maskTokens = (text20) => maskSecrets(text20).replaceAll(MASK, "<token>");
-function sensitiveShape(text20) {
-  if (holdsToken(text20)) return "a token-shaped string";
+var maskTokens = (text21) => maskSecrets(text21).replaceAll(MASK, "<token>");
+function sensitiveShape(text21) {
+  if (holdsToken(text21)) return "a token-shaped string";
   for (const [name, shape] of REMOVALS) {
     if (name === "a hash" || name === "an id") continue;
-    if (new RegExp(shape.source, shape.flags.replace("g", "")).test(text20)) return name;
+    if (new RegExp(shape.source, shape.flags.replace("g", "")).test(text21)) return name;
   }
   return null;
 }
@@ -16238,20 +16391,20 @@ var SENTENCE_MAX = 240;
 var LINE_MAX = 400;
 var EVIDENCE_MAX = 8;
 var NEXT_SENTENCE = /[.!?]["')\]]?\s+[A-Z0-9`"'(]/;
-function isOneSentence(text20) {
-  const trimmed4 = text20.trim();
+function isOneSentence(text21) {
+  const trimmed4 = text21.trim();
   return trimmed4.length > 0 && trimmed4.length <= SENTENCE_MAX && !/[\r\n]/.test(trimmed4) && !NEXT_SENTENCE.test(trimmed4);
 }
 var NO_TOKEN = "a retro never holds a credential in clear";
-var SentenceSchema = z65.string().refine(isOneSentence, `one sentence, on one line, at most ${String(SENTENCE_MAX)} characters`).refine((text20) => !holdsToken(text20), NO_TOKEN);
-var LineSchema = z65.string().trim().min(1).max(LINE_MAX).refine((text20) => !/[\r\n]/.test(text20), "on one line").refine((text20) => !holdsToken(text20), NO_TOKEN);
-var RepairClassSchema = z65.enum(REPAIR_CLASSES);
-var RepairRetroSchema = z65.object({
+var SentenceSchema = z66.string().refine(isOneSentence, `one sentence, on one line, at most ${String(SENTENCE_MAX)} characters`).refine((text21) => !holdsToken(text21), NO_TOKEN);
+var LineSchema = z66.string().trim().min(1).max(LINE_MAX).refine((text21) => !/[\r\n]/.test(text21), "on one line").refine((text21) => !holdsToken(text21), NO_TOKEN);
+var RepairClassSchema = z66.enum(REPAIR_CLASSES);
+var RepairRetroSchema = z66.object({
   cause: SentenceSchema,
   class: RepairClassSchema,
   place: LineSchema,
   signature: LineSchema,
-  evidence: z65.array(SentenceSchema).min(1).max(EVIDENCE_MAX),
+  evidence: z66.array(SentenceSchema).min(1).max(EVIDENCE_MAX),
   proposedFix: LineSchema,
   fingerprint: FingerprintSchema
 });
@@ -16274,8 +16427,8 @@ var atWork = (job) => ["queued", "claimed", "running"].includes(lastOf(job)?.sta
 var latestOf = (jobs, issue) => jobs.filter((one) => one.issue === issue).reduce((last, one) => last === void 0 || one.k > last.k ? one : last, void 0);
 var nextK = (jobs, issue) => (latestOf(jobs, issue)?.k ?? 0) + 1;
 function prOf(url) {
-  const pr = PrNumberSchema.safeParse(Number(/\/pull\/(\d+)(?:[/#?].*)?$/.exec(url ?? "")?.[1]));
-  return pr.success ? pr.data : null;
+  const pr2 = PrNumberSchema.safeParse(Number(/\/pull\/(\d+)(?:[/#?].*)?$/.exec(url ?? "")?.[1]));
+  return pr2.success ? pr2.data : null;
 }
 var ASKED = { human: "need-human", "need-human": "need-human", "needs-brainstorm": "needs-brainstorm", "not-a-bug": "not-a-bug" };
 function bugEndOf(attempt3) {
@@ -16319,7 +16472,7 @@ function triedOf(jobs, issue) {
 }
 var moveOf = (bug, change2) => ({ state: bug.state, attempts: bug.attempts, fixPr: bug.fixPr, askedJob: bug.askedJob, ...change2 });
 var said2 = (kind, role, job, link, sentence2) => ({ kind, role, prd: null, job, link, sentence: sentence2 });
-var pullLink = (repo, pr) => `https://github.com/${repo}/pull/${String(pr)}`;
+var pullLink = (repo, pr2) => `https://github.com/${repo}/pull/${String(pr2)}`;
 function spent(bug, job, word, { repo, jobs }) {
   const attempts = Math.min(BUG_TRIES, bug.attempts + 1);
   const link = issueLink(repo, bug.issue);
@@ -16371,18 +16524,18 @@ var OUTSIDE_JOBS = BUG_TRIES * 2;
 var STAMP = /^\d{2}:\d{2}:\d{2} /;
 var LINE = /^omni outside-bug: #([1-9][0-9]*) on ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+): (.+)$/;
 function outsideLinesOf(log2) {
-  const found = [];
+  const found2 = [];
   for (const raw of (log2 ?? "").split("\n")) {
     const match = LINE.exec(raw.trim().replace(STAMP, ""));
     const issue = IssueNumberSchema.safeParse(Number(match?.[1]));
     const repo = match?.[2];
     const sentence2 = match?.[3]?.trim();
     if (!issue.success || repo === void 0 || sentence2 === void 0 || !isOneSentence(sentence2) || holdsToken(sentence2)) continue;
-    if (found.some((one) => one.repo === repo && one.issue === issue.data)) continue;
-    found.push({ repo, issue: issue.data, sentence: sentence2 });
-    if (found.length === OUTSIDE_PER_JOB) break;
+    if (found2.some((one) => one.repo === repo && one.issue === issue.data)) continue;
+    found2.push({ repo, issue: issue.data, sentence: sentence2 });
+    if (found2.length === OUTSIDE_PER_JOB) break;
   }
-  return found;
+  return found2;
 }
 var bugName = ({ repo, issue }) => `${repo}#${String(issue)}`;
 function namedOutside(namings, { repo, scope }) {
@@ -16411,10 +16564,10 @@ function again(bug, view, last) {
   if (k > OUTSIDE_JOBS) return { state: "listed", job: last?.job ?? null, why: `its bug fix was sent ${String(OUTSIDE_JOBS)} times without an end`, brainstorm: null };
   return { state: "send", k, line: outsideFixLine(bug.issue, view.branch), tries: tried.length };
 }
-function joiningOf(job, pr, landing) {
-  if (landing?.state === "landed") return { state: "fixed", job: job.job, pr };
-  if (landing?.state === "refused") return { state: "listed", job: job.job, why: `its fix #${String(pr)} cannot join the mission branch: ${landing.why}`, brainstorm: null };
-  return { state: "joining", job: job.job, pr, lacks: landing?.state === "waits" ? landing.lacks : [] };
+function joiningOf(job, pr2, landing) {
+  if (landing?.state === "landed") return { state: "fixed", job: job.job, pr: pr2 };
+  if (landing?.state === "refused") return { state: "listed", job: job.job, why: `its fix #${String(pr2)} cannot join the mission branch: ${landing.why}`, brainstorm: null };
+  return { state: "joining", job: job.job, pr: pr2, lacks: landing?.state === "waits" ? landing.lacks : [] };
 }
 function outsideStateOf(bug, view) {
   if (bug.repo !== view.repo) return { state: "listed", job: null, why: `the mission's Engineer works in ${view.repo} only`, brainstorm: null };
@@ -16447,7 +16600,7 @@ function outsidePicks(states) {
 }
 var NAMER = { reviewer: "the Reviewer", qa: "QA", repair: "a repair" };
 var issueLink2 = (bug) => `https://github.com/${bug.repo}/issues/${String(bug.issue)}`;
-var pullLink2 = (bug, pr) => `https://github.com/${bug.repo}/pull/${String(pr)}`;
+var pullLink2 = (bug, pr2) => `https://github.com/${bug.repo}/pull/${String(pr2)}`;
 var said3 = (kind, role, job, link, sentence2) => ({ kind, role, prd: null, job, link, sentence: sentence2 });
 var takenEvent2 = (bug, job) => said3("bug-taken", "supervisor", job, issueLink2(bug), `${NAMER[bug.by]} named ${bugName(bug)} outside the mission's PRDs: sent ${bug.line}, try ${String(bug.tries + 1)} of ${String(BUG_TRIES)}.`);
 function eventsOfOne(bug) {
@@ -16485,23 +16638,23 @@ function outsideLandingLine(bug) {
 var outsideLanding = (states) => states.map(outsideLandingLine);
 
 // apps/omni-app/src/missions/landing.ts
-var PullsSchema3 = z66.array(
-  z66.looseObject({
+var PullsSchema3 = z67.array(
+  z67.looseObject({
     number: PrNumberSchema,
-    html_url: z66.string(),
-    state: z66.string(),
-    title: z66.string(),
-    body: z66.string().nullish(),
-    merged_at: z66.string().nullish()
+    html_url: z67.string(),
+    state: z67.string(),
+    title: z67.string(),
+    body: z67.string().nullish(),
+    merged_at: z67.string().nullish()
   })
 );
-var CommitsSchema2 = z66.array(z66.looseObject({ sha: z66.string(), commit: z66.looseObject({ message: z66.string() }) }));
-var CompareSchema2 = z66.looseObject({ commits: z66.array(z66.looseObject({ sha: z66.string(), commit: z66.looseObject({ message: z66.string() }) })) });
+var CommitsSchema2 = z67.array(z67.looseObject({ sha: z67.string(), commit: z67.looseObject({ message: z67.string() }) }));
+var CompareSchema2 = z67.looseObject({ commits: z67.array(z67.looseObject({ sha: z67.string(), commit: z67.looseObject({ message: z67.string() }) })) });
 var PULLS_READ = 30;
 function prOfTitle(message) {
   const number = /\(#(\d+)\)\s*$/.exec(message.split("\n")[0] ?? "")?.[1];
-  const pr = PrNumberSchema.safeParse(Number(number));
-  return number !== void 0 && pr.success ? pr.data : null;
+  const pr2 = PrNumberSchema.safeParse(Number(number));
+  return number !== void 0 && pr2.success ? pr2.data : null;
 }
 function missionLandings({ octokitFor }) {
   const where = (slug) => {
@@ -16520,8 +16673,8 @@ function missionLandings({ octokitFor }) {
         const merged = (one.merged_at ?? null) !== null;
         const commits = merged ? await paginate(async (page) => CommitsSchema2.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/commits", { owner, repo, pull_number: one.number, per_page: PER_PAGE, page })).data)) : [];
         const carried2 = commits.flatMap(({ commit }) => {
-          const pr = prOfTitle(commit.message);
-          return pr === null ? [] : [pr];
+          const pr2 = prOfTitle(commit.message);
+          return pr2 === null ? [] : [pr2];
         });
         pulls.push({ number: one.number, url: one.html_url, open: one.state === "open", merged, title: one.title, body: one.body ?? "", carried: carried2 });
       }
@@ -16565,7 +16718,7 @@ function landedBy(pulls, features) {
   });
 }
 var missionPullTitle = (mission) => `Mission #${String(mission.number)}: ${mission.title}`;
-var cell = (text20) => text20.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+var cell = (text21) => text21.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 function passWords(pass2) {
   if (pass2 === null) return "pass";
   const words = `pass, round ${String(pass2.round)} of 2`;
@@ -16595,7 +16748,7 @@ function criterionLine(criterion, proofs) {
   const said5 = mine.length === 0 ? "not proven yet" : mine.map(proofWords).join("; ");
   return `- AC-${String(criterion.number)} \xB7 ${criterion.kind} \xB7 ${cell(criterion.scenario ?? "no scenario named")}: ${said5}`;
 }
-var handLine = (criterion) => `- [ ] AC-${String(criterion.number)}: ${criterion.steps.map(({ keyword, text: text20 }) => cell(`${keyword} ${text20}`)).join("; ")}`;
+var handLine = (criterion) => `- [ ] AC-${String(criterion.number)}: ${criterion.steps.map(({ keyword, text: text21 }) => cell(`${keyword} ${text21}`)).join("; ")}`;
 function retestPrdLines({ prd, criteria, proofs, reworked }) {
   const heading = `*PRD ${String(prd)}*${reworked === null ? "" : ` \xB7 reworked by [#${String(reworked.pr)}](${reworked.url}) after an overturn`}`;
   if (criteria.length === 0) return [heading, "", "- No acceptance criteria were read for it: try what its page says.", ""];
@@ -16646,8 +16799,8 @@ function missionPullBody({
 }
 
 // apps/omni-app/src/knowledge-harvest/landing.ts
-var CommitsSchema3 = z67.array(z67.looseObject({ commit: z67.looseObject({ message: z67.string() }) }));
-var literal = (text20) => text20.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var CommitsSchema3 = z68.array(z68.looseObject({ commit: z68.looseObject({ message: z68.string() }) }));
+var literal = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function isMissionBranch(head, template) {
   const pattern2 = template.split(/(\{number\}|\{topic\})/).map((part) => part === "{number}" ? "[1-9][0-9]*" : part === "{topic}" ? "[a-z0-9][a-z0-9-]*" : literal(part)).join("");
   return template.includes("{number}") && new RegExp(`^${pattern2}$`).test(head);
@@ -16657,35 +16810,35 @@ async function carried(octokit, { owner, repo, prNumber }) {
     (page) => octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/commits", { owner, repo, pull_number: prNumber, per_page: PER_PAGE, page }).then(({ data }) => parsedOr2(ListSchema, data, `GitHub answered the commits of #${String(prNumber)} unexpectedly`))
   );
   const prs = parsedOr2(CommitsSchema3, commits, `GitHub answered the commits of #${String(prNumber)} unexpectedly`).flatMap(({ commit }) => {
-    const pr = prOfTitle(commit.message);
-    return pr === null ? [] : [pr];
+    const pr2 = prOfTitle(commit.message);
+    return pr2 === null ? [] : [pr2];
   });
   return [...new Set(prs)];
 }
-async function prdOf(octokit, { owner, repo, pr, mergeSha, config }) {
-  const feature = await readPull(octokit, { owner, repo, prNumber: pr });
+async function prdOf(octokit, { owner, repo, pr: pr2, mergeSha, config }) {
+  const feature = await readPull(octokit, { owner, repo, prNumber: pr2 });
   const topic = topicOf2(feature.headRef, config.branches.feature);
   if (topic === null) return null;
   const dirs = foldersLayout("", config.paths).dirs;
-  const found = await prdFolder(octokit, { owner, repo, sha: mergeSha, dirs, topic });
-  if (!found) return null;
-  const spec = `${dirs[found.state]}/${found.name}/spec.md`;
+  const found2 = await prdFolder(octokit, { owner, repo, sha: mergeSha, dirs, topic });
+  if (!found2) return null;
+  const spec = `${dirs[found2.state]}/${found2.name}/spec.md`;
   const files = await readFiles(octokit, { owner, repo, ref: mergeSha, paths: [spec] });
-  return { number: found.prd, topic, title: specTitle(files[spec] ?? "") ?? topic, pr };
+  return { number: found2.prd, topic, title: specTitle(files[spec] ?? "") ?? topic, pr: pr2 };
 }
-async function qualifyLanding(octokit, { owner, repo, pr, mergeSha, otherwise }) {
+async function qualifyLanding(octokit, { owner, repo, pr: pr2, mergeSha, otherwise }) {
   const none = { skip: otherwise };
-  if (pr === null || !pr.merged) return none;
+  if (pr2 === null || !pr2.merged) return none;
   const { config, error } = await configAt2(octokit, { owner, repo, sha: mergeSha });
   if (error) throw error;
-  if (!config || pr.baseRef !== config.repo.defaultBranch || !isMissionBranch(pr.headRef, config.branches.mission)) return none;
+  if (!config || pr2.baseRef !== config.repo.defaultBranch || !isMissionBranch(pr2.headRef, config.branches.mission)) return none;
   const prds = [];
-  for (const feature of await carried(octokit, { owner, repo, prNumber: pr.number })) {
+  for (const feature of await carried(octokit, { owner, repo, prNumber: pr2.number })) {
     const prd = await prdOf(octokit, { owner, repo, pr: feature, mergeSha, config });
     if (prd !== null && !prds.some((one) => one.number === prd.number)) prds.push(prd);
   }
-  if (prds.length === 0) return { skip: `The landing #${String(pr.number)} carried no PRD of this repository.` };
-  return { skip: null, config, branch: pr.headRef, prds };
+  if (prds.length === 0) return { skip: `The landing #${String(pr2.number)} carried no PRD of this repository.` };
+  return { skip: null, config, branch: pr2.headRef, prds };
 }
 
 // apps/omni-app/src/knowledge-harvest/render.ts
@@ -16713,15 +16866,15 @@ function sectionOf3(body) {
 }
 function landingBody({ merge, parts }) {
   const refs = parts.map(({ prd }) => `Refs #${String(prd.number)}`).join(" \xB7 ");
-  const lines2 = [`${refs} \xB7 Knowledge from the landing #${String(merge.pr)}, merged by @${bare2(merge.by)} on ${day2(merge.at)}`, ""];
+  const lines2 = [`${refs} \xB7 Knowledge from the landing #${String(merge.pr)}, merged by @${bare2(merge.by)} on ${day3(merge.at)}`, ""];
   for (const { prd, body } of parts) lines2.push(`### PRD ${String(prd.number)} \u2014 ${cell2(prd.title)}`, "", ...sectionOf3(body), "");
   lines2.push(PROPOSED_LINE);
   return `${lines2.join("\n")}
 `;
 }
 var bare2 = (who) => (who ?? "").replace(/^@/, "");
-var day2 = (value) => (value ?? "").slice(0, 10);
-var cell2 = (text20) => (text20 ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+var day3 = (value) => (value ?? "").slice(0, 10);
+var cell2 = (text21) => (text21 ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 function landedAs(entry) {
   if (entry.kind === "stays-here") return "stays here";
   if (entry.kind === "covered") return `covered by ${entry.landedAs.join(", ")}`;
@@ -16729,9 +16882,9 @@ function landedAs(entry) {
   return `${entry.landedAs.join(", ")} (new, ${standing3})`;
 }
 function decidedShort(decided) {
-  const text20 = (decided ?? "").replace(/,\s*\d{4}-\d{2}-\d{2}$/, "");
-  if (text20.startsWith("nobody")) return "nobody \u2014 adopted";
-  return text20;
+  const text21 = (decided ?? "").replace(/,\s*\d{4}-\d{2}-\d{2}$/, "");
+  if (text21.startsWith("nobody")) return "nobody \u2014 adopted";
+  return text21;
 }
 function enforcedText(paths, issue) {
   if (issue !== null) return `pending #${issue}`;
@@ -16756,7 +16909,7 @@ function underDelivery(path, delivery2) {
 }
 function knowledgeBody({ prd, merge, settled: settled2, shipped, placed, notPlaced, checks, delivery: delivery2 }) {
   const by = `@${bare2(merge.by)}`;
-  const lines2 = [`Refs #${prd.number} \xB7 Knowledge from #${merge.pr}, merged by ${by} on ${day2(merge.at)}`, ""];
+  const lines2 = [`Refs #${prd.number} \xB7 Knowledge from #${merge.pr}, merged by ${by} on ${day3(merge.at)}`, ""];
   const principles = placed.filter((entry) => entry.kind === "rule" && entry.landedAs.length > 1);
   if (principles.length > 0) {
     const list2 = principles.map((entry) => `${entry.landedAs.slice(1).join(", ")} (serves ${entry.landedAs[0]})`);
@@ -16796,9 +16949,9 @@ function knowledgeBody({ prd, merge, settled: settled2, shipped, placed, notPlac
 }
 function afterEdits(before2, next) {
   if (before2 === null) return next;
-  const writes = new Map(before2.writes.map(({ path, text: text20 }) => [path, text20]));
-  for (const { path, text: text20 } of next.writes) writes.set(path, text20);
-  return { deletes: [...before2.deletes, ...next.deletes], moves: [...before2.moves, ...next.moves], writes: [...writes].map(([path, text20]) => ({ path, text: text20 })) };
+  const writes = new Map(before2.writes.map(({ path, text: text21 }) => [path, text21]));
+  for (const { path, text: text21 } of next.writes) writes.set(path, text21);
+  return { deletes: [...before2.deletes, ...next.deletes], moves: [...before2.moves, ...next.moves], writes: [...writes].map(([path, text21]) => ({ path, text: text21 })) };
 }
 function toCommit(edits, filesBefore) {
   const deleted = new Set(edits.deletes);
@@ -16815,7 +16968,7 @@ function toCommit(edits, filesBefore) {
     }
   }
   return {
-    files: edits.writes.map(({ path, text: text20 }) => ({ path, content: text20 })),
+    files: edits.writes.map(({ path, text: text21 }) => ({ path, content: text21 })),
     moves,
     deletes
   };
@@ -16883,10 +17036,10 @@ async function harvest({ octokitFor, openrouter, lawJudge: lawJudge2 = null, fet
     const octokit = await github();
     const merge2 = await readMerge(octokit, { owner, repo, prNumber });
     if (!merge2.merged || !merge2.sha || !merge2.at) return { skip: `#${prNumber} was closed, not merged.` };
-    const found = await qualify(octokit, { owner, repo, prNumber, mergeSha: merge2.sha });
+    const found2 = await qualify(octokit, { owner, repo, prNumber, mergeSha: merge2.sha });
     const provenance = { by: merge2.by ?? "", at: merge2.at, pr: prNumber, ...merge2.url ? { url: merge2.url } : {} };
-    if (found.skip === null) return { skip: null, config: found.config, prd: { number: found.prd.number, topic: found.prd.topic, title: found.prd.title }, merge: provenance };
-    const landing = await qualifyLanding(octokit, { owner, repo, pr: found.pr ?? null, mergeSha: merge2.sha, otherwise: found.skip });
+    if (found2.skip === null) return { skip: null, config: found2.config, prd: { number: found2.prd.number, topic: found2.prd.topic, title: found2.prd.title }, merge: provenance };
+    const landing = await qualifyLanding(octokit, { owner, repo, pr: found2.pr ?? null, mergeSha: merge2.sha, otherwise: found2.skip });
     return landing.skip === null ? { skip: null, config: landing.config, landing: { branch: landing.branch, prds: landing.prds }, merge: provenance } : landing;
   });
   if (qualified.skip !== null) return { skipped: qualified.skip };
@@ -16922,12 +17075,12 @@ async function harvest({ octokitFor, openrouter, lawJudge: lawJudge2 = null, fet
     verdict
   };
 }
-async function harvestPrd(run, { prd, pr, branch, fetched, prefix, prior, tip: tipAt }) {
+async function harvestPrd(run, { prd, pr: pr2, branch, fetched, prefix, prior, tip: tipAt }) {
   const { step, github, owner, repo, config, merge, openrouter, lawJudge: lawJudge2, fetch: fetch2, now } = run;
   const base = config.repo.defaultBranch;
   const settled2 = await savedStep(step, `${prefix}settle`, SettledSchema, async () => {
     const octokit = await github();
-    const changed = await pullFiles(octokit, { owner, repo, prNumber: pr });
+    const changed = await pullFiles(octokit, { owner, repo, prNumber: pr2 });
     const tip2 = await tipAt();
     const prepared2 = await withTreeAt(octokit, { owner, repo, sha: tip2, config, prd: fetched }, (ctx) => prepareHarvest({ ctx, prd: prd.number, merge, changed }));
     if (!prepared2.ok) {
@@ -17030,15 +17183,15 @@ function harvestFailureHook({ octokitFor }) {
 }
 
 // apps/omni-app/src/knowledge-harvest/law-judge.ts
-import { z as z68 } from "zod";
+import { z as z69 } from "zod";
 var LAW_JUDGE_SECRET_VAR = "LAW_JUDGE_SECRET";
 var JUDGE_TIMEOUT_MS3 = 55e3;
-var VerdictSchema3 = z68.looseObject({
-  answer: z68.enum(["true", "false"]),
-  confidence: z68.number().nullable().catch(null),
-  decidedBy: z68.string().nullable().catch(null)
+var VerdictSchema3 = z69.looseObject({
+  answer: z69.enum(["true", "false"]),
+  confidence: z69.number().nullable().catch(null),
+  decidedBy: z69.string().nullable().catch(null)
 });
-var RefusalSchema3 = z68.looseObject({ error: z68.string().optional().catch(void 0) });
+var RefusalSchema3 = z69.looseObject({ error: z69.string().optional().catch(void 0) });
 function lawJudgeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/laws/judge`;
 }
@@ -17072,22 +17225,22 @@ function lawJudge({ url, secret, fetch: post2 = fetch, timeoutMs = JUDGE_TIMEOUT
 }
 
 // apps/omni-app/src/main-watch/main-watch.ts
-import { z as z76 } from "zod";
+import { z as z77 } from "zod";
 
 // apps/omni-app/src/retro/retro.schema.ts
-import { z as z71 } from "zod";
+import { z as z72 } from "zod";
 
 // kit/lib/retro/outcome.ts
-import { z as z69 } from "zod";
-var LessonOutcomeSchema = z69.union([z69.object({ became: z69.string() }).strict(), z69.object({ staysHere: z69.string() }).strict()]);
-var LessonOutcomesSchema = z69.record(z69.string(), LessonOutcomeSchema);
+import { z as z70 } from "zod";
+var LessonOutcomeSchema = z70.union([z70.object({ became: z70.string() }).strict(), z70.object({ staysHere: z70.string() }).strict()]);
+var LessonOutcomesSchema = z70.record(z70.string(), LessonOutcomeSchema);
 function outcomeLine2(outcome3) {
   if ("became" in outcome3) return `- **Became:** \`${outcome3.became}\``;
   return `- **Stays here:** ${outcome3.staysHere.trim().split(/\s+/).join(" ")}`;
 }
 
 // apps/omni-app/src/retro/narrate.ts
-import { z as z70 } from "zod";
+import { z as z71 } from "zod";
 
 // apps/omni-app/src/retro/rules.ts
 var RULES_VERSION = 1;
@@ -17285,8 +17438,8 @@ var REFUSED_PATTERNS = REFUSED_WORDS.map((word) => ({
   word,
   pattern: new RegExp(`\\b${word.replaceAll(" ", "[\\s-]*")}\\b`, "i")
 }));
-function refusedWordsIn(text20) {
-  return REFUSED_PATTERNS.filter(({ pattern: pattern2 }) => pattern2.test(text20)).map(({ word }) => word);
+function refusedWordsIn(text21) {
+  return REFUSED_PATTERNS.filter(({ pattern: pattern2 }) => pattern2.test(text21)).map(({ word }) => word);
 }
 function rankOf(kind) {
   const index = FINDING_ORDER.findIndex((rank) => rank.includes(kind));
@@ -17304,18 +17457,18 @@ function rulesSheet() {
 }
 
 // apps/omni-app/src/retro/narrate.ts
-var ReplyFindingSchema = z70.object({
-  title: z70.string().exactOptional(),
-  whyItMatters: z70.string().exactOptional(),
-  lesson: z70.string().exactOptional(),
-  keep: z70.boolean().exactOptional(),
-  why: z70.string().exactOptional()
+var ReplyFindingSchema = z71.object({
+  title: z71.string().exactOptional(),
+  whyItMatters: z71.string().exactOptional(),
+  lesson: z71.string().exactOptional(),
+  keep: z71.boolean().exactOptional(),
+  why: z71.string().exactOptional()
 });
-var ModelReplySchema = z70.object({
-  summary: z70.string(),
-  findings: z70.record(z70.string(), ReplyFindingSchema),
-  lessons: z70.array(z70.object({ text: z70.string(), findings: z70.array(z70.string()) })),
-  verdict: z70.object({ worthIt: z70.boolean(), reason: z70.string() }).nullable()
+var ModelReplySchema = z71.object({
+  summary: z71.string(),
+  findings: z71.record(z71.string(), ReplyFindingSchema),
+  lessons: z71.array(z71.object({ text: z71.string(), findings: z71.array(z71.string()) })),
+  verdict: z71.object({ worthIt: z71.boolean(), reason: z71.string() }).nullable()
 });
 var NO_MODEL_KEY = "no model key";
 var REPLY_INVALID = "model reply invalid";
@@ -17363,7 +17516,7 @@ function modelInput({
       }))
     })),
     knowledge: knowledgeLines(knowledge),
-    earlierLessons: (Array.isArray(lessons2) ? lessons2 : []).filter((text20) => typeof text20 === "string").map((text20) => maskSecrets(text20))
+    earlierLessons: (Array.isArray(lessons2) ? lessons2 : []).filter((text21) => typeof text21 === "string").map((text21) => maskSecrets(text21))
   };
   capInput(input, findings.map((finding) => finding.source), LIMITS.modelInputTokens * CHARS_PER_TOKEN - SYSTEM2.length);
   return { system: SYSTEM2, user: JSON.stringify(input) };
@@ -17379,8 +17532,8 @@ function knowledgeLines(summary2) {
   }));
   return [...entries, ...playbook, ...records].filter((entry) => typeof entry.id === "string" && typeof entry.line === "string").map((entry) => ({ id: maskSecrets(entry.id), line: maskSecrets(firstLineOf(entry.line)) }));
 }
-function firstLineOf(text20) {
-  return text20.split("\n").map((line3) => line3.trim()).find(Boolean) ?? "";
+function firstLineOf(text21) {
+  return text21.split("\n").map((line3) => line3.trim()).find(Boolean) ?? "";
 }
 var EXCERPT_KEY = ',"excerpt":';
 var CUT_MARK = "[earlier lines cut]\n";
@@ -17389,7 +17542,7 @@ var HUNKS = "churn";
 function capInput(input, sources, budget) {
   let size = JSON.stringify(input).length;
   if (size <= budget) return;
-  const cost = (text20) => EXCERPT_KEY.length + JSON.stringify(text20).length;
+  const cost = (text21) => EXCERPT_KEY.length + JSON.stringify(text21).length;
   const excerpts = input.findings.flatMap(
     (finding, i) => finding.evidence.flatMap((item, j) => item.excerpt === void 0 ? [] : [{ i, j, item, source: sources[i] }])
   );
@@ -17408,14 +17561,14 @@ function capInput(input, sources, budget) {
   }
   for (const entry of [...latest].sort(leastSevereFirst)) {
     if (size <= budget) return;
-    const text20 = entry.item.excerpt ?? "";
-    let keep4 = Math.max(0, text20.length - (size - budget) - CUT_MARK.length);
-    let next = lastLines(text20, keep4);
-    while (keep4 > 0 && size - cost(text20) + cost(next) > budget) {
-      keep4 = Math.max(0, keep4 - (size - cost(text20) + cost(next) - budget));
-      next = lastLines(text20, keep4);
+    const text21 = entry.item.excerpt ?? "";
+    let keep4 = Math.max(0, text21.length - (size - budget) - CUT_MARK.length);
+    let next = lastLines(text21, keep4);
+    while (keep4 > 0 && size - cost(text21) + cost(next) > budget) {
+      keep4 = Math.max(0, keep4 - (size - cost(text21) + cost(next) - budget));
+      next = lastLines(text21, keep4);
     }
-    size += cost(next) - cost(text20);
+    size += cost(next) - cost(text21);
     entry.item.excerpt = next;
   }
   while (size > budget && input.earlierLessons.length > 0) {
@@ -17432,8 +17585,8 @@ function capInput(input, sources, budget) {
   }
   if (size > budget) input.prd.problem = input.prd.problem.slice(0, Math.max(0, input.prd.problem.length - (size - budget)));
 }
-function lastLines(text20, keep4) {
-  let tail = keep4 > 0 ? text20.slice(-keep4) : "";
+function lastLines(text21, keep4) {
+  let tail = keep4 > 0 ? text21.slice(-keep4) : "";
   const newline = tail.indexOf("\n");
   if (newline !== -1 && newline < tail.length - 1) tail = tail.slice(newline + 1);
   return `${CUT_MARK}${tail}`;
@@ -17453,9 +17606,9 @@ function checkReply2(value) {
       const kept3 = {};
       findings[id] = kept3;
       for (const name of ["title", "whyItMatters", "lesson"]) {
-        const text20 = words[name];
-        if (text20 === void 0) continue;
-        if (typeof text20 === "string") kept3[name] = text20;
+        const text21 = words[name];
+        if (text21 === void 0) continue;
+        if (typeof text21 === "string") kept3[name] = text21;
         else errors.push(`findings[${JSON.stringify(id)}].${name} must be a string`);
       }
       if (words.keep !== void 0) {
@@ -17516,177 +17669,177 @@ function isObject(value) {
 }
 
 // apps/omni-app/src/retro/retro.schema.ts
-var text14 = z71.string();
-var maybeText = z71.string().nullable();
-var RunSchema = z71.enum(["merge", "day-14"]);
+var text15 = z72.string();
+var maybeText = z72.string().nullable();
+var RunSchema = z72.enum(["merge", "day-14"]);
 var pullFields = {
   number: PrNumberSchema,
-  title: text14,
+  title: text15,
   url: maybeText,
-  merged: z71.boolean(),
-  baseRef: text14,
-  headRef: text14,
-  headSha: text14,
+  merged: z72.boolean(),
+  baseRef: text15,
+  headRef: text15,
+  headSha: text15,
   openedAt: maybeText,
   mergedAt: maybeText,
   mergeSha: maybeText,
-  labels: z71.array(text14)
+  labels: z72.array(text15)
 };
-var PullSchema3 = z71.object(pullFields);
-var FeaturePullSchema = z71.object({ ...pullFields, mergeSha: text14 });
-var PullIntoSchema = z71.object({
+var PullSchema3 = z72.object(pullFields);
+var FeaturePullSchema = z72.object({ ...pullFields, mergeSha: text15 });
+var PullIntoSchema = z72.object({
   number: PrNumberSchema,
-  title: text14,
+  title: text15,
   url: maybeText,
-  state: text14,
-  draft: z71.boolean(),
-  headRef: text14,
-  headSha: text14,
-  openedAt: text14,
+  state: text15,
+  draft: z72.boolean(),
+  headRef: text15,
+  headSha: text15,
+  openedAt: text15,
   closedAt: maybeText,
   mergedAt: maybeText,
-  labels: z71.array(text14)
+  labels: z72.array(text15)
 });
-var PrdFactsSchema = z71.object({
+var PrdFactsSchema = z72.object({
   number: PrdNumberSchema,
-  topic: text14,
-  title: text14,
-  problem: text14,
-  state: z71.enum(["shipped", "inbox"]),
-  folder: text14,
+  topic: text15,
+  title: text15,
+  problem: text15,
+  state: z72.enum(["shipped", "inbox"]),
+  folder: text15,
   plan: maybeText,
   settled: maybeText
 });
-var QualifiedSchema2 = z71.union([
-  z71.object({ skip: z71.null(), pr: FeaturePullSchema, prd: PrdFactsSchema, config: ConfigSchema }),
-  z71.object({ skip: text14, pr: PullSchema3.exactOptional() })
+var QualifiedSchema2 = z72.union([
+  z72.object({ skip: z72.null(), pr: FeaturePullSchema, prd: PrdFactsSchema, config: ConfigSchema }),
+  z72.object({ skip: text15, pr: PullSchema3.exactOptional() })
 ]);
-var PullsIntoSchema = z71.array(PullIntoSchema);
-var EvidenceSchema = z71.object({ label: text14, url: maybeText, excerpt: text14.exactOptional() });
-var FindingSchema4 = z71.object({ id: text14, kind: text14, title: text14, happened: text14, evidence: z71.array(EvidenceSchema) });
-var SheetFindingSchema = z71.object({ ...FindingSchema4.shape, source: text14, ref: text14, repo: text14.exactOptional() });
-var TargetReadSchema = z71.discriminatedUnion("read", [
-  z71.object({
-    name: text14,
-    repo: text14,
-    read: z71.literal(true),
-    installationId: z71.number(),
-    featurePrs: z71.array(FeaturePullSchema).min(1),
-    pulls: z71.array(PullIntoSchema)
+var PullsIntoSchema = z72.array(PullIntoSchema);
+var EvidenceSchema = z72.object({ label: text15, url: maybeText, excerpt: text15.exactOptional() });
+var FindingSchema4 = z72.object({ id: text15, kind: text15, title: text15, happened: text15, evidence: z72.array(EvidenceSchema) });
+var SheetFindingSchema = z72.object({ ...FindingSchema4.shape, source: text15, ref: text15, repo: text15.exactOptional() });
+var TargetReadSchema = z72.discriminatedUnion("read", [
+  z72.object({
+    name: text15,
+    repo: text15,
+    read: z72.literal(true),
+    installationId: z72.number(),
+    featurePrs: z72.array(FeaturePullSchema).min(1),
+    pulls: z72.array(PullIntoSchema)
   }),
-  z71.object({ name: text14, repo: text14, read: z71.literal(false), reason: text14 })
+  z72.object({ name: text15, repo: text15, read: z72.literal(false), reason: text15 })
 ]);
-var RepositoryFactsSchema = z71.object({
-  repo: text14,
-  name: text14,
-  plan: z71.boolean(),
-  read: z71.boolean(),
-  reason: text14.exactOptional(),
-  featurePrs: z71.array(z71.object({ number: PrNumberSchema, url: maybeText })),
-  kinds: z71.record(z71.string(), z71.unknown()).exactOptional()
+var RepositoryFactsSchema = z72.object({
+  repo: text15,
+  name: text15,
+  plan: z72.boolean(),
+  read: z72.boolean(),
+  reason: text15.exactOptional(),
+  featurePrs: z72.array(z72.object({ number: PrNumberSchema, url: maybeText })),
+  kinds: z72.record(z72.string(), z72.unknown()).exactOptional()
 });
-var RulesSheetSchema = z71.object({
-  version: z71.number(),
-  findingOrder: z71.array(z71.array(text14)),
-  issuesPerRun: z71.number(),
-  thresholds: z71.object({
-    slowSliceFactor: z71.number(),
-    repeatedRedCommits: z71.number(),
-    repeatedRedSlices: z71.number(),
-    failingTestRuns: z71.number(),
-    churnRangeCommits: z71.number(),
-    churnFilePercent: z71.number(),
-    churnFileLines: z71.number(),
-    afterMergeDays: z71.number()
+var RulesSheetSchema = z72.object({
+  version: z72.number(),
+  findingOrder: z72.array(z72.array(text15)),
+  issuesPerRun: z72.number(),
+  thresholds: z72.object({
+    slowSliceFactor: z72.number(),
+    repeatedRedCommits: z72.number(),
+    repeatedRedSlices: z72.number(),
+    failingTestRuns: z72.number(),
+    churnRangeCommits: z72.number(),
+    churnFilePercent: z72.number(),
+    churnFileLines: z72.number(),
+    afterMergeDays: z72.number()
   }),
-  limits: z71.object({ logTailLines: z71.number(), modelInputTokens: z71.number() }),
-  fieldCaps: z71.object({
-    summary: z71.number(),
-    title: z71.number(),
-    whyItMatters: z71.number(),
-    lesson: z71.number(),
-    reason: z71.number(),
-    why: z71.number()
+  limits: z72.object({ logTailLines: z72.number(), modelInputTokens: z72.number() }),
+  fieldCaps: z72.object({
+    summary: z72.number(),
+    title: z72.number(),
+    whyItMatters: z72.number(),
+    lesson: z72.number(),
+    reason: z72.number(),
+    why: z72.number()
   })
 });
 var factSheetFields = {
   run: RunSchema,
   rules: RulesSheetSchema,
-  prd: z71.object({ number: PrdNumberSchema, title: text14, topic: text14, state: text14, folder: text14 }),
-  featurePr: z71.object({ number: PrNumberSchema, title: text14, url: maybeText, openedAt: maybeText, mergedAt: maybeText, mergeSha: text14 }),
+  prd: z72.object({ number: PrdNumberSchema, title: text15, topic: text15, state: text15, folder: text15 }),
+  featurePr: z72.object({ number: PrNumberSchema, title: text15, url: maybeText, openedAt: maybeText, mergedAt: maybeText, mergeSha: text15 }),
   /** Each kind's facts, by its id; a reader parses the facts it reads with that kind's schema. */
-  kinds: z71.record(z71.string(), z71.unknown()),
-  findings: z71.array(SheetFindingSchema),
+  kinds: z72.record(z72.string(), z72.unknown()),
+  findings: z72.array(SheetFindingSchema),
   /** Every repository of a multi-repository PRD (PRD 1130); absent for a PRD of one repository. */
-  repositories: z71.array(RepositoryFactsSchema).exactOptional()
+  repositories: z72.array(RepositoryFactsSchema).exactOptional()
 };
-var FactSheetSchema = z71.object(factSheetFields);
-var DroppedSchema = z71.object({ dropped: text14 });
-var ProseFieldSchema = z71.union([text14, DroppedSchema]);
-var ProseFindingSchema = z71.object({
+var FactSheetSchema = z72.object(factSheetFields);
+var DroppedSchema = z72.object({ dropped: text15 });
+var ProseFieldSchema = z72.union([text15, DroppedSchema]);
+var ProseFindingSchema = z72.object({
   title: ProseFieldSchema.exactOptional(),
   whyItMatters: ProseFieldSchema.exactOptional(),
   lesson: ProseFieldSchema.exactOptional(),
-  keep: z71.boolean().exactOptional(),
-  why: text14.exactOptional()
+  keep: z72.boolean().exactOptional(),
+  why: text15.exactOptional()
 });
-var LessonSchema = z71.object({ text: text14, findings: z71.array(text14) });
-var VerdictSchema4 = z71.union([z71.object({ worthIt: z71.boolean(), reason: text14 }), DroppedSchema]);
-var ProseSchema = z71.object({
+var LessonSchema = z72.object({ text: text15, findings: z72.array(text15) });
+var VerdictSchema4 = z72.union([z72.object({ worthIt: z72.boolean(), reason: text15 }), DroppedSchema]);
+var ProseSchema = z72.object({
   summary: ProseFieldSchema.exactOptional(),
-  findings: z71.record(z71.string(), ProseFindingSchema),
-  lessons: z71.array(LessonSchema),
+  findings: z72.record(z72.string(), ProseFindingSchema),
+  lessons: z72.array(LessonSchema),
   verdict: VerdictSchema4.optional()
 });
-var DroppedFieldSchema = z71.object({ field: text14, reason: text14 });
-var GuardedSchema = z71.object({ prose: ProseSchema.nullable(), dropped: z71.array(DroppedFieldSchema) });
-var NarratedSchema = z71.object({ model: maybeText, reply: ModelReplySchema.nullable(), reason: maybeText });
-var NarrationSchema = z71.object({ model: maybeText, reason: maybeText, dropped: z71.array(DroppedFieldSchema) });
-var IssueLinkSchema = z71.object({ number: IssueNumberSchema, url: text14, state: z71.enum(["open", "closed"]) });
-var IssueLinksSchema = z71.record(z71.string(), IssueLinkSchema);
-var RunRecordSchema = z71.object({
+var DroppedFieldSchema = z72.object({ field: text15, reason: text15 });
+var GuardedSchema = z72.object({ prose: ProseSchema.nullable(), dropped: z72.array(DroppedFieldSchema) });
+var NarratedSchema = z72.object({ model: maybeText, reply: ModelReplySchema.nullable(), reason: maybeText });
+var NarrationSchema = z72.object({ model: maybeText, reason: maybeText, dropped: z72.array(DroppedFieldSchema) });
+var IssueLinkSchema = z72.object({ number: IssueNumberSchema, url: text15, state: z72.enum(["open", "closed"]) });
+var IssueLinksSchema = z72.record(z72.string(), IssueLinkSchema);
+var RunRecordSchema = z72.object({
   ...factSheetFields,
   narration: NarrationSchema.exactOptional(),
   verdict: VerdictSchema4.nullable().exactOptional(),
-  lessons: z71.array(LessonSchema).exactOptional(),
+  lessons: z72.array(LessonSchema).exactOptional(),
   issues: IssueLinksSchema.exactOptional(),
   outcomes: LessonOutcomesSchema.exactOptional()
 });
-var KnownSchema = z71.object({
-  knowledge: z71.object({
-    principles: z71.array(z71.unknown()),
-    laws: z71.array(z71.unknown()),
-    decisions: z71.array(z71.unknown()),
-    playbook: z71.array(z71.object({ id: text14, line: text14 })).exactOptional()
+var KnownSchema = z72.object({
+  knowledge: z72.object({
+    principles: z72.array(z72.unknown()),
+    laws: z72.array(z72.unknown()),
+    decisions: z72.array(z72.unknown()),
+    playbook: z72.array(z72.object({ id: text15, line: text15 })).exactOptional()
   }),
-  lessons: z71.array(text14)
+  lessons: z72.array(text15)
 });
-var PublishedSchema2 = z71.object({
-  branch: text14,
-  committed: z71.boolean(),
-  commit: text14,
-  pr: z71.object({ number: PrNumberSchema, url: text14, created: z71.boolean() }).nullable(),
-  apply: text14.nullable().exactOptional()
+var PublishedSchema2 = z72.object({
+  branch: text15,
+  committed: z72.boolean(),
+  commit: text15,
+  pr: z72.object({ number: PrNumberSchema, url: text15, created: z72.boolean() }).nullable(),
+  apply: text15.nullable().exactOptional()
 });
-var QueuedSchema = z71.object({ job: text14.nullable(), created: z71.boolean(), reason: maybeText });
-var CommentedSchema2 = z71.object({ commentId: CommentIdSchema, created: z71.boolean() });
-var PublishedBeforeSchema = z71.object({
-  pr: z71.object({ branch: text14, commit: text14, number: PrNumberSchema, url: text14 }).nullable(),
-  comment: z71.object({ commentId: CommentIdSchema }).nullable()
+var QueuedSchema = z72.object({ job: text15.nullable(), created: z72.boolean(), reason: maybeText });
+var CommentedSchema2 = z72.object({ commentId: CommentIdSchema, created: z72.boolean() });
+var PublishedBeforeSchema = z72.object({
+  pr: z72.object({ branch: text15, commit: text15, number: PrNumberSchema, url: text15 }).nullable(),
+  comment: z72.object({ commentId: CommentIdSchema }).nullable()
 });
 
 // apps/omni-app/src/saved-parts.ts
 import { createHash as createHash5 } from "node:crypto";
-import { z as z72 } from "zod";
+import { z as z73 } from "zod";
 var PART_BYTES = 524288;
 var PARTS = "omni:parts";
-var HeadSchema = z72.strictObject({ [PARTS]: z72.strictObject({ hash: z72.string().min(1), count: z72.number().int().positive() }) });
+var HeadSchema = z73.strictObject({ [PARTS]: z73.strictObject({ hash: z73.string().min(1), count: z73.number().int().positive() }) });
 async function savedStepInParts(step, id, schema, fn, budget = PART_BYTES) {
   const saved = await step.run(id, async () => {
-    const text20 = JSON.stringify(asSaved(await fn()));
-    if (Buffer.byteLength(text20) <= budget) return parsed2(text20);
-    const hash = hashOf(text20);
-    const parts = partsOf2(text20, budget);
+    const text21 = JSON.stringify(asSaved(await fn()));
+    if (Buffer.byteLength(text21) <= budget) return parsed2(text21);
+    const hash = hashOf(text21);
+    const parts = partsOf2(text21, budget);
     for (const [index, part] of parts.entries()) await step.run(partId(id, hash, index), () => part);
     return { [PARTS]: { hash, count: parts.length } };
   });
@@ -17694,22 +17847,22 @@ async function savedStepInParts(step, id, schema, fn, budget = PART_BYTES) {
   const value = head.success ? await joined(step, id, head.data[PARTS]) : saved;
   return parseOrThrow(schema, value, `The step "${id}" came back in an unexpected shape`);
 }
-function partsOf2(text20, budget) {
+function partsOf2(text21, budget) {
   const parts = [];
   let start = 0;
   let size = QUOTES;
-  for (let index = 0; index < text20.length; ) {
-    const code2 = text20.codePointAt(index) ?? 0;
+  for (let index = 0; index < text21.length; ) {
+    const code2 = text21.codePointAt(index) ?? 0;
     const cost = bytesOf(code2);
     if (size + cost > budget && index > start) {
-      parts.push(text20.slice(start, index));
+      parts.push(text21.slice(start, index));
       start = index;
       size = QUOTES;
     }
     size += cost;
     index += code2 > 65535 ? 2 : 1;
   }
-  parts.push(text20.slice(start));
+  parts.push(text21.slice(start));
   return parts;
 }
 var QUOTES = 2;
@@ -17729,19 +17882,19 @@ async function joined(step, id, { hash, count: count4 }) {
     if (typeof part !== "string") throw new Error(`The step "${id}" came back with its part ${String(index + 1)} of ${String(count4)} not text.`);
     parts.push(part);
   }
-  const text20 = parts.join("");
-  if (hashOf(text20) !== hash) throw new Error(`The step "${id}" came back with parts that do not make the value saved.`);
-  return parsed2(text20);
+  const text21 = parts.join("");
+  if (hashOf(text21) !== hash) throw new Error(`The step "${id}" came back with parts that do not make the value saved.`);
+  return parsed2(text21);
 }
-function parsed2(text20) {
-  const value = JSON.parse(text20);
+function parsed2(text21) {
+  const value = JSON.parse(text21);
   return value;
 }
 function partId(id, hash, index) {
   return `${id}:part-${hash}-${String(index + 1)}`;
 }
-function hashOf(text20) {
-  return createHash5("sha256").update(text20).digest("hex").slice(0, 16);
+function hashOf(text21) {
+  return createHash5("sha256").update(text21).digest("hex").slice(0, 16);
 }
 
 // kit/lib/board.ts
@@ -17881,8 +18034,8 @@ async function refusedAs(read2) {
 }
 function targetScope(target2, scope) {
   const [owner = "", repo = ""] = target2.repo.split("/");
-  const pr = target2.featurePrs.at(-1) ?? scope.pr;
-  return { owner, repo, mergeSha: pr.mergeSha, mergedAt: pr.mergedAt, pr, prd: { ...scope.prd, settled: null }, config: scope.config, pulls: target2.pulls };
+  const pr2 = target2.featurePrs.at(-1) ?? scope.pr;
+  return { owner, repo, mergeSha: pr2.mergeSha, mergedAt: pr2.mergedAt, pr: pr2, prd: { ...scope.prd, settled: null }, config: scope.config, pulls: target2.pulls };
 }
 async function gatherTarget({ step, octokitFor, kinds, scope }, target2) {
   const own = targetScope(target2, scope);
@@ -17899,24 +18052,24 @@ async function gatherTarget({ step, octokitFor, kinds, scope }, target2) {
 }
 
 // apps/omni-app/src/main-watch/main-watch.schema.ts
-import { z as z73 } from "zod";
-var text15 = z73.string().min(1);
-var BreakSchema = z73.object({
-  kind: z73.enum(["ci-red", "revert", "regression"]),
-  source: text15,
-  url: text15,
-  title: text15,
-  parent: z73.enum(["green", "red", "unknown"]).nullable(),
-  at: text15
+import { z as z74 } from "zod";
+var text16 = z74.string().min(1);
+var BreakSchema = z74.object({
+  kind: z74.enum(["ci-red", "revert", "regression"]),
+  source: text16,
+  url: text16,
+  title: text16,
+  parent: z74.enum(["green", "red", "unknown"]).nullable(),
+  at: text16
 });
-var ReadSchema = z73.object({ breaks: z73.array(BreakSchema), unread: z73.array(z73.enum(["ci", "reverts", "regressions"])) });
-var OpenedSchema = z73.object({ workspace: text15.nullable(), reason: text15.nullable(), opened: z73.number().int().min(0) });
-var RecordedSchema = z73.object({ added: z73.number().int().min(0) });
-var ClosedSchema = z73.object({ closed: z73.boolean() });
-var ProgressSchema2 = z73.object({ turn: z73.number().int().min(0), done: z73.array(text15), broke: z73.array(text15) });
+var ReadSchema = z74.object({ breaks: z74.array(BreakSchema), unread: z74.array(z74.enum(["ci", "reverts", "regressions"])) });
+var OpenedSchema = z74.object({ workspace: text16.nullable(), reason: text16.nullable(), opened: z74.number().int().min(0) });
+var RecordedSchema = z74.object({ added: z74.number().int().min(0) });
+var ClosedSchema = z74.object({ closed: z74.boolean() });
+var ProgressSchema2 = z74.object({ turn: z74.number().int().min(0), done: z74.array(text16), broke: z74.array(text16) });
 
 // apps/omni-app/src/main-watch/signals.ts
-import { z as z75 } from "zod";
+import { z as z76 } from "zod";
 
 // apps/omni-app/src/retro/kinds/churn-lines.ts
 var HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -18008,100 +18161,100 @@ function unique3(values) {
 }
 
 // apps/omni-app/src/retro/kinds/schema.ts
-import { z as z74 } from "zod";
-var IssueEventSchema = z74.looseObject({
-  event: z74.string(),
-  created_at: z74.string(),
-  label: z74.looseObject({ name: z74.string().nullish() }).nullish()
+import { z as z75 } from "zod";
+var IssueEventSchema = z75.looseObject({
+  event: z75.string(),
+  created_at: z75.string(),
+  label: z75.looseObject({ name: z75.string().nullish() }).nullish()
 });
-var WorkflowRunSchema = z74.looseObject({
-  id: z74.number(),
-  name: z74.string().nullish(),
-  head_sha: z74.string().nullish()
+var WorkflowRunSchema = z75.looseObject({
+  id: z75.number(),
+  name: z75.string().nullish(),
+  head_sha: z75.string().nullish()
 });
-var WorkflowRunsPageSchema = z74.looseObject({ workflow_runs: z74.array(WorkflowRunSchema).nullish() });
-var JobSchema = z74.looseObject({
-  id: z74.number(),
-  run_id: z74.number().nullish(),
-  workflow_name: z74.string().nullish(),
-  name: z74.string(),
-  head_sha: z74.string().nullish(),
-  run_attempt: z74.number().nullish(),
-  status: z74.string().nullish(),
-  conclusion: z74.string().nullish(),
-  html_url: z74.string().nullish(),
-  completed_at: z74.string().nullish()
+var WorkflowRunsPageSchema = z75.looseObject({ workflow_runs: z75.array(WorkflowRunSchema).nullish() });
+var JobSchema = z75.looseObject({
+  id: z75.number(),
+  run_id: z75.number().nullish(),
+  workflow_name: z75.string().nullish(),
+  name: z75.string(),
+  head_sha: z75.string().nullish(),
+  run_attempt: z75.number().nullish(),
+  status: z75.string().nullish(),
+  conclusion: z75.string().nullish(),
+  html_url: z75.string().nullish(),
+  completed_at: z75.string().nullish()
 });
-var JobsPageSchema = z74.looseObject({ jobs: z74.array(JobSchema).nullish() });
-var IssueSchema2 = z74.looseObject({
+var JobsPageSchema = z75.looseObject({ jobs: z75.array(JobSchema).nullish() });
+var IssueSchema2 = z75.looseObject({
   number: IssueNumberSchema,
-  title: z74.string().nullish(),
-  body: z74.string().nullish(),
-  html_url: z74.string(),
-  created_at: z74.string(),
-  closed_at: z74.string().nullish(),
-  pull_request: z74.unknown().optional()
+  title: z75.string().nullish(),
+  body: z75.string().nullish(),
+  html_url: z75.string(),
+  created_at: z75.string(),
+  closed_at: z75.string().nullish(),
+  pull_request: z75.unknown().optional()
 });
-var ClosedPullSchema = z74.looseObject({
+var ClosedPullSchema = z75.looseObject({
   number: PrNumberSchema,
-  title: z74.string().nullish(),
-  body: z74.string().nullish(),
-  html_url: z74.string(),
-  merged_at: z74.string().nullish(),
-  updated_at: z74.string().nullish(),
-  closed_at: z74.string().nullish()
+  title: z75.string().nullish(),
+  body: z75.string().nullish(),
+  html_url: z75.string(),
+  merged_at: z75.string().nullish(),
+  updated_at: z75.string().nullish(),
+  closed_at: z75.string().nullish()
 });
-var ChangedFileSchema = z74.looseObject({
-  filename: z74.string(),
-  previous_filename: z74.string().nullish(),
-  status: z74.string().nullish(),
-  additions: z74.number().nullish(),
-  deletions: z74.number().nullish(),
-  patch: z74.string().nullish()
+var ChangedFileSchema = z75.looseObject({
+  filename: z75.string(),
+  previous_filename: z75.string().nullish(),
+  status: z75.string().nullish(),
+  additions: z75.number().nullish(),
+  deletions: z75.number().nullish(),
+  patch: z75.string().nullish()
 });
-var PullCommitSchema = z74.looseObject({
-  sha: z74.string(),
-  parents: z74.array(z74.unknown()).nullish()
+var PullCommitSchema = z75.looseObject({
+  sha: z75.string(),
+  parents: z75.array(z75.unknown()).nullish()
 });
-var CommitPageSchema = z74.looseObject({
-  html_url: z74.string().nullish(),
-  files: z74.array(ChangedFileSchema).nullish()
+var CommitPageSchema = z75.looseObject({
+  html_url: z75.string().nullish(),
+  files: z75.array(ChangedFileSchema).nullish()
 });
-var IssueCommentSchema = z74.looseObject({
-  body: z74.string().nullish(),
-  html_url: z74.string().nullish(),
-  created_at: z74.string().nullish()
+var IssueCommentSchema = z75.looseObject({
+  body: z75.string().nullish(),
+  html_url: z75.string().nullish(),
+  created_at: z75.string().nullish()
 });
-var UserSchema = z74.looseObject({ login: z74.string().nullish(), type: z74.string().nullish() });
-var ReviewSchema = z74.looseObject({
-  html_url: z74.string().nullish(),
+var UserSchema = z75.looseObject({ login: z75.string().nullish(), type: z75.string().nullish() });
+var ReviewSchema = z75.looseObject({
+  html_url: z75.string().nullish(),
   user: UserSchema.nullish(),
-  state: z74.string().nullish(),
-  body: z74.string().nullish()
+  state: z75.string().nullish(),
+  body: z75.string().nullish()
 });
-var ThreadCommentSchema = z74.looseObject({
-  url: z74.string().nullish(),
-  body: z74.string().nullish(),
-  author: z74.looseObject({ login: z74.string().nullish(), __typename: z74.string().nullish() }).nullish()
+var ThreadCommentSchema = z75.looseObject({
+  url: z75.string().nullish(),
+  body: z75.string().nullish(),
+  author: z75.looseObject({ login: z75.string().nullish(), __typename: z75.string().nullish() }).nullish()
 });
-var ReviewThreadSchema = z74.looseObject({
-  isResolved: z74.boolean().nullish(),
-  isOutdated: z74.boolean().nullish(),
-  path: z74.string().nullish(),
-  comments: z74.looseObject({ nodes: z74.array(ThreadCommentSchema.nullable()).nullish() }).nullish()
+var ReviewThreadSchema = z75.looseObject({
+  isResolved: z75.boolean().nullish(),
+  isOutdated: z75.boolean().nullish(),
+  path: z75.string().nullish(),
+  comments: z75.looseObject({ nodes: z75.array(ThreadCommentSchema.nullable()).nullish() }).nullish()
 });
-var ReviewThreadsAnswerSchema = z74.looseObject({
-  data: z74.looseObject({
-    repository: z74.looseObject({
-      pullRequest: z74.looseObject({
-        reviewThreads: z74.looseObject({
-          pageInfo: z74.looseObject({ hasNextPage: z74.boolean().nullish(), endCursor: z74.string().nullish() }).nullish(),
-          nodes: z74.array(ReviewThreadSchema).nullish()
+var ReviewThreadsAnswerSchema = z75.looseObject({
+  data: z75.looseObject({
+    repository: z75.looseObject({
+      pullRequest: z75.looseObject({
+        reviewThreads: z75.looseObject({
+          pageInfo: z75.looseObject({ hasNextPage: z75.boolean().nullish(), endCursor: z75.string().nullish() }).nullish(),
+          nodes: z75.array(ReviewThreadSchema).nullish()
         }).nullish()
       }).nullish()
     }).nullish()
   }).nullish(),
-  errors: z74.array(z74.looseObject({ type: z74.string().nullish(), message: z74.string().nullish() })).nullish()
+  errors: z75.array(z75.looseObject({ type: z75.string().nullish(), message: z75.string().nullish() })).nullish()
 }).nullish();
 
 // apps/omni-app/src/retro/kinds/after-merge.reads.ts
@@ -18152,36 +18305,36 @@ var COMMENTS = "GET /repos/{owner}/{repo}/issues/{issue_number}/comments";
 var GREEN = /* @__PURE__ */ new Set(["success"]);
 var RED = /* @__PURE__ */ new Set(["failure", "timed_out", "startup_failure"]);
 var TRIAGE_MARKER = "<!-- omni-bug:triage -->";
-var RunSchema2 = z75.looseObject({
-  id: z75.number(),
-  name: z75.string().nullish(),
-  html_url: z75.string().nullish(),
-  created_at: z75.string().nullish(),
-  updated_at: z75.string().nullish()
+var RunSchema2 = z76.looseObject({
+  id: z76.number(),
+  name: z76.string().nullish(),
+  html_url: z76.string().nullish(),
+  created_at: z76.string().nullish(),
+  updated_at: z76.string().nullish()
 });
-var RunsPageSchema = z75.looseObject({ workflow_runs: z75.array(RunSchema2).nullish() });
-var ParentsSchema = z75.looseObject({ parents: z75.array(z75.looseObject({ sha: z75.string() })).nullish() });
-var CommitSchema2 = z75.looseObject({
-  sha: z75.string(),
-  html_url: z75.string(),
-  commit: z75.looseObject({
-    message: z75.string(),
-    committer: z75.looseObject({ date: z75.string().nullish() }).nullish(),
-    author: z75.looseObject({ date: z75.string().nullish() }).nullish()
+var RunsPageSchema = z76.looseObject({ workflow_runs: z76.array(RunSchema2).nullish() });
+var ParentsSchema = z76.looseObject({ parents: z76.array(z76.looseObject({ sha: z76.string() })).nullish() });
+var CommitSchema2 = z76.looseObject({
+  sha: z76.string(),
+  html_url: z76.string(),
+  commit: z76.looseObject({
+    message: z76.string(),
+    committer: z76.looseObject({ date: z76.string().nullish() }).nullish(),
+    author: z76.looseObject({ date: z76.string().nullish() }).nullish()
   })
 });
-var LabelSchema = z75.union([z75.string(), z75.looseObject({ name: z75.string() })]);
-var IssueSchema3 = z75.looseObject({
-  number: z75.number(),
-  title: z75.string().nullish(),
-  body: z75.string().nullish(),
-  html_url: z75.string(),
-  created_at: z75.string(),
-  pull_request: z75.unknown().optional(),
-  user: z75.looseObject({ type: z75.string().nullish() }).nullish(),
-  labels: z75.array(LabelSchema).nullish()
+var LabelSchema = z76.union([z76.string(), z76.looseObject({ name: z76.string() })]);
+var IssueSchema3 = z76.looseObject({
+  number: z76.number(),
+  title: z76.string().nullish(),
+  body: z76.string().nullish(),
+  html_url: z76.string(),
+  created_at: z76.string(),
+  pull_request: z76.unknown().optional(),
+  user: z76.looseObject({ type: z76.string().nullish() }).nullish(),
+  labels: z76.array(LabelSchema).nullish()
 });
-var CommentSchema = z75.looseObject({ body: z75.string().nullish() });
+var CommentSchema = z76.looseObject({ body: z76.string().nullish() });
 async function readSignals(octokit, lane2, scope) {
   const unread2 = [];
   const breaks = [...await ciBreaks(octokit, lane2, unread2), ...await revertBreaks(octokit, lane2, unread2), ...await regressionBreaks(octokit, lane2, scope, unread2)];
@@ -18250,7 +18403,7 @@ async function revertBreaks(octokit, lane2, unread2) {
   const { owner, repo, base, mergedAt, watchUntil } = lane2;
   const commits = await readOrRefused(
     () => paginate(
-      (page) => octokit.request(COMMITS, { owner, repo, sha: base, since: mergedAt, until: watchUntil, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z75.array(CommitSchema2), data, COMMITS))
+      (page) => octokit.request(COMMITS, { owner, repo, sha: base, since: mergedAt, until: watchUntil, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z76.array(CommitSchema2), data, COMMITS))
     )
   );
   if (commits.status !== null) {
@@ -18290,7 +18443,7 @@ async function regressionBreaks(octokit, lane2, scope, unread2) {
   const { owner, repo, mergedAt, watchUntil } = lane2;
   const issues = await readOrRefused(
     () => paginate(
-      (page) => octokit.request(ISSUES, { owner, repo, state: "all", since: mergedAt, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z75.array(IssueSchema3), data, ISSUES))
+      (page) => octokit.request(ISSUES, { owner, repo, state: "all", since: mergedAt, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z76.array(IssueSchema3), data, ISSUES))
     )
   );
   if (issues.status !== null) {
@@ -18332,7 +18485,7 @@ function labelled(issue, label2) {
 async function triageOf(octokit, { owner, repo }, issue) {
   const comments = await readOrRefused(
     () => paginate(
-      (page) => octokit.request(COMMENTS, { owner, repo, issue_number: issue.number, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z75.array(CommentSchema), data, COMMENTS))
+      (page) => octokit.request(COMMENTS, { owner, repo, issue_number: issue.number, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z76.array(CommentSchema), data, COMMENTS))
     )
   );
   if (comments.status !== null) return void 0;
@@ -18351,31 +18504,31 @@ function namesPrd(prd, slug, { bare: bare4 }) {
   const forms = [`${s}#${String(prd)}(?!\\d)`, `github\\.com/${s}/issues/${String(prd)}(?!\\d)`];
   if (bare4) forms.push(`(?:^|[^\\w&/.-])#${String(prd)}(?!\\d)`);
   const pattern2 = new RegExp(forms.join("|"), "i");
-  return (text20) => pattern2.test(text20);
+  return (text21) => pattern2.test(text21);
 }
 function namesPull(lane2) {
   const numbers2 = new Set(lane2.pulls.map((pull) => pull.number));
   const s = escape2(lane2.lane);
   const pattern2 = new RegExp(`(?:github\\.com/${s}/pull/|${s}#|(?:^|[^\\w&/.-])#)(\\d+)(?!\\d)`, "gi");
-  return (text20) => [...text20.matchAll(pattern2)].some(([, number]) => numbers2.has(Number(number)));
+  return (text21) => [...text21.matchAll(pattern2)].some(([, number]) => numbers2.has(Number(number)));
 }
-function escape2(text20) {
-  return text20.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function escape2(text21) {
+  return text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // apps/omni-app/src/main-watch/main-watch.ts
 var MAIN_WATCH_KIND = "main-watch";
-var DAY_MS3 = 24 * 60 * 60 * 1e3;
+var DAY_MS4 = 24 * 60 * 60 * 1e3;
 var WATCH_DAYS = 7;
 var REWIND_STEP = "queue-rewind";
 var MAX_LOOKS = 18;
-var MainWatchPayloadSchema = z76.looseObject({
-  installationId: z76.number(),
-  owner: z76.string().min(1),
-  repo: z76.string().min(1),
+var MainWatchPayloadSchema = z77.looseObject({
+  installationId: z77.number(),
+  owner: z77.string().min(1),
+  repo: z77.string().min(1),
   prNumber: PrNumberSchema,
-  mergeSha: z76.string().min(1),
-  mergedAt: z76.string().nullish()
+  mergeSha: z77.string().min(1),
+  mergedAt: z77.string().nullish()
 });
 function mainWatchHandler(deps) {
   return async (job, run) => mainWatch(deps, job.payload, job.progress ?? {}, run?.step ?? memorySteps());
@@ -18386,11 +18539,11 @@ async function mainWatch({ octokitFor, appOctokit = null, store, queue, now = Da
   const github = async () => octokitFor(data.installationId);
   const qualified = await savedStep(step, "qualify", QualifiedSchema2, async () => qualify(await github(), data));
   if (qualified.skip !== null) return { outcome: "skipped", reason: qualified.skip };
-  const { pr, prd, config } = qualified;
+  const { pr: pr2, prd, config } = qualified;
   if (!config.mainWatch.enabled) return { outcome: "skipped", reason: "mainWatch.enabled is false at the merge" };
-  const pulls = await savedStep(step, "gather-pulls", PullsIntoSchema, async () => listPullsInto(await github(), { owner: data.owner, repo: data.repo, base: pr.headRef }));
+  const pulls = await savedStep(step, "gather-pulls", PullsIntoSchema, async () => listPullsInto(await github(), { owner: data.owner, repo: data.repo, base: pr2.headRef }));
   const targets = await readTargets({ step, appOctokit, octokitFor, planSlug: `${data.owner}/${data.repo}`, scope: { config, prd } });
-  const { lanes, unreadTargets } = lanesOf({ data, pr, pulls, targets });
+  const { lanes, unreadTargets } = lanesOf({ data, pr: pr2, pulls, targets });
   const repository = `${data.owner}/${data.repo}`.toLowerCase();
   const opened = await savedStep(step, "open", OpenedSchema, () => store.open({ installationId: data.installationId, repository, prd: prd.number, lanes }));
   if (opened.workspace === null) return { outcome: "skipped", reason: opened.reason ?? "no workspace" };
@@ -18412,12 +18565,12 @@ async function mainWatch({ octokitFor, appOctokit = null, store, queue, now = Da
   return look(watch, state.data, now());
 }
 function waitsFor(now, progress) {
-  return { outcome: "later", at: new Date(now + DAY_MS3), progress: { turn: progress.turn, done: [...progress.done], broke: [...progress.broke] } };
+  return { outcome: "later", at: new Date(now + DAY_MS4), progress: { turn: progress.turn, done: [...progress.done], broke: [...progress.broke] } };
 }
-function lanesOf({ data, pr, pulls, targets }) {
-  const mergedAt = data.mergedAt ?? pr.mergedAt;
-  if (!mergedAt) throw new Error(`#${String(pr.number)} names no time it merged`);
-  const own = lane({ slug: `${data.owner}/${data.repo}`, installationId: data.installationId, pr: { ...pr, mergeSha: data.mergeSha, mergedAt }, pulls: [pr, ...pulls] });
+function lanesOf({ data, pr: pr2, pulls, targets }) {
+  const mergedAt = data.mergedAt ?? pr2.mergedAt;
+  if (!mergedAt) throw new Error(`#${String(pr2.number)} names no time it merged`);
+  const own = lane({ slug: `${data.owner}/${data.repo}`, installationId: data.installationId, pr: { ...pr2, mergeSha: data.mergeSha, mergedAt }, pulls: [pr2, ...pulls] });
   const lanes = [own];
   const unreadTargets = [];
   for (const target2 of targets) {
@@ -18430,18 +18583,18 @@ function lanesOf({ data, pr, pulls, targets }) {
   }
   return { lanes, unreadTargets };
 }
-function lane({ slug, installationId, pr, pulls }) {
+function lane({ slug, installationId, pr: pr2, pulls }) {
   const [owner = "", repo = ""] = slug.split("/");
-  const mergedAt = new Date(pr.mergedAt ?? "").toISOString();
+  const mergedAt = new Date(pr2.mergedAt ?? "").toISOString();
   return {
     lane: slug.toLowerCase(),
     owner,
     repo,
     installationId,
-    base: pr.baseRef,
-    mergeSha: pr.mergeSha,
+    base: pr2.baseRef,
+    mergeSha: pr2.mergeSha,
     mergedAt,
-    watchUntil: new Date(Date.parse(mergedAt) + WATCH_DAYS * DAY_MS3).toISOString(),
+    watchUntil: new Date(Date.parse(mergedAt) + WATCH_DAYS * DAY_MS4).toISOString(),
     pulls: pulls.map(({ number, title }) => ({ number, title }))
   };
 }
@@ -18497,13 +18650,13 @@ async function finish(watch, broke, one, read2) {
 }
 
 // apps/omni-app/src/main-watch/store.ts
-import { z as z78 } from "zod";
+import { z as z79 } from "zod";
 
 // apps/omni-app/src/retro/runner-queue.ts
-import { z as z77 } from "zod";
+import { z as z78 } from "zod";
 var APP_SENDER = "omni-app";
-var IdRowSchema = z77.object({ id: z77.string().min(1) });
-var RemovedRowSchema = z77.object({ removed_at: z77.string().nullable() });
+var IdRowSchema = z78.object({ id: z78.string().min(1) });
+var RemovedRowSchema = z78.object({ removed_at: z78.string().nullable() });
 var RunnerRowSchema = IdRowSchema;
 function runnerQueue(connection) {
   const db = serviceDb(connection);
@@ -18513,11 +18666,11 @@ function runnerQueue(connection) {
     if (!workspace) return { job: null, created: false, reason: `no workspace holds the installation ${String(installationId)}` };
     const [listed5] = rowsOf(RemovedRowSchema, await db.from("repositories").select("removed_at").eq("workspace_id", workspace.id).eq("full_name", repo).limit(1));
     if (listed5 && listed5.removed_at !== null) return { job: null, created: false, reason: `the workspace removed ${repo}` };
-    const [found] = rowsOf(
+    const [found2] = rowsOf(
       IdRowSchema,
       await db.from("runner_jobs").select("id").eq("workspace_id", workspace.id).eq("repo", repo).eq("line", line3).order("queued_at").limit(1)
     );
-    if (found) return { job: found.id, created: false, reason: null };
+    if (found2) return { job: found2.id, created: false, reason: null };
     const [able] = rowsOf(
       RunnerRowSchema,
       await db.from("runners").select("id").eq("workspace_id", workspace.id).is("fleet", null).contains("repos", [repo]).limit(1)
@@ -18530,10 +18683,10 @@ function runnerQueue(connection) {
 }
 
 // apps/omni-app/src/main-watch/store.ts
-var LaneRowSchema = z78.object({ lane: z78.string().min(1) });
-var RepositoryRowSchema = z78.object({ repository: z78.string().min(1) });
-var KeyRowSchema = z78.object({ key: z78.string().min(1) });
-var SourceRowSchema = z78.object({ source: z78.string().min(1) });
+var LaneRowSchema = z79.object({ lane: z79.string().min(1) });
+var RepositoryRowSchema = z79.object({ repository: z79.string().min(1) });
+var KeyRowSchema = z79.object({ key: z79.string().min(1) });
+var SourceRowSchema = z79.object({ source: z79.string().min(1) });
 function mainWatchStore(connection) {
   const db = serviceDb(connection);
   const watchOf = ({ workspace, repository, prd, lane: lane2 }) => ({ workspace_id: workspace, repository: repository.toLowerCase(), prd, lane: lane2.toLowerCase() });
@@ -18576,107 +18729,107 @@ function mainWatchStore(connection) {
 }
 
 // apps/omni-app/src/retro/retro.ts
-import { z as z83 } from "zod";
+import { z as z84 } from "zod";
 
 // apps/omni-app/src/retro/kinds/records.ts
-import { z as z79 } from "zod";
-var text16 = z79.string();
-var maybeText2 = z79.string().nullable();
-var BlockSchema = z79.tuple([z79.number(), z79.number(), z79.number(), z79.number()]);
-var TimelineRecordsSchema = z79.object({ readyAt: maybeText2 });
-var StuckCommentSchema = z79.object({ url: maybeText2, at: maybeText2, attempts: z79.number(), text: z79.string().nullish() });
-var ReviewRecordSchema = z79.object({
+import { z as z80 } from "zod";
+var text17 = z80.string();
+var maybeText2 = z80.string().nullable();
+var BlockSchema = z80.tuple([z80.number(), z80.number(), z80.number(), z80.number()]);
+var TimelineRecordsSchema = z80.object({ readyAt: maybeText2 });
+var StuckCommentSchema = z80.object({ url: maybeText2, at: maybeText2, attempts: z80.number(), text: z80.string().nullish() });
+var ReviewRecordSchema = z80.object({
   url: maybeText2,
   author: maybeText2,
-  bot: z79.boolean(),
+  bot: z80.boolean(),
   state: maybeText2,
-  red: z79.boolean(),
-  text: z79.string().nullish()
+  red: z80.boolean(),
+  text: z80.string().nullish()
 });
-var ThreadRecordSchema = z79.object({
+var ThreadRecordSchema = z80.object({
   url: maybeText2,
   author: maybeText2,
-  bot: z79.boolean(),
+  bot: z80.boolean(),
   path: maybeText2,
-  resolved: z79.boolean(),
-  outdated: z79.boolean(),
-  red: z79.boolean(),
+  resolved: z80.boolean(),
+  outdated: z80.boolean(),
+  red: z80.boolean(),
   text: maybeText2
 });
-var PullReadsSchema = z79.object({
-  files: z79.array(text16).nullable().exactOptional(),
-  stuck: z79.array(StuckCommentSchema).nullable().exactOptional(),
-  needsFix: z79.array(text16).nullable().exactOptional(),
-  reviews: z79.array(ReviewRecordSchema).nullable().exactOptional(),
-  threads: z79.array(ThreadRecordSchema).nullable().exactOptional()
+var PullReadsSchema = z80.object({
+  files: z80.array(text17).nullable().exactOptional(),
+  stuck: z80.array(StuckCommentSchema).nullable().exactOptional(),
+  needsFix: z80.array(text17).nullable().exactOptional(),
+  reviews: z80.array(ReviewRecordSchema).nullable().exactOptional(),
+  threads: z80.array(ThreadRecordSchema).nullable().exactOptional()
 });
-var DeliveryRecordsSchema = z79.object({ pulls: z79.record(z79.string(), PullReadsSchema.optional()) });
-var JobRecordSchema = z79.object({
-  id: z79.number(),
-  run: z79.number(),
+var DeliveryRecordsSchema = z80.object({ pulls: z80.record(z80.string(), PullReadsSchema.optional()) });
+var JobRecordSchema = z80.object({
+  id: z80.number(),
+  run: z80.number(),
   workflow: maybeText2,
-  check: text16,
+  check: text17,
   slice: SliceIdSchema,
-  sha: z79.string().nullish(),
-  attempt: z79.number(),
-  status: z79.string().nullish(),
+  sha: z80.string().nullish(),
+  attempt: z80.number(),
+  status: z80.string().nullish(),
   conclusion: maybeText2,
   url: maybeText2,
   completedAt: maybeText2
 });
-var CiRecordsSchema = z79.object({
-  slices: z79.array(SliceIdSchema),
-  unread: z79.array(z79.object({ slice: SliceIdSchema, run: z79.number().exactOptional(), status: z79.number() })),
-  jobs: z79.array(JobRecordSchema),
-  logs: z79.record(z79.string(), z79.object({ tail: maybeText2, status: z79.number().exactOptional() }).optional())
+var CiRecordsSchema = z80.object({
+  slices: z80.array(SliceIdSchema),
+  unread: z80.array(z80.object({ slice: SliceIdSchema, run: z80.number().exactOptional(), status: z80.number() })),
+  jobs: z80.array(JobRecordSchema),
+  logs: z80.record(z80.string(), z80.object({ tail: maybeText2, status: z80.number().exactOptional() }).optional())
 });
-var CommitFileSchema = z79.object({
-  path: text16,
+var CommitFileSchema = z80.object({
+  path: text17,
   previous: maybeText2,
-  status: z79.string().nullish(),
-  additions: z79.number(),
-  deletions: z79.number(),
-  blocks: z79.array(BlockSchema).nullable()
+  status: z80.string().nullish(),
+  additions: z80.number(),
+  deletions: z80.number(),
+  blocks: z80.array(BlockSchema).nullable()
 });
-var PullRecordSchema = z79.object({
+var PullRecordSchema = z80.object({
   number: PrNumberSchema,
   url: maybeText2,
-  headRef: text16,
+  headRef: text17,
   mergedAt: maybeText2,
-  commits: z79.array(z79.object({ sha: text16, url: maybeText2, files: z79.array(CommitFileSchema).nullable() })).nullable()
+  commits: z80.array(z80.object({ sha: text17, url: maybeText2, files: z80.array(CommitFileSchema).nullable() })).nullable()
 });
-var ChurnRecordsSchema = z79.object({
+var ChurnRecordsSchema = z80.object({
   gitattributes: maybeText2,
-  final: z79.array(z79.object({ path: text16, additions: z79.number().nullish(), deletions: z79.number().nullish() })).nullable(),
-  pulls: z79.array(PullRecordSchema)
+  final: z80.array(z80.object({ path: text17, additions: z80.number().nullish(), deletions: z80.number().nullish() })).nullable(),
+  pulls: z80.array(PullRecordSchema)
 });
-var RangeSchema = z79.object({ path: text16, from: z79.number(), to: z79.number() });
-var AfterMergeRecordsSchema = z79.object({
-  window: z79.object({ from: text16, to: text16 }),
-  bugs: z79.array(z79.object({ number: IssueNumberSchema, url: text16, createdAt: text16, closedAt: maybeText2 })),
-  fixes: z79.array(
-    z79.object({
+var RangeSchema = z80.object({ path: text17, from: z80.number(), to: z80.number() });
+var AfterMergeRecordsSchema = z80.object({
+  window: z80.object({ from: text17, to: text17 }),
+  bugs: z80.array(z80.object({ number: IssueNumberSchema, url: text17, createdAt: text17, closedAt: maybeText2 })),
+  fixes: z80.array(
+    z80.object({
       number: PrNumberSchema,
-      url: text16,
-      mergedAt: text16,
-      closes: z79.array(IssueNumberSchema),
-      files: z79.array(z79.object({ path: text16, previous: maybeText2, blocks: z79.array(BlockSchema).nullable() })).nullable()
+      url: text17,
+      mergedAt: text17,
+      closes: z80.array(IssueNumberSchema),
+      files: z80.array(z80.object({ path: text17, previous: maybeText2, blocks: z80.array(BlockSchema).nullable() })).nullable()
     })
   ),
-  checks: z79.object({
-    commit: text16,
-    status: z79.number().nullable(),
-    jobs: z79.array(z79.object({ name: text16, workflow: maybeText2, conclusion: maybeText2, url: maybeText2 }))
+  checks: z80.object({
+    commit: text17,
+    status: z80.number().nullable(),
+    jobs: z80.array(z80.object({ name: text17, workflow: maybeText2, conclusion: maybeText2, url: maybeText2 }))
   }),
-  ranges: z79.array(RangeSchema),
-  unread: z79.array(
-    z79.object({ read: z79.enum(["bugs", "fixes", "files", "jobs"]), pr: PrNumberSchema.exactOptional(), run: z79.number().exactOptional(), status: z79.number() })
+  ranges: z80.array(RangeSchema),
+  unread: z80.array(
+    z80.object({ read: z80.enum(["bugs", "fixes", "files", "jobs"]), pr: PrNumberSchema.exactOptional(), run: z80.number().exactOptional(), status: z80.number() })
   )
 });
-var ChurnAtMergeSchema = z79.object({ ranges: z79.array(RangeSchema).exactOptional() }).nullish();
+var ChurnAtMergeSchema = z80.object({ ranges: z80.array(RangeSchema).exactOptional() }).nullish();
 
 // apps/omni-app/src/retro/kinds/after-merge.mega.ts
-import { z as z80 } from "zod";
+import { z as z81 } from "zod";
 
 // kit/lib/care/list.ts
 var FIX_PLAN_MARKER = "<!-- omni-bug:fix-plan -->";
@@ -18691,40 +18844,40 @@ function rowPr(line3) {
   return slug && number ? { slug, pr: parsePr(number) } : null;
 }
 function fixPlanRows(body) {
-  const text20 = body ?? "";
-  if (!text20.includes(FIX_PLAN_MARKER)) return [];
+  const text21 = body ?? "";
+  if (!text21.includes(FIX_PLAN_MARKER)) return [];
   const rows = [];
-  for (const line3 of text20.split("\n")) {
-    const found = line3.trim().startsWith("|") ? rowPr(line3) : null;
-    if (found && !rows.some((row) => row.slug === found.slug && row.pr === found.pr)) rows.push(found);
+  for (const line3 of text21.split("\n")) {
+    const found2 = line3.trim().startsWith("|") ? rowPr(line3) : null;
+    if (found2 && !rows.some((row) => row.slug === found2.slug && row.pr === found2.pr)) rows.push(found2);
   }
   return rows;
 }
 
 // apps/omni-app/src/retro/kinds/after-merge.mega.ts
-var text17 = z80.string();
-var BlockSchema2 = z80.tuple([z80.number(), z80.number(), z80.number(), z80.number()]);
-var RangeSchema2 = z80.object({ path: text17, from: z80.number(), to: z80.number() });
-var PlannedSchema = z80.object({
+var text18 = z81.string();
+var BlockSchema2 = z81.tuple([z81.number(), z81.number(), z81.number(), z81.number()]);
+var RangeSchema2 = z81.object({ path: text18, from: z81.number(), to: z81.number() });
+var PlannedSchema = z81.object({
   bug: IssueNumberSchema,
-  repo: text17,
+  repo: text18,
   number: PrNumberSchema,
-  url: text17,
-  mergedAt: z80.string().nullable(),
-  files: z80.array(z80.object({ path: text17, previous: z80.string().nullable(), blocks: z80.array(BlockSchema2).nullable() })).nullable()
+  url: text18,
+  mergedAt: z81.string().nullable(),
+  files: z81.array(z81.object({ path: text18, previous: z81.string().nullable(), blocks: z81.array(BlockSchema2).nullable() })).nullable()
 });
-var MegaUnreadSchema = z80.object({
-  read: z80.enum(["bugs", "fix-plan", "fix", "files"]),
-  repo: text17,
-  number: z80.number().exactOptional(),
-  status: z80.number()
+var MegaUnreadSchema = z81.object({
+  read: z81.enum(["bugs", "fix-plan", "fix", "files"]),
+  repo: text18,
+  number: z81.number().exactOptional(),
+  status: z81.number()
 });
-var MegaRecordsSchema = z80.object({
-  plan: text17,
-  bugs: z80.array(IssueNumberSchema),
-  planned: z80.array(PlannedSchema),
-  targets: z80.array(z80.object({ repo: text17, name: text17, ranges: z80.array(RangeSchema2) })),
-  unread: z80.array(MegaUnreadSchema)
+var MegaRecordsSchema = z81.object({
+  plan: text18,
+  bugs: z81.array(IssueNumberSchema),
+  planned: z81.array(PlannedSchema),
+  targets: z81.array(z81.object({ repo: text18, name: text18, ranges: z81.array(RangeSchema2) })),
+  unread: z81.array(MegaUnreadSchema)
 });
 var ISSUES2 = "GET /repos/{owner}/{repo}/issues";
 var COMMENTS2 = "GET /repos/{owner}/{repo}/issues/{issue_number}/comments";
@@ -18742,7 +18895,7 @@ async function gatherMega(octokit, scope) {
 }
 async function megaIssues(octokit, scope, unread2) {
   const { owner, repo, config, window, prd, listed: listed5, label: label2 } = scope;
-  const found = new Map(listed5.map((issue) => [issue.number, issue]));
+  const found2 = new Map(listed5.map((issue) => [issue.number, issue]));
   if (config.labels.bug !== label2) {
     const more = await readOrRefused(
       () => paginate(
@@ -18750,9 +18903,9 @@ async function megaIssues(octokit, scope, unread2) {
       )
     );
     if (more.status) unread2.push({ read: "bugs", repo: `${owner}/${repo}`, status: more.status });
-    for (const issue of more.value ?? []) found.set(issue.number, issue);
+    for (const issue of more.value ?? []) found2.set(issue.number, issue);
   }
-  return [...found.values()].filter((issue) => !issue.pull_request && within2(window, issue.created_at) && linksPrd(issue.body, prd)).sort((a, b) => a.number - b.number);
+  return [...found2.values()].filter((issue) => !issue.pull_request && within2(window, issue.created_at) && linksPrd(issue.body, prd)).sort((a, b) => a.number - b.number);
 }
 async function plannedFixes(octokit, { plan, bug }, unread2) {
   const [owner, repo] = plan.split("/");
@@ -18821,20 +18974,20 @@ var BUG_LABEL = "bug";
 var ISSUES3 = "GET /repos/{owner}/{repo}/issues";
 var PULLS2 = "GET /repos/{owner}/{repo}/pulls";
 var RUNS2 = "GET /repos/{owner}/{repo}/actions/runs";
-var DAY_MS4 = 24 * 60 * 60 * 1e3;
+var DAY_MS5 = 24 * 60 * 60 * 1e3;
 var SHORT = 7;
 var GREEN2 = /* @__PURE__ */ new Set(["success"]);
 var RED2 = /* @__PURE__ */ new Set(["failure", "timed_out", "startup_failure"]);
 var CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)|([\w.-]+\/[\w.-]+)#(\d+)|#(\d+))(?!\d)/gi;
 function followUpAt(mergedAt) {
-  return new Date(Date.parse(mergedAt ?? "") + THRESHOLDS.afterMergeDays * DAY_MS4).toISOString();
+  return new Date(Date.parse(mergedAt ?? "") + THRESHOLDS.afterMergeDays * DAY_MS5).toISOString();
 }
 var afterMerge = Object.freeze({
   id: "after-merge",
   records: RecordsSchema.nullable(),
   section: "After merge",
   runs: Object.freeze(["day-14"]),
-  async gather(octokit, { owner, repo, mergeSha, mergedAt, pr, prd, config, atMerge, targets } = {}) {
+  async gather(octokit, { owner, repo, mergeSha, mergedAt, pr: pr2, prd, config, atMerge, targets } = {}) {
     if (!mergedAt || !mergeSha || !prd?.number || !config) return null;
     const window = { from: new Date(mergedAt).toISOString(), to: followUpAt(mergedAt) };
     const unread2 = [];
@@ -18847,7 +19000,7 @@ var afterMerge = Object.freeze({
     const megaScope = { owner: owner ?? "", repo: repo ?? "", prd: prd.number, config, window, targets: targets ?? [], atMerge, listed: listed5.value ?? [], label: BUG_LABEL };
     const mega = await gatherMega(octokit, megaScope);
     const bugs = withMegaBugs(bugsNaming(listed5.value ?? [], { window, names: namesPrd2(prd.number, `${owner}/${repo}`) }), mega?.bugs ?? []);
-    const fixes = await closingFixes(octokit, { owner, repo, base: config.repo.defaultBranch, window, featurePr: pr?.number, bugs, unread: unread2 });
+    const fixes = await closingFixes(octokit, { owner, repo, base: config.repo.defaultBranch, window, featurePr: pr2?.number, bugs, unread: unread2 });
     const checks = await mergeJobs(octokit, { owner, repo, mergeSha, unread: unread2 });
     const churnAtMerge = parseOrThrow(ChurnAtMergeSchema, atMerge?.kinds.churn, "The merge run's churn facts are of an unexpected shape");
     const ranges = (churnAtMerge?.ranges ?? []).map(({ path, from, to }) => ({ path, from, to }));
@@ -18919,9 +19072,9 @@ async function closingFixes(octokit, { owner, repo, base, window, featurePr, bug
   const wanted = new Set(bugs.map((bug) => bug.number));
   const merged = await readOrRefused(() => mergedSince(octokit, { owner, repo, base, since: window.from }));
   if (merged.status) unread2.push({ read: "fixes", status: merged.status });
-  const found = (merged.value ?? []).filter((pull) => pull.number !== featurePr && within2(window, pull.merged_at)).map((pull) => ({ pull, closes: closedBy(`${pull.title ?? ""}
+  const found2 = (merged.value ?? []).filter((pull) => pull.number !== featurePr && within2(window, pull.merged_at)).map((pull) => ({ pull, closes: closedBy(`${pull.title ?? ""}
 ${pull.body ?? ""}`, `${owner}/${repo}`).filter((n) => wanted.has(n)) })).filter(({ closes: closes3 }) => closes3.length > 0).sort((a, b) => a.pull.merged_at.localeCompare(b.pull.merged_at) || a.pull.number - b.pull.number);
-  for (const { pull, closes: closes3 } of found) {
+  for (const { pull, closes: closes3 } of found2) {
     const files = await readOrRefused(() => listFiles(octokit, { owner, repo, number: pull.number }));
     if (files.status) unread2.push({ read: "files", pr: pull.number, status: files.status });
     fixes.push({ number: pull.number, url: pull.html_url, mergedAt: pull.merged_at, closes: closes3, files: files.value });
@@ -18934,7 +19087,7 @@ function bugFacts(bug, { records, fixes }) {
   const facts = {
     number: bug.number,
     url: bug.url,
-    daysAfterMerge: Math.floor((Date.parse(bug.createdAt) - Date.parse(window.from)) / DAY_MS4),
+    daysAfterMerge: Math.floor((Date.parse(bug.createdAt) - Date.parse(window.from)) / DAY_MS5),
     closed: within2(window, bug.closedAt),
     fixes: own.map((fix) => fix.number),
     linked: own.flatMap((fix) => linksOf(fix, ranges))
@@ -19028,11 +19181,11 @@ function overlaps([oldStart, oldCount], { from, to }) {
 }
 function namesPrd2(prd, slug) {
   const pattern2 = new RegExp(`(?:^|[^\\w&/.-]|${escape3(slug)})#${prd}(?!\\d)`, "i");
-  return (text20) => pattern2.test(text20);
+  return (text21) => pattern2.test(text21);
 }
-function closedBy(text20, slug) {
+function closedBy(text21, slug) {
   const numbers2 = [];
-  for (const match of text20.matchAll(CLOSING)) {
+  for (const match of text21.matchAll(CLOSING)) {
     const [, urlRepo, urlNumber, refRepo, refNumber, number] = match;
     const repo = urlRepo ?? refRepo;
     if (repo && repo.toLowerCase() !== slug.toLowerCase()) continue;
@@ -19069,9 +19222,9 @@ async function mergeJobs(octokit, { owner, repo, mergeSha, unread: unread2 }) {
   }
   return { commit: mergeSha, status: null, jobs };
 }
-function daysText(days) {
-  if (days < 1) return "less than a day";
-  return days === 1 ? "1 day" : `${days} days`;
+function daysText(days2) {
+  if (days2 < 1) return "less than a day";
+  return days2 === 1 ? "1 day" : `${days2} days`;
 }
 function plural5(count4, noun) {
   return `${count4} ${noun}${count4 === 1 ? "" : "s"}`;
@@ -19079,8 +19232,8 @@ function plural5(count4, noun) {
 function and(items, last = " and ") {
   return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")}${last}${items.at(-1)}`;
 }
-function escape3(text20) {
-  return text20.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function escape3(text21) {
+  return text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // apps/omni-app/src/retro/kinds/churn-generated.ts
@@ -19184,13 +19337,13 @@ var churn = Object.freeze({
   records: ChurnRecordsSchema.nullable(),
   section: "Churn",
   runs: Object.freeze(["merge"]),
-  async gather(octokit, { owner, repo, mergeSha, pr, pulls }) {
+  async gather(octokit, { owner, repo, mergeSha, pr: pr2, pulls }) {
     const merged = (pulls ?? []).filter((pull) => pull.mergedAt);
     if (merged.length === 0) return null;
     const gitattributes = await readContent2(octokit, { owner, repo, ref: mergeSha, path: ".gitattributes" });
     const final = await unlessMissing(
       [404],
-      async () => (await listPullFiles(octokit, { owner, repo, number: pr.number })).map((file) => ({
+      async () => (await listPullFiles(octokit, { owner, repo, number: pr2.number })).map((file) => ({
         path: file.filename,
         additions: file.additions,
         deletions: file.deletions
@@ -19210,7 +19363,7 @@ var churn = Object.freeze({
     }
     return { gitattributes, final, pulls: read2 };
   },
-  detect(records, { pr, prd, config, pulls }) {
+  detect(records, { pr: pr2, prd, config, pulls }) {
     if (!records) return { facts: null, findings: [] };
     const walked = walk2(records, { sliceOf: sliceReader(config, prd), leftOut: leftOutAs(records.gitattributes ?? null, { delivery: config.paths.delivery }) });
     const final = records.final ? new Map(records.final.map((file) => [file.path, file.additions])) : null;
@@ -19239,7 +19392,7 @@ var churn = Object.freeze({
       unread: walked.unread,
       notCounted: pulls.filter((pull) => !pull.mergedAt).map((pull) => pull.number)
     };
-    const links = linker(pr, walked.commits);
+    const links = linker(pr2, walked.commits);
     const fileFindings = (perFile ?? []).filter((file) => file.churn >= THRESHOLDS.churnFileLines && file.churn * 100 >= THRESHOLDS.churnFilePercent * file.finalAdded).map((file) => {
       const blob = file.finalAdded > 0 ? links.blob(file.path) : null;
       return {
@@ -19366,8 +19519,8 @@ function rewritten({ lines: lines2, commits }) {
     })
   ).sort((a, b) => b.shas.length - a.shas.length || a.path.localeCompare(b.path) || a.from - b.from);
 }
-function linker(pr, commits) {
-  const repoUrl = typeof pr?.url === "string" ? pr.url.replace(/\/pull\/\d+$/, "") : null;
+function linker(pr2, commits) {
+  const repoUrl = typeof pr2?.url === "string" ? pr2.url.replace(/\/pull\/\d+$/, "") : null;
   return {
     commits: (shas) => [...shas].flatMap((sha) => {
       const seen = commits.get(sha);
@@ -19376,7 +19529,7 @@ function linker(pr, commits) {
       label: `${commit.short} (${commit.slice})`,
       url: commit.url ?? (repoUrl ? `${repoUrl}/commit/${commit.sha}` : null)
     })),
-    blob: (path, anchor = "") => repoUrl && pr?.headSha ? `${repoUrl}/blob/${pr.headSha}/${path.split("/").map(encodeURIComponent).join("/")}${anchor}` : null
+    blob: (path, anchor = "") => repoUrl && pr2?.headSha ? `${repoUrl}/blob/${pr2.headSha}/${path.split("/").map(encodeURIComponent).join("/")}${anchor}` : null
   };
 }
 function fileHappened(file, noPatch) {
@@ -19478,16 +19631,16 @@ var COUNT_KEYS = Object.freeze({
   errors: "errors",
   total: "total"
 });
-function cleanLog(text20) {
-  return plainText(text20).replace(/^﻿/, "").split(/\r?\n/).map((line3) => line3.replace(TIMESTAMP, "").replace(ANSI, "")).join("\n");
+function cleanLog(text21) {
+  return plainText(text21).replace(/^﻿/, "").split(/\r?\n/).map((line3) => line3.replace(TIMESTAMP, "").replace(ANSI, "")).join("\n");
 }
-function tailOf(text20, count4) {
-  const lines2 = plainText(text20).split("\n");
+function tailOf(text21, count4) {
+  const lines2 = plainText(text21).split("\n");
   if (lines2.at(-1) === "") lines2.pop();
   return lines2.slice(-count4).join("\n");
 }
-function readTestLog(text20) {
-  const lines2 = cleanLog(text20).split("\n");
+function readTestLog(text21) {
+  const lines2 = cleanLog(text21).split("\n");
   for (const reader of READERS) {
     if (!reader.detects(lines2)) continue;
     const { tests, counts: counts2 } = reader.read(lines2);
@@ -19589,13 +19742,13 @@ function vitestCrosses(lines2) {
   return tests;
 }
 var READERS = Object.freeze([pytest, playwright, jest, vitest]);
-function countsIn(text20) {
+function countsIn(text21) {
   const counts2 = {};
-  for (const [, number, word] of text20.matchAll(/(\d+) ([a-z]+)/g)) {
+  for (const [, number, word] of text21.matchAll(/(\d+) ([a-z]+)/g)) {
     const key = word === void 0 ? void 0 : COUNT_KEYS[word];
     if (key && !(key in counts2)) counts2[key] = Number(number);
   }
-  const total = /\((\d+)\)\s*$/.exec(text20.trim());
+  const total = /\((\d+)\)\s*$/.exec(text21.trim());
   if (total && !("total" in counts2)) counts2.total = Number(total[1]);
   return Object.keys(counts2).length > 0 ? counts2 : null;
 }
@@ -19879,8 +20032,8 @@ function short(sha) {
 function count(n, noun) {
   return `${n} ${n === 1 ? noun : `${noun}s`}`;
 }
-function cell3(text20) {
-  return text20.replaceAll("|", "\\|");
+function cell3(text21) {
+  return text21.replaceAll("|", "\\|");
 }
 function uniqueBy(items, key) {
   const seen = /* @__PURE__ */ new Set();
@@ -19923,11 +20076,11 @@ function settledPath(prd, config) {
 function outboxFolder(prd, config) {
   return `${foldersLayout("", config.paths).dirs.outbox}/${prd.folder.split("/").at(-1)}`;
 }
-function repoLinks(pr) {
-  const base = typeof pr.url === "string" ? pr.url.replace(/\/pull\/\d+$/, "") : null;
+function repoLinks(pr2) {
+  const base = typeof pr2.url === "string" ? pr2.url.replace(/\/pull\/\d+$/, "") : null;
   return {
     pull: (number) => base ? `${base}/pull/${number}` : null,
-    blob: (path) => base && pr.mergeSha ? `${base}/blob/${pr.mergeSha}/${path}` : null,
+    blob: (path) => base && pr2.mergeSha ? `${base}/blob/${pr2.mergeSha}/${path}` : null,
     ref: (reference) => /^#\d+$/.test(reference) ? base ? `${base}/pull/${reference.slice(1)}` : null : reference
   };
 }
@@ -19978,16 +20131,16 @@ function byRank(entries) {
   const order = (rank) => ranks.includes(rank) ? ranks.indexOf(rank) : ranks.length;
   return Object.fromEntries([...counts2].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b)));
 }
-function overrideFacts({ pr, config }) {
+function overrideFacts({ pr: pr2, config }) {
   const label2 = config.labels.outboxGo;
-  const mergedUnder = pr.labels.includes(label2);
+  const mergedUnder = pr2.labels.includes(label2);
   const findings = mergedUnder ? [
     {
-      id: `override:#${pr.number}`,
+      id: `override:#${pr2.number}`,
       kind: "override",
       title: "The feature PR merged under the override label",
-      happened: `Feature PR #${pr.number} merged carrying \`${label2}\`, the label that lets a merge through while the outbox gate is red.`,
-      evidence: withUrls([{ label: `#${pr.number}`, url: pr.url }])
+      happened: `Feature PR #${pr2.number} merged carrying \`${label2}\`, the label that lets a merge through while the outbox gate is red.`,
+      evidence: withUrls([{ label: `#${pr2.number}`, url: pr2.url }])
     }
   ] : [];
   return { facts: { label: label2, mergedUnder }, findings };
@@ -20080,8 +20233,8 @@ function frictionFacts({ subs, read: read2, config }) {
     if (entry.claims > 1) parts.push(`was claimed ${entry.claims} times`);
     const evidence = [
       ...entry.stuck.map((comment) => ({ label: `stuck comment on #${comment.pr}`, url: comment.url })),
-      ...entry.needsFix.map(({ pr }) => ({ label: `#${pr}`, url: urls.get(pr) ?? null })),
-      ...entry.claims > 1 ? entry.prs.map((pr) => ({ label: `#${pr}`, url: urls.get(pr) ?? null })) : []
+      ...entry.needsFix.map(({ pr: pr2 }) => ({ label: `#${pr2}`, url: urls.get(pr2) ?? null })),
+      ...entry.claims > 1 ? entry.prs.map((pr2) => ({ label: `#${pr2}`, url: urls.get(pr2) ?? null })) : []
     ];
     return {
       id: `friction:${entry.slice}`,
@@ -20093,9 +20246,9 @@ function frictionFacts({ subs, read: read2, config }) {
   });
   return { facts: { label: label2, counts: counts2, slices: all }, findings };
 }
-function reviewFacts({ pr, subs, read: read2 }) {
+function reviewFacts({ pr: pr2, subs, read: read2 }) {
   const targets = [
-    { pr: pr.number, slice: null, url: pr.url },
+    { pr: pr2.number, slice: null, url: pr2.url },
     ...mergedSlicePulls(subs).map(({ pull, slice }) => ({ pr: pull.number, slice, url: pull.url }))
   ];
   const counts2 = {
@@ -20295,7 +20448,7 @@ var delivery = Object.freeze({
   records: DeliveryRecordsSchema,
   section: "Decisions",
   runs: Object.freeze(["merge"]),
-  async gather(octokit, { owner, repo, pr, prd, config, pulls }) {
+  async gather(octokit, { owner, repo, pr: pr2, prd, config, pulls }) {
     const subs = slicePulls(pulls, config, prd.topic);
     const merged = new Set(mergedSlicePulls(subs).map(({ pull }) => pull.number));
     const read2 = {};
@@ -20314,7 +20467,7 @@ var delivery = Object.freeze({
       if (files !== void 0) at4(pull.number).files = files;
       Object.assign(at4(pull.number), { stuck, needsFix });
     }
-    for (const number of [pr.number, ...merged]) {
+    for (const number of [pr2.number, ...merged]) {
       const ref = { owner, repo, number };
       const [reviews, threads] = await Promise.all([
         readOrNull2(() => listReviews(octokit, ref)),
@@ -20324,14 +20477,14 @@ var delivery = Object.freeze({
     }
     return { pulls: read2 };
   },
-  detect(records, { pr, prd, config, pulls }) {
+  detect(records, { pr: pr2, prd, config, pulls }) {
     const subs = slicePulls(pulls, config, prd.topic);
     const read2 = records?.pulls ?? {};
-    const decisions = decisionFacts({ prd, config, links: repoLinks(pr) });
-    const override = overrideFacts({ pr, config });
+    const decisions = decisionFacts({ prd, config, links: repoLinks(pr2) });
+    const override = overrideFacts({ pr: pr2, config });
     const territory = territoryFacts({ prd, config, subs, read: read2 });
     const friction = frictionFacts({ subs, read: read2, config });
-    const review = reviewFacts({ pr, subs, read: read2 });
+    const review = reviewFacts({ pr: pr2, subs, read: read2 });
     return {
       facts: {
         decisions: decisions.facts,
@@ -20403,14 +20556,14 @@ var timeline = Object.freeze({
   records: TimelineRecordsSchema,
   section: "Timeline",
   runs: Object.freeze(["merge"]),
-  async gather(octokit, { owner, repo, pr }) {
+  async gather(octokit, { owner, repo, pr: pr2 }) {
     let events;
     try {
       events = await paginate(
         (page) => octokit.request(EVENTS, {
           owner,
           repo,
-          issue_number: pr.number,
+          issue_number: pr2.number,
           per_page: PER_PAGE,
           page
         }).then(({ data }) => parseGitHub(ListSchema, data, EVENTS))
@@ -20423,7 +20576,7 @@ var timeline = Object.freeze({
     const ready = events.map((event) => IssueEventSchema.parse(event)).filter((event) => event.event === "ready_for_review").map((event) => event.created_at);
     return { readyAt: ready.length > 0 ? ready.sort().at(-1) ?? null : null };
   },
-  detect(records, { pr, prd, config, pulls }) {
+  detect(records, { pr: pr2, prd, config, pulls }) {
     const planned = plannedWaves(prd.plan);
     const sliceTemplate = config.branches.slice.replace("{topic}", prd.topic);
     const subs = pulls.map((pull) => ({ pull, slice: sliceOf(pull.headRef, sliceTemplate) })).filter((sub) => sub.slice !== null);
@@ -20444,12 +20597,12 @@ var timeline = Object.freeze({
     const slowFactor = THRESHOLDS.slowSliceFactor;
     const facts = {
       featurePr: {
-        number: pr.number,
-        url: pr.url,
-        openedAt: pr.openedAt,
+        number: pr2.number,
+        url: pr2.url,
+        openedAt: pr2.openedAt,
         readyAt: records?.readyAt ?? null,
-        mergedAt: pr.mergedAt,
-        minutes: minutesBetween(pr.openedAt, pr.mergedAt)
+        mergedAt: pr2.mergedAt,
+        minutes: minutesBetween(pr2.openedAt, pr2.mergedAt)
       },
       slices,
       sliceCount: new Set(slices.map((slice) => slice.slice)).size,
@@ -20534,28 +20687,28 @@ function kindsFor(run, kinds = KINDS) {
 }
 
 // apps/omni-app/src/retro/detect.ts
-function detect({ run, pr, prd, config, pulls, records, kinds = kindsFor(run) }) {
-  const context = { pr, prd, config, pulls };
+function detect({ run, pr: pr2, prd, config, pulls, records, kinds = kindsFor(run) }) {
+  const context = { pr: pr2, prd, config, pulls };
   const facts = {};
-  const found = [];
+  const found2 = [];
   kinds.forEach((kind, kindIndex) => {
     const out = kind.detect(records[kind.id] ?? null, context);
     facts[kind.id] = out.facts ?? null;
-    out.findings.forEach((finding, index) => found.push({ finding: { ...finding, source: kind.id }, kindIndex, index }));
+    out.findings.forEach((finding, index) => found2.push({ finding: { ...finding, source: kind.id }, kindIndex, index }));
   });
   const seen = /* @__PURE__ */ new Set();
-  const findings = found.sort((a, b) => rankOf(a.finding.kind) - rankOf(b.finding.kind) || a.kindIndex - b.kindIndex || a.index - b.index).map(({ finding }) => finding).filter((finding) => !seen.has(finding.id) && seen.add(finding.id)).map((finding, index) => ({ ref: `F${index + 1}`, ...finding }));
+  const findings = found2.sort((a, b) => rankOf(a.finding.kind) - rankOf(b.finding.kind) || a.kindIndex - b.kindIndex || a.index - b.index).map(({ finding }) => finding).filter((finding) => !seen.has(finding.id) && seen.add(finding.id)).map((finding, index) => ({ ref: `F${index + 1}`, ...finding }));
   return {
     run,
     rules: rulesSheet(),
     prd: { number: prd.number, title: prd.title, topic: prd.topic, state: prd.state, folder: prd.folder },
     featurePr: {
-      number: pr.number,
-      title: pr.title,
-      url: pr.url,
-      openedAt: pr.openedAt,
-      mergedAt: pr.mergedAt,
-      mergeSha: pr.mergeSha
+      number: pr2.number,
+      title: pr2.title,
+      url: pr2.url,
+      openedAt: pr2.openedAt,
+      mergedAt: pr2.mergedAt,
+      mergeSha: pr2.mergeSha
     },
     kinds: facts,
     findings
@@ -20578,14 +20731,14 @@ function strip(value) {
     Object.entries(value).filter(([key]) => key !== EXCERPT).map(([key, item]) => [key, strip(item)])
   );
 }
-function excerptsIn(value, found = /* @__PURE__ */ new Map()) {
-  if (Array.isArray(value)) for (const item of value) excerptsIn(item, found);
+function excerptsIn(value, found2 = /* @__PURE__ */ new Map()) {
+  if (Array.isArray(value)) for (const item of value) excerptsIn(item, found2);
   else if (isObject2(value)) {
     const excerpt = value[EXCERPT];
-    if (typeof excerpt === "string" && excerpt !== "") found.set(keyOf(strip(value)), excerpt);
-    for (const item of Object.values(value)) excerptsIn(item, found);
+    if (typeof excerpt === "string" && excerpt !== "") found2.set(keyOf(strip(value)), excerpt);
+    for (const item of Object.values(value)) excerptsIn(item, found2);
   }
-  return found;
+  return found2;
 }
 function putBack(value, excerpts) {
   if (Array.isArray(value)) return value.map((item) => putBack(item, excerpts));
@@ -20611,9 +20764,9 @@ function isObject2(value) {
 var LINE_MAX2 = 240;
 var BOLD_HEAD = /^\*\*(.+?)\*\*\s*/;
 var NOT_PROSE = /^[|`#>]/;
-function firstSentence2(text20) {
-  const end = text20.search(/[.?!]\s/);
-  return end === -1 ? text20 : text20.slice(0, end + 1);
+function firstSentence2(text21) {
+  const end = text21.search(/[.?!]\s/);
+  return end === -1 ? text21 : text21.slice(0, end + 1);
 }
 function lineOf4(item) {
   const flat2 = item.replace(/\s+/g, " ").trim();
@@ -20758,15 +20911,15 @@ function refusal3(value, cap, evidence, { digits = false } = {}) {
   if (!digits && /\d/.test(setAside(value, evidence))) return DROPPED.digit;
   return null;
 }
-function setAside(text20, evidence) {
-  const spans = text20.replace(BACKTICK_SPAN2, (span, inner) => new RegExp("\\p{L}", "u").test(inner) && evidence.holds(inner) ? " " : span);
+function setAside(text21, evidence) {
+  const spans = text21.replace(BACKTICK_SPAN2, (span, inner) => new RegExp("\\p{L}", "u").test(inner) && evidence.holds(inner) ? " " : span);
   return spans.replace(LINK, (link) => evidence.urls.has(link.replace(TRAILING, "")) ? " " : link);
 }
-function linksIn(text20) {
-  return (text20.match(LINK) ?? []).map((link) => link.replace(TRAILING, ""));
+function linksIn(text21) {
+  return (text21.match(LINK) ?? []).map((link) => link.replace(TRAILING, ""));
 }
-function findingIdsIn(text20) {
-  return (text20.match(FINDING_ID) ?? []).map((id) => id.replace(TRAILING, ""));
+function findingIdsIn(text21) {
+  return (text21.match(FINDING_ID) ?? []).map((id) => id.replace(TRAILING, ""));
 }
 function evidenceOf(sheet) {
   const findings = isList(sheet?.findings) ? sheet.findings : [];
@@ -20776,16 +20929,16 @@ function evidenceOf(sheet) {
   for (const finding of findings) {
     for (const item of finding.evidence ?? []) {
       if (typeof item?.url === "string") urls.add(item.url);
-      for (const text20 of [item?.label, item?.url, item?.excerpt]) if (typeof text20 === "string") texts2.push(text20);
+      for (const text21 of [item?.label, item?.url, item?.excerpt]) if (typeof text21 === "string") texts2.push(text21);
     }
   }
-  return { ids, urls, holds: (span) => texts2.some((text20) => text20.includes(span)) };
+  return { ids, urls, holds: (span) => texts2.some((text21) => text21.includes(span)) };
 }
 function isObject3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function escape5(text20) {
-  return text20.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function escape5(text21) {
+  return text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // apps/omni-app/src/retro/issues.ts
@@ -20806,22 +20959,22 @@ async function publishIssues(octokit, { owner, repo, config, sheet, prose, retro
   for (const finding of chosen) {
     const { title, body } = renderIssue({ sheet, finding, prose, retroPath, retroPr, prefix });
     const marker2 = issueMarker(prefix, sheet.prd.number, finding.id);
-    const found = pick(existing.filter((issue) => (issue.body ?? "").includes(marker2)));
-    if (found?.state === "closed") {
-      links[finding.id] = { number: found.number, url: found.html_url, state: "closed" };
+    const found2 = pick(existing.filter((issue) => (issue.body ?? "").includes(marker2)));
+    if (found2?.state === "closed") {
+      links[finding.id] = { number: found2.number, url: found2.html_url, state: "closed" };
       continue;
     }
-    if (found) {
-      if (found.title !== title || found.body !== body) {
+    if (found2) {
+      if (found2.title !== title || found2.body !== body) {
         await octokit.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
           owner,
           repo,
-          issue_number: found.number,
+          issue_number: found2.number,
           title,
           body
         });
       }
-      links[finding.id] = { number: found.number, url: found.html_url, state: "open" };
+      links[finding.id] = { number: found2.number, url: found2.html_url, state: "open" };
       continue;
     }
     const { data: answer } = await octokit.request(NEW_ISSUE, { owner, repo, title, body, labels: [label2] });
@@ -20904,8 +21057,8 @@ function field2(value) {
 var PLAIN = /^[A-Za-z0-9_./][A-Za-z0-9_./~+=%@-]*(?::[A-Za-z0-9_./~+=%@-]+)*$/;
 var RESERVED = /^(?:true|false|yes|no|on|off|null|[-+]?\.?\d|\.inf|\.nan)/i;
 function scalar(value) {
-  const text20 = String(value);
-  return PLAIN.test(text20) && !RESERVED.test(text20) ? text20 : JSON.stringify(text20);
+  const text21 = String(value);
+  return PLAIN.test(text21) && !RESERVED.test(text21) ? text21 : JSON.stringify(text21);
 }
 async function listLabelled(octokit, { owner, repo, label: label2 }) {
   const items = await paginate(
@@ -20948,12 +21101,12 @@ function unsettledLessons(runs) {
 }
 
 // apps/omni-app/src/retro/render.ts
-import { z as z81 } from "zod";
+import { z as z82 } from "zod";
 var keptFacts = (run, id) => run.kinds?.[id];
-var TimelineFactsSchema = z81.object({
-  featurePr: z81.object({ minutes: z81.number().nullish() }).nullish(),
-  sliceCount: z81.number().exactOptional(),
-  waves: z81.object({ merged: z81.number(), planned: z81.number().nullable() })
+var TimelineFactsSchema = z82.object({
+  featurePr: z82.object({ minutes: z82.number().nullish() }).nullish(),
+  sliceCount: z82.number().exactOptional(),
+  waves: z82.object({ merged: z82.number(), planned: z82.number().nullable() })
 }).nullable();
 function mergeRuns(existing, record) {
   let doc = null;
@@ -20962,7 +21115,7 @@ function mergeRuns(existing, record) {
   } catch {
     doc = null;
   }
-  const runs = parseOrThrow(z81.array(RunRecordSchema), RetroDocSchema.parse(doc).runs, "The retro.json on the retro branch keeps a run of an unexpected shape");
+  const runs = parseOrThrow(z82.array(RunRecordSchema), RetroDocSchema.parse(doc).runs, "The retro.json on the retro branch keeps a run of an unexpected shape");
   const same2 = (run) => run.featurePr.number === record.featurePr.number && run.run === record.run;
   const index = runs.findIndex(same2);
   const next = index === -1 ? [...runs, record] : runs.map((run, i) => i === index ? withOutcomes(record, run) : run);
@@ -21040,8 +21193,8 @@ function field3(value) {
   return value;
 }
 function summary(prose, latest) {
-  const text20 = field3(prose?.summary);
-  if (text20) return text20;
+  const text21 = field3(prose?.summary);
+  if (text21) return text21;
   return `Facts only: ${latest.narration?.reason ?? "no prose"}`;
 }
 function titleOf3(finding, prose) {
@@ -21219,15 +21372,15 @@ function minutesBetween2(from, to) {
   const ms2 = Date.parse(to) - Date.parse(from);
   return Number.isFinite(ms2) ? Math.round(ms2 / 6e4) : null;
 }
-function oneLine3(text20) {
-  return text20.replace(/\s+/g, " ").trim() || "no reason given";
+function oneLine3(text21) {
+  return text21.replace(/\s+/g, " ").trim() || "no reason given";
 }
 
 // apps/omni-app/src/retro/publish.ts
 var REF2 = "GET /repos/{owner}/{repo}/git/ref/{ref}";
 var FOLLOW_UP_RUN = "day-14";
 var FOLLOW_UP_SUFFIX = "-day-14";
-async function publishRetro(octokit, { owner, repo, config, prd, pr, record, prose, earlier = [] }) {
+async function publishRetro(octokit, { owner, repo, config, prd, pr: pr2, record, prose, earlier = [] }) {
   const base = config.repo.defaultBranch;
   const { branch, from } = await branchFor(octokit, {
     owner,
@@ -21235,7 +21388,7 @@ async function publishRetro(octokit, { owner, repo, config, prd, pr, record, pro
     base,
     first: config.branches.retro.replaceAll("{topic}", prd.topic),
     run: record.run,
-    mergeSha: pr.mergeSha
+    mergeSha: pr2.mergeSha
   });
   refuseDefault(branch, base);
   const head = await branchHead(octokit, { owner, repo, branch, from, defaultBranch: base });
@@ -21245,7 +21398,7 @@ async function publishRetro(octokit, { owner, repo, config, prd, pr, record, pro
     markdown: await readContent2(octokit, { owner, repo, ref: branch, path: paths.markdown })
   };
   const doc = withRuns(onBranch.json, [...earlier, record]);
-  const out = render({ doc, featurePr: pr.number, prose });
+  const out = render({ doc, featurePr: pr2.number, prose });
   const unchanged = onBranch.markdown === out.markdown && onBranch.json === out.json;
   let commit = head;
   if (!unchanged) {
@@ -21257,25 +21410,25 @@ async function publishRetro(octokit, { owner, repo, config, prd, pr, record, pro
       parent: head,
       message: `${out.title}
 
-The ${record.run} run of #${pr.number}.`,
+The ${record.run} run of #${pr2.number}.`,
       files: [
         { path: paths.markdown, content: out.markdown },
         { path: paths.json, content: out.json }
       ]
     });
   }
-  const found = commit === from ? null : await upsertPull(octokit, { owner, repo, branch, base, head: commit, title: out.title, body: out.prBody });
+  const found2 = commit === from ? null : await upsertPull(octokit, { owner, repo, branch, base, head: commit, title: out.title, body: out.prBody });
   let apply = null;
-  if (found?.open) {
+  if (found2?.open) {
     await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/labels", {
       owner,
       repo,
-      issue_number: found.number,
+      issue_number: found2.number,
       labels: [config.labels.retro]
     });
-    apply = await withApplyLine(octokit, { owner, repo, pull: found.number, doc, featurePr: pr.number, prose });
+    apply = await withApplyLine(octokit, { owner, repo, pull: found2.number, doc, featurePr: pr2.number, prose });
   }
-  const retroPr = found ? { number: found.number, url: found.url, created: found.created } : null;
+  const retroPr = found2 ? { number: found2.number, url: found2.url, created: found2.created } : null;
   return { branch, committed: !unchanged, commit, pr: retroPr, apply };
 }
 async function withApplyLine(octokit, { owner, repo, pull, doc, featurePr, prose }) {
@@ -21297,11 +21450,11 @@ async function branchFor(octokit, { owner, repo, base, first, run, mergeSha }) {
   return { branch: `${first}${FOLLOW_UP_SUFFIX}`, from: parseGitHub(RefSchema2, data, REF2).object.sha };
 }
 function withRuns(existing, records) {
-  let text20 = existing;
+  let text21 = existing;
   let doc = null;
   for (const record of records) {
-    doc = mergeRuns(text20, record);
-    text20 = JSON.stringify(doc);
+    doc = mergeRuns(text21, record);
+    text21 = JSON.stringify(doc);
   }
   return defined(doc, "the retro.json of the records published");
 }
@@ -21335,11 +21488,11 @@ function ranked(findings) {
 }
 
 // apps/omni-app/src/retro/target-comment.ts
-import { z as z82 } from "zod";
+import { z as z83 } from "zod";
 var targetMarker = (prefix) => `<!-- ${prefix}-retro-target -->`;
-var TargetCommentedSchema = z82.union([
-  z82.object({ comments: z82.array(z82.object({ prNumber: PrNumberSchema, commentId: CommentIdSchema, created: z82.boolean() })) }),
-  z82.object({ refused: z82.number() })
+var TargetCommentedSchema = z83.union([
+  z83.object({ comments: z83.array(z83.object({ prNumber: PrNumberSchema, commentId: CommentIdSchema, created: z83.boolean() })) }),
+  z83.object({ refused: z83.number() })
 ]);
 function targetComment({
   prd,
@@ -21365,12 +21518,12 @@ function targetComment({
     ...lines2.length > 0 ? lines2 : ["No finding for this repository."]
   ].join("\n");
 }
-async function commentTargets({ step, octokitFor, id, targets, prefix, ...text20 }) {
+async function commentTargets({ step, octokitFor, id, targets, prefix, ...text21 }) {
   const out = {};
   for (const target2 of targets) {
     if (!target2.read) continue;
     const [owner = "", repo = ""] = target2.repo.split("/");
-    const body = targetComment({ ...text20, repo: target2.repo });
+    const body = targetComment({ ...text21, repo: target2.repo });
     out[target2.name] = await savedStep(
       step,
       id(`comment-target-${target2.name}`),
@@ -21408,14 +21561,14 @@ var verdictMarker2 = (prefix) => `<!-- ${prefix}-retro-verdict -->`;
 var VERDICT_MARKER2 = verdictMarker2(MARKER_PREFIX2);
 var NO_NEW_LESSON = "no new lesson";
 var NOT_JUDGED = "not judged";
-var RetroPayloadSchema = z83.object({
-  installationId: z83.number(),
-  owner: z83.string(),
-  repo: z83.string(),
+var RetroPayloadSchema = z84.object({
+  installationId: z84.number(),
+  owner: z84.string(),
+  repo: z84.string(),
   prNumber: PrNumberSchema,
-  mergeSha: z83.string(),
-  mergedAt: z83.string().nullish(),
-  owed: z83.boolean().optional()
+  mergeSha: z84.string(),
+  mergedAt: z84.string().nullish(),
+  owed: z84.boolean().optional()
 });
 function retroHandler(deps) {
   return async (job, run) => jobResultOf(await retro(deps, job.payload, run?.step ?? memorySteps()));
@@ -21430,11 +21583,11 @@ async function retro({ octokitFor, appOctokit = null, openrouter, fetch: fetch2,
   const github = async () => octokitFor(installationId);
   const qualified = await savedStep(step, "qualify", QualifiedSchema2, async () => qualify(await github(), { owner, repo, prNumber, mergeSha }));
   if (qualified.skip !== null) return { skipped: qualified.skip };
-  const { pr, prd, config } = qualified;
-  const pulls = await savedStep(step, "gather-pulls", PullsIntoSchema, async () => listPullsInto(await github(), { owner, repo, base: pr.headRef }));
+  const { pr: pr2, prd, config } = qualified;
+  const pulls = await savedStep(step, "gather-pulls", PullsIntoSchema, async () => listPullsInto(await github(), { owner, repo, base: pr2.headRef }));
   const targets = await readTargets({ step, appOctokit, octokitFor, planSlug: `${owner}/${repo}`, scope: { config, prd } });
-  const scope = { owner, repo, mergeSha, mergedAt: mergedAt ?? pr.mergedAt, pr, prd, config, pulls, ...targets.length > 0 ? { targets } : {} };
-  const context = { step, github, octokitFor, openrouter, fetch: fetch2, queue, installationId, owner, repo, pr, prd, config, pulls };
+  const scope = { owner, repo, mergeSha, mergedAt: mergedAt ?? pr2.mergedAt, pr: pr2, prd, config, pulls, ...targets.length > 0 ? { targets } : {} };
+  const context = { step, github, octokitFor, openrouter, fetch: fetch2, queue, installationId, owner, repo, pr: pr2, prd, config, pulls };
   const first = await runRetro({ ...context, run: MERGE_RUN, kinds: kindsIn(MERGE_RUN, kinds), scope, owed });
   const result = { prd: prd.number, ...outcome(first) };
   const laterKinds = kindsIn(FOLLOW_UP_RUN2, kinds);
@@ -21467,32 +21620,32 @@ async function runRetro(input) {
   await commentOnTargets(input, id, judged4.whole, result);
   return result;
 }
-async function publishedBefore({ step, github, owner, repo, pr, prd, config }) {
-  const found = await savedStep(step, "published-before", PublishedBeforeSchema, async () => {
+async function publishedBefore({ step, github, owner, repo, pr: pr2, prd, config }) {
+  const found2 = await savedStep(step, "published-before", PublishedBeforeSchema, async () => {
     const octokit = await github();
     const branch = config.branches.retro.replaceAll("{topic}", prd.topic);
     const [pull] = await pullsFrom(octokit, { owner, repo, branch, base: config.repo.defaultBranch });
     const marker2 = verdictMarker2(config.markers.prefix);
-    const comment = (await listComments(octokit, { owner, repo, prNumber: pr.number })).find((one) => one.body.includes(marker2));
+    const comment = (await listComments(octokit, { owner, repo, prNumber: pr2.number })).find((one) => one.body.includes(marker2));
     return {
-      pr: pull ? { branch, commit: pull.head?.sha ?? pr.mergeSha, number: pull.number, url: pull.html_url } : null,
+      pr: pull ? { branch, commit: pull.head?.sha ?? pr2.mergeSha, number: pull.number, url: pull.html_url } : null,
       comment: comment ? { commentId: comment.id } : null
     };
   });
-  return found.pr || found.comment ? found : null;
+  return found2.pr || found2.comment ? found2 : null;
 }
-function keptRun(sheet, { prose, known, verdict, base }, { pr, comment }) {
-  const published = pr ? { branch: pr.branch, committed: false, commit: pr.commit, pr: { number: pr.number, url: pr.url, created: false }, apply: null } : null;
+function keptRun(sheet, { prose, known, verdict, base }, { pr: pr2, comment }) {
+  const published = pr2 ? { branch: pr2.branch, committed: false, commit: pr2.commit, pr: { number: pr2.number, url: pr2.url, created: false }, apply: null } : null;
   return { sheet, prose, known, record: { ...base, issues: {} }, published, comment: comment ? { ...comment, created: false } : null, verdict, queued: null };
 }
-async function commentOnTargets({ step, octokitFor, owner, repo, pr, prd, config, scope, earlier }, id, whole, result) {
+async function commentOnTargets({ step, octokitFor, owner, repo, pr: pr2, prd, config, scope, earlier }, id, whole, result) {
   const retroPr = result.published?.pr ?? earlier?.published?.pr ?? null;
-  const link = retroPr ? { label: `retro PR #${retroPr.number}`, url: retroPr.url } : { label: `the verdict on ${owner}/${repo}#${pr.number}`, url: pr.url };
+  const link = retroPr ? { label: `retro PR #${retroPr.number}`, url: retroPr.url } : { label: `the verdict on ${owner}/${repo}#${pr2.number}`, url: pr2.url };
   const issues = { ...earlier?.record.issues, ...result.record.issues };
   await commentTargets({ step, octokitFor, id, targets: scope.targets ?? [], prefix: config.markers.prefix, prd, link, findings: whole.findings, issues });
 }
 async function factSheet(input, id, folder) {
-  const { step, github, owner, repo, pr, prd, config, pulls, run, kinds, scope, earlier } = input;
+  const { step, github, owner, repo, pr: pr2, prd, config, pulls, run, kinds, scope, earlier } = input;
   const records = {};
   for (const kind of kinds) {
     records[kind.id] = await savedStepInParts(step, id(`gather-${kind.id}`), kind.records.nullable(), async () => await kind.gather(await github(), scope) ?? null);
@@ -21502,7 +21655,7 @@ async function factSheet(input, id, folder) {
   let sheet;
   const made = () => {
     sheet ??= inFolder2(
-      numberedAfter(withTargets(detect({ run, pr, prd, config, pulls, records, kinds }), { planSlug: `${owner}/${repo}`, targets, run, kinds, scope }), before2.length),
+      numberedAfter(withTargets(detect({ run, pr: pr2, prd, config, pulls, records, kinds }), { planSlug: `${owner}/${repo}`, targets, run, kinds, scope }), before2.length),
       folder
     );
     return sheet;
@@ -21539,7 +21692,7 @@ function recordOf2(sheet, prose, narrated, guarded) {
   };
   return { ...sheet, narration, verdict: prose?.verdict ?? null, lessons: lessonsOf(prose) };
 }
-async function commentRun({ step, github, owner, repo, pr, config, earlier }, id, sheet, { prose, known, verdict, base }) {
+async function commentRun({ step, github, owner, repo, pr: pr2, config, earlier }, id, sheet, { prose, known, verdict, base }) {
   const runs = [...earlier ? [earlier.record] : [], base];
   const comment = await savedStep(
     step,
@@ -21548,14 +21701,14 @@ async function commentRun({ step, github, owner, repo, pr, config, earlier }, id
     async () => upsertComment(await github(), {
       owner,
       repo,
-      prNumber: pr.number,
+      prNumber: pr2.number,
       marker: verdictMarker2(config.markers.prefix),
       text: verdictComment({ judged: verdict.judged, reason: verdict.reason, runs, prose })
     })
   );
   return { sheet, prose, known, record: { ...base, issues: {} }, published: null, comment, verdict, queued: null };
 }
-async function publishRun({ step, github, queue, installationId, owner, repo, pr, prd, config, earlier }, id, folder, sheet, { whole, prose, known, verdict, base }) {
+async function publishRun({ step, github, queue, installationId, owner, repo, pr: pr2, prd, config, earlier }, id, folder, sheet, { whole, prose, known, verdict, base }) {
   const retroPath = `${folder}/retro.md`;
   const issueSheet = earlier && !earlier.published ? whole : sheet;
   const issues = await savedStep(
@@ -21569,7 +21722,7 @@ async function publishRun({ step, github, queue, installationId, owner, repo, pr
     step,
     id("publish"),
     PublishedSchema2,
-    async () => publishRetro(await github(), { owner, repo, config, prd: { ...prd, folder }, pr, record, prose, earlier: earlier ? [earlier.record] : [] })
+    async () => publishRetro(await github(), { owner, repo, config, prd: { ...prd, folder }, pr: pr2, record, prose, earlier: earlier ? [earlier.record] : [] })
   );
   const line3 = published.apply ?? null;
   const queued = queue && line3 ? await savedStep(step, id("queue-apply"), QueuedSchema, () => queue({ installationId, repository: `${owner}/${repo}`, line: line3 })) : null;
@@ -21622,10 +21775,10 @@ async function retroFilesAt(octokit, { owner, repo, sha, dir }) {
 function lessonsIn(texts2) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
-  for (const text20 of texts2) {
+  for (const text21 of texts2) {
     let doc = null;
     try {
-      doc = text20 ? JSON.parse(text20) : null;
+      doc = text21 ? JSON.parse(text21) : null;
     } catch {
       doc = null;
     }
@@ -21658,17 +21811,17 @@ function retroFailureHook({ octokitFor }) {
 }
 
 // apps/omni-app/src/checkpoints/store.ts
-import { z as z84 } from "zod";
+import { z as z85 } from "zod";
 var CHECKPOINT_BUCKET = "runner-checkpoints";
-var KeptRowSchema = z84.object({
-  id: z84.string().min(1),
-  job_id: z84.string().min(1),
-  storage_path: z84.string().min(1),
-  created_at: z84.string().min(1),
-  keep_until: z84.string().min(1)
+var KeptRowSchema = z85.object({
+  id: z85.string().min(1),
+  job_id: z85.string().min(1),
+  storage_path: z85.string().min(1),
+  created_at: z85.string().min(1),
+  keep_until: z85.string().min(1)
 });
-var ResumeRowSchema = z84.object({ id: z84.string().min(1), resumes: z84.string().min(1) });
-var StatusRowSchema = z84.object({ id: z84.string().min(1), status: z84.string().min(1) });
+var ResumeRowSchema = z85.object({ id: z85.string().min(1), resumes: z85.string().min(1) });
+var StatusRowSchema = z85.object({ id: z85.string().min(1), status: z85.string().min(1) });
 var OVER = ["done", "failed", "cancelled"];
 var MAX_RESUMES = 2;
 function refused7(error) {
@@ -21715,13 +21868,13 @@ function checkpointStore(connection) {
 }
 
 // apps/omni-app/src/missions/drop.ts
-import { z as z86 } from "zod";
+import { z as z87 } from "zod";
 
 // apps/omni-app/src/missions/keep-up.ts
 import { mkdtempSync as mkdtempSync14, rmSync as rmSync18 } from "node:fs";
 import { tmpdir as tmpdir14 } from "node:os";
 import { join as join73 } from "node:path";
-import { z as z85 } from "zod";
+import { z as z86 } from "zod";
 
 // kit/lib/generated/stale.ts
 function splitGenerated(entries, paths) {
@@ -21731,22 +21884,22 @@ function splitGenerated(entries, paths) {
 
 // apps/omni-app/src/missions/keep-up.ts
 var MAX_COMMITS3 = 100;
-var CompareSchema3 = z85.looseObject({
-  merge_base_commit: z85.looseObject({ sha: z85.string() }),
-  ahead_by: z85.number(),
-  behind_by: z85.number(),
-  commits: z85.array(
-    z85.looseObject({
-      sha: z85.string(),
-      parents: z85.array(z85.looseObject({ sha: z85.string() })),
-      commit: z85.looseObject({ message: z85.string(), author: z85.looseObject({ name: z85.string(), email: z85.string(), date: z85.string() }).nullish() })
+var CompareSchema3 = z86.looseObject({
+  merge_base_commit: z86.looseObject({ sha: z86.string() }),
+  ahead_by: z86.number(),
+  behind_by: z86.number(),
+  commits: z86.array(
+    z86.looseObject({
+      sha: z86.string(),
+      parents: z86.array(z86.looseObject({ sha: z86.string() })),
+      commit: z86.looseObject({ message: z86.string(), author: z86.looseObject({ name: z86.string(), email: z86.string(), date: z86.string() }).nullish() })
     })
   ),
-  files: z85.array(z85.looseObject({ filename: z85.string(), status: z85.string(), sha: z85.string().nullish() })).nullish()
+  files: z86.array(z86.looseObject({ filename: z86.string(), status: z86.string(), sha: z86.string().nullish() })).nullish()
 });
-var CommitSchema3 = z85.looseObject({ tree: z85.looseObject({ sha: z85.string() }), committer: z85.looseObject({ date: z85.string() }).nullish() });
-var MergedSchema = z85.looseObject({ commit: z85.looseObject({ tree: z85.looseObject({ sha: z85.string() }) }) });
-var PullSchema4 = z85.looseObject({ state: z85.string(), base: z85.looseObject({ ref: z85.string() }), head: z85.looseObject({ sha: z85.string() }) });
+var CommitSchema3 = z86.looseObject({ tree: z86.looseObject({ sha: z86.string() }), committer: z86.looseObject({ date: z86.string() }).nullish() });
+var MergedSchema = z86.looseObject({ commit: z86.looseObject({ tree: z86.looseObject({ sha: z86.string() }) }) });
+var PullSchema4 = z86.looseObject({ state: z86.string(), base: z86.looseObject({ ref: z86.string() }), head: z86.looseObject({ sha: z86.string() }) });
 async function generatedAt(octokit, { owner, repo, ref }) {
   const folder = mkdtempSync14(join73(tmpdir14(), "omni-keep-up-"));
   try {
@@ -21909,7 +22062,7 @@ function keptWaits(kept3, branch) {
 var careLine = (prd, branch) => `/omni:pr-care ${String(prd)} --once --base ${branch}`;
 
 // apps/omni-app/src/missions/drop.ts
-var PullSchema5 = z86.looseObject({ number: PrNumberSchema, title: z86.string(), body: z86.string().nullish(), head: z86.looseObject({ ref: z86.string(), sha: z86.string() }) });
+var PullSchema5 = z87.looseObject({ number: PrNumberSchema, title: z87.string(), body: z87.string().nullish(), head: z87.looseObject({ ref: z87.string(), sha: z87.string() }) });
 var MAX_COMMITS4 = 100;
 async function listed(on, { branch, defaultBranch }) {
   const head = await on.head(branch);
@@ -21971,9 +22124,9 @@ function missionDrops({ octokitFor }) {
       try {
         const read2 = await listed(on, { branch, defaultBranch });
         if (typeof read2 === "string") return { ok: false, why: read2 };
-        const found = prds.map((one) => ({ one, index: read2.commits.findIndex(({ pr }) => pr === one.pr) }));
-        const gone = found.filter(({ index }) => index >= 0);
-        const absent = found.filter(({ index }) => index < 0).map(({ one }) => one.prd);
+        const found2 = prds.map((one) => ({ one, index: read2.commits.findIndex(({ pr: pr2 }) => pr2 === one.pr) }));
+        const gone = found2.filter(({ index }) => index >= 0);
+        const absent = found2.filter(({ index }) => index < 0).map(({ one }) => one.prd);
         if (gone.length > 0) {
           const last = await replay2(on, { commits: read2.commits, first: Math.min(...gone.map(({ index }) => index)), removed: new Set(gone.map(({ index }) => index)) });
           if (typeof last !== "string") return { ok: false, why: `${branch} cannot do without ${gone.map(({ one }) => `PRD ${String(one.prd)}`).join(", ")} dropped: "${last.conflict}" conflicts once they are off it; drop the PRD built on them too, and nothing changed` };
@@ -21994,31 +22147,53 @@ function missionDrops({ octokitFor }) {
 import { mkdtempSync as mkdtempSync15, rmSync as rmSync19 } from "node:fs";
 import { tmpdir as tmpdir15 } from "node:os";
 import { join as join74 } from "node:path";
-import { z as z88 } from "zod";
+import { z as z89 } from "zod";
+
+// kit/lib/ultra/landed.ts
+function saysPartOf(body, prd) {
+  const line3 = `Part of ${prd}`;
+  return (body ?? "").split("\n").some((one) => {
+    const trimmed4 = one.trim();
+    return trimmed4 === line3 || trimmed4.startsWith(`${line3} `);
+  });
+}
+var pr = (number) => `#${String(number)}`;
+async function landedIn(prd, reads) {
+  const pulls = await reads.partOf(prd);
+  if (pulls.length === 0) return { landed: false, why: `no merged pull request says Part of ${prd}` };
+  for (const one of pulls) {
+    if (await reads.within(one.merge)) return { landed: true, via: pr(one.number) };
+    for (const onward of await reads.from(one.base)) {
+      if (await reads.within(onward.merge)) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
+    }
+  }
+  const where = pulls.map((one) => `${pr(one.number)} into ${one.base}`).join(", ");
+  return { landed: false, why: `${where}, not in the base yet` };
+}
 
 // kit/lib/review/verdict.ts
-import { z as z87 } from "zod";
+import { z as z88 } from "zod";
 var REVIEW_ROUNDS = 2;
 var MAX_FINDINGS = 5;
 var SEVERITIES = Object.freeze(["blocker", "major", "minor"]);
 var VERDICTS3 = Object.freeze(["pass", "changes"]);
 var ONE_LINE = "one line";
 var MAX_TEXT2 = 500;
-var line = (what) => z87.string({ error: `${what}, as text` }).trim().min(1, `${what}, never empty`).max(MAX_TEXT2, `${what}, at most ${String(MAX_TEXT2)} characters`).refine((text20) => !text20.includes("\n"), `${ONE_LINE}: ${what}`);
-var RepoPathSchema = z87.string({ error: "the file the finding is on, a path from the repository root" }).trim().min(1, "the file the finding is on, never empty").refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), "a path from the repository root, never absolute and never climbing out with ..");
-var FindingSchema5 = z87.strictObject({
+var line = (what) => z88.string({ error: `${what}, as text` }).trim().min(1, `${what}, never empty`).max(MAX_TEXT2, `${what}, at most ${String(MAX_TEXT2)} characters`).refine((text21) => !text21.includes("\n"), `${ONE_LINE}: ${what}`);
+var RepoPathSchema = z88.string({ error: "the file the finding is on, a path from the repository root" }).trim().min(1, "the file the finding is on, never empty").refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), "a path from the repository root, never absolute and never climbing out with ..");
+var FindingSchema5 = z88.strictObject({
   file: RepoPathSchema,
-  line: z87.number({ error: "the line the finding is on, a whole number from 1" }).int("a whole number from 1").positive("a whole number from 1"),
-  severity: z87.enum(SEVERITIES, { error: `one of ${SEVERITIES.join(", ")}` }),
+  line: z88.number({ error: "the line the finding is on, a whole number from 1" }).int("a whole number from 1").positive("a whole number from 1"),
+  severity: z88.enum(SEVERITIES, { error: `one of ${SEVERITIES.join(", ")}` }),
   rule: line("the rule it breaks: a law or rule id, a playbook form and section, or default \u203A <item>"),
   problem: line("what is wrong"),
   fix: line("what would fix it")
 });
-var VerdictSchema5 = z87.strictObject({
-  round: z87.union([z87.literal(1), z87.literal(2)], { error: `the round, 1 to ${String(REVIEW_ROUNDS)}` }),
-  verdict: z87.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
+var VerdictSchema5 = z88.strictObject({
+  round: z88.union([z88.literal(1), z88.literal(2)], { error: `the round, 1 to ${String(REVIEW_ROUNDS)}` }),
+  verdict: z88.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
   summary: line("the summary").optional(),
-  findings: z87.array(FindingSchema5).default([])
+  findings: z88.array(FindingSchema5).default([])
 }).superRefine((verdict, context) => {
   const count4 = verdict.findings.length;
   if (verdict.verdict === "pass" && count4 > 0) {
@@ -22041,7 +22216,8 @@ function readReviewMarker(body) {
 
 // apps/omni-app/src/missions/gate.ts
 var PASSED = "success";
-var UNDECIDED = /* @__PURE__ */ new Set(["neutral", "skipped", "cancelled"]);
+var SKIPS_JUDGING = /* @__PURE__ */ new Set(["neutral", "skipped"]);
+var UNDECIDED = /* @__PURE__ */ new Set(["cancelled"]);
 function runVerdict(run) {
   if (run.status !== "completed") return { name: run.name, state: "not-finished", why: null };
   const conclusion = run.conclusion ?? "none";
@@ -22053,8 +22229,9 @@ function judgedRun(runs) {
   const latestFirst = [...runs].sort((a, b) => b.id - a.id);
   const latest = latestFirst[0];
   if (latest === void 0 || latest.status !== "completed") return latest;
-  return latestFirst.find((run) => run.status === "completed" && run.conclusion !== "skipped") ?? latest;
+  return latestFirst.find((run) => run.status === "completed" && !SKIPS_JUDGING.has(run.conclusion ?? "")) ?? latest;
 }
+var isSkipped = (run) => run.status === "completed" && SKIPS_JUDGING.has(run.conclusion ?? "");
 function statusVerdict(status2) {
   if (status2.state === PASSED) return { name: status2.context, state: "pass", why: null };
   if (status2.state === "pending") return { name: status2.context, state: "not-finished", why: null };
@@ -22065,12 +22242,13 @@ function checksOf2(runs, statuses) {
   for (const run of runs) byName.set(run.name, [...byName.get(run.name) ?? [], run]);
   const judged4 = [...byName.values()].flatMap((named) => {
     const run = judgedRun(named);
-    return run === void 0 ? [] : [runVerdict(run)];
+    return run === void 0 || isSkipped(run) ? [] : [runVerdict(run)];
   });
   return [...judged4, ...statuses.map(statusVerdict)].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
-function checkLacks(checks) {
-  if (checks.length === 0) return ["no check has run on its head"];
+var noCheckWords = (runs) => runs.length === 0 ? "no check has run on its head" : "no check that decides has run on its head";
+function checkLacks(checks, runs) {
+  if (checks.length === 0) return [noCheckWords(runs)];
   return checks.flatMap(({ name, state, why }) => {
     if (state === "fail") return [`${name} failed`];
     if (state === "not-judged") return [`${name} not judged: ${why ?? "it ended without deciding"}`];
@@ -22091,6 +22269,10 @@ function reviewLacks(reviews, head) {
   if (latest.verdict !== "pass") return [`the Reviewer asked for changes in round ${String(latest.round)}`];
   return latest.commit === head ? [] : ["the Reviewer passed an older commit, not its head"];
 }
+function passedOlder(reviews, head) {
+  const latest = latestVerdict(reviews);
+  return latest?.verdict === "pass" && latest.commit !== head;
+}
 var count2 = (n, what) => `${String(n)} ${what} item${n === 1 ? "" : "s"}`;
 function stillOpen(items, answered) {
   if (items.open === void 0 || answered.size === 0) return items.ranks;
@@ -22109,13 +22291,13 @@ function itemLacks(read2, answered) {
   ];
 }
 function judge3(pull, branch, answered = /* @__PURE__ */ new Set()) {
-  const pr = `#${String(pull.number)}`;
-  if (pull.merged) return pull.base === branch ? { decision: "joined" } : { decision: "waits", lacks: [`${pr} was merged into ${pull.base}, not ${branch}`] };
-  if (pull.base !== branch || pull.base === pull.defaultBranch) return { decision: "waits", lacks: [`${pr} targets ${pull.base}, not ${branch}`] };
-  if (pull.state !== "open") return { decision: "waits", lacks: [`${pr} is closed`] };
+  const pr2 = `#${String(pull.number)}`;
+  if (pull.merged) return pull.base === branch ? { decision: "joined" } : { decision: "waits", lacks: [`${pr2} was merged into ${pull.base}, not ${branch}`] };
+  if (pull.base !== branch || pull.base === pull.defaultBranch) return { decision: "waits", lacks: [`${pr2} targets ${pull.base}, not ${branch}`] };
+  if (pull.state !== "open") return { decision: "waits", lacks: [`${pr2} is closed`] };
   const lacks = [
-    ...pull.draft ? [`${pr} is a draft`] : [],
-    ...checkLacks(checksOf2(pull.runs, pull.statuses)),
+    ...pull.draft ? [`${pr2} is a draft`] : [],
+    ...checkLacks(checksOf2(pull.runs, pull.statuses), pull.runs),
     ...reviewLacks(pull.reviews, pull.head),
     ...itemLacks(pull.items, answered)
   ];
@@ -22123,26 +22305,37 @@ function judge3(pull, branch, answered = /* @__PURE__ */ new Set()) {
 }
 
 // apps/omni-app/src/missions/join.ts
-var TargetPullsSchema = z88.array(z88.looseObject({ number: z88.number().int().positive(), body: z88.string().nullish() }));
-var partOf2 = (body, prd) => (body ?? "").split("\n").some((line3) => line3.trim() === `Part of ${prd}`);
-var PullSchema6 = z88.looseObject({
-  html_url: z88.string(),
-  title: z88.string(),
-  state: z88.string(),
-  draft: z88.boolean().nullish(),
-  merged: z88.boolean().nullish(),
-  merged_at: z88.string().nullish(),
-  base: z88.looseObject({ ref: z88.string(), repo: z88.looseObject({ default_branch: z88.string() }) }),
-  head: z88.looseObject({ sha: z88.string(), ref: z88.string().nullish() })
+var TargetPullsSchema = z89.array(z89.looseObject({ number: z89.number().int().positive(), body: z89.string().nullish() }));
+var FoundSchema = z89.looseObject({ items: z89.array(z89.looseObject({ number: z89.number().int().positive() })) });
+var MergedSchema2 = z89.looseObject({
+  number: z89.number().int().positive(),
+  body: z89.string().nullish(),
+  merged_at: z89.string().nullish(),
+  merge_commit_sha: z89.string().nullish(),
+  base: z89.looseObject({ ref: z89.string() }),
+  head: z89.looseObject({ ref: z89.string() })
 });
-var CheckRunsSchema2 = z88.looseObject({
-  check_runs: z88.array(
-    z88.looseObject({ id: z88.number(), name: z88.string(), status: z88.string(), conclusion: z88.string().nullish(), output: z88.looseObject({ title: z88.string().nullish() }).nullish() })
+var mergedOf = (one) => one.merged_at == null || one.merge_commit_sha == null ? null : { number: one.number, base: one.base.ref, head: one.head.ref, merge: one.merge_commit_sha };
+var PullSchema6 = z89.looseObject({
+  html_url: z89.string(),
+  title: z89.string(),
+  state: z89.string(),
+  draft: z89.boolean().nullish(),
+  merged: z89.boolean().nullish(),
+  merged_at: z89.string().nullish(),
+  base: z89.looseObject({ ref: z89.string(), repo: z89.looseObject({ default_branch: z89.string() }) }),
+  head: z89.looseObject({ sha: z89.string(), ref: z89.string().nullish() })
+});
+var CheckRunsSchema2 = z89.looseObject({
+  check_runs: z89.array(
+    z89.looseObject({ id: z89.number(), name: z89.string(), status: z89.string(), conclusion: z89.string().nullish(), output: z89.looseObject({ title: z89.string().nullish() }).nullish() })
   )
 });
-var StatusSchema = z88.looseObject({ statuses: z88.array(z88.looseObject({ context: z88.string(), state: z88.string(), description: z88.string().nullish() })) });
-var ReviewsSchema = z88.array(z88.looseObject({ body: z88.string().nullish(), commit_id: z88.string().nullish() }));
+var StatusSchema = z89.looseObject({ statuses: z89.array(z89.looseObject({ context: z89.string(), state: z89.string(), description: z89.string().nullish() })) });
+var ReviewsSchema = z89.array(z89.looseObject({ body: z89.string().nullish(), commit_id: z89.string().nullish() }));
 var REFUSED2 = /* @__PURE__ */ new Set([405, 409, 422]);
+var CONFLICTS = /merge conflict/i;
+var CommitTimeSchema = z89.looseObject({ commit: z89.looseObject({ committer: z89.looseObject({ date: z89.string().nullish() }).nullish() }) });
 var DefaultBranchMergeError = class extends Error {
   constructor(branch) {
     super(`refusing to merge into ${branch}, the default branch: only a person merges there`);
@@ -22178,7 +22371,7 @@ async function checksAt(octokit, { owner, repo, ref }) {
     statuses: status2.statuses.map((one) => ({ context: one.context, state: one.state, description: one.description ?? null }))
   };
 }
-var lackOf = ({ repo, pr }, lack) => `${repo} #${String(pr)}: ${lack}`;
+var lackOf = ({ repo, pr: pr2 }, lack) => `${repo} #${String(pr2)}: ${lack}`;
 async function joinProduct(joins, {
   installation,
   targets,
@@ -22193,7 +22386,10 @@ async function joinProduct(joins, {
     judged4.push({ target: target2, pull, gate: judge3(pull, branch, answered) });
   }
   const lacks = judged4.flatMap(({ target: target2, gate: gate2 }) => gate2.decision === "waits" ? gate2.lacks.map((lack) => lackOf(target2, lack)) : []);
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks };
+  const waiting2 = judged4.filter(({ gate: gate2 }) => gate2.decision === "waits");
+  const unreviewed = waiting2.some(({ pull }) => reviewLacks(pull.reviews, pull.head).length > 0);
+  const stale = waiting2.some(({ pull }) => passedOlder(pull.reviews, pull.head));
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...unreviewed ? { unreviewed: true } : {}, ...stale ? { stale: true } : {} };
   return mergeAll(joins, installation, judged4);
 }
 async function mergeAll(joins, installation, judged4) {
@@ -22201,23 +22397,51 @@ async function mergeAll(joins, installation, judged4) {
   for (const { target: target2, pull, gate: gate2 } of judged4) {
     const at4 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
     const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
-    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)] };
+    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)], ...merged.conflict === true ? { conflict: target2 } : {} };
     pulls.push({ ...target2, url: pull.url });
   }
   return { joined: true, pulls };
 }
+function landedReads(octokit, { owner, repo, branch }) {
+  const pull = async (number) => mergedOf(MergedSchema2.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: number })).data));
+  return {
+    async partOf(prd) {
+      const q = `repo:${owner}/${repo} is:pr is:merged in:body "Part of ${prd}"`;
+      const found2 = FoundSchema.parse((await octokit.request("GET /search/issues", { q, per_page: PER_PAGE })).data).items;
+      const pulls = await Promise.all(found2.map(async (one) => {
+        const read2 = MergedSchema2.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: one.number })).data);
+        return saysPartOf(read2.body, prd) ? mergedOf(read2) : null;
+      }));
+      return pulls.filter((one) => one !== null);
+    },
+    async from(head) {
+      const listed5 = z89.array(MergedSchema2).parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${head}`, state: "closed", per_page: PER_PAGE })).data);
+      const merged = await Promise.all(listed5.filter((one) => one.merged_at != null).map((one) => pull(one.number)));
+      return merged.filter((one) => one !== null);
+    },
+    async within(sha) {
+      try {
+        const compared = z89.looseObject({ status: z89.string() }).parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${sha}...${branch}`, per_page: 1 })).data);
+        return compared.status === "ahead" || compared.status === "identical";
+      } catch (error) {
+        if (statusOf(error) === 404) return false;
+        throw error;
+      }
+    }
+  };
+}
 function missionJoins({ octokitFor }) {
   return {
-    async read({ installation, repo: slug, prd, pr }) {
+    async read({ installation, repo: slug, prd, pr: pr2 }) {
       const [owner = "", repo = ""] = slug.split("/");
       const octokit = await octokitFor(installation);
-      const pull = PullSchema6.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: pr })).data);
+      const pull = PullSchema6.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: pr2 })).data);
       const ref = pull.head.sha;
       const { runs, statuses } = await checksAt(octokit, { owner, repo, ref });
-      const reviews = await paginate(async (page) => ReviewsSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews", { owner, repo, pull_number: pr, per_page: PER_PAGE, page })).data));
+      const reviews = await paginate(async (page) => ReviewsSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews", { owner, repo, pull_number: pr2, per_page: PER_PAGE, page })).data));
       const merged = pull.merged === true || (pull.merged_at ?? null) !== null;
       return {
-        number: pr,
+        number: pr2,
         url: pull.html_url,
         title: pull.title,
         state: pull.state,
@@ -22245,40 +22469,55 @@ function missionJoins({ octokitFor }) {
         statuses
       };
     },
-    async merge({ installation, repo: slug, pr, head, title, base, defaultBranch }) {
+    async merge({ installation, repo: slug, pr: pr2, head, title, base, defaultBranch }) {
       if (base === defaultBranch) throw new DefaultBranchMergeError(base);
       const [owner = "", repo = ""] = slug.split("/");
       const octokit = await octokitFor(installation);
       try {
-        await octokit.request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge", { owner, repo, pull_number: pr, merge_method: "squash", sha: head, commit_title: `${title} (#${String(pr)})` });
+        await octokit.request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge", { owner, repo, pull_number: pr2, merge_method: "squash", sha: head, commit_title: `${title} (#${String(pr2)})` });
         return { ok: true };
       } catch (error) {
         const status2 = statusOf(error);
-        if (typeof status2 === "number" && REFUSED2.has(status2)) return { ok: false, why: `GitHub refused the merge: ${String(messageOf3(error)).split("\n")[0] ?? ""}` };
+        const message = String(messageOf3(error)).split("\n")[0] ?? "";
+        if (typeof status2 === "number" && REFUSED2.has(status2)) return { ok: false, why: `GitHub refused the merge: ${message}`, ...CONFLICTS.test(message) ? { conflict: true } : {} };
         throw error;
       }
     },
+    async movedAt({ installation, repo: slug, branch }) {
+      const [owner = "", repo = ""] = slug.split("/");
+      const octokit = await octokitFor(installation);
+      const ref = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${branch}` })).data).object.sha;
+      return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
+    },
     async targets({ installation, repos, prd, branch }) {
       const octokit = await octokitFor(installation);
-      const found = [];
+      const found2 = [];
       for (const slug of repos) {
         const [owner = "", repo = ""] = slug.split("/");
         const pulls = await paginate(
           async (page) => TargetPullsSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, base: branch, state: "all", per_page: PER_PAGE, page })).data)
         );
-        for (const one of pulls) if (partOf2(one.body, prd)) found.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
+        for (const one of pulls) if (saysPartOf(one.body, prd)) found2.push({ repo: slug, pr: PrNumberSchema.parse(one.number) });
       }
-      return found;
+      return found2;
+    },
+    async landed({ installation, repos, prd, branch }) {
+      const octokit = await octokitFor(installation);
+      for (const slug of repos) {
+        const [owner = "", repo = ""] = slug.split("/");
+        if ((await landedIn(prd, landedReads(octokit, { owner, repo, branch }))).landed) return true;
+      }
+      return false;
     }
   };
 }
 
 // apps/omni-app/src/missions/job.ts
-import { z as z103 } from "zod";
+import { z as z104 } from "zod";
 
 // apps/omni-app/src/missions/expand.ts
-function rowsOfRoadmap(text20) {
-  const read2 = parseProductRoadmap(text20);
+function rowsOfRoadmap(text21) {
+  const read2 = parseProductRoadmap(text21);
   if (!read2.ok) return { ok: false, why: read2.errors[0] ?? "the roadmap does not read" };
   return { ok: true, rows: read2.roadmap.prds.map(({ id, prd, blockedBy, wave }) => ({ id, prd, blockedBy, wave })) };
 }
@@ -22302,7 +22541,7 @@ var heldWords = (prd, by, branch) => `PRD ${String(prd)} waits for ${by.map((one
 
 // kit/lib/mission/brief.ts
 import { parse as parse4 } from "yaml";
-import { z as z89 } from "zod";
+import { z as z90 } from "zod";
 var DEFAULT_PARALLEL = 2;
 var MISSION_LEVELS = ["with-you", "own-branch", "alone"];
 var DEFAULT_LEVEL = "with-you";
@@ -22320,43 +22559,43 @@ var GOAL_ONLY_PM_REFUSAL = "a goal-only mission needs the PM: ownPrds is 1 to 10
 var DEFAULT_RESUMES = 3;
 var MAX_MISSION_TOKENS = 1e9;
 var FLEET_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-var text18 = (max) => z89.string({ message: "must be text" }).trim().min(1, "is empty").max(max, `is over ${max} characters`);
+var text19 = (max) => z90.string({ message: "must be text" }).trim().min(1, "is empty").max(max, `is over ${max} characters`);
 var distinct = (list2) => new Set(list2).size === list2.length;
-var MeasureSchema = z89.object({ sign: text18(200), read: text18(200), target: text18(200) }, { message: "must be {sign, read, target}" }).strict();
-var ScopeSchema = z89.object(
+var MeasureSchema = z90.object({ sign: text19(200), read: text19(200), target: text19(200) }, { message: "must be {sign, read, target}" }).strict();
+var ScopeSchema = z90.object(
   {
-    prds: z89.array(z89.union([PrdNumberSchema, ProductPrdIdSchema]), { message: "must be a list of PRD numbers or product PRD ids" }).max(50, "holds 50 PRDs at most").refine(distinct, "names a PRD twice").default([]),
-    roadmaps: z89.array(z89.union([IssueNumberSchema, ProductRoadmapIdSchema]), { message: "must be a list of roadmap numbers or product roadmap ids" }).max(10, "holds 10 roadmaps at most").refine(distinct, "names a roadmap twice").default([])
+    prds: z90.array(z90.union([PrdNumberSchema, ProductPrdIdSchema]), { message: "must be a list of PRD numbers or product PRD ids" }).max(50, "holds 50 PRDs at most").refine(distinct, "names a PRD twice").default([]),
+    roadmaps: z90.array(z90.union([IssueNumberSchema, ProductRoadmapIdSchema]), { message: "must be a list of roadmap numbers or product roadmap ids" }).max(10, "holds 10 roadmaps at most").refine(distinct, "names a roadmap twice").default([])
   },
   { message: "must be {prds, roadmaps}" }
 ).strict();
 var REPOSITORY2 = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 var NO_SCOPE = { prds: [], roadmaps: [] };
 var TOKENS_RANGE = `is 1 to ${String(MAX_MISSION_TOKENS)}`;
-var MandateSchema = z89.object(
+var MandateSchema = z90.object(
   {
-    parallel: z89.number({ message: "must be a number" }).int("must be a whole number").min(1, "is 1 to 4").max(4, "is 1 to 4").default(DEFAULT_PARALLEL),
-    level: z89.enum(MISSION_LEVELS, { message: `is one of ${MISSION_LEVELS.join(", ")}` }).default(DEFAULT_LEVEL),
-    hardToRevert: z89.number({ message: "must be a number" }).min(0, "is 0 to 1").max(1, "is 0 to 1").default(DEFAULT_HARD_TO_REVERT),
-    ownPrds: z89.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").optional(),
-    resumes: z89.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").default(DEFAULT_RESUMES),
-    tokens: z89.number({ message: "must be a number" }).int("must be a whole number").min(1, TOKENS_RANGE).max(MAX_MISSION_TOKENS, TOKENS_RANGE).nullish()
+    parallel: z90.number({ message: "must be a number" }).int("must be a whole number").min(1, "is 1 to 4").max(4, "is 1 to 4").default(DEFAULT_PARALLEL),
+    level: z90.enum(MISSION_LEVELS, { message: `is one of ${MISSION_LEVELS.join(", ")}` }).default(DEFAULT_LEVEL),
+    hardToRevert: z90.number({ message: "must be a number" }).min(0, "is 0 to 1").max(1, "is 0 to 1").default(DEFAULT_HARD_TO_REVERT),
+    ownPrds: z90.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").optional(),
+    resumes: z90.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").default(DEFAULT_RESUMES),
+    tokens: z90.number({ message: "must be a number" }).int("must be a whole number").min(1, TOKENS_RANGE).max(MAX_MISSION_TOKENS, TOKENS_RANGE).nullish()
   },
   { message: "must be {parallel, level, hardToRevert, ownPrds, resumes, tokens}" }
 ).strict().transform(({ tokens, ...mandate }) => tokens == null ? mandate : { ...mandate, tokens });
 var DEFAULT_MANDATE = { parallel: DEFAULT_PARALLEL, level: DEFAULT_LEVEL, hardToRevert: DEFAULT_HARD_TO_REVERT, resumes: DEFAULT_RESUMES };
 var REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-var BriefSchema = z89.object({
+var BriefSchema = z90.object({
   mission: IssueNumberSchema,
-  title: text18(200),
-  fleet: text18(40).regex(FLEET_KEY, "is not a fleet's key (lowercase, dashes between words)"),
-  goal: text18(500),
-  measures: z89.array(MeasureSchema, { message: "must be a list" }).max(5, "holds 5 at most").default([]),
-  kind: z89.enum(MISSION_KINDS, { message: `is one of ${MISSION_KINDS.join(", ")}` }).default(DEFAULT_KIND),
+  title: text19(200),
+  fleet: text19(40).regex(FLEET_KEY, "is not a fleet's key (lowercase, dashes between words)"),
+  goal: text19(500),
+  measures: z90.array(MeasureSchema, { message: "must be a list" }).max(5, "holds 5 at most").default([]),
+  kind: z90.enum(MISSION_KINDS, { message: `is one of ${MISSION_KINDS.join(", ")}` }).default(DEFAULT_KIND),
   scope: ScopeSchema.optional(),
-  repositories: z89.array(text18(200).regex(REPOSITORY2, "is not owner/name"), { message: "must be a list of owner/name" }).max(20, "holds 20 repositories at most").refine(distinct, "names a repository twice").optional(),
+  repositories: z90.array(text19(200).regex(REPOSITORY2, "is not owner/name"), { message: "must be a list of owner/name" }).max(20, "holds 20 repositories at most").refine(distinct, "names a repository twice").optional(),
   mandate: MandateSchema.default(DEFAULT_MANDATE),
-  request: text18(36).regex(REQUEST_ID, "must be a uuid").optional()
+  request: text19(36).regex(REQUEST_ID, "must be a uuid").optional()
 }).strict().transform(({ scope, repositories, request, mandate, ...rest }, ctx) => {
   const named = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
   for (const fault of briefFaults(rest.kind, named, mandate)) ctx.addIssue({ code: "custom", ...fault });
@@ -22378,8 +22617,8 @@ import { createHash as createHash6 } from "node:crypto";
 
 // kit/lib/version/version.ts
 var VERSION2 = /^v?(\d+)\.(\d+)\.(\d+)$/;
-function parseVersion(text20) {
-  const match = VERSION2.exec(plainText(text20).trim());
+function parseVersion(text21) {
+  const match = VERSION2.exec(plainText(text21).trim());
   return match ? `${match[1]}.${match[2]}.${match[3]}` : null;
 }
 function compareVersions(a, b) {
@@ -22394,10 +22633,10 @@ function compareVersions(a, b) {
 }
 
 // apps/omni-app/src/missions/store.prd.ts
-import { z as z90 } from "zod";
-var PrdIdSchema = z90.union([
+import { z as z91 } from "zod";
+var PrdIdSchema = z91.union([
   ProductPrdIdSchema,
-  z90.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(PrdNumberSchema)
+  z91.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(PrdNumberSchema)
 ]);
 function prdColumns(prd) {
   if (prd === null) return { prd: null, product_prd: null };
@@ -22408,6 +22647,13 @@ function productRunOfKey(key) {
   const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*)$/.exec(key);
   const prd = ProductPrdIdSchema.safeParse(match?.[1]);
   return match !== null && prd.success ? { prd: prd.data, run: Number(match[2]) } : null;
+}
+function productStepOfKey(key) {
+  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:1|fix:1|review:2)(?::resume:([1-9]|10))?$/.exec(key);
+  const prd = ProductPrdIdSchema.safeParse(match?.[1]);
+  const step = match?.[3];
+  if (match === null || !prd.success || step !== "review:1" && step !== "fix:1" && step !== "review:2") return null;
+  return { prd: prd.data, run: Number(match[2]), step, resume: match[4] === void 0 ? 0 : Number(match[4]) };
 }
 function numberedOf(prd) {
   return prd !== null && isProductPrdId(prd) ? { prd: null, product: prd } : { prd };
@@ -22465,7 +22711,7 @@ var prWords = (url) => {
   return number === void 0 ? null : `#${number}`;
 };
 var resumeWords = (view) => `Resume gives each cause ${String(CAUSE_REPAIRS)} more (${String(leftOf(view))} of ${String(view.budget)} left in this mission)`;
-var bare3 = (text20) => text20.replace(/[.!?]+$/, "");
+var bare3 = (text21) => text21.replace(/[.!?]+$/, "");
 function triedWords(row) {
   const what = prWords(row.fixPr) ?? (row.retro?.class === "flake" ? "retry" : row.retro === null ? "unreadable" : "no fix");
   return `${what} ${row.outcome ?? "running"}`;
@@ -22553,16 +22799,16 @@ function repairNext(view, prd, failedJob, failure2) {
 }
 var repairingWords = ({ number, left, why }) => `repairing (${String(number)} of ${String(CAUSE_REPAIRS)}) \xB7 ${String(left)} left in this mission${why === null ? "" : `: ${why}`}`;
 function judgeFix(pull, branch) {
-  const pr = `#${String(pull.number)}`;
-  if (pull.merged) return pull.base === branch ? { state: "landed" } : { state: "refused", why: `${pr} was merged into ${pull.base}, not ${branch}` };
-  if (pull.base !== branch || pull.base === pull.defaultBranch) return { state: "refused", why: `${pr} targets ${pull.base}, not ${branch}` };
-  if (pull.state !== "open") return { state: "refused", why: `${pr} is closed` };
+  const pr2 = `#${String(pull.number)}`;
+  if (pull.merged) return pull.base === branch ? { state: "landed" } : { state: "refused", why: `${pr2} was merged into ${pull.base}, not ${branch}` };
+  if (pull.base !== branch || pull.base === pull.defaultBranch) return { state: "refused", why: `${pr2} targets ${pull.base}, not ${branch}` };
+  if (pull.state !== "open") return { state: "refused", why: `${pr2} is closed` };
   const checks = checksOf2(pull.runs, pull.statuses);
   const failed3 = checks.filter(({ state }) => state === "fail");
-  if (failed3.length > 0) return { state: "refused", why: `${pr} is red: ${failed3.map(({ name }) => `${name} failed`).join(", ")}` };
+  if (failed3.length > 0) return { state: "refused", why: `${pr2} is red: ${failed3.map(({ name }) => `${name} failed`).join(", ")}` };
   const lacks = [
-    ...pull.draft ? [`${pr} is a draft`] : [],
-    ...checks.length === 0 ? ["no check has run on its head"] : [],
+    ...pull.draft ? [`${pr2} is a draft`] : [],
+    ...checks.length === 0 ? [noCheckWords(pull.runs)] : [],
     ...checks.flatMap(({ name, state }) => state === "not-finished" ? [`${name} not finished`] : state === "not-judged" ? [`${name} not judged`] : [])
   ];
   return lacks.length === 0 ? { state: "merge" } : { state: "waits", lacks };
@@ -22675,8 +22921,8 @@ function picksOf(events) {
 }
 function fixPrOf(attempt3) {
   if (attempt3.status !== "done" || attempt3.outcome !== "pr-opened" || attempt3.prUrl === null) return null;
-  const pr = PrNumberSchema.safeParse(Number(/\/pull\/(\d+)$/.exec(attempt3.prUrl)?.[1]));
-  return pr.success ? { url: attempt3.prUrl, pr: pr.data } : null;
+  const pr2 = PrNumberSchema.safeParse(Number(/\/pull\/(\d+)$/.exec(attempt3.prUrl)?.[1]));
+  return pr2.success ? { url: attempt3.prUrl, pr: pr2.data } : null;
 }
 var NO_FIX = {
   "already-fixed": "its reproduction passed on the branch",
@@ -22742,8 +22988,8 @@ function checkedWords({ verdict }) {
   const round = `Round ${String(verdict.round)} of 2`;
   if (verdict.verdict === "pass") return `pass \xB7 ${round}`;
   const count4 = verdict.bugs.length;
-  const found = verdict.round === 1 ? "found" : "still there";
-  return `${String(count4)} bug${count4 === 1 ? "" : "s"} ${found} \xB7 ${round} \xB7 ${issuesWords(verdict.bugs.map((bug) => bug.issue))}`;
+  const found2 = verdict.round === 1 ? "found" : "still there";
+  return `${String(count4)} bug${count4 === 1 ? "" : "s"} ${found2} \xB7 ${round} \xB7 ${issuesWords(verdict.bugs.map((bug) => bug.issue))}`;
 }
 var linkOf2 = (url) => url !== null && /^https:\/\//.test(url) && url.length <= 500 ? url : null;
 var checkedEvent = (prd, last, posted) => ({
@@ -22877,20 +23123,20 @@ function droppedOf(events) {
 var dropLine = (mission, prd) => `omni mission drop ${String(mission)} ${String(prd)}`;
 
 // kit/lib/committee/vote.ts
-import { z as z91 } from "zod";
+import { z as z92 } from "zod";
 var COMMITTEE_ROLES = Object.freeze(["pm", "architect", "reviewer"]);
-var CommitteeRoleSchema = z91.enum(COMMITTEE_ROLES);
+var CommitteeRoleSchema = z92.enum(COMMITTEE_ROLES);
 var VERDICT_ANSWERS = Object.freeze(["yes", "no", "unsure", "failed", "timeout"]);
 var SENTENCE_MAX2 = 200;
-var VerdictSchema6 = z91.object({
+var VerdictSchema6 = z92.object({
   role: CommitteeRoleSchema,
-  answer: z91.enum(VERDICT_ANSWERS),
-  sentence: z91.string().trim().min(1, "sentence: one sentence, not empty").max(SENTENCE_MAX2, `sentence: ${String(SENTENCE_MAX2)} characters at most`).refine((text20) => !/[\r\n]/.test(text20), "sentence: on one line")
+  answer: z92.enum(VERDICT_ANSWERS),
+  sentence: z92.string().trim().min(1, "sentence: one sentence, not empty").max(SENTENCE_MAX2, `sentence: ${String(SENTENCE_MAX2)} characters at most`).refine((text21) => !/[\r\n]/.test(text21), "sentence: on one line")
 });
 var NAMES2 = { pm: "PM", architect: "Architect", reviewer: "Reviewer" };
 var roleName = (role) => `the ${NAMES2[role]}`;
 var sitting = (author) => COMMITTEE_ROLES.filter((role) => role !== author);
-function whyOf({ role, answer, sentence: sentence2 }) {
+function whyOf2({ role, answer, sentence: sentence2 }) {
   if (answer === "failed") return `${roleName(role)} failed, counted unsure: ${sentence2}`;
   if (answer === "timeout") return `${roleName(role)} timed out, counted unsure: ${sentence2}`;
   return `${roleName(role)} answered ${answer}: ${sentence2}`;
@@ -22901,10 +23147,10 @@ function tally(verdicts, author) {
   if (author !== null && verdicts.some((verdict) => verdict.role === author)) why.push(`${roleName(author)} wrote it and may not vote on it`);
   for (const role of COMMITTEE_ROLES) if (verdicts.filter((verdict) => verdict.role === role).length > 1) why.push(`${roleName(role)} answered twice`);
   const recorded = sitting(author).map((role) => verdicts.find((verdict) => verdict.role === role) ?? { role, answer: "failed", sentence: NO_VERDICT });
-  if (why.length === 0) why.push(...recorded.filter((verdict) => verdict.answer !== "yes").map(whyOf));
+  if (why.length === 0) why.push(...recorded.filter((verdict) => verdict.answer !== "yes").map(whyOf2));
   return { outcome: why.length === 0 ? "carried" : "escalated", why, verdicts: recorded };
 }
-var VotesSchema = z91.object({ verdicts: z91.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1) });
+var VotesSchema = z92.object({ verdicts: z92.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1) });
 
 // kit/lib/committee/escalation.ts
 var listed2 = (ids) => ids.join(", ");
@@ -22942,24 +23188,25 @@ var TO_A_PERSON = "to a person";
 var routes = (facts) => escalations(facts).map((line3) => ({ case: line3, to: line3 === PHASE0_PR ? TO_A_PERSON : TO_THE_MEMBERS }));
 
 // kit/lib/committee/record.ts
-import { z as z92 } from "zod";
+import { z as z93 } from "zod";
 var COMMITTEE_LINE = "omni committee: ";
 var REASONS_MAX = 10;
 var REASON_MAX = 300;
-var ReadFileSchema = z92.object({ kind: z92.string().regex(/^[a-z][a-z-]*$/).max(40), sha256: z92.string().regex(/^[0-9a-f]{64}$/) });
+var ReadFileSchema = z93.object({ kind: z93.string().regex(/^[a-z][a-z-]*$/).max(40), sha256: z93.string().regex(/^[0-9a-f]{64}$/) });
 var RECORD2 = {
-  v: z92.literal(1),
+  v: z93.literal(1),
   prd: PrdNumberSchema,
   author: CommitteeRoleSchema.nullable(),
-  read: z92.array(ReadFileSchema).max(10),
-  escalations: z92.array(z92.string().min(1).max(REASON_MAX)).max(REASONS_MAX),
-  verdicts: z92.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1),
+  read: z93.array(ReadFileSchema).max(10),
+  escalations: z93.array(z93.string().min(1).max(REASON_MAX)).max(REASONS_MAX),
+  verdicts: z93.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1),
   /** `deferred` (PRD omni-loop-21 s2): an item the vote did not carry, settled meanwhile with option A, open for a person at landing. */
-  outcome: z92.enum(["carried", "deferred", "escalated"])
+  outcome: z93.enum(["carried", "deferred", "escalated"])
 };
-var CommitteeRecordSchema = z92.discriminatedUnion("kind", [
-  z92.object({ ...RECORD2, kind: z92.literal("approve") }),
-  z92.object({ ...RECORD2, kind: z92.literal("answer"), item: OutboxItemIdSchema, option: z92.string().regex(/^[A-Z]$/) })
+var CommitteeRecordSchema = z93.discriminatedUnion("kind", [
+  z93.object({ ...RECORD2, kind: z93.literal("approve") }),
+  // An answer names a repository PRD by its number, or a product PRD by its id (bug #3363): an approval, a number only.
+  z93.object({ ...RECORD2, prd: z93.union([PrdNumberSchema, ProductPrdIdSchema]), kind: z93.literal("answer"), item: OutboxItemIdSchema, option: z93.string().regex(/^[A-Z]$/) })
 ]);
 var STAMP2 = /^\d{2}:\d{2}:\d{2} /;
 function* recordsOf(log2) {
@@ -23033,29 +23280,29 @@ function routedOf(escalations2) {
   };
 }
 function recordedOf(prd, one, log2, author = null) {
-  const found = one.attempt.status === "done" && log2 !== null ? committeeOf(log2, prd) : null;
-  if (found === null) {
+  const found2 = one.attempt.status === "done" && log2 !== null ? committeeOf(log2, prd) : null;
+  if (found2 === null) {
     const vote2 = noRecord(one.attempt);
     return { record: { author: null, read: [], verdicts: vote2.verdicts }, decision: { outcome: "escalated", why: vote2.why } };
   }
-  const { person, listed: listed5 } = routedOf(found.escalations);
-  const vote = person.length > 0 ? { outcome: "escalated", why: person, verdicts: found.verdicts } : tally(found.verdicts, author ?? found.author);
+  const { person, listed: listed5 } = routedOf(found2.escalations);
+  const vote = person.length > 0 ? { outcome: "escalated", why: person, verdicts: found2.verdicts } : tally(found2.verdicts, author ?? found2.author);
   const why = vote.outcome === "carried" ? [] : person.length > 0 ? vote.why : [...listed5, ...vote.why];
-  return { record: { author: author ?? found.author, read: found.read, verdicts: vote.verdicts }, decision: { outcome: vote.outcome, why } };
+  return { record: { author: author ?? found2.author, read: found2.read, verdicts: vote.verdicts }, decision: { outcome: vote.outcome, why } };
 }
 var BUILT2 = "A";
 var allYes = (verdicts) => `every member who sat answered yes: ${verdictWords(verdicts) ?? "none sat"}`;
 function itemDecisionOf(prd, one, log2) {
-  const found = itemAnswerOf(prd, one, log2);
-  if (found === null) {
+  const found2 = itemAnswerOf(prd, one, log2);
+  if (found2 === null) {
     const none = unanswered(one.attempt);
     return { verdicts: none.verdicts, decision: { ...none.decision, option: null } };
   }
-  const vote = tally(found.verdicts, found.author);
-  const { person, listed: listed5 } = routedOf(found.escalations);
+  const vote = tally(found2.verdicts, found2.author);
+  const { person, listed: listed5 } = routedOf(found2.escalations);
   if (person.length > 0) return { verdicts: vote.verdicts, decision: { outcome: "escalated", why: person, option: null } };
-  if (found.option !== BUILT2) {
-    const why = `it was answered with option ${found.option}: the fleet settles an item with option ${BUILT2}, as built, only`;
+  if (found2.option !== BUILT2) {
+    const why = `it was answered with option ${found2.option}: the fleet settles an item with option ${BUILT2}, as built, only`;
     return { verdicts: vote.verdicts, decision: { outcome: "escalated", why: [why], option: null } };
   }
   if (vote.outcome === "carried") return { verdicts: vote.verdicts, decision: { outcome: "carried", why: listed5.length > 0 ? listed5 : [allYes(vote.verdicts)], option: null } };
@@ -23065,13 +23312,19 @@ function itemDecisionOf(prd, one, log2) {
 // apps/omni-app/src/missions/answers.ts
 var BUILT3 = "A";
 var DEFAULT_BOUND = 0.6;
-var LINE2 = /^\/omni:committee ([1-9][0-9]*) --item ([a-z0-9-]+)(?: --bound [0-9.]+)?$/;
+var LINE2 = /^\/omni:committee (\S+) --item ([a-z0-9-]+)(?: --bound [0-9.]+)?$/;
 var askLine = (prd, item, bound) => `/omni:committee ${String(prd)} --item ${item} --bound ${String(bound)}`;
 var askPrefix = (prd, item) => `/omni:committee ${String(prd)} --item ${item}`;
+function linePrd(named) {
+  const number = /^[1-9][0-9]*$/.test(named) ? PrdNumberSchema.safeParse(Number(named)) : null;
+  if (number?.success === true) return number.data;
+  const product = ProductPrdIdSchema.safeParse(named);
+  return product.success ? product.data : null;
+}
 function itemOfLine(line3) {
   const match = LINE2.exec(line3);
-  const prd = PrdNumberSchema.safeParse(Number(match?.[1]));
-  return match && prd.success ? { prd: prd.data, item: match[2] ?? "" } : null;
+  const prd = match === null ? null : linePrd(match[1] ?? "");
+  return match !== null && prd !== null ? { prd, item: match[2] ?? "" } : null;
 }
 var DECISION_KINDS = /* @__PURE__ */ new Set(["decided", "deferred", "escalated"]);
 function decisionOfKind(kind) {
@@ -23099,7 +23352,7 @@ function answersNext(open, committees) {
 }
 var itemsOpen = (open) => open.some(({ rank }) => rank === null || rank === "high" || rank === "human-action");
 var SENTENCE_MAX3 = 300;
-var cut2 = (text20) => text20.length <= SENTENCE_MAX3 ? text20 : `${text20.slice(0, SENTENCE_MAX3 - 1)}\u2026`;
+var cut2 = (text21) => text21.length <= SENTENCE_MAX3 ? text21 : `${text21.slice(0, SENTENCE_MAX3 - 1)}\u2026`;
 function answerEvents(committees, where) {
   return committees.flatMap((one) => {
     const n = `PRD ${String(one.prd)}`;
@@ -23119,7 +23372,7 @@ function decidedWords(item, n, decision) {
 }
 
 // kit/lib/virtual-fleet/pm.ts
-import { z as z93 } from "zod";
+import { z as z94 } from "zod";
 
 // kit/lib/runner/line.ts
 var RUNNABLE_SKILLS = Object.freeze([
@@ -23162,16 +23415,16 @@ var PRD_SKILLS = Object.freeze(["yolo", "yolo-fix", "pr-care", "do-work", "wave"
 var OWN_PRDS_MAX = 10;
 var TITLE_MAX2 = 120;
 var UNWRITTEN_MAX = 20;
-var PmSkillSchema = z93.enum(["brainstorm", "roadmap", "mega-brainstorm", "mega-roadmap"]);
+var PmSkillSchema = z94.enum(["brainstorm", "roadmap", "mega-brainstorm", "mega-roadmap"]);
 var PM_LINE = "omni pm: ";
-var PmRecordSchema = z93.object({
-  v: z93.literal(1),
-  mission: z93.number().int().positive(),
+var PmRecordSchema = z94.object({
+  v: z94.literal(1),
+  mission: z94.number().int().positive(),
   skill: PmSkillSchema,
-  cap: z93.number().int().min(1).max(OWN_PRDS_MAX),
+  cap: z94.number().int().min(1).max(OWN_PRDS_MAX),
   /** One kind per record: the PRD numbers of a repository, or the ids of a product's PRDs (PRD omni-loop-26). */
-  prds: z93.union([z93.array(PrdNumberSchema).max(OWN_PRDS_MAX), z93.array(ProductPrdIdSchema).max(OWN_PRDS_MAX)]),
-  unwritten: z93.array(z93.string().trim().min(1).max(TITLE_MAX2).refine((text20) => !/[\r\n]/.test(text20))).max(UNWRITTEN_MAX)
+  prds: z94.union([z94.array(PrdNumberSchema).max(OWN_PRDS_MAX), z94.array(ProductPrdIdSchema).max(OWN_PRDS_MAX)]),
+  unwritten: z94.array(z94.string().trim().min(1).max(TITLE_MAX2).refine((text21) => !/[\r\n]/.test(text21))).max(UNWRITTEN_MAX)
 });
 function mixedOf(prds) {
   if (!Array.isArray(prds) || prds.length === 0) return void 0;
@@ -23224,11 +23477,11 @@ function lastRecordOf(log2, prefix, schema, match) {
   }
   return null;
 }
-var ReadPmRecordSchema = z93.unknown().transform((json2, context) => {
+var ReadPmRecordSchema = z94.unknown().transform((json2, context) => {
   const read2 = readPmRecord(json2);
   if (read2.ok) return read2.record;
   context.addIssue({ code: "custom", message: read2.reason });
-  return z93.NEVER;
+  return z94.NEVER;
 });
 function pmRecordOf(log2, mission) {
   return lastRecordOf(log2, PM_LINE, ReadPmRecordSchema, (record) => record.mission === mission);
@@ -23276,6 +23529,89 @@ function idOf(value) {
   }
 }
 
+// apps/omni-app/src/missions/held.ts
+var STAMP4 = /^\d{2}:\d{2}:\d{2} /;
+var HELD = /^held: PRD (\S+) (?:is blocked by|waits on|waits for) (.+)$/i;
+var sibling = (prd, seq) => parseProductPrdId(`${productPrdParts(prd).key}-${String(seq)}`);
+function siblingsIn(text21, prd) {
+  const { key } = productPrdParts(prd);
+  const named = [...text21.matchAll(/(?<![\w-])([a-z][a-z0-9-]*)-([1-9]\d{0,9})(?![\w-])/g)].flatMap((match) => match[1] === key ? [sibling(prd, Number(match[2]))] : []);
+  return [...new Set(named)].filter((one) => one !== prd);
+}
+function heldOnOf(log2, prd) {
+  const lines2 = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").replaceAll("**", "").trim());
+  for (const line3 of lines2.reverse()) {
+    const match = HELD.exec(line3);
+    if (match?.[1]?.replace(/[.:,]$/, "") !== prd) continue;
+    return siblingsIn((match[2] ?? "").split(" \xB7 ")[0] ?? "", prd);
+  }
+  return [];
+}
+function endedOf(attempt3, log2, prd) {
+  if (endsOn(log2, "/omni:mega-pr-care", prd)) return { ...attempt3, outcome: "ready" };
+  const heldOn = heldOnOf(log2, prd);
+  const red = gateRedOf(log2, prd);
+  return { ...attempt3, ...heldOn.length === 0 ? {} : { heldOn }, ...red ? { gateRed: true } : {} };
+}
+var KIT_REFUSED = "kit-refused";
+var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
+var RUNNER_PR = /^PR: https?:\/\/\S+$/;
+function lastWords(log2) {
+  const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
+  return last.replace(STAMP4, "").replaceAll("`", "").trim().split(/\s+/);
+}
+function endsOn(log2, command, prd) {
+  const words = lastWords(log2);
+  return words[0] === command && words[1] === prd;
+}
+function stepEndedOf(attempt3, log2, prd) {
+  const words = lastWords(log2);
+  if (words[0] === "review:" && words[1] === "omni") return { ...attempt3, outcome: KIT_REFUSED };
+  if (words[1] !== prd) return attempt3;
+  if (words[0] === "/omni:mega-pr-care") return { ...attempt3, outcome: "ready" };
+  if (words[0] === "/omni:review") return { ...attempt3, outcome: "review" };
+  return words[0] === "/omni:ultra-yolo-fix" && words.includes("--for-review") ? { ...attempt3, outcome: "changes" } : attempt3;
+}
+var gateRedOf = (log2, prd) => endsOn(log2, "/omni:ultra-yolo-fix", prd);
+function specBlockersOf(spec, prd) {
+  const block = spec === null ? null : /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(spec);
+  if (block === null) return [];
+  const raw = parseFrontMatterLines(block[1] ?? "").data["blocked-by"];
+  const read2 = raw === void 0 ? null : SpecFrontMatterSchema.shape["blocked-by"].safeParse(raw);
+  if (read2?.success !== true || read2.data === "none") return [];
+  return [...new Set(read2.data.map((seq) => sibling(prd, seq)))].filter((one) => one !== prd);
+}
+function sentEarly(runs, events, { blockers, scope, done }) {
+  const at4 = (kind, match) => events.findIndex((event) => event.kind === kind && match(event));
+  const early = /* @__PURE__ */ new Set();
+  for (const one of runs) {
+    const sent = at4("dispatched", (event) => event.job === one.job);
+    if (sent < 0) continue;
+    const waits = [...blockers.get(one.prd) ?? [], ...one.attempts.at(-1)?.heldOn ?? []].filter((prd) => prd !== one.prd && scope.has(prd));
+    const joinedAt = (prd) => at4("prd-joined", (event) => (event.product ?? event.prd) === prd);
+    if (waits.some((prd) => done.has(prd) ? joinedAt(prd) > sent : true)) early.add(one.job);
+  }
+  return early;
+}
+var endedReady = (one) => {
+  const last = one.attempts.at(-1);
+  return last?.status === "done" && last.outcome === "ready";
+};
+function fromReady(runs) {
+  const first = /* @__PURE__ */ new Map();
+  for (const one of runs.filter(endedReady)) first.set(one.prd, Math.min(first.get(one.prd) ?? one.run, one.run));
+  return runs.filter((one) => one.run >= (first.get(one.prd) ?? Number.POSITIVE_INFINITY)).map((one) => one.job);
+}
+function heldBuildsOf(runs, events, at4) {
+  const early = sentEarly(runs, events, at4);
+  const named = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
+  return { early, held: /* @__PURE__ */ new Set([...early, ...named, ...fromReady(runs)]) };
+}
+function withoutHeld(view, held2) {
+  if (held2.size === 0) return view;
+  return { ...view, rows: view.rows.filter((row) => !held2.has(row.failedJob)) };
+}
+
 // apps/omni-app/src/missions/supervisor.ts
 var OFFLINE_MS = 9e4;
 var FRESH_MS = 12e4;
@@ -23302,7 +23638,7 @@ var LAST_RUN = 2;
 var ROUNDS = 2;
 var KEY4 = /^mission:([0-9a-f-]{36}):prd:([1-9][0-9]*):run:([1-9][0-9]*)(?::(review:[12]|fix:1|qa:[12]|qa-fix:1:[1-5]))?$/;
 var missionKey = (mission, prd, run, step = "build") => `mission:${mission}:${prdKeyPart(prd)}:run:${String(run)}${step === "build" ? "" : `:${step}`}`;
-var isStep = (text20) => STEPS.some((step) => step === text20);
+var isStep = (text21) => STEPS.some((step) => step === text21);
 function runOfKey(key) {
   const match = KEY4.exec(key);
   const prd = PrdNumberSchema.safeParse(Number(match?.[2]));
@@ -23361,8 +23697,8 @@ function postedOf(log2) {
 var reviewUrl = (url) => url !== void 0 && REVIEW_URL.test(url) ? url : null;
 function prOfUrl(url) {
   const number = /\/pull\/(\d+)/.exec(url ?? "")?.[1];
-  const pr = PrNumberSchema.safeParse(Number(number));
-  return number !== void 0 && pr.success ? pr.data : null;
+  const pr2 = PrNumberSchema.safeParse(Number(number));
+  return number !== void 0 && pr2.success ? pr2.data : null;
 }
 var approvalOf = (latest) => latest === null ? "none" : latest.overturned === true ? "overturned" : latest.voided ? "voided" : "standing";
 function stageOf(stages) {
@@ -23517,7 +23853,7 @@ function answering(fact, latest, around) {
     if (latest.run >= LAST_RUN) return { state: "waits", on: "answer", why: "its questions are answered, and its run was sent again once already" };
     return gate(fact, latest.run + 1, latest.step, around);
   }
-  const next = answersNext(open, around.view.answers?.committees ?? []);
+  const next = answersNext(open, (around.view.answers?.committees ?? []).filter((one) => one.prd === fact.prd));
   if (next.send.length > 0 || next.deciding) return { state: "answering", send: next.send };
   return { state: "waits", on: "answer", why: next.person.length > 0 ? next.person.join("; ") : null };
 }
@@ -23557,8 +23893,8 @@ function featurePrOf(runs, prd) {
   const ordered = runs.filter((one) => one.prd === prd && !isFixStep(one.step)).sort((a, b) => after(a, b) ? -1 : after(b, a) ? 1 : 0);
   for (const one of ordered) {
     for (const attempt3 of [...one.attempts].reverse()) {
-      const pr = isQaStep(one.step) ? attempt3.checked?.pr ?? null : prOfUrl(attempt3.prUrl) ?? prOfUrl(attempt3.posted?.url ?? null);
-      if (pr !== null) return pr;
+      const pr2 = isQaStep(one.step) ? attempt3.checked?.pr ?? null : prOfUrl(attempt3.prUrl) ?? prOfUrl(attempt3.posted?.url ?? null);
+      if (pr2 !== null) return pr2;
     }
   }
   return null;
@@ -23617,16 +23953,16 @@ function limitWords(wait2) {
 }
 var CARRY_ON = "Take it to ready by hand and the mission carries on.";
 function fitted(parts, glue, max = WORDS_MAX) {
-  let text20 = "";
+  let text21 = "";
   for (const [n, part] of parts.entries()) {
-    const longer = text20 === "" ? part : `${text20}${glue}${part}`;
+    const longer = text21 === "" ? part : `${text21}${glue}${part}`;
     const room = n === parts.length - 1 ? max : max - 1;
-    if (longer.length > room) return `${(text20 || part.slice(0, max - 1)).slice(0, max - 1)}\u2026`;
-    text20 = longer;
+    if (longer.length > room) return `${(text21 || part.slice(0, max - 1)).slice(0, max - 1)}\u2026`;
+    text21 = longer;
   }
-  return text20;
+  return text21;
 }
-var cut3 = (text20, max = WORDS_MAX) => text20.length <= max ? text20 : `${text20.slice(0, max - 1)}\u2026`;
+var cut3 = (text21, max = WORDS_MAX) => text21.length <= max ? text21 : `${text21.slice(0, max - 1)}\u2026`;
 function waitsOf(facts, states, branch) {
   const parts = facts.flatMap((fact) => {
     const state = states.get(fact.prd);
@@ -23791,21 +24127,21 @@ function prdEvents(facts, states) {
     ];
   });
 }
-var joinEvents = (joins, branch) => joins.map(({ prd, pr, url }) => ({
+var joinEvents = (joins, branch) => joins.map(({ prd, pr: pr2, url }) => ({
   kind: "prd-joined",
   role: "supervisor",
   prd,
   job: null,
   link: linkOf3(url),
-  sentence: `PRD ${String(prd)} joined ${branch ?? "the mission branch"}: #${String(pr)} squash-merged.`
+  sentence: `PRD ${String(prd)} joined ${branch ?? "the mission branch"}: #${String(pr2)} squash-merged.`
 }));
-var landEvents = (landings) => landings.map(({ prd, pr, url }) => ({
+var landEvents = (landings) => landings.map(({ prd, pr: pr2, url }) => ({
   kind: "prd-merged",
   role: "supervisor",
   prd,
   job: null,
   link: linkOf3(url),
-  sentence: `PRD ${String(prd)} landed on the default branch with #${String(pr)}: shipped.`
+  sentence: `PRD ${String(prd)} landed on the default branch with #${String(pr2)}: shipped.`
 }));
 function committeeEvents(committees, where) {
   return committees.flatMap((one) => {
@@ -23901,7 +24237,7 @@ function productEnded(fact, runs, last, { resumes, repairs }) {
   if (again3 !== null || end === "failed") return productRepaired(fact.prd, latest, last, again3 ?? endedWhy(end, last), repairs);
   return byHand(fact.prd, endedWhy(end, last));
 }
-function heldBuild(fact, latest, last, { done, scope, early }) {
+function heldBuild(fact, own, latest, last, { done, scope, early, landed }) {
   const end = endOf(last);
   if (end === "ready") return null;
   const inScope = (prd) => scope === void 0 || scope.has(prd);
@@ -23909,34 +24245,94 @@ function heldBuild(fact, latest, last, { done, scope, early }) {
   const by = [.../* @__PURE__ */ new Set([...fact.blockers, ...named])].filter((one) => one !== fact.prd && inScope(one) && !done.has(one));
   if (by.length > 0) return { state: "blocked", by };
   if (early.has(latest.job)) return end === "failed" ? null : { state: "startable", run: latest.run + 1 };
-  const outside = named.filter((one) => !inScope(one) && !done.has(one));
+  return heldOutside(fact, own, latest, end, named.filter((one) => !inScope(one) && !done.has(one)), landed);
+}
+function heldOutside(fact, own, latest, end, outside, landed) {
   if (outside.length === 0) return null;
-  const names = outside.map((one) => `PRD ${String(one)}`).join(", ");
+  const off = outside.filter((one) => !landed.has(one));
+  if (off.length === 0) return heldOnLanded(own, landed) > 1 || end === "failed" ? null : { state: "startable", run: latest.run + 1 };
+  const names = off.map((one) => `PRD ${String(one)}`).join(", ");
   return { state: "waits", why: `PRD ${fact.prd}: its build waits on ${names}, outside the mission's scope and not on its branch: merge it, or add it to the scope` };
 }
-function redGate(fact, latest, last) {
+var heldOnLanded = (own, landed) => own.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).some((prd) => landed.has(prd))).length;
+function redGate(fact, own, latest, last, { alone, asks }) {
   if (last.gateRed !== true || endOf(last) === "ready") return null;
   const items = fact.items;
   if (items !== void 0 && "notRead" in items) return { state: "waits", why: `PRD ${fact.prd}: its gate is red, and its items do not read: ${items.notRead}` };
-  const open = (items?.open ?? []).filter(({ rank }) => rank === null || rank === "high" || rank === "human-action");
-  if (open.length === 0) return { state: "startable", run: latest.run + 1 };
-  const ids = open.map(({ id }) => id ?? "an item that does not read").join(", ");
-  return { state: "waits", why: `PRD ${fact.prd}: its gate is red on ${open.length === 1 ? "1 open item" : `${String(open.length)} open items`} (${ids}): answer them on its page, and the mission builds it again` };
+  const mine = asks.filter((one) => one.prd === fact.prd);
+  const answered = fleetAnswered2(mine);
+  const open = stillOpenOf(items?.open ?? [], answered);
+  return open.length === 0 ? redCleared(fact.prd, own, latest, answeredSince(mine)) : redOpen(fact.prd, open, alone ? mine : null);
 }
-function productStateOf(fact, runs, { joined: joined2, done, branch, resumes = null, repairs = NO_REPAIRS, scope, early = /* @__PURE__ */ new Set() }) {
+function redOpen(prd, open, asks) {
+  const ids = open.map(({ id }) => id ?? "an item that does not read").join(", ");
+  const red = `PRD ${prd}: its gate is red on ${open.length === 1 ? "1 open item" : `${String(open.length)} open items`} (${ids})`;
+  if (asks === null) return { state: "waits", why: `${red}: answer them on its page, and the mission builds it again` };
+  const next = answersNext(open, asks);
+  if (next.send.length > 0 || next.deciding) return { state: "answering", send: next.send, why: `${red}: the fleet's committee answers them for the mission branch` };
+  return { state: "waits", why: `${red}: ${next.person.join("; ")}, and the mission builds it again once they are answered` };
+}
+var fleetAnswered2 = (asks) => new Set(asks.filter((one) => one.decision !== null && one.decision.outcome !== "escalated").map((one) => one.item));
+var stillOpenOf = (open, answered) => open.filter(({ id, rank }) => (rank === null || rank === "high" || rank === "human-action") && !(rank === "high" && id !== null && answered.has(id)));
+function answeredSince(asks) {
+  const sent = asks.filter((one) => one.decision !== null && one.decision.outcome !== "escalated").map((one) => one.sentAt === void 0 ? Number.NaN : Date.parse(one.sentAt));
+  if (sent.length === 0) return null;
+  return sent.some(Number.isNaN) ? void 0 : Math.max(...sent);
+}
+var FLEET_RED_MAX = 2;
+function redCleared(prd, own, latest, since) {
+  const reds = own.filter((one) => one.attempts.at(-1)?.gateRed === true && (typeof since !== "number" || one.sentAt === void 0 || Date.parse(one.sentAt) > since)).length;
+  if (since !== null && reds >= (since === void 0 ? FLEET_RED_MAX : 1)) return { state: "waits", why: `PRD ${prd}: its gate stayed red once the fleet answered its items, and its build was sent again once already` };
+  return { state: "startable", run: latest.run + 1 };
+}
+function productStateOf(fact, runs, { joined: joined2, done, branch, resumes = null, repairs = NO_REPAIRS, scope, early = /* @__PURE__ */ new Set(), landed = /* @__PURE__ */ new Set(), answers = { alone: false, asks: [] } }) {
   if (joined2.has(fact.prd)) return { state: "joined" };
   const own = runs.filter((one) => one.prd === fact.prd);
   const latest = latestProduct(own, fact.prd);
   const last = latest?.attempts.at(-1);
   if (latest !== null && last !== void 0) {
     if (endOf(last) === null) return { state: "running" };
+    const ready = own.find(endedReady);
+    if (ready !== void 0) return { state: "ready", run: ready };
     const counted3 = own.filter((one) => one === latest || !early.has(one.job) && one.attempts.at(-1)?.gateRed !== true);
-    return heldBuild(fact, latest, last, { done, scope, early }) ?? redGate(fact, latest, last) ?? productEnded(fact, counted3, last, { resumes, repairs });
+    return heldBuild(fact, own, latest, last, { done, scope, early, landed }) ?? redGate(fact, own, latest, last, answers) ?? productEnded(fact, counted3, last, { resumes, repairs });
   }
   const by = fact.blockers.filter((one) => !done.has(one));
   if (by.length > 0) return { state: "blocked", by };
   if (fact.approval !== "standing") return { state: "waits", why: `PRD ${fact.prd}: ${fact.approval === "voided" ? "approve it again" : "approve it"} on its page (${branch})` };
   return { state: "startable", run: 1 };
+}
+var reviewStepWords = (step) => step === "fix:1" ? "the fix of the Reviewer's findings" : `round ${step === "review:1" ? "1" : "2"} of the Reviewer`;
+var HANDED_OFF = {
+  "review:1 changes": "fix:1",
+  "review:1 ready": "gate",
+  "fix:1 review": "review:2",
+  "fix:1 ready": "review:2",
+  "review:2 changes": "decide",
+  "review:2 ready": "gate"
+};
+function reviewHandedOff(prd, step, end, stale) {
+  const to = HANDED_OFF[`${step} ${end}`];
+  if (to === void 0) return null;
+  if (to === "gate" && stale) {
+    if (step === "review:1") return { next: "send", step: "review:2", resume: 0 };
+    return { next: "waits", why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
+  }
+  if (to === "gate") return { next: "waits", why: null };
+  if (to === "decide") return { next: "waits", why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  return { next: "send", step: to, resume: 0 };
+}
+function reviewNext(prd, run, steps, stale = false) {
+  const latest = steps.filter((one) => one.prd === prd && one.run === run).reduce((last2, one) => last2 === null || stepRank(one.step) > stepRank(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2, null);
+  if (latest === null) return { next: "send", step: "review:1", resume: 0 };
+  const last = latest.attempts.at(-1);
+  const end = last === void 0 ? null : endOf(last);
+  if (end === null) return { next: "running" };
+  const handed = reviewHandedOff(prd, latest.step, end, stale);
+  if (handed !== null) return handed;
+  const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
+  if (end !== "cancelled" && latest.resume + 1 < sends) return { next: "send", step: latest.step, resume: latest.resume + 1 };
+  return { next: "waits", why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 function withProducts(next, products, now) {
   if (next.status === "paused" || next.status === "draft" || !products.pending && products.waits.length === 0) return next;
@@ -24076,17 +24472,17 @@ var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
 var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
 
 // kit/lib/virtual-fleet/tech-record.ts
-import { z as z95 } from "zod";
+import { z as z96 } from "zod";
 
 // kit/lib/virtual-fleet/plan-record.ts
-import { z as z94 } from "zod";
+import { z as z95 } from "zod";
 var PLAN_LINE2 = "omni plan: ";
-var PlanShaSchema = z94.string().regex(/^[0-9a-f]{64}$/);
-var PlanRecordSchema = z94.object({
-  v: z94.literal(1),
+var PlanShaSchema = z95.string().regex(/^[0-9a-f]{64}$/);
+var PlanRecordSchema = z95.object({
+  v: z95.literal(1),
   prd: ProductPrdIdSchema,
   plan: PlanShaSchema,
-  outcome: z94.enum(["approved"])
+  outcome: z95.enum(["approved"])
 });
 var planRecordOf = (log2, prd) => lastRecordOf(log2, PLAN_LINE2, PlanRecordSchema, (record) => record.prd === prd);
 
@@ -24094,14 +24490,14 @@ var planRecordOf = (log2, prd) => lastRecordOf(log2, PLAN_LINE2, PlanRecordSchem
 var TECH_LINE = "omni tech: ";
 var POINTS_MAX = 10;
 var POINT_MAX = 300;
-var PointSchema = z95.string().trim().min(1).max(POINT_MAX).refine((text20) => !/[\r\n]/.test(text20));
-var TechRecordSchema = z95.object({
-  v: z95.literal(1),
+var PointSchema = z96.string().trim().min(1).max(POINT_MAX).refine((text21) => !/[\r\n]/.test(text21));
+var TechRecordSchema = z96.object({
+  v: z96.literal(1),
   prd: ProductPrdIdSchema,
   plan: PlanShaSchema,
-  settled: z95.array(PointSchema).max(POINTS_MAX),
-  open: z95.array(PointSchema).max(POINTS_MAX),
-  outcome: z95.enum(["approved", "escalated"])
+  settled: z96.array(PointSchema).max(POINTS_MAX),
+  open: z96.array(PointSchema).max(POINTS_MAX),
+  outcome: z96.enum(["approved", "escalated"])
 }).refine((record) => record.outcome === "escalated" || record.open.length === 0, { message: "an approved review leaves no open point", path: ["open"] });
 var techRecordOf = (log2, prd) => lastRecordOf(log2, TECH_LINE, TechRecordSchema, (record) => record.prd === prd);
 var techJobLine = (prd, mission) => `/omni:tech-review ${prd} --mission ${String(mission)}`;
@@ -24372,31 +24768,31 @@ var sentEvent = (job, { where, mission }) => ({
 });
 
 // kit/lib/repair/line.ts
-import { z as z97 } from "zod";
+import { z as z98 } from "zod";
 
 // kit/lib/repair/scrub.ts
-import { z as z96 } from "zod";
+import { z as z97 } from "zod";
 var MESSAGE_MAX = 300;
-var KitVersionSchema = z96.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "a kit version");
-var CommandSchema = z96.string().regex(/^(?:\/omni:[a-z][a-z0-9-]*|omni(?: [a-z][a-z0-9-]*){1,2})$/, "a skill or an omni command");
+var KitVersionSchema = z97.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "a kit version");
+var CommandSchema = z97.string().regex(/^(?:\/omni:[a-z][a-z0-9-]*|omni(?: [a-z][a-z0-9-]*){1,2})$/, "a skill or an omni command");
 var COMMAND = /^(?:\/omni:[a-z][a-z0-9-]*|omni(?: (?!-)[a-z][a-z0-9-]*){1,2}(?= |$))/;
-var PublicReportSchema = z96.object({
+var PublicReportSchema = z97.object({
   kitVersion: KitVersionSchema,
   command: CommandSchema,
   class: RepairClassSchema,
-  message: z96.string().min(1).max(MESSAGE_MAX).refine((text20) => sensitiveShape(text20) === null, "a public message holds no path, repository, login, email, URL or token"),
+  message: z97.string().min(1).max(MESSAGE_MAX).refine((text21) => sensitiveShape(text21) === null, "a public message holds no path, repository, login, email, URL or token"),
   fingerprint: FingerprintSchema
 });
-var escape6 = (text20) => text20.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function removeKnown(text20, known) {
+var escape6 = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function removeKnown(text21, known) {
   const names = [...new Set(known.map((name) => name.trim()).filter((name) => name.length > 0))].sort((a, b) => b.length - a.length);
-  return names.reduce((out, name) => out.replace(new RegExp(`(?<![\\w-])${escape6(name)}(?![\\w-])`, "gi"), "<name>"), text20);
+  return names.reduce((out, name) => out.replace(new RegExp(`(?<![\\w-])${escape6(name)}(?![\\w-])`, "gi"), "<name>"), text21);
 }
 function scrubMessage(message, known) {
   const masked = maskTokens(message.replace(/\s+/g, " ").trim());
   return removeKnown(REMOVALS.reduce((out, [, shape, replacement]) => out.replace(shape, replacement), masked), known);
 }
-var cut4 = (text20) => text20.length <= MESSAGE_MAX ? text20 : `${text20.slice(0, MESSAGE_MAX - 1).trimEnd()}\u2026`;
+var cut4 = (text21) => text21.length <= MESSAGE_MAX ? text21 : `${text21.slice(0, MESSAGE_MAX - 1).trimEnd()}\u2026`;
 function scrub(input) {
   if (!KitVersionSchema.safeParse(input.kitVersion).success) return { ok: false, reason: "the kit version is not a version" };
   const command = COMMAND.exec(input.command.trim())?.[0];
@@ -24412,17 +24808,17 @@ function scrub(input) {
 // kit/lib/repair/line.ts
 var REPAIR_LINE = "omni repair: ";
 var REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-var STAMP4 = /^\d{2}:\d{2}:\d{2} /;
-var RepairRecordSchema = z97.object({
-  v: z97.literal(1),
-  mission: z97.number().int().positive(),
-  trigger: z97.enum(["failure", "stuck"]).optional(),
-  prd: z97.union([PrdNumberSchema, ProductPrdIdSchema]).nullable(),
+var STAMP5 = /^\d{2}:\d{2}:\d{2} /;
+var RepairRecordSchema = z98.object({
+  v: z98.literal(1),
+  mission: z98.number().int().positive(),
+  trigger: z98.enum(["failure", "stuck"]).optional(),
+  prd: z98.union([PrdNumberSchema, ProductPrdIdSchema]).nullable(),
   fingerprint: FingerprintSchema,
   class: RepairClassSchema,
   retro: RepairRetroSchema,
   fix: PrNumberSchema.nullable(),
-  repo: z97.string().regex(REPO).optional(),
+  repo: z98.string().regex(REPO).optional(),
   report: PublicReportSchema.nullable()
 }).refine((record) => record.prd !== null || record.trigger === "stuck", "only a stuck repair may name no PRD").refine((record) => record.class === record.retro.class, "the record's class is its retro's").refine((record) => record.fingerprint === record.retro.fingerprint, "the record's fingerprint is its retro's").refine((record) => record.fix === null || record.class === "code", "only a code repair has a fix").refine((record) => record.repo === void 0 || record.fix !== null, "only a fix names its repository").refine((record) => record.report === null || record.class === "omni-loop", "only an omni-loop repair has a report").refine((record) => record.report === null || record.report.class === record.class && record.report.fingerprint === record.fingerprint, "the report is the record's");
 function withOwnFingerprint(record) {
@@ -24436,7 +24832,7 @@ function withOwnFingerprint(record) {
   };
 }
 function repairLine(log2) {
-  const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP4, "")).findLast((line3) => line3.startsWith(REPAIR_LINE));
+  const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP5, "")).findLast((line3) => line3.startsWith(REPAIR_LINE));
   if (last === void 0) return { readable: false, reason: "missing" };
   let json2;
   try {
@@ -24449,7 +24845,7 @@ function repairLine(log2) {
 }
 
 // apps/omni-app/src/bug-reports/job.ts
-import { z as z99 } from "zod";
+import { z as z100 } from "zod";
 
 // apps/omni-app/src/bug-reports/file.ts
 var OMNI_LOOP_REPOSITORY = "vertuoza/vertuo-omni-loop";
@@ -24498,27 +24894,27 @@ async function again2(known, report, store, issues) {
 }
 
 // apps/omni-app/src/bug-reports/follow.ts
-import { z as z98 } from "zod";
+import { z as z99 } from "zod";
 var BUG_STATES2 = ["open", "fixing", "pr-opened", "asked", "merged", "fixed", "wont-fix"];
 var BUG_FOLLOW_KIND = "bug-follow";
-var BugEventSchema = z98.discriminatedUnion("kind", [
-  z98.object({ kind: z98.literal("merged"), issue: IssueNumberSchema, pr: PrNumberSchema }),
-  z98.object({ kind: z98.literal("pr-closed"), pr: PrNumberSchema }),
-  z98.object({ kind: z98.literal("not-planned"), issue: IssueNumberSchema }),
-  z98.object({ kind: z98.literal("reopened"), issue: IssueNumberSchema }),
-  z98.object({ kind: z98.literal("released"), tag: z98.string().min(1) })
+var BugEventSchema = z99.discriminatedUnion("kind", [
+  z99.object({ kind: z99.literal("merged"), issue: IssueNumberSchema, pr: PrNumberSchema }),
+  z99.object({ kind: z99.literal("pr-closed"), pr: PrNumberSchema }),
+  z99.object({ kind: z99.literal("not-planned"), issue: IssueNumberSchema }),
+  z99.object({ kind: z99.literal("reopened"), issue: IssueNumberSchema }),
+  z99.object({ kind: z99.literal("released"), tag: z99.string().min(1) })
 ]);
-var BugFollowDataSchema = z98.object({ event: BugEventSchema, delivery: z98.string().min(1) });
-var DeliverySchema = z98.looseObject({
-  action: z98.string().nullish(),
-  repository: z98.looseObject({ full_name: z98.string().nullish() }).nullish(),
-  issue: z98.looseObject({ number: IssueNumberSchema, state_reason: z98.string().nullish(), pull_request: z98.unknown().optional() }).nullish(),
-  pull_request: z98.looseObject({ number: PrNumberSchema, merged: z98.boolean().nullish(), body: z98.string().nullish() }).nullish(),
-  release: z98.looseObject({ tag_name: z98.string().nullish(), draft: z98.boolean().nullish(), prerelease: z98.boolean().nullish() }).nullish()
+var BugFollowDataSchema = z99.object({ event: BugEventSchema, delivery: z99.string().min(1) });
+var DeliverySchema = z99.looseObject({
+  action: z99.string().nullish(),
+  repository: z99.looseObject({ full_name: z99.string().nullish() }).nullish(),
+  issue: z99.looseObject({ number: IssueNumberSchema, state_reason: z99.string().nullish(), pull_request: z99.unknown().optional() }).nullish(),
+  pull_request: z99.looseObject({ number: PrNumberSchema, merged: z99.boolean().nullish(), body: z99.string().nullish() }).nullish(),
+  release: z99.looseObject({ tag_name: z99.string().nullish(), draft: z99.boolean().nullish(), prerelease: z99.boolean().nullish() }).nullish()
 });
 function versionOf2(tag) {
-  const found = /^v((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))$/.exec(tag);
-  return found?.[1] ?? null;
+  const found2 = /^v((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))$/.exec(tag);
+  return found2?.[1] ?? null;
 }
 function compareVersions2(a, b) {
   const [x, y] = [a, b].map((version) => version.split(".").map(Number));
@@ -24530,8 +24926,8 @@ function compareVersions2(a, b) {
 }
 var TERMINAL2 = /* @__PURE__ */ new Set(["fixed", "wont-fix"]);
 var REOPENABLE = /* @__PURE__ */ new Set(["merged", "fixed", "wont-fix"]);
-var mergedPatch = (bug, pr) => TERMINAL2.has(bug.state) ? null : { state: "merged", fixPr: pr };
-var prClosedPatch = (bug, pr) => bug.state === "pr-opened" && bug.fixPr === pr ? { state: "open", fixPr: null } : null;
+var mergedPatch = (bug, pr2) => TERMINAL2.has(bug.state) ? null : { state: "merged", fixPr: pr2 };
+var prClosedPatch = (bug, pr2) => bug.state === "pr-opened" && bug.fixPr === pr2 ? { state: "open", fixPr: null } : null;
 var notPlannedPatch = (bug) => TERMINAL2.has(bug.state) ? null : { state: "wont-fix" };
 var reopenedPatch = (bug) => REOPENABLE.has(bug.state) ? { state: "open", fixPr: null, fixedIn: null } : null;
 function patchFor(bug, event) {
@@ -24576,7 +24972,7 @@ async function followBugEvent({ event, repo = OMNI_LOOP_REPOSITORY, store, githu
 // apps/omni-app/src/bug-reports/job.ts
 var BUG_REPORT_KIND = "bug-report";
 var BUG_REPORT_LANE = "bug-report";
-var BugReportJobDataSchema = z99.object({ report: PublicReportSchema });
+var BugReportJobDataSchema = z100.object({ report: PublicReportSchema });
 async function submitBugReport({ input, attempt: attempt3, add }) {
   const scrubbed = scrub(input);
   if (!scrubbed.ok) return { ok: false, reason: scrubbed.reason };
@@ -24678,11 +25074,11 @@ var prOf2 = (url) => {
   return parsed3.success ? parsed3.data : null;
 };
 async function land(at4, fixPr, prd) {
-  const pr = prOf2(fixPr);
+  const pr2 = prOf2(fixPr);
   if (at4.branch === null) return { state: "refused", why: "the mission has no branch of its own to land it on" };
-  if (pr === null) return { state: "refused", why: "its link names no pull request" };
+  if (pr2 === null) return { state: "refused", why: "its link names no pull request" };
   if (at4.joins === null || at4.installation === null) return { state: "waits", lacks: ["the app has no GitHub access here"] };
-  const where = { installation: at4.installation, repo: at4.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr };
+  const where = { installation: at4.installation, repo: at4.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
   const pull = await at4.joins.read(where);
   const judged4 = judgeFix(pull, at4.branch);
   if (judged4.state !== "merge") return judged4;
@@ -24830,13 +25226,13 @@ async function sendOutsideBugs(states, send) {
 
 // apps/omni-app/src/missions/qa-run.ts
 var NO_ACCESS = "the app has no GitHub access here";
-async function featureAt(at4, installation, prd, pr) {
+async function featureAt(at4, installation, prd, pr2) {
   if (at4.joins === null || installation === null) return { why: NO_ACCESS };
-  return featureOf(await at4.joins.read({ installation, repo: at4.mission.repo, prd, pr }));
+  return featureOf(await at4.joins.read({ installation, repo: at4.mission.repo, prd, pr: pr2 }));
 }
-async function land2(at4, installation, { prd, pr, branch }) {
+async function land2(at4, installation, { prd, pr: pr2, branch }) {
   if (at4.joins === null || installation === null) return { state: "waits", lacks: [NO_ACCESS] };
-  const where = { installation, repo: at4.mission.repo, prd, pr };
+  const where = { installation, repo: at4.mission.repo, prd, pr: pr2 };
   const pull = await at4.joins.read(where);
   const judged4 = judgeBugFix(pull, branch);
   if (judged4.state !== "merge") return judged4;
@@ -25243,121 +25639,62 @@ async function stuckStep(at4) {
   return { next, events, running: view.jobs.some((job) => !["done", "failed", "cancelled"].includes(job.attempts.at(-1)?.status ?? "")) };
 }
 
-// apps/omni-app/src/missions/held.ts
-var STAMP5 = /^\d{2}:\d{2}:\d{2} /;
-var HELD = /^held: PRD (\S+) (?:is blocked by|waits on|waits for) (.+)$/i;
-var sibling = (prd, seq) => parseProductPrdId(`${productPrdParts(prd).key}-${String(seq)}`);
-function siblingsIn(text20, prd) {
-  const { key } = productPrdParts(prd);
-  const named = [...text20.matchAll(/(?<![\w-])([a-z][a-z0-9-]*)-([1-9]\d{0,9})(?![\w-])/g)].flatMap((match) => match[1] === key ? [sibling(prd, Number(match[2]))] : []);
-  return [...new Set(named)].filter((one) => one !== prd);
-}
-function heldOnOf(log2, prd) {
-  const lines2 = log2.split("\n").map((line3) => line3.trim().replace(STAMP5, "").replaceAll("**", "").trim());
-  for (const line3 of lines2.reverse()) {
-    const match = HELD.exec(line3);
-    if (match?.[1]?.replace(/[.:,]$/, "") !== prd) continue;
-    return siblingsIn((match[2] ?? "").split(" \xB7 ")[0] ?? "", prd);
-  }
-  return [];
-}
-function endedOf(attempt3, log2, prd) {
-  const heldOn = heldOnOf(log2, prd);
-  const red = gateRedOf(log2, prd);
-  return { ...attempt3, ...heldOn.length === 0 ? {} : { heldOn }, ...red ? { gateRed: true } : {} };
-}
-var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
-function gateRedOf(log2, prd) {
-  const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3)).at(-1) ?? "";
-  const words = last.replace(STAMP5, "").replaceAll("`", "").trim().split(/\s+/);
-  return words[0] === "/omni:ultra-yolo-fix" && words[1] === prd;
-}
-function specBlockersOf(spec, prd) {
-  const block = spec === null ? null : /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(spec);
-  if (block === null) return [];
-  const raw = parseFrontMatterLines(block[1] ?? "").data["blocked-by"];
-  const read2 = raw === void 0 ? null : SpecFrontMatterSchema.shape["blocked-by"].safeParse(raw);
-  if (read2?.success !== true || read2.data === "none") return [];
-  return [...new Set(read2.data.map((seq) => sibling(prd, seq)))].filter((one) => one !== prd);
-}
-function sentEarly(runs, events, { blockers, scope, done }) {
-  const at4 = (kind, match) => events.findIndex((event) => event.kind === kind && match(event));
-  const early = /* @__PURE__ */ new Set();
-  for (const one of runs) {
-    const sent = at4("dispatched", (event) => event.job === one.job);
-    if (sent < 0) continue;
-    const waits = [...blockers.get(one.prd) ?? [], ...one.attempts.at(-1)?.heldOn ?? []].filter((prd) => prd !== one.prd && scope.has(prd));
-    const joinedAt = (prd) => at4("prd-joined", (event) => (event.product ?? event.prd) === prd);
-    if (waits.some((prd) => done.has(prd) ? joinedAt(prd) > sent : true)) early.add(one.job);
-  }
-  return early;
-}
-function heldBuildsOf(runs, events, at4) {
-  const early = sentEarly(runs, events, at4);
-  const named = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
-  return { early, held: /* @__PURE__ */ new Set([...early, ...named]) };
-}
-function withoutHeld(view, held2) {
-  if (held2.size === 0) return view;
-  return { ...view, rows: view.rows.filter((row) => !held2.has(row.failedJob)) };
-}
-
 // kit/lib/mission/retro.ts
-import { z as z102 } from "zod";
+import { z as z103 } from "zod";
 
 // kit/lib/mission/item.ts
-import { z as z101 } from "zod";
+import { z as z102 } from "zod";
 
 // kit/lib/mission/retro-cited.ts
-import { z as z100 } from "zod";
+import { z as z101 } from "zod";
 var CITE_KINDS = ["event", "prd", "pr", "repair"];
 var SENTENCES_MAX = 5;
 var LOG_STAMP = /^\d{2}:\d{2}:\d{2}\b/;
-var CiteSchema = z100.strictObject({
-  kind: z100.enum(CITE_KINDS),
-  ref: z100.number().int().positive()
+var CiteSchema = z101.strictObject({
+  kind: z101.enum(CITE_KINDS),
+  ref: z101.number().int().positive()
 });
-var CitedSentenceSchema = z100.strictObject({
-  text: z100.string().refine(isOneSentence, "one sentence, on one line, at most 240 characters").refine((text20) => !LOG_STAMP.test(text20.trim()), "a retro never holds a log excerpt").refine((text20) => !holdsToken(text20), "a retro never holds a credential in clear"),
-  cites: z100.array(CiteSchema)
+var CitedSentenceSchema = z101.strictObject({
+  text: z101.string().refine(isOneSentence, "one sentence, on one line, at most 240 characters").refine((text21) => !LOG_STAMP.test(text21.trim()), "a retro never holds a log excerpt").refine((text21) => !holdsToken(text21), "a retro never holds a credential in clear"),
+  cites: z101.array(CiteSchema)
 }).superRefine((sentence2, ctx) => {
   if (sentence2.cites.length === 0) {
     ctx.addIssue({ code: "custom", message: `the sentence "${sentence2.text}" cites no event, PRD, pull request or repair`, path: ["cites"] });
   }
 });
-var CitedSentencesSchema = z100.array(CitedSentenceSchema).min(1).max(SENTENCES_MAX);
+var CitedSentencesSchema = z101.array(CitedSentenceSchema).min(1).max(SENTENCES_MAX);
 
 // kit/lib/mission/item.ts
 var WORDING_MAX = 1200;
-var IdSchema = z101.string().trim().min(1).max(120).regex(/^[^\s]+$/, "an id has no space");
-var NameSchema = z101.string().trim().min(1).max(120).refine((text20) => !/[\r\n]/.test(text20), "on one line");
-var MissionItemTargetSchema = z101.discriminatedUnion("kind", [
-  z101.strictObject({ kind: z101.literal("rule"), id: IdSchema }),
-  z101.strictObject({ kind: z101.literal("law"), id: IdSchema }),
-  z101.strictObject({ kind: z101.literal("form"), form: NameSchema, section: NameSchema })
+var IdSchema = z102.string().trim().min(1).max(120).regex(/^[^\s]+$/, "an id has no space");
+var NameSchema = z102.string().trim().min(1).max(120).refine((text21) => !/[\r\n]/.test(text21), "on one line");
+var MissionItemTargetSchema = z102.discriminatedUnion("kind", [
+  z102.strictObject({ kind: z102.literal("rule"), id: IdSchema }),
+  z102.strictObject({ kind: z102.literal("law"), id: IdSchema }),
+  z102.strictObject({ kind: z102.literal("form"), form: NameSchema, section: NameSchema })
 ]);
-var MissionItemSchema = z101.strictObject({
+var MissionItemSchema = z102.strictObject({
   target: MissionItemTargetSchema,
-  wording: z101.string().trim().min(1).max(WORDING_MAX).refine((text20) => !holdsToken(text20), "an item never holds a credential in clear"),
+  wording: z102.string().trim().min(1).max(WORDING_MAX).refine((text21) => !holdsToken(text21), "an item never holds a credential in clear"),
   evidence: CitedSentencesSchema
 });
 
 // kit/lib/mission/retro.ts
 var RETRO_LINE = "omni retro: ";
 var STAMP6 = /^\d{2}:\d{2}:\d{2} /;
-var MissionRetroSchema = z102.strictObject({
+var MissionRetroSchema = z103.strictObject({
   wentWell: CitedSentencesSchema,
   toChange: CitedSentencesSchema
 });
-var MilestoneSchema = z102.union([z102.literal("mission"), z102.string().regex(/^[1-9]\d*$/, 'a roadmap number or "mission"')]);
-var FileSchema2 = z102.string().min(1).max(300).refine((path) => !path.startsWith("/") && !path.split("/").includes("..") && !/[\r\n\\]/.test(path), "a path inside the mission folder");
-var RetroRecordSchema = z102.strictObject({
-  v: z102.literal(1),
-  mission: z102.number().int().positive(),
+var MilestoneSchema = z103.union([z103.literal("mission"), z103.string().regex(/^[1-9]\d*$/, 'a roadmap number or "mission"')]);
+var FileSchema2 = z103.string().min(1).max(300).refine((path) => !path.startsWith("/") && !path.split("/").includes("..") && !/[\r\n\\]/.test(path), "a path inside the mission folder");
+var RetroRecordSchema = z103.strictObject({
+  v: z103.literal(1),
+  mission: z103.number().int().positive(),
   milestone: MilestoneSchema,
   retro: MissionRetroSchema,
   file: FileSchema2.nullable(),
-  items: z102.array(MissionItemSchema)
+  items: z103.array(MissionItemSchema)
 });
 function retroLine(log2) {
   const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP6, "")).findLast((line3) => line3.startsWith(RETRO_LINE));
@@ -25526,7 +25863,7 @@ function missionJob(id, repo) {
   const subject = repo.toLowerCase();
   return { kind: MISSION_KIND, key: `mission:${id}`, subject, payload: { mission: id }, lane: `mission:${id}`, delaySeconds: 0 };
 }
-var ProgressSchema3 = z103.looseObject({ laters: z103.number().int().min(0).optional() });
+var ProgressSchema3 = z104.looseObject({ laters: z104.number().int().min(0).optional() });
 async function supervise(store, sought, now, github) {
   const first = await readRun(store, sought, now);
   const { read: read2, runs, recorded, toFleet, inPlan, decided, pm, fleet } = first;
@@ -25543,9 +25880,9 @@ async function supervise(store, sought, now, github) {
   const kept3 = await keepUp({ store, mission, inPlan, facts, runs, joined: joined2, off, toFleet, installation: ready.installation, keepUps: github.keepUps });
   const held2 = holdOf(kept3, await redBranch({ mission, at: at4, joined: joined2, joins: github.joins }));
   const { branch, joins } = await joinAll({ mission, inPlan, facts, runs, joined: joined2, off, installation: ready.installation, joins: github.joins, hold: held2.hold });
-  const answered = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
+  const { products: productAsks, ...answered } = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
   const view = { alone: mission.level === "alone", committees: decided, answers: answered, resumes: resumeCap(mission) };
-  const productRead = await productRepairAt(store, mission, facts);
+  const productRead = await productRepairAt(store, mission, facts, { joins: github.joins, installation: ready.installation, branch: baseOf(mission, inPlan) });
   const readRepair = await repairsOf({ store, mission, runs, recorded: dropped.recorded, branch: baseOf(mission, inPlan), installation: ready.installation, joins: github.joins, budget: MISSION_REPAIRS, kits: github.kits, ...productRead.at });
   const { stuck } = readRepair;
   const repairView = withoutHeld(readRepair.repairView, productRead.held);
@@ -25563,7 +25900,7 @@ async function supervise(store, sought, now, github) {
   const states = after2.states;
   const pmSent = await sendPmAll({ store, mission, pm, inPlan, toFleet, sends: unready === null, planned: planned.events, retro: after2.retro });
   const fresh = sent.length + approved.length + asked.length + repaired2.length;
-  const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early });
+  const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early, landed: productRead.landed, asks: productAsks });
   const repairs = { ...sentRepairs, jobs: [...sentRepairs.jobs, ...products.repaired] };
   const landed = await landingStep({ store, mission, at: at4, landing, hold: kept3.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now, github });
   const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now, branch: branch.branch }), [...dropped.waits, ...held2.waits, ...landed.waits]);
@@ -25571,23 +25908,34 @@ async function supervise(store, sought, now, github) {
   const finished = budget.finish(unready === null || concluded.status === "delivered" || concluded.status === "paused" ? concluded : { ...concluded, status: "waiting", waitingOn: unready });
   const events = eventsOf({ mission: { ...mission, status: budget.said }, facts, states, runs: all, next: finished, toFleet, skill, recorded: recordedKeys(dropped.recorded), joins, landings: landing.landed, committees, asks, repairs, qa, resumes: resumeCap(mission) });
   const productRepairs = unrecorded(repairEvents(repairs, { where: whereOf2(mission, toFleet), mission: mission.number }).filter((one) => !ofRepository(one)), recordedKeys(dropped.recorded));
+  const productAnswers = unrecorded(answerEvents([...productAsks, ...products.asked], whereOf2(mission, toFleet)), recordedKeys(dropped.recorded));
   const retro2 = await retrosOf({ store, mission, next: finished, states, runs: all, recorded: dropped.recorded, events, stuck, left: leftOf(repairs), toFleet, inPlan, sends: unready === null, over: budget.over });
   const next = retro2.next;
-  await store.record(mission.id, [...pmSent, ...budget.events, ...outside.events, ...products.events, ...productRepairs, ...landed.events, ...events, ...retro2.events], new Date(now));
+  await store.record(mission.id, [...pmSent, ...budget.events, ...outside.events, ...products.events, ...productRepairs, ...productAnswers, ...landed.events, ...events, ...retro2.events], new Date(now));
   const moved = await store.update(mission.id, budget.from, next);
   const running = atWork3(states, retro2.running) || products.moving;
-  return { next, running, moved, sent: sent.length + repaired2.length + products.sent + landed.events.length, events: events.length + retro2.events.length + products.events.length + productRepairs.length + landed.events.length };
+  return { next, running, moved, sent: sent.length + repaired2.length + products.sent + landed.events.length, events: events.length + retro2.events.length + products.events.length + productRepairs.length + productAnswers.length + landed.events.length };
 }
-async function productRepairAt(store, mission, facts) {
-  if (store.products === void 0 || mission.products === void 0) return { at: {}, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set() };
+async function landedOutside(runs, scope, repos, { joins, installation, branch }) {
+  const landed = /* @__PURE__ */ new Set();
+  if (joins?.landed === void 0 || installation === null || branch === null) return landed;
+  const named = runs.flatMap((one) => one.attempts.at(-1)?.heldOn ?? []).filter((prd) => typeof prd === "string" && !scope.has(prd));
+  for (const prd of new Set(named)) {
+    if (await joins.landed({ installation, repos, prd, branch }).catch(() => false)) landed.add(prd);
+  }
+  return landed;
+}
+async function productRepairAt(store, mission, facts, look2) {
+  if (store.products === void 0 || mission.products === void 0) return { at: {}, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
   const runs = await store.products.runs(mission.id);
   const at4 = { products: runs, repos: (await store.branches(mission.id)).map((one) => one.repo) };
-  if (runs.length === 0) return { at: at4, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set() };
+  if (runs.length === 0) return { at: at4, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
   const products = await store.products.facts(mission);
   const events = await store.events(mission.id);
   const done = /* @__PURE__ */ new Set([...productsJoined(events), ...facts.filter((fact) => fact.stage === "merged").map((fact) => fact.prd)]);
   const blockers = new Map(products.map((one) => [one.prd, one.blockers]));
-  return { at: at4, ...heldBuildsOf(runs, events, { blockers, scope: new Set(products.map((one) => one.prd)), done }) };
+  const scope = new Set(products.map((one) => one.prd));
+  return { at: at4, ...heldBuildsOf(runs, events, { blockers, scope, done }), landed: await landedOutside(runs, scope, at4.repos, look2) };
 }
 var atWork3 = (states, retros) => retros || [...states.values()].some((state) => state.state === "running" || state.state === "repairing");
 async function repairsOf(at4) {
@@ -25768,13 +26116,16 @@ async function sendEvery(at4) {
   return { sent, approved, asked, repaired: repaired2 };
 }
 var ended5 = ({ status: status2 }) => status2 === "done" || status2 === "failed" || status2 === "cancelled";
+var repositoryAsk = (one) => !isProductPrdId(one.prd);
+var productAsk = (one) => isProductPrdId(one.prd);
 async function answerAll(run) {
-  if (run.mission.level !== "alone") return { open: /* @__PURE__ */ new Map(), committees: [] };
+  if (run.mission.level !== "alone") return { open: /* @__PURE__ */ new Map(), committees: [], products: [] };
   const committees = [];
   for (const one of withDecisions(await run.store.asks(run.mission.id), run.recorded)) {
     committees.push(one.decision !== null || !ended5(one.attempt) ? one : { ...one, decision: await decideAsk(run, one) });
   }
-  return { open: await openAtHeads(run, committees), committees };
+  const repository = committees.filter(repositoryAsk);
+  return { open: await openAtHeads(run, repository), committees: repository, products: committees.filter(productAsk) };
 }
 async function openAtHeads({ mission, facts, runs, branch, installation, github }, committees) {
   const open = /* @__PURE__ */ new Map();
@@ -25782,8 +26133,8 @@ async function openAtHeads({ mission, facts, runs, branch, installation, github 
   if (installation === null || joins === null || !sendsCommittees(mission.status)) return open;
   const first = prdStates(facts, runs, branch, { alone: true, committees: [], answers: { open, committees } });
   for (const { prd } of facts.filter((fact) => waitsOnAnswers(first.get(fact.prd)))) {
-    const pr = featurePrOf(runs, prd);
-    const listed5 = pr === null ? void 0 : listedOf((await joins.read({ installation, repo: mission.repo, prd, pr })).items);
+    const pr2 = featurePrOf(runs, prd);
+    const listed5 = pr2 === null ? void 0 : listedOf((await joins.read({ installation, repo: mission.repo, prd, pr: pr2 })).items);
     if (listed5 !== void 0) open.set(prd, listed5);
   }
   return open;
@@ -25793,18 +26144,18 @@ var listedOf = (items) => "notRead" in items ? void 0 : items.open;
 async function decideAsk(run, one) {
   const log2 = one.attempt.status === "done" ? await run.store.committeeLog(one.job) : null;
   const { verdicts, decision } = itemDecisionOf(one.prd, one, log2);
-  const settled2 = decision.outcome === "escalated" ? null : await settleAsk(run, one, verdicts);
+  const settled2 = decision.outcome === "escalated" || !repositoryAsk(one) ? null : await settleAsk(run, one, verdicts);
   const taken = settled2 === null || settled2.ok ? decision : { outcome: "escalated", why: [settled2.why], option: null };
   const kept3 = await run.store.decideItem(run.mission, { prd: one.prd, item: one.item, job: one.job, verdicts, decision: taken });
   if (kept3.outcome === "deferred") return { outcome: "deferred", why: kept3.why, verdicts, option: kept3.option ?? "A" };
   return { outcome: kept3.outcome, why: kept3.why, verdicts };
 }
 async function settleAsk({ mission, runs, branch, installation, now, github }, one, verdicts) {
-  const pr = featurePrOf(runs, one.prd);
+  const pr2 = featurePrOf(runs, one.prd);
   const answers = github.answers;
-  if (pr === null || installation === null || answers === null || branch.branch === null) return { ok: false, why: "the App cannot settle it here: no feature pull request or no GitHub access" };
+  if (pr2 === null || installation === null || answers === null || branch.branch === null) return { ok: false, why: "the App cannot settle it here: no feature pull request or no GitHub access" };
   const answer = { fleet: mission.fleet, option: "A", branch: branch.branch, at: new Date(now).toISOString(), verdicts };
-  const settled2 = await answers.settle({ installation, repo: mission.repo, prd: one.prd, pr, item: one.item, answer });
+  const settled2 = await answers.settle({ installation, repo: mission.repo, prd: one.prd, pr: pr2, item: one.item, answer });
   return settled2.ok ? { ok: true } : settled2;
 }
 async function askAll({ store, mission, facts, states, toFleet }) {
@@ -25842,8 +26193,8 @@ var holdOf = (...parts) => ({ waits: parts.flatMap((part) => part.waits), hold: 
 function featuresOf(facts, runs, states) {
   return facts.flatMap((fact) => {
     const state = states.get(fact.prd)?.state;
-    const pr = featurePrOf(runs, fact.prd);
-    return pr === null || state === "merged" || state === "joined" || state === "running" ? [] : [{ prd: fact.prd, pr }];
+    const pr2 = featurePrOf(runs, fact.prd);
+    return pr2 === null || state === "merged" || state === "joined" || state === "running" ? [] : [{ prd: fact.prd, pr: pr2 }];
   });
 }
 async function keepUp({
@@ -25887,8 +26238,8 @@ async function landAll2({
   if (at4 === null || landings === null || joined2.size === 0 && !always) return NO_LANDING;
   const read2 = await landings.landings(at4);
   const features = new Map([...joined2].flatMap((prd) => {
-    const pr = featurePrOf(runs, prd);
-    return pr === null ? [] : [[prd, pr]];
+    const pr2 = featurePrOf(runs, prd);
+    return pr2 === null ? [] : [[prd, pr2]];
   }));
   return { landed: landedBy(read2.pulls, features), open: read2.pulls.find((one) => one.open) ?? null, defaultBranch: read2.defaultBranch };
 }
@@ -25934,9 +26285,9 @@ async function writeMissionPull({
 }
 function rowsOf3({ on, commits, facts, runs, galaxyUrl }) {
   return on.map((prd) => {
-    const pr = featurePrOf(runs, prd);
+    const pr2 = featurePrOf(runs, prd);
     const page = facts.find((fact) => fact.prd === prd)?.page ?? null;
-    return { prd, pr, commit: commits.find((one) => pr !== null && one.pr === pr)?.sha ?? null, pass: passOf(runs, prd), page: page === null ? null : `${galaxyUrl}/prd/${encodeURIComponent(page)}` };
+    return { prd, pr: pr2, commit: commits.find((one) => pr2 !== null && one.pr === pr2)?.sha ?? null, pass: passOf(runs, prd), page: page === null ? null : `${galaxyUrl}/prd/${encodeURIComponent(page)}` };
   });
 }
 var NO_RETEST = { criteria: [], proofs: [] };
@@ -26027,8 +26378,8 @@ async function retestsOf(at4, where, prds) {
   const retests = at4.github.retests;
   const out = [];
   for (const prd of prds) {
-    const pr = isProductPrdId(prd) ? null : featurePrOf(at4.runs, prd);
-    const read2 = retests === null ? NO_RETEST : await retests.read({ installation: where.installation, repo: where.repo, prd, pr });
+    const pr2 = isProductPrdId(prd) ? null : featurePrOf(at4.runs, prd);
+    const read2 = retests === null ? NO_RETEST : await retests.read({ installation: where.installation, repo: where.repo, prd, pr: pr2 });
     out.push({ prd, criteria: read2.criteria, proofs: read2.proofs, reworked: null });
   }
   return out;
@@ -26059,8 +26410,8 @@ async function dropAll({
     const set = dropSet({ order: [...onBranchOf(current)], prd, keep: keep4, territory: (one) => facts.find((fact) => fact.prd === one)?.territory ?? null });
     if (set === null) continue;
     const prds = set.dropped.flatMap((one) => {
-      const pr = featurePrOf(runs, one);
-      return pr === null ? [] : [{ prd: one, pr }];
+      const pr2 = featurePrOf(runs, one);
+      return pr2 === null ? [] : [{ prd: one, pr: pr2 }];
     });
     const done = await drops.drop({ installation: at4.installation, repo: at4.repo, branch: at4.branch, prds });
     if (!done.ok) {
@@ -26091,7 +26442,7 @@ async function redBranch({ mission, at: at4, joined: joined2, joins }) {
   const why = `${at4.branch} is red (${failed3.map(({ name }) => name).join(", ")}) since PRD ${String(last)} joined: no further PRD joins; run ${dropLine(mission.number, last)} to take it off`;
   return { waits: [why], hold: why };
 }
-var NO_PRODUCTS = { pending: false, moving: false, waits: [], events: [], sent: 0, rows: [], on: [], repaired: [] };
+var NO_PRODUCTS = { pending: false, moving: false, waits: [], events: [], sent: 0, rows: [], on: [], repaired: [], asked: [] };
 var NO_REVIEWS = { techs: [], decisions: [], events: [] };
 var notDoneWhy = ({ status: status2 }) => status2 === "done" ? [] : [status2 === "cancelled" ? "its job was cancelled" : "its job failed"];
 async function decideReviewed(at4, products, one) {
@@ -26174,8 +26525,9 @@ async function productAll(at4) {
   const ready = await productBranch(at4, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined2], pending: true, waits: [ready.why], events: reviews.events };
   const runs = await products.runs(at4.mission.id);
+  const steps = await products.steps(at4.mission.id);
   const answered = answeredOf(await at4.store.decisions(at4.mission.id));
-  const done = await productSteps({ ...at4, ...ready, products, runs, joined: joined2, answered, reviews, rounds: nextPlanRound(at4.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
+  const done = await productSteps({ ...at4, ...ready, products, runs, steps, joined: joined2, answered, reviews, rounds: nextPlanRound(at4.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
   return { ...done, events: [...reviews.events, ...done.events] };
 }
 function reviewViewOf(at4, fact) {
@@ -26202,11 +26554,18 @@ async function reviewStep(at4, fact, state, step) {
   const sent = reviewDispatched(fact.prd, job, line3, state, { retry: isRetry(fact.prd, at4.reviews.decisions), wrote: at4.pm.authored.has(fact.prd) });
   step.events.push({ ...sent, sentence: cut3(sent.sentence) });
 }
-async function productSteps(at4, facts) {
+function productWhere(at4, facts) {
   const done = /* @__PURE__ */ new Set([...at4.joined, ...[...at4.states].flatMap(([prd, state]) => state.state === "merged" || state.state === "joined" ? [prd] : [])]);
-  const where = { joined: at4.joined, done, branch: at4.branch, resumes: resumeCap(at4.mission), repairs: at4.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at4.early ?? /* @__PURE__ */ new Set() };
-  const busy = facts.filter((fact) => ["running", "repairing"].includes(productStateOf(fact, at4.runs, where).state)).length;
-  const step = { room: at4.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at4.repairs, repaired: [] };
+  const answers = { alone: at4.mission.level === "alone", asks: at4.asks ?? [] };
+  return { joined: at4.joined, done, branch: at4.branch, resumes: resumeCap(at4.mission), repairs: at4.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at4.early ?? /* @__PURE__ */ new Set(), landed: at4.landed ?? /* @__PURE__ */ new Set(), answers };
+}
+async function productSteps(at4, facts) {
+  const where = productWhere(at4, facts);
+  const busy = facts.filter((fact) => {
+    const state = productStateOf(fact, at4.runs, where);
+    return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at4.steps).next === "running";
+  }).length;
+  const step = { room: at4.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at4.repairs, repaired: [], asked: [] };
   for (const fact of facts) {
     const held2 = at4.held.get(fact.prd);
     if (held2 !== void 0 && !at4.joined.has(fact.prd)) {
@@ -26216,30 +26575,70 @@ async function productSteps(at4, facts) {
     const review = reviewOf(at4, fact);
     if (review.state !== "build") await reviewStep(at4, fact, review, step);
     else await productStep(at4, fact, productStateOf(fact, at4.runs, where), step);
-    if (at4.joined.has(fact.prd)) done.add(fact.prd);
+    if (at4.joined.has(fact.prd)) where.done.add(fact.prd);
   }
   const sent = step.events.filter((one) => one.kind === "dispatched").length;
   const pending = facts.some((fact) => !at4.joined.has(fact.prd));
   const waits = pending ? step.waits : [`every product PRD is on ${at4.branch}: a person lands it`];
-  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length, rows: facts, on: [...at4.joined], repaired: step.repaired };
+  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length + step.asked.length, rows: facts, on: [...at4.joined], repaired: step.repaired, asked: step.asked };
 }
 async function productStep(at4, fact, state, step) {
   if (await productRepairStep(at4, fact, state, step)) return;
-  if (state.state === "running") step.moving = true;
+  if (state.state === "answering") await askProduct(at4, fact.prd, state, step);
+  else if (state.state === "running") step.moving = true;
   else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at4.branch));
   else if (state.state === "waits") step.waits.push(state.why);
   else if (state.state === "startable") await startStep(at4, fact, state.run, step);
-  else if (state.state === "ready") await joinStep(at4, fact, step);
+  else if (state.state === "ready") await joinStep(at4, fact, state.run.run, step);
 }
-async function joinStep(at4, fact, step) {
+async function askProduct(at4, prd, state, step) {
+  step.moving = true;
+  step.waits.push(state.why);
+  for (const item of state.send) {
+    const job = await at4.store.ask({ mission: at4.mission, prd, item, toFleet: at4.toFleet });
+    if (job !== null) step.asked.push({ prd, item, job, attempt: { id: job, status: "queued", outcome: null, reason: null, prUrl: null }, decision: null });
+  }
+}
+async function joinStep(at4, fact, run, step) {
+  if (reviewNext(fact.prd, run, at4.steps).next === "running") {
+    step.moving = true;
+    return;
+  }
   const joined2 = await joinOneProduct(at4, fact);
   if ("lacks" in joined2) {
-    step.waits.push(joined2.lacks);
+    const { unreviewed, stale, conflict } = joined2.waiting ?? {};
+    if (conflict !== void 0) await conflictStep(at4, fact, conflict, joined2.lacks, step);
+    else if (!(unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, stale === true), step))) step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
   at4.joined.add(fact.prd);
   step.moving = true;
+}
+async function conflictStep(at4, fact, target2, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+  const since = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
+  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  if (job === null) {
+    step.waits.push(cut3(`${lacks}; the fleet sent ${line3} to merge ${at4.branch} into it: if it still conflicts once that job ended, resolve it by hand`));
+    return;
+  }
+  step.moving = true;
+  const pr2 = `${target2.repo} #${String(target2.pr)}`;
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pr2} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which merges the branch in and resolves it.`) });
+}
+async function reviewerStep(at4, fact, run, next, step) {
+  if (next.next === "running") return false;
+  if (next.next === "waits") {
+    if (next.why !== null) step.waits.push(next.why);
+    return next.why !== null;
+  }
+  step.moving = true;
+  const line3 = lineOf5(fact.prd, next.step, "ultra-yolo", basesOf(fact.targets, at4.branch));
+  const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet, step: next.step, resume: next.resume });
+  const resumed3 = next.resume === 0 ? "" : `, resume ${String(next.resume)}`;
+  if (job !== null) step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}, ${next.step}${resumed3}).`) });
+  return true;
 }
 async function productRepairStep(at4, fact, state, step) {
   if (state.state === "repairable") await repairProduct(at4, fact, state, step);
@@ -26284,21 +26683,21 @@ async function joinOneProduct(at4, fact) {
   const targets = await joins.targets({ installation: at4.installation, repos: fact.targets, prd: fact.prd, branch: at4.branch });
   const answered = at4.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
   const joined2 = await joinProduct(joins, { installation: at4.installation, targets, branch: at4.branch, items: fact.items, answered });
-  if (!joined2.joined) return lacks(joined2.lacks.join("; "));
-  const named = joined2.pulls.map(({ repo, pr }) => `${repo} #${String(pr)}`).join(", ");
+  if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), waiting: joined2 };
+  const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
   return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at4.branch}: ${named} squash-merged.`) } };
 }
 async function joinOne({ mission, base, prd, runs, installation, joins }) {
-  const pr = featurePrOf(runs, prd);
-  if (pr === null) return { lacks: ["its feature pull request is not known to the mission"] };
+  const pr2 = featurePrOf(runs, prd);
+  if (pr2 === null) return { lacks: ["its feature pull request is not known to the mission"] };
   if (joins === null) return { lacks: ["the app has no GitHub access here"] };
-  const at4 = { installation, repo: mission.repo, prd, pr };
+  const at4 = { installation, repo: mission.repo, prd, pr: pr2 };
   const pull = await joins.read(at4);
   const gate2 = judge3(pull, base);
   if (gate2.decision === "waits") return { lacks: gate2.lacks };
   const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
-  return merged.ok ? { joined: { prd, pr, url: pull.url } } : { lacks: [merged.why] };
+  return merged.ok ? { joined: { prd, pr: pr2, url: pull.url } } : { lacks: [merged.why] };
 }
 async function joinAll({
   mission,
@@ -26388,15 +26787,15 @@ async function laterOf({ job, refresh, mission, at: at4, until = null }) {
 }
 
 // apps/omni-app/src/missions/bug-team.github.ts
-import { z as z104 } from "zod";
+import { z as z105 } from "zod";
 var ISSUES_READ = 20;
 var LINKED = 10;
-var IssueSchema4 = z104.looseObject({
-  state: z104.enum(["OPEN", "CLOSED"]),
-  closedByPullRequestsReferences: z104.looseObject({ nodes: z104.array(z104.looseObject({ number: PrNumberSchema, state: z104.string() }).nullable()) }).nullable()
+var IssueSchema4 = z105.looseObject({
+  state: z105.enum(["OPEN", "CLOSED"]),
+  closedByPullRequestsReferences: z105.looseObject({ nodes: z105.array(z105.looseObject({ number: PrNumberSchema, state: z105.string() }).nullable()) }).nullable()
 });
-var AnswerSchema3 = z104.looseObject({
-  data: z104.looseObject({ repository: z104.record(z104.string(), IssueSchema4.nullable()).nullable() }).nullable()
+var AnswerSchema3 = z105.looseObject({
+  data: z105.looseObject({ repository: z105.record(z105.string(), IssueSchema4.nullable()).nullable() }).nullable()
 });
 function issuesQuery(issues) {
   const fields = issues.map((issue) => `i${String(issue)}: issue(number: ${String(issue)}) { state closedByPullRequestsReferences(first: ${String(LINKED)}, includeClosedPrs: false) { nodes { number state } } }`).join(" ");
@@ -26431,13 +26830,13 @@ function missionBugIssues({ octokitFor }) {
 }
 
 // apps/omni-app/src/missions/repair.github.ts
-import { z as z105 } from "zod";
+import { z as z106 } from "zod";
 var STAMP7 = /define_OMNI_BUNDLE_default = \{[^}]*?\bversion: "([^"]+)"/;
-var stampOf = (text20) => parseVersion(STAMP7.exec(text20)?.[1]);
+var stampOf = (text21) => parseVersion(STAMP7.exec(text21)?.[1]);
 var BIN = ".omni-loop/bin/omni.mjs";
 var HEAD_BYTES = 65535;
 var CONTENTS2 = "GET /repos/{owner}/{repo}/contents/{path}";
-var PackageSchema = z105.looseObject({ version: z105.unknown() });
+var PackageSchema = z106.looseObject({ version: z106.unknown() });
 function ownerAndName(full) {
   const match = /^([^/\s]+)\/([^/\s]+)$/.exec(full);
   const owner = match?.[1];
@@ -26463,10 +26862,10 @@ async function rawText(octokit, { owner, repo, ref, path, bytes }) {
   }
 }
 var isShim = (bin) => /['"]\.\.\/\.\.\/kit\/bin\/omni\.ts['"]/.test(bin);
-function packageVersion(text20) {
-  if (text20 === null) return null;
+function packageVersion(text21) {
+  if (text21 === null) return null;
   try {
-    const parsed3 = PackageSchema.safeParse(JSON.parse(text20));
+    const parsed3 = PackageSchema.safeParse(JSON.parse(text21));
     return parsed3.success ? parseVersion(parsed3.data.version) : null;
   } catch {
     return null;
@@ -26491,13 +26890,13 @@ function missionKits({ octokitFor }) {
 }
 
 // apps/omni-app/src/bug-reports/github.ts
-import { z as z106 } from "zod";
-var InstallationSchema2 = z106.looseObject({ id: z106.number().int().positive() });
-var IssueCreatedSchema = z106.looseObject({ number: IssueNumberSchema });
-var IssueReadSchema = z106.looseObject({ state: z106.string(), state_reason: z106.string().nullish() });
-var PullReadSchema = z106.looseObject({ state: z106.string(), merged: z106.boolean().nullish(), merge_commit_sha: z106.string().nullish() });
-var ReleasesSchema = z106.array(z106.looseObject({ tag_name: z106.string(), draft: z106.boolean().nullish(), prerelease: z106.boolean().nullish() }));
-var CompareSchema4 = z106.looseObject({ status: z106.string() });
+import { z as z107 } from "zod";
+var InstallationSchema2 = z107.looseObject({ id: z107.number().int().positive() });
+var IssueCreatedSchema = z107.looseObject({ number: IssueNumberSchema });
+var IssueReadSchema = z107.looseObject({ state: z107.string(), state_reason: z107.string().nullish() });
+var PullReadSchema = z107.looseObject({ state: z107.string(), merged: z107.boolean().nullish(), merge_commit_sha: z107.string().nullish() });
+var ReleasesSchema = z107.array(z107.looseObject({ tag_name: z107.string(), draft: z107.boolean().nullish(), prerelease: z107.boolean().nullish() }));
+var CompareSchema4 = z107.looseObject({ status: z107.string() });
 var RELEASES_READ = 50;
 var split2 = (repo) => {
   const [owner, name, ...rest] = repo.split("/");
@@ -26531,9 +26930,9 @@ function bugGithub(deps) {
       const read2 = IssueReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { ...at4, issue_number: issue })).data);
       return { open: read2.state === "open", notPlanned: read2.state_reason === "not_planned" };
     },
-    pull: async (repo, pr) => {
+    pull: async (repo, pr2) => {
       const { at: at4, octokit } = await clientFor(repo);
-      const read2 = PullReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { ...at4, pull_number: pr })).data);
+      const read2 = PullReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { ...at4, pull_number: pr2 })).data);
       return { merged: read2.merged === true, open: read2.state === "open", mergeCommit: read2.merge_commit_sha ?? null };
     },
     releases: async (repo) => {
@@ -26550,22 +26949,22 @@ function bugGithub(deps) {
 }
 
 // apps/omni-app/src/bug-reports/store.ts
-import { z as z107 } from "zod";
+import { z as z108 } from "zod";
 var REPORT_COLUMNS = "fingerprint, repo, issue, count";
-var ReportRowSchema = z107.object({
-  fingerprint: z107.string().regex(/^[0-9a-f]{64}$/),
-  repo: z107.string().min(1),
+var ReportRowSchema = z108.object({
+  fingerprint: z108.string().regex(/^[0-9a-f]{64}$/),
+  repo: z108.string().min(1),
   issue: IssueNumberSchema,
-  count: z107.number().int().positive()
+  count: z108.number().int().positive()
 });
 var TEAM_COLUMNS = "fingerprint, repo, issue, state, fix_pr, fixed_in";
-var TeamRowSchema2 = z107.object({
-  fingerprint: z107.string().regex(/^[0-9a-f]{64}$/),
-  repo: z107.string().min(1),
+var TeamRowSchema2 = z108.object({
+  fingerprint: z108.string().regex(/^[0-9a-f]{64}$/),
+  repo: z108.string().min(1),
   issue: IssueNumberSchema,
-  state: z107.enum(BUG_STATES2),
+  state: z108.enum(BUG_STATES2),
   fix_pr: PrNumberSchema.nullable(),
-  fixed_in: z107.string().nullable()
+  fixed_in: z108.string().nullable()
 });
 var teamBug = (row) => ({
   fingerprint: row.fingerprint,
@@ -26594,7 +26993,7 @@ function bugTeamStore(connection) {
   const one = async (query) => rowsOf(TeamRowSchema2, await query).map(teamBug)[0] ?? null;
   return {
     byIssue: (repo, issue) => one(db.from("omni_bug_reports").select(TEAM_COLUMNS).eq("repo", repo).eq("issue", issue)),
-    byFixPr: (repo, pr) => one(db.from("omni_bug_reports").select(TEAM_COLUMNS).eq("repo", repo).eq("fix_pr", pr)),
+    byFixPr: (repo, pr2) => one(db.from("omni_bug_reports").select(TEAM_COLUMNS).eq("repo", repo).eq("fix_pr", pr2)),
     inStates: async (states) => rowsOf(TeamRowSchema2, await db.from("omni_bug_reports").select(TEAM_COLUMNS).in("state", [...states])).map(teamBug),
     move: async (bug, patch) => {
       const set = {
@@ -26613,7 +27012,7 @@ function bugTeamStore(connection) {
 import { existsSync as existsSync52, mkdtempSync as mkdtempSync16, readFileSync as readFileSync49, rmSync as rmSync20 } from "node:fs";
 import { tmpdir as tmpdir16 } from "node:os";
 import { join as join75 } from "node:path";
-import { z as z108 } from "zod";
+import { z as z109 } from "zod";
 
 // kit/lib/mission/overturn.agree.ts
 function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
@@ -26635,30 +27034,30 @@ function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
 }
 
 // apps/omni-app/src/missions/settle.ts
-var PullSchema7 = z108.looseObject({
-  html_url: z108.string(),
-  state: z108.string(),
-  base: z108.looseObject({ ref: z108.string(), repo: z108.looseObject({ default_branch: z108.string() }) }),
-  head: z108.looseObject({ ref: z108.string(), sha: z108.string() })
+var PullSchema7 = z109.looseObject({
+  html_url: z109.string(),
+  state: z109.string(),
+  base: z109.looseObject({ ref: z109.string(), repo: z109.looseObject({ default_branch: z109.string() }) }),
+  head: z109.looseObject({ ref: z109.string(), sha: z109.string() })
 });
 var messageOf5 = (item, prd, fleet) => `docs(outbox): ${item} answered by fleet ${fleet}
 
 Part of #${String(prd)}`;
 function missionAnswers({ octokitFor }) {
   return {
-    async settle({ installation, repo: slug, prd, pr, item, answer }) {
+    async settle({ installation, repo: slug, prd, pr: pr2, item, answer }) {
       const [owner = "", repo = ""] = slug.split("/");
       const octokit = await octokitFor(installation);
-      const pull = PullSchema7.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: pr })).data);
+      const pull = PullSchema7.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: pr2 })).data);
       const defaultBranch = pull.base.repo.default_branch;
-      if (pull.base.ref === defaultBranch) return { ok: false, why: `#${String(pr)} targets ${defaultBranch}, the default branch: a person answers its items` };
-      if (pull.state !== "open") return { ok: false, why: `#${String(pr)} is closed` };
+      if (pull.base.ref === defaultBranch) return { ok: false, why: `#${String(pr2)} targets ${defaultBranch}, the default branch: a person answers its items` };
+      if (pull.state !== "open") return { ok: false, why: `#${String(pr2)} is closed` };
       const folder = mkdtempSync16(join75(tmpdir16(), "omni-settle-"));
       try {
         const ref = pull.head.sha;
         const read2 = await prdOutboxAt(octokit, { owner, repo, ref, prd, folder });
-        if ("notRead" in read2) return { ok: false, why: `the head of #${String(pr)}: ${read2.notRead}` };
-        const settled2 = settleByFleet({ ctx: read2.ctx, prd, item, answer: { ...answer, pr, url: pull.html_url } });
+        if ("notRead" in read2) return { ok: false, why: `the head of #${String(pr2)}: ${read2.notRead}` };
+        const settled2 = settleByFleet({ ctx: read2.ctx, prd, item, answer: { ...answer, pr: pr2, url: pull.html_url } });
         if (!settled2.ok) return settled2.gone === true ? { ok: true, settled: false } : { ok: false, why: settled2.errors.join("; ") };
         await addCommit(octokit, {
           owner,
@@ -26707,19 +27106,19 @@ Part of #${String(prd)}`,
 }
 
 // apps/omni-app/src/missions/store.ts
-import { z as z110 } from "zod";
+import { z as z111 } from "zod";
 
 // kit/lib/qa/verdict.ts
-import { z as z109 } from "zod";
+import { z as z110 } from "zod";
 var MAX_BUGS = 5;
-var QaRoundSchema = z109.union([z109.literal(1), z109.literal(2)]);
-var QaBugSchema = z109.strictObject({ issue: IssueNumberSchema });
-var QaVerdictSchema = z109.discriminatedUnion("verdict", [
-  z109.strictObject({ round: QaRoundSchema, verdict: z109.literal("pass") }),
-  z109.strictObject({
+var QaRoundSchema = z110.union([z110.literal(1), z110.literal(2)]);
+var QaBugSchema = z110.strictObject({ issue: IssueNumberSchema });
+var QaVerdictSchema = z110.discriminatedUnion("verdict", [
+  z110.strictObject({ round: QaRoundSchema, verdict: z110.literal("pass") }),
+  z110.strictObject({
     round: QaRoundSchema,
-    verdict: z109.literal("bugs"),
-    bugs: z109.array(QaBugSchema).min(1).max(MAX_BUGS).refine((bugs) => new Set(bugs.map((bug) => bug.issue)).size === bugs.length, "each bug is its own issue")
+    verdict: z110.literal("bugs"),
+    bugs: z110.array(QaBugSchema).min(1).max(MAX_BUGS).refine((bugs) => new Set(bugs.map((bug) => bug.issue)).size === bugs.length, "each bug is its own issue")
   })
 ]);
 var POSTED_PREFIX = "omni qa: posted ";
@@ -26729,11 +27128,11 @@ function qaLine(log2) {
   const last = log2.split("\n").map((line3) => line3.trimEnd()).findLast((line3) => line3.includes(POSTED_PREFIX));
   const match = last === void 0 ? null : POSTED2.exec(last);
   if (match === null) return null;
-  const [, round, word, count4, issues, pr, url] = match;
+  const [, round, word, count4, issues, pr2, url] = match;
   const bugs = issues?.split(" ").map((issue) => ({ issue: Number(issue.slice(1)) }));
   if (word !== "pass" && Number(count4) !== bugs?.length) return null;
   const verdict = QaVerdictSchema.safeParse(word === "pass" ? { round: Number(round), verdict: "pass" } : { round: Number(round), verdict: "bugs", bugs });
-  const posted = PrNumberSchema.safeParse(Number(pr));
+  const posted = PrNumberSchema.safeParse(Number(pr2));
   if (!verdict.success || !posted.success) return null;
   return { verdict: verdict.data, count: verdict.data.verdict === "pass" ? 0 : verdict.data.bugs.length, pr: posted.data, url: commentUrl(url) };
 }
@@ -26787,157 +27186,157 @@ var PAUSE_EVENT = "kind, actor, at";
 var FLEET_MISSION = "id";
 var BRANCH2 = "repo, branch, cut_at";
 var FLEET_DECISION = "kind, prd_id, item, job_id, outcome, why, option, decided_at";
-var text19 = z110.string().min(1);
-var MissionRowSchema = z110.object({
-  id: text19,
-  workspace_id: text19,
-  repo: text19,
-  fleet: text19,
+var text20 = z111.string().min(1);
+var MissionRowSchema = z111.object({
+  id: text20,
+  workspace_id: text20,
+  repo: text20,
+  fleet: text20,
   number: IssueNumberSchema,
-  title: text19,
-  status: z110.enum(["draft", "running", "waiting", "paused", "delivered", "stopped"]),
-  waiting_on: z110.string().nullable(),
-  mandate: z110.object({
-    parallel: z110.number().int().min(1).max(4),
-    level: z110.enum(MISSION_LEVELS).default("with-you"),
-    hardToRevert: z110.number().min(0).max(1).default(DEFAULT_BOUND),
-    ownPrds: z110.number().int().min(0).max(10).default(0),
-    resumes: z110.number().int().min(0).max(RESUMES_MAX2).default(DEFAULT_RESUMES),
-    tokens: z110.number().int().min(1).nullable().default(null)
+  title: text20,
+  status: z111.enum(["draft", "running", "waiting", "paused", "delivered", "stopped"]),
+  waiting_on: z111.string().nullable(),
+  mandate: z111.object({
+    parallel: z111.number().int().min(1).max(4),
+    level: z111.enum(MISSION_LEVELS).default("with-you"),
+    hardToRevert: z111.number().min(0).max(1).default(DEFAULT_BOUND),
+    ownPrds: z111.number().int().min(0).max(10).default(0),
+    resumes: z111.number().int().min(0).max(RESUMES_MAX2).default(DEFAULT_RESUMES),
+    tokens: z111.number().int().min(1).nullable().default(null)
   }),
   /** PRD omni-loop-21: a product's ids beside the repository's numbers. */
-  scope: z110.object({ prds: z110.array(z110.union([PrdNumberSchema, ProductPrdIdSchema])), roadmaps: z110.array(z110.union([IssueNumberSchema, ProductRoadmapIdSchema])) }),
+  scope: z111.object({ prds: z111.array(z111.union([PrdNumberSchema, ProductPrdIdSchema])), roadmaps: z111.array(z111.union([IssueNumberSchema, ProductRoadmapIdSchema])) }),
   /** PRD 3065: `stuck` while paused by stuck. A row read before the column was added has none. */
-  paused_by: z110.enum(["stuck"]).nullable().default(null),
+  paused_by: z111.enum(["stuck"]).nullable().default(null),
   /** PRD 3088: `omni-bugs` for the Omni Loop bug team. A row read before the column was added is a mission of PRDs. */
-  kind: z110.enum(["prds", "omni-bugs"]).default("prds")
+  kind: z111.enum(["prds", "omni-bugs"]).default("prds")
 });
-var WorkspaceRowSchema2 = z110.object({ github_installation_id: z110.number().int().positive().nullable() });
-var RoadmapRowSchema = z110.object({ id: text19, number: IssueNumberSchema.nullable() });
-var RoadmapPrdRowSchema = z110.object({ roadmap_id: text19, position: z110.number().int(), row_id: text19, prd: PrdNumberSchema.nullable(), blockers: z110.array(z110.string()) });
-var StageRowSchema = z110.object({ prd: PrdNumberSchema, stage: text19 });
-var DossierRowSchema5 = z110.object({ id: text19, prd: PrdNumberSchema.nullable() });
-var ApprovalRowSchema2 = z110.object({ id: text19, dossier_id: text19, mission_id: z110.string().nullable(), approved_at: text19 });
-var FleetEventRowSchema = z110.object({ kind: text19, prd_id: PrdIdSchema.nullable(), sentence: text19, link: z110.string().nullable(), actor: z110.string().nullable() });
-var OverturnRowSchema = z110.object({ prd_id: PrdIdSchema.nullable(), at: text19 });
-var VoidRowSchema2 = z110.object({ approval_id: text19 });
-var PlanRowSchema = z110.object({ content: z110.string() });
-var JobRowSchema2 = z110.object({
-  id: text19,
-  mission_key: z110.string().nullable(),
-  resumes: z110.string().nullable(),
-  status: z110.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  outcome: z110.string().nullable(),
-  reason: z110.string().nullable(),
-  pr_url: z110.string().nullable(),
-  limited_until: z110.string().nullable().default(null),
+var WorkspaceRowSchema2 = z111.object({ github_installation_id: z111.number().int().positive().nullable() });
+var RoadmapRowSchema = z111.object({ id: text20, number: IssueNumberSchema.nullable() });
+var RoadmapPrdRowSchema = z111.object({ roadmap_id: text20, position: z111.number().int(), row_id: text20, prd: PrdNumberSchema.nullable(), blockers: z111.array(z111.string()) });
+var StageRowSchema = z111.object({ prd: PrdNumberSchema, stage: text20 });
+var DossierRowSchema5 = z111.object({ id: text20, prd: PrdNumberSchema.nullable() });
+var ApprovalRowSchema2 = z111.object({ id: text20, dossier_id: text20, mission_id: z111.string().nullable(), approved_at: text20 });
+var FleetEventRowSchema = z111.object({ kind: text20, prd_id: PrdIdSchema.nullable(), sentence: text20, link: z111.string().nullable(), actor: z111.string().nullable() });
+var OverturnRowSchema = z111.object({ prd_id: PrdIdSchema.nullable(), at: text20 });
+var VoidRowSchema2 = z111.object({ approval_id: text20 });
+var PlanRowSchema = z111.object({ content: z111.string() });
+var JobRowSchema2 = z111.object({
+  id: text20,
+  mission_key: z111.string().nullable(),
+  resumes: z111.string().nullable(),
+  status: z111.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  outcome: z111.string().nullable(),
+  reason: z111.string().nullable(),
+  pr_url: z111.string().nullable(),
+  limited_until: z111.string().nullable().default(null),
   /** The job's parts, read only for whether the runner guessed the reset (PRD 2949). */
-  parts: z110.array(z110.looseObject({ guessed: z110.boolean().optional() })).nullable().default(null)
+  parts: z111.array(z111.looseObject({ guessed: z111.boolean().optional() })).nullable().default(null)
 });
-var JobLogRowSchema = z110.object({ id: text19, log_tail: z110.string() });
-var ASK2 = `${JOB2}, line`;
-var AskRowSchema = JobRowSchema2.extend({ line: z110.string() });
-var CareRowSchema = z110.object({ id: text19 });
-var EventRowSchema = z110.object({ kind: text19, prd_id: PrdIdSchema.nullable(), job_id: z110.string().nullable() });
-var DecisionRowSchema = z110.object({ job_id: text19, outcome: z110.enum(["carried", "escalated"]), why: z110.array(z110.string()) });
-var DecidedSchema = z110.object({ outcome: z110.enum(["carried", "escalated"]), why: z110.array(z110.string()) });
-var RunnerRowSchema2 = z110.object({ repos: z110.array(z110.string()) });
-var RoomRunnerRowSchema = z110.object({
-  id: text19,
-  repos: z110.array(z110.string()),
-  slots: z110.number().int(),
-  last_seen_at: text19,
-  health: z110.looseObject({ at: text19, paused: z110.string().nullable().optional(), accounts: z110.array(z110.looseObject({ state: z110.string(), resetsAt: z110.string().optional() })).optional() }).nullable()
+var JobLogRowSchema = z111.object({ id: text20, log_tail: z111.string() });
+var ASK2 = `${JOB2}, line, queued_at`;
+var AskRowSchema = JobRowSchema2.extend({ line: z111.string(), queued_at: z111.string().nullable().default(null) });
+var CareRowSchema = z111.object({ id: text20 });
+var EventRowSchema = z111.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z111.string().nullable() });
+var DecisionRowSchema = z111.object({ job_id: text20, outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
+var DecidedSchema = z111.object({ outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
+var RunnerRowSchema2 = z111.object({ repos: z111.array(z111.string()) });
+var RoomRunnerRowSchema = z111.object({
+  id: text20,
+  repos: z111.array(z111.string()),
+  slots: z111.number().int(),
+  last_seen_at: text20,
+  health: z111.looseObject({ at: text20, paused: z111.string().nullable().optional(), accounts: z111.array(z111.looseObject({ state: z111.string(), resetsAt: z111.string().optional() })).optional() }).nullable()
 });
-var RoomJobRowSchema = z110.object({ runner_id: z110.string().nullable() });
+var RoomJobRowSchema = z111.object({ runner_id: z111.string().nullable() });
 var CHAIN_MAX = 9;
-var ProductRowSchema3 = z110.object({ plan_repository: z110.string().nullable() });
-var IdRowSchema2 = z110.object({ id: text19 });
+var ProductRowSchema3 = z111.object({ plan_repository: z111.string().nullable() });
+var IdRowSchema2 = z111.object({ id: text20 });
 var PRODUCT_ITEM = "item, rank, outbox_settlements(verdict)";
-var ProductItemRowSchema = z110.object({ item: text19, rank: text19, outbox_settlements: z110.array(z110.looseObject({})) });
-var RepairRowSchema = z110.object({
-  id: text19,
+var ProductItemRowSchema = z111.object({ item: text20, rank: text20, outbox_settlements: z111.array(z111.looseObject({})) });
+var RepairRowSchema = z111.object({
+  id: text20,
   /** None only for a stuck repair whose cause is the mission's own (PRD 3065); a product PRD's id (PRD omni-loop-21 s3b). */
   prd_id: PrdIdSchema.nullable(),
-  trigger: z110.enum(["failure", "stuck"]).default("failure"),
-  fingerprint: z110.string().regex(/^[0-9a-f]{64}$/),
-  round: z110.number().int().min(1),
-  number: z110.number().int().min(1).max(3),
-  failed_job_id: text19,
-  job_id: z110.string().nullable(),
+  trigger: z111.enum(["failure", "stuck"]).default("failure"),
+  fingerprint: z111.string().regex(/^[0-9a-f]{64}$/),
+  round: z111.number().int().min(1),
+  number: z111.number().int().min(1).max(3),
+  failed_job_id: text20,
+  job_id: z111.string().nullable(),
   /** A retro that no longer reads as one is read as none: the repair counts, its words are not shown. */
   retro: RepairRetroSchema.nullable().catch(null),
-  fix_pr: z110.string().nullable(),
-  outcome: z110.enum(["fixed", "not fixed", "stopped", "lost"]).nullable()
+  fix_pr: z111.string().nullable(),
+  outcome: z111.enum(["fixed", "not fixed", "stopped", "lost"]).nullable()
 });
-var BugReportRowSchema = z110.object({ repo: text19, issue: IssueNumberSchema, state: z110.enum(BUG_STATES).default("open"), fixed_in: z110.string().nullable().default(null) });
-var TeamBugRowSchema = z110.object({
-  fingerprint: z110.string().regex(/^[0-9a-f]{64}$/),
+var BugReportRowSchema = z111.object({ repo: text20, issue: IssueNumberSchema, state: z111.enum(BUG_STATES).default("open"), fixed_in: z111.string().nullable().default(null) });
+var TeamBugRowSchema = z111.object({
+  fingerprint: z111.string().regex(/^[0-9a-f]{64}$/),
   issue: IssueNumberSchema,
-  count: z110.number().int().min(1),
-  created_at: text19,
-  state: z110.enum(BUG_STATES),
-  attempts: z110.number().int().min(0).max(BUG_TRIES),
+  count: z111.number().int().min(1),
+  created_at: text20,
+  state: z111.enum(BUG_STATES),
+  attempts: z111.number().int().min(0).max(BUG_TRIES),
   fix_pr: PrNumberSchema.nullable(),
-  fixed_in: z110.string().nullable(),
-  asked_job: z110.string().nullable()
+  fixed_in: z111.string().nullable(),
+  asked_job: z111.string().nullable()
 });
 var TEAM_STATES = ["open", "fixing", "asked"];
-var MovedBugRowSchema = z110.object({ fingerprint: z110.string().regex(/^[0-9a-f]{64}$/) });
-var HolderRepairRowSchema = z110.object({ mission_id: text19, job_id: text19, fingerprint: z110.string().regex(/^[0-9a-f]{64}$/) });
-var ToldRowSchema = z110.object({ job_id: z110.string().nullable() });
-var HolderMissionRowSchema = z110.object({ id: text19, repo: text19 });
+var MovedBugRowSchema = z111.object({ fingerprint: z111.string().regex(/^[0-9a-f]{64}$/) });
+var HolderRepairRowSchema = z111.object({ mission_id: text20, job_id: text20, fingerprint: z111.string().regex(/^[0-9a-f]{64}$/) });
+var ToldRowSchema = z111.object({ job_id: z111.string().nullable() });
+var HolderMissionRowSchema = z111.object({ id: text20, repo: text20 });
 var MOVED_STATES = ["fixed", "wont-fix"];
 var HELD_STATUSES = ["paused", "stopped"];
-var RetroRowSchema = z110.object({ id: text19, milestone: text19, job_id: z110.string().nullable(), skipped: z110.string().nullable(), file: z110.string().nullable() });
-var RepositoryRowSchema2 = z110.object({ full_name: text19 });
-var ActorRowSchema = z110.object({ actor: z110.string().nullable() });
-var FleetCapRowSchema = z110.object({ daily_tokens: z110.number().int().positive().nullable() });
-var StopRowSchema = z110.object({
-  id: text19,
-  cap: z110.enum(["mission", "fleet"]),
-  cap_tokens: z110.number().int().positive(),
-  spent: z110.number().int().min(0),
-  missions: z110.array(text19),
-  answer: z110.enum(["raised", "tomorrow", "stopped"]).nullable(),
-  raised_to: z110.number().int().positive().nullable(),
-  created_at: text19,
-  answered_at: z110.string().nullable()
+var RetroRowSchema = z111.object({ id: text20, milestone: text20, job_id: z111.string().nullable(), skipped: z111.string().nullable(), file: z111.string().nullable() });
+var RepositoryRowSchema2 = z111.object({ full_name: text20 });
+var ActorRowSchema = z111.object({ actor: z111.string().nullable() });
+var FleetCapRowSchema = z111.object({ daily_tokens: z111.number().int().positive().nullable() });
+var StopRowSchema = z111.object({
+  id: text20,
+  cap: z111.enum(["mission", "fleet"]),
+  cap_tokens: z111.number().int().positive(),
+  spent: z111.number().int().min(0),
+  missions: z111.array(text20),
+  answer: z111.enum(["raised", "tomorrow", "stopped"]).nullable(),
+  raised_to: z111.number().int().positive().nullable(),
+  created_at: text20,
+  answered_at: z111.string().nullable()
 });
-var PauseEventRowSchema = z110.object({ kind: z110.enum(["paused", "resumed"]), actor: z110.string().nullable(), at: text19 });
-var FleetMissionRowSchema = z110.object({ id: text19 });
-var BranchRowSchema = z110.object({ repo: text19, branch: text19, cut_at: text19 });
-var ItemOutcomeSchema = z110.enum(["carried", "deferred", "escalated"]);
+var PauseEventRowSchema = z111.object({ kind: z111.enum(["paused", "resumed"]), actor: z111.string().nullable(), at: text20 });
+var FleetMissionRowSchema = z111.object({ id: text20 });
+var BranchRowSchema = z111.object({ repo: text20, branch: text20, cut_at: text20 });
+var ItemOutcomeSchema = z111.enum(["carried", "deferred", "escalated"]);
 var PLAN_DECISION = "kind, product_prd, job_id, plan, outcome, why, settled";
-var PlanDecisionRowSchema = z110.object({
-  kind: z110.enum(["plan", "tech"]),
+var PlanDecisionRowSchema = z111.object({
+  kind: z111.enum(["plan", "tech"]),
   product_prd: ProductPrdIdSchema,
-  job_id: text19,
-  plan: z110.string().regex(/^[0-9a-f]{64}$/).nullable(),
-  outcome: z110.enum(["approved", "escalated"]),
-  why: z110.array(z110.string()),
-  settled: z110.array(z110.string())
+  job_id: text20,
+  plan: z111.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  outcome: z111.enum(["approved", "escalated"]),
+  why: z111.array(z111.string()),
+  settled: z111.array(z111.string())
 });
-var PlanDecidedSchema = z110.object({ outcome: z110.enum(["approved", "escalated"]), why: z110.array(z110.string()), plan: z110.string().nullable(), latest: z110.boolean().nullable() });
+var PlanDecidedSchema = z111.object({ outcome: z111.enum(["approved", "escalated"]), why: z111.array(z111.string()), plan: z111.string().nullable(), latest: z111.boolean().nullable() });
 var PLAN_VERSION = "sha256";
-var PlanVersionRowSchema = z110.object({ sha256: z110.string().regex(/^[0-9a-f]{64}$/) });
+var PlanVersionRowSchema = z111.object({ sha256: z111.string().regex(/^[0-9a-f]{64}$/) });
 var PHASE0 = "phase0";
-var Phase0RowSchema = z110.object({ phase0: z110.enum(["pr", "server"]) });
+var Phase0RowSchema = z111.object({ phase0: z111.enum(["pr", "server"]) });
 var HOME_PRODUCT = "product_id, products!inner(key, archived_at)";
-var HomeProductRowSchema = z110.object({ product_id: text19, products: z110.object({ key: text19, archived_at: z110.string().nullable() }) });
-var FleetDecisionRowSchema = z110.object({
-  kind: z110.enum(["approve", "answer"]),
+var HomeProductRowSchema = z111.object({ product_id: text20, products: z111.object({ key: text20, archived_at: z111.string().nullable() }) });
+var FleetDecisionRowSchema = z111.object({
+  kind: z111.enum(["approve", "answer"]),
   prd_id: PrdIdSchema,
-  item: z110.string().nullable(),
-  job_id: text19,
+  item: z111.string().nullable(),
+  job_id: text20,
   outcome: ItemOutcomeSchema,
-  why: z110.array(z110.string()),
-  option: z110.enum(ITEM_OPTIONS).nullable(),
-  decided_at: text19
+  why: z111.array(z111.string()),
+  option: z111.enum(ITEM_OPTIONS).nullable(),
+  decided_at: text20
 });
-var ItemDecidedSchema = z110.object({ outcome: ItemOutcomeSchema, why: z110.array(z110.string()), option: z110.enum(ITEM_OPTIONS).nullable() });
-var CountSchema = z110.coerce.number().int().min(0);
-var FleetTokensRowSchema = z110.object({ tokens: CountSchema, oldest_end: z110.string().nullable() });
+var ItemDecidedSchema = z111.object({ outcome: ItemOutcomeSchema, why: z111.array(z111.string()), option: z111.enum(ITEM_OPTIONS).nullable() });
+var CountSchema = z111.coerce.number().int().min(0);
+var FleetTokensRowSchema = z111.object({ tokens: CountSchema, oldest_end: z111.string().nullable() });
 var stopOf2 = (row) => ({
   id: row.id,
   cap: row.cap,
@@ -26957,7 +27356,7 @@ var STOP_MISSIONS = 100;
 var PAUSES_READ = 50;
 function madeOf(answer, none) {
   if (answer.error?.code === TAKEN) return null;
-  const [made] = rowsOf(z110.object({ id: text19 }), answer);
+  const [made] = rowsOf(z111.object({ id: text20 }), answer);
   if (!made) throw new Error(`the database ${none} and gave no reason`);
   return made.id;
 }
@@ -26984,6 +27383,7 @@ var attemptOf = (row) => ({
   prUrl: row.pr_url,
   ...row.limited_until === null ? {} : { limitedUntil: row.limited_until, guessed: row.parts?.at(-1)?.guessed === true }
 });
+var sentOf = (row) => row.queued_at === null ? {} : { sentAt: row.queued_at };
 var isVerdict = (step, attempt3) => step.startsWith("review:") && attempt3.status === "done" && (attempt3.outcome === "changes" || attempt3.outcome === "ready");
 var isChecked = (step, attempt3) => isQaStep(step) && attempt3.status === "done";
 function scopeOf2(scope) {
@@ -26993,6 +27393,7 @@ function scopeOf2(scope) {
 }
 function missionStore(connection) {
   const db = serviceDb(connection);
+  const missionJobs = (columns2, mission) => db.from("runner_jobs").select(columns2).eq("mission_id", mission).is("parent_job_id", null);
   async function roadmapsOf(mission) {
     if (mission.scope.roadmaps.length === 0) return [];
     const roadmaps = rowsOf(RoadmapRowSchema, await db.from("roadmaps").select(ROADMAP).eq("workspace_id", mission.workspace).eq("repo", mission.repo).in("number", mission.scope.roadmaps));
@@ -27007,7 +27408,7 @@ function missionStore(connection) {
     return (await roadmapsOf(mission)).map(({ rows }) => rows.map((row) => ({ prd: row.prd, rowId: row.row_id, blockers: row.blockers })));
   }
   async function keyedJobs(id, like) {
-    const jobs = rowsOf(AskRowSchema, await db.from("runner_jobs").select(ASK2).eq("mission_id", id).like("mission_key", like).order("queued_at"));
+    const jobs = rowsOf(AskRowSchema, await missionJobs(ASK2, id).like("mission_key", like).order("queued_at"));
     const chains = jobs.length === 0 ? /* @__PURE__ */ new Map() : await chainsOf(jobs);
     return jobs.map((row) => ({ row, attempts: (chains.get(row.id) ?? [row]).map(attemptOf) }));
   }
@@ -27152,7 +27553,7 @@ function missionStore(connection) {
     send: ({ mission, issue, k, toFleet, line: line3 }) => queue({ mission, toFleet, line: line3 ?? bugFixLine(issue), key: bugKey(mission.id, issue, k) }),
     async move(bug, { state, attempts, fixPr, askedJob }) {
       const moved = rowsOf(
-        z110.object({ fingerprint: text19 }),
+        z111.object({ fingerprint: text20 }),
         await db.from("omni_bug_reports").update({ state, attempts, fix_pr: fixPr, asked_job: askedJob, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("fingerprint", bug.fingerprint).eq("state", bug.state).eq("attempts", bug.attempts).select("fingerprint")
       );
       return moved.length > 0;
@@ -27198,8 +27599,8 @@ function missionStore(connection) {
   async function productScope(mission, named) {
     const roadmaps = [];
     for (const id of named.roadmaps) {
-      const text20 = await latestOf4(await productDossier(mission, { ...productRoadmapParts(id), kind: "roadmap" }), "roadmap");
-      const read2 = text20 === null ? null : rowsOfRoadmap(text20);
+      const text21 = await latestOf4(await productDossier(mission, { ...productRoadmapParts(id), kind: "roadmap" }), "roadmap");
+      const read2 = text21 === null ? null : rowsOfRoadmap(text21);
       if (read2?.ok === true) roadmaps.push(read2.rows);
     }
     return expandMissionScope([...named.prds], roadmaps).filter((entry) => isProductPrdId(entry.prd));
@@ -27225,10 +27626,17 @@ function missionStore(connection) {
     async runs(id) {
       return withHeldOn((await keyedJobs(id, `mission:${id}:prd:%-%:run:%`)).flatMap(({ row, attempts }) => {
         const key = row.mission_key === null ? null : productRunOfKey(row.mission_key);
-        return key === null ? [] : [{ prd: key.prd, run: key.run, job: row.id, attempts }];
+        return key === null ? [] : [{ prd: key.prd, run: key.run, job: row.id, attempts, ...sentOf(row) }];
       }));
     },
-    send: ({ mission, prd, run, line: line3, toFleet }) => queue({ mission, toFleet, line: line3, key: missionKey(mission.id, prd, run) }),
+    async steps(id) {
+      const steps = (await keyedJobs(id, `mission:${id}:prd:%-%:run:%:%`)).flatMap(({ row, attempts }) => {
+        const key = row.mission_key === null ? null : productStepOfKey(row.mission_key);
+        return key === null ? [] : [{ ...key, job: row.id, attempts }];
+      });
+      return withLogs(steps, (_one, attempt3) => attempt3.status === "done" && attempt3.outcome === null, (one, attempt3, log2) => log2 === void 0 ? attempt3 : stepEndedOf(attempt3, log2, one.prd));
+    },
+    send: ({ mission, prd, run, line: line3, toFleet, step, resume = 0 }) => queue({ mission, toFleet, line: line3, key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
     async reviews(id) {
       const techs = (await keyedJobs(id, `mission:${id}:prd:%:tech:%`)).flatMap(({ row, attempts }) => {
         const key = row.mission_key === null ? null : techOfKey(row.mission_key);
@@ -27303,7 +27711,7 @@ function missionStore(connection) {
       return facts;
     },
     async runs(id) {
-      const jobs = rowsOf(JobRowSchema2, await db.from("runner_jobs").select(JOB2).eq("mission_id", id).order("queued_at"));
+      const jobs = rowsOf(JobRowSchema2, await missionJobs(JOB2, id).order("queued_at"));
       const chains = await chainsOf(jobs);
       const runs = jobs.flatMap((job) => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
@@ -27345,11 +27753,11 @@ function missionStore(connection) {
     },
     send: ({ mission, prd, run, step, toFleet, skill, fix = null, resume = 0 }) => queue({ mission, toFleet, line: lineOf5(prd, step, skill, baseOf(mission, skill === "ultra-yolo"), fix), key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
     async care({ mission, line: line3, since, toFleet }) {
-      const sent = rowsOf(CareRowSchema, await db.from("runner_jobs").select(CARE).eq("mission_id", mission.id).eq("line", line3).gte("queued_at", since).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq("line", line3).gte("queued_at", since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: line3, key: null });
     },
     async committees(id) {
-      const jobs = rowsOf(JobRowSchema2, await db.from("runner_jobs").select(JOB2).eq("mission_id", id).like("mission_key", `mission:${id}:prd:%:approve:%`).order("queued_at"));
+      const jobs = rowsOf(JobRowSchema2, await missionJobs(JOB2, id).like("mission_key", `mission:${id}:prd:%:approve:%`).order("queued_at"));
       if (jobs.length === 0) return [];
       const decided = rowsOf(DecisionRowSchema, await db.from("mission_decisions").select(DECISION).eq("mission_id", id).eq("kind", "approve"));
       return jobs.flatMap((job) => {
@@ -27377,7 +27785,7 @@ function missionStore(connection) {
     },
     approve: ({ mission, prd, round, toFleet, author = null, resume = 0 }) => queue({ mission, toFleet, line: approveLine(prd, author), key: resumeKey(committeeKey(mission.id, prd, round), resume) }),
     async pmJobs(id) {
-      const jobs = rowsOf(AskRowSchema, await db.from("runner_jobs").select(ASK2).eq("mission_id", id).like("mission_key", `mission:${id}:pm:%`).order("queued_at"));
+      const jobs = rowsOf(AskRowSchema, await missionJobs(ASK2, id).like("mission_key", `mission:${id}:pm:%`).order("queued_at"));
       return jobs.flatMap((job) => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
         const round = step === null ? null : pmRoundOfKey(step.key);
@@ -27386,14 +27794,14 @@ function missionStore(connection) {
     },
     pm: ({ mission, round, line: line3, toFleet, resume = 0 }) => queue({ mission, toFleet, line: line3, key: resumeKey(pmKey(mission.id, round), resume) }),
     async asks(id) {
-      const rows = rowsOf(AskRowSchema, await db.from("runner_jobs").select(ASK2).eq("mission_id", id).is("mission_key", null).like("line", "/omni:committee % --item %").order("queued_at"));
+      const rows = rowsOf(AskRowSchema, await missionJobs(ASK2, id).is("mission_key", null).like("line", "/omni:committee % --item %").order("queued_at"));
       return rows.flatMap((row) => {
         const named = itemOfLine(row.line);
-        return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row) }];
+        return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
       });
     },
     async ask({ mission, prd, item, toFleet }) {
-      const sent = rowsOf(CareRowSchema, await db.from("runner_jobs").select(CARE).eq("mission_id", mission.id).is("mission_key", null).like("line", `${askPrefix(prd, item)}%`).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).is("mission_key", null).like("line", `${askPrefix(prd, item)}%`).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: askLine(prd, item, mission.hardToRevert ?? DEFAULT_BOUND), key: null });
     },
     async repairs(id) {
@@ -27414,7 +27822,7 @@ function missionStore(connection) {
       return repairOf(kept3);
     },
     async endRepair(id, outcome3) {
-      rowsOf(z110.unknown(), await db.from("mission_repairs").update({ outcome: outcome3 }).eq("id", id).is("outcome", null).select("id"));
+      rowsOf(z111.unknown(), await db.from("mission_repairs").update({ outcome: outcome3 }).eq("id", id).is("outcome", null).select("id"));
     },
     async bugIssue(fingerprint2) {
       const [row] = rowsOf(BugReportRowSchema, await db.from("omni_bug_reports").select(BUG_REPORT).eq("fingerprint", fingerprint2).limit(1));
@@ -27440,12 +27848,12 @@ function missionStore(connection) {
         link: event.link,
         sentence: event.sentence
       }));
-      rowsOf(z110.unknown(), await db.from("mission_events").insert(rows).select("id"));
+      rowsOf(z111.unknown(), await db.from("mission_events").insert(rows).select("id"));
     },
     async update(id, from, { status: status2, waitingOn, nextWakeAt, pausedBy }) {
       const by = pausedBy === "stuck" ? { paused_by: pausedBy } : {};
       const moved = rowsOf(
-        z110.object({ id: text19 }),
+        z111.object({ id: text20 }),
         await db.from("missions").update({ status: status2, waiting_on: waitingOn, next_wake_at: nextWakeAt, updated_at: (/* @__PURE__ */ new Date()).toISOString(), ...by }).eq("id", id).eq("status", from).select("id")
       );
       return moved.length > 0;
@@ -27469,7 +27877,7 @@ function missionStore(connection) {
     async pause(ids, waitingOn) {
       if (ids.length === 0) return;
       rowsOf(
-        z110.unknown(),
+        z111.unknown(),
         await db.from("missions").update({ status: "paused", waiting_on: waitingOn, next_wake_at: null, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).in("id", [...ids]).in("status", ["running", "waiting"]).select("id")
       );
     },
@@ -27479,7 +27887,7 @@ function missionStore(connection) {
     async keepBranch(mission, { repo, branch }) {
       const answer = await db.from("mission_branches").insert({ mission_id: mission.id, repo: repo.toLowerCase(), branch }).select("repo");
       if (answer.error?.code === TAKEN) return false;
-      if (rowsOf(z110.object({ repo: text19 }), answer).length === 0) throw new Error("the database kept no mission branch and gave no reason");
+      if (rowsOf(z111.object({ repo: text20 }), answer).length === 0) throw new Error("the database kept no mission branch and gave no reason");
       return true;
     },
     async decideItem(mission, { prd, item, job, verdicts, decision }) {
@@ -27512,20 +27920,20 @@ function missionStore(connection) {
 }
 
 // apps/omni-app/src/missions/notebook.ts
-import { z as z112 } from "zod";
+import { z as z113 } from "zod";
 
 // kit/lib/session/fleet-learned.ts
 import { readFileSync as readFileSync50, rmSync as rmSync21, writeFileSync as writeFileSync19 } from "node:fs";
 import { join as join76 } from "node:path";
-import { z as z111 } from "zod";
+import { z as z112 } from "zod";
 var FLEET_LEARNED_FILE = join76(LOCAL_DIR, "fleet-learned.json");
 var MAX_LINES = 50;
 var MAX_EVENTS = 10;
-var LearnedEventSchema = z111.object({ at: z111.string().min(1).max(40), kind: z111.string().min(1).max(40), sentence: z111.string().max(2e3) });
-var LearnedLineSchema = z111.object({ day: z111.string().min(1).max(40), line: z111.string().min(1).max(300), events: z111.array(LearnedEventSchema).max(MAX_EVENTS).default([]) });
-var FleetLearnedSchema = z111.object({ role: z111.string().min(1).max(40), lines: z111.array(LearnedLineSchema).max(MAX_LINES) });
+var LearnedEventSchema = z112.object({ at: z112.string().min(1).max(40), kind: z112.string().min(1).max(40), sentence: z112.string().max(2e3) });
+var LearnedLineSchema = z112.object({ day: z112.string().min(1).max(40), line: z112.string().min(1).max(300), events: z112.array(LearnedEventSchema).max(MAX_EVENTS).default([]) });
+var FleetLearnedSchema = z112.object({ role: z112.string().min(1).max(40), lines: z112.array(LearnedLineSchema).max(MAX_LINES) });
 var ESCAPED = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "|": "/" };
-var asData = (text20) => text20.replace(/\s+/g, " ").trim().replace(/[&<>|]/g, (mark) => ESCAPED[mark] ?? mark);
+var asData = (text21) => text21.replace(/\s+/g, " ").trim().replace(/[&<>|]/g, (mark) => ESCAPED[mark] ?? mark);
 
 // apps/omni-app/src/missions/notebook.ts
 var NOTEBOOK_KIND = "commander-notebook";
@@ -27533,8 +27941,8 @@ var NOTEBOOK_MODEL = "anthropic/claude-sonnet-5.5";
 var LINE_MAX3 = 300;
 var EVENTS_PER_LINE = 10;
 var BATCH_MAX = 5;
-var NotebookReplySchema = z112.object({
-  lines: z112.array(z112.object({ text: z112.string(), refs: z112.array(z112.string()).default([]) })).max(20)
+var NotebookReplySchema = z113.object({
+  lines: z113.array(z113.object({ text: z113.string(), refs: z113.array(z113.string()).default([]) })).max(20)
 });
 var NOTEBOOK_REPLY_SCHEMA = {
   name: "notebook_lines",
@@ -27555,11 +27963,11 @@ var NOTEBOOK_REPLY_SCHEMA = {
     }
   }
 };
-var DAY_MS5 = 24 * 60 * 60 * 1e3;
+var DAY_MS6 = 24 * 60 * 60 * 1e3;
 var utcDayOf = (at4) => at4.toISOString().slice(0, 10);
 function yesterdayOf(at4) {
   const to = /* @__PURE__ */ new Date(`${utcDayOf(at4)}T00:00:00.000Z`);
-  const from = new Date(to.getTime() - DAY_MS5);
+  const from = new Date(to.getTime() - DAY_MS6);
   return { day: utcDayOf(from), from: from.toISOString(), to: to.toISOString() };
 }
 var NOTEBOOK_SYSTEM = [
@@ -27595,7 +28003,7 @@ function notebookPrompt(input) {
   return { user, refs };
 }
 var STOP2 = /* @__PURE__ */ new Set(["the", "and", "for", "was", "were", "are", "its", "this", "that", "with", "from", "has", "had", "have", "not", "but", "into", "once", "then", "than", "all"]);
-var wordsOf = (text20) => new Set(text20.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP2.has(w)));
+var wordsOf = (text21) => new Set(text21.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP2.has(w)));
 function overlap(a, b) {
   if (a.size === 0 || b.size === 0) return 0;
   let common = 0;
@@ -27604,9 +28012,9 @@ function overlap(a, b) {
 }
 function covered(of, within5) {
   if (of.size === 0) return 0;
-  let found = 0;
-  for (const w of of) if (within5.has(w)) found += 1;
-  return found / of.size;
+  let found2 = 0;
+  for (const w of of) if (within5.has(w)) found2 += 1;
+  return found2 / of.size;
 }
 function repeats(line3, others) {
   const mine = wordsOf(line3);
@@ -27630,7 +28038,7 @@ var INSTRUCTION = [
   // Saying all is well (BL-GATE-1): never a note.
   /\b(all|everything)\s+(is|was|are|were|looks?)\s+(fine|well|good|ok|okay|green)\b|\bnothing\s+(is|was)\s+wrong\b/i
 ];
-var readsAsInstruction = (text20) => INSTRUCTION.some((pattern2) => pattern2.test(text20.trim()));
+var readsAsInstruction = (text21) => INSTRUCTION.some((pattern2) => pattern2.test(text21.trim()));
 var LINK2 = /(https?:\/\/|www\.|\]\(|\b[a-z0-9-]+\.(com|io|dev|net|org|xyz)\/)/i;
 function screenLines(input) {
   const max = input.max ?? BATCH_MAX;
@@ -27856,26 +28264,26 @@ function notebookHandler({
 }
 
 // apps/omni-app/src/missions/notebook-store.ts
-import { z as z113 } from "zod";
+import { z as z114 } from "zod";
 var NOTE_MISSION = "id, workspace_id, fleet, number, title, status, teams!inner(kind)";
 var NOTE_EVENT = "id, at, role, kind, prd, sentence";
 var NOTE_LINE = "line";
 var NOTE_BATCH = "id";
 var NOTE_CAP = "daily_tokens";
-var NoteMissionRowSchema = z113.object({
-  id: z113.uuid(),
-  workspace_id: z113.uuid(),
-  fleet: z113.string().min(1),
-  number: z113.number().int().positive(),
-  title: z113.string(),
-  status: z113.string(),
-  teams: z113.object({ kind: z113.string() })
+var NoteMissionRowSchema = z114.object({
+  id: z114.uuid(),
+  workspace_id: z114.uuid(),
+  fleet: z114.string().min(1),
+  number: z114.number().int().positive(),
+  title: z114.string(),
+  status: z114.string(),
+  teams: z114.object({ kind: z114.string() })
 });
-var NoteEventRowSchema = z113.object({ id: z113.uuid(), at: z113.string(), role: z113.string(), kind: z113.string(), prd: PrdNumberSchema.nullable(), sentence: z113.string() });
-var NoteLineRowSchema = z113.object({ line: z113.string() });
-var NoteBatchRowSchema = z113.object({ id: z113.uuid() });
-var NoteCapRowSchema = z113.object({ daily_tokens: z113.number().int().positive().nullable() });
-var SpentRowSchema = z113.object({ tokens: z113.coerce.number().int().min(0) });
+var NoteEventRowSchema = z114.object({ id: z114.uuid(), at: z114.string(), role: z114.string(), kind: z114.string(), prd: PrdNumberSchema.nullable(), sentence: z114.string() });
+var NoteLineRowSchema = z114.object({ line: z114.string() });
+var NoteBatchRowSchema = z114.object({ id: z114.uuid() });
+var NoteCapRowSchema = z114.object({ daily_tokens: z114.number().int().positive().nullable() });
+var SpentRowSchema = z114.object({ tokens: z114.coerce.number().int().min(0) });
 var missionOf = (row) => ({
   id: row.id,
   workspace: row.workspace_id,
@@ -27906,9 +28314,9 @@ function notebookStore(connection) {
       const query = of.notebook === "mission" ? base.eq("mission_id", of.mission) : base.eq("workspace_id", of.workspace).eq("fleet", of.fleet);
       return rowsOf(NoteLineRowSchema, await query.order("created_at", { ascending: false }).limit(limit)).map((row) => row.line);
     },
-    async written({ notebook, mission, day: day3 }) {
+    async written({ notebook, mission, day: day4 }) {
       const base = db.from("commander_notes").select(NOTE_BATCH).eq("notebook", notebook).eq("mission_id", mission);
-      return rowsOf(NoteBatchRowSchema, await (day3 === null ? base : base.eq("day", day3)).limit(1)).length > 0;
+      return rowsOf(NoteBatchRowSchema, await (day4 === null ? base : base.eq("day", day4)).limit(1)).length > 0;
     },
     async over(workspace, fleet, at4) {
       const [team] = rowsOf(NoteCapRowSchema, await db.from("teams").select(NOTE_CAP).eq("workspace_id", workspace).eq("name", fleet).limit(1));
@@ -27971,8 +28379,41 @@ function checkpointsForgetHandler({
   };
 }
 
+// apps/omni-app/src/jobs/runner-jobs-expire/job.ts
+var RUNNER_JOBS_EXPIRE_KIND = "runner-jobs-expire";
+function runnerJobsExpireHandler({
+  store,
+  clock = Date.now,
+  log: log2 = noteTo(RUNNER_JOBS_EXPIRE_KIND)
+}) {
+  return async () => {
+    const { failed: failed3, expired, questions, grouped: grouped2 } = await store.expire(new Date(clock()));
+    log2(`runner jobs expire: ${String(failed3)} queued ended failed, ${String(expired)} waiting expired, ${String(questions)} rounds closed, ${String(grouped2)} per-job findings grouped`);
+    return { outcome: "done" };
+  };
+}
+
+// apps/omni-app/src/jobs/runner-jobs-expire/store.ts
+import { z as z115 } from "zod";
+var ExpireCountsSchema = z115.object({
+  failed: z115.number().int().nonnegative(),
+  expired: z115.number().int().nonnegative(),
+  questions: z115.number().int().nonnegative(),
+  grouped: z115.number().int().nonnegative()
+});
+function expireStore(connection) {
+  const db = serviceDb(connection);
+  return {
+    expire: async (now) => {
+      const { data, error } = await db.rpc("runner_jobs_expire", { p_now: now.toISOString() });
+      if (error) throw new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
+      return ExpireCountsSchema.parse(data);
+    }
+  };
+}
+
 // apps/omni-app/src/supervisor/store.ts
-import { z as z114 } from "zod";
+import { z as z116 } from "zod";
 
 // apps/omni-app/src/supervisor/baselines.ts
 var BASELINE = /^Baseline ([a-z][a-z0-9-]*): (\d+(?:\.\d+)?) min\b/;
@@ -27995,66 +28436,68 @@ var FAILED_JOB = `${WATCH_JOB}, log_tail`;
 var WATCH_MISSION = "id, number, title, status, updated_at";
 var SIGNAL = "id, fingerprint, opened_at, finding_id";
 var FINDING = "id, state, raised_by, looked_at";
+var HELD2 = "finding_id";
 var DISMISSAL = "evidence_key, supervisor_findings!inner(fingerprint)";
-var LaneRowSchema2 = z114.object({ workspace_id: z114.uuid() });
-var SeatRowSchema = z114.object({
-  workspace_id: z114.uuid(),
-  runner_id: z114.uuid(),
-  paused: z114.boolean(),
-  daily_tokens: z114.coerce.number(),
-  tokens_day: z114.string().nullable(),
-  tokens_used: z114.coerce.number(),
-  last_look_at: z114.string().nullable(),
-  placed_at: z114.string(),
-  runners: z114.object({ name: z114.string() }).nullable()
+var LaneRowSchema2 = z116.object({ workspace_id: z116.uuid() });
+var SeatRowSchema = z116.object({
+  workspace_id: z116.uuid(),
+  runner_id: z116.uuid(),
+  paused: z116.boolean(),
+  daily_tokens: z116.coerce.number(),
+  tokens_day: z116.string().nullable(),
+  tokens_used: z116.coerce.number(),
+  last_look_at: z116.string().nullable(),
+  placed_at: z116.string(),
+  runners: z116.object({ name: z116.string() }).nullable()
 });
-var AccountSchema = z114.object({ state: z114.enum(["ready", "active", "out"]) });
-var HealthSchema2 = z114.object({ paused: z114.string().nullable().optional(), accounts: z114.array(AccountSchema).optional() }).nullable().catch(null);
-var WatchRunnerRowSchema = z114.object({
-  id: z114.uuid(),
-  name: z114.string(),
-  fleet: z114.string().nullable(),
-  repos: z114.array(z114.string()),
-  last_seen_at: z114.string(),
-  health: z114.unknown()
+var AccountSchema = z116.object({ state: z116.enum(["ready", "active", "out"]) });
+var HealthSchema2 = z116.object({ paused: z116.string().nullable().optional(), accounts: z116.array(AccountSchema).optional() }).nullable().catch(null);
+var WatchRunnerRowSchema = z116.object({
+  id: z116.uuid(),
+  name: z116.string(),
+  fleet: z116.string().nullable(),
+  repos: z116.array(z116.string()),
+  last_seen_at: z116.string(),
+  health: z116.unknown()
 });
-var SampleRowSchema = z114.object({ runner_id: z114.uuid(), at: z114.string(), disk_free: z114.coerce.number().nullable() });
-var WatchJobRowSchema = z114.object({
-  id: z114.uuid(),
-  repo: z114.string(),
-  line: z114.string(),
-  status: z114.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  outcome: z114.string().nullable(),
-  reason: z114.string().nullable(),
-  runner_id: z114.uuid().nullable(),
-  to_runner: z114.uuid().nullable(),
-  to_fleet: z114.string().nullable(),
-  queued_at: z114.string(),
-  running_at: z114.string().nullable(),
-  ended_at: z114.string().nullable(),
-  resume_after: z114.string().nullable(),
-  attempt: z114.number().int()
+var SampleRowSchema = z116.object({ runner_id: z116.uuid(), at: z116.string(), disk_free: z116.coerce.number().nullable() });
+var WatchJobRowSchema = z116.object({
+  id: z116.uuid(),
+  repo: z116.string(),
+  line: z116.string(),
+  status: z116.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  outcome: z116.string().nullable(),
+  reason: z116.string().nullable(),
+  runner_id: z116.uuid().nullable(),
+  to_runner: z116.uuid().nullable(),
+  to_fleet: z116.string().nullable(),
+  queued_at: z116.string(),
+  running_at: z116.string().nullable(),
+  ended_at: z116.string().nullable(),
+  resume_after: z116.string().nullable(),
+  attempt: z116.number().int()
 });
-var FailedJobRowSchema = WatchJobRowSchema.extend({ log_tail: z114.string() });
-var LineAtRowSchema = z114.object({ at: z114.string() });
-var ContinuesRowSchema = z114.object({ continues: z114.uuid().nullable() });
-var WatchMissionRowSchema = z114.object({ id: z114.uuid(), number: z114.number().int(), title: z114.string(), status: z114.string(), updated_at: z114.string() });
-var EventAtRowSchema = z114.object({ at: z114.string() });
-var LedgerRowSchema = z114.object({ kind: z114.string(), state: z114.string() });
-var WatchRepairRowSchema = z114.object({ fingerprint: z114.string() });
-var ErrorRowSchema = z114.object({ route: z114.string(), status: z114.number().int(), created_at: z114.string() });
-var NoteRowSchema = z114.object({ line: z114.string() });
-var SignalRowSchema = z114.object({ id: z114.uuid(), fingerprint: z114.string(), opened_at: z114.string(), finding_id: z114.uuid().nullable() });
-var FindingRowSchema = z114.object({
-  id: z114.uuid(),
-  state: z114.enum(["open", "acted", "dismissed", "resolved"]),
-  raised_by: z114.enum(["check", "supervisor"]),
-  looked_at: z114.string().nullable()
+var FailedJobRowSchema = WatchJobRowSchema.extend({ log_tail: z116.string() });
+var LineAtRowSchema = z116.object({ at: z116.string() });
+var ContinuesRowSchema = z116.object({ continues: z116.uuid().nullable() });
+var WatchMissionRowSchema = z116.object({ id: z116.uuid(), number: z116.number().int(), title: z116.string(), status: z116.string(), updated_at: z116.string() });
+var EventAtRowSchema = z116.object({ at: z116.string() });
+var LedgerRowSchema = z116.object({ kind: z116.string(), state: z116.string() });
+var WatchRepairRowSchema = z116.object({ fingerprint: z116.string() });
+var ErrorRowSchema = z116.object({ route: z116.string(), status: z116.number().int(), created_at: z116.string() });
+var NoteRowSchema = z116.object({ line: z116.string() });
+var SignalRowSchema = z116.object({ id: z116.uuid(), fingerprint: z116.string(), opened_at: z116.string(), finding_id: z116.uuid().nullable() });
+var FindingRowSchema = z116.object({
+  id: z116.uuid(),
+  state: z116.enum(["open", "acted", "dismissed", "resolved"]),
+  raised_by: z116.enum(["check", "supervisor"]),
+  looked_at: z116.string().nullable()
 });
-var DismissalRowSchema = z114.object({ evidence_key: z114.string().nullable(), supervisor_findings: z114.object({ fingerprint: z114.string().nullable() }) });
-var IdRowSchema3 = z114.object({ id: z114.uuid() });
+var DismissalRowSchema = z116.object({ evidence_key: z116.string().nullable(), supervisor_findings: z116.object({ fingerprint: z116.string().nullable() }) });
+var HeldRowSchema = z116.object({ finding_id: z116.uuid().nullable() });
+var IdRowSchema3 = z116.object({ id: z116.uuid() });
 function lastLineOf(tail) {
-  const line3 = tail.split("\n").map((text20) => text20.trim()).filter((text20) => text20 !== "").at(-1);
+  const line3 = tail.split("\n").map((text21) => text21.trim()).filter((text21) => text21 !== "").at(-1);
   return line3 === void 0 ? null : maskSecrets(line3).slice(0, 600);
 }
 function failingKinds(rows) {
@@ -28198,7 +28641,10 @@ function watchStore(connection) {
       done(await db.from("supervisor_signals").update({ closed_at: at4 }).in("id", [...ids]).is("closed_at", null));
     },
     async resolveFindings(ids, at4) {
-      done(await db.from("supervisor_findings").update({ state: "resolved", closed_at: at4 }).in("id", [...ids]).eq("state", "open"));
+      const held2 = new Set(rowsOf(HeldRowSchema, await db.from("supervisor_signals").select(HELD2).in("finding_id", [...ids]).is("closed_at", null).limit(1e3)).flatMap((row) => row.finding_id === null ? [] : [row.finding_id]));
+      const free = ids.filter((id) => !held2.has(id));
+      if (free.length === 0) return;
+      done(await db.from("supervisor_findings").update({ state: "resolved", closed_at: at4 }).in("id", free).eq("state", "open"));
     },
     async raise(finding, at4) {
       const [made] = rowsOf(IdRowSchema3, await db.from("supervisor_findings").insert({
@@ -28251,8 +28697,8 @@ function minutes(ms2) {
 var hours = (ms2) => String(Number((ms2 / HOUR2).toFixed(1)));
 var age = (iso2, now) => iso2 === null ? Number.POSITIVE_INFINITY : now - Date.parse(iso2);
 var online = (runner, now) => age(runner.lastSeenAt, now) <= ONLINE_MS;
-var clean = (text20, max = 200) => {
-  const line3 = maskSecrets(text20).replace(/\s+/g, " ").trim();
+var clean = (text21, max = 200) => {
+  const line3 = maskSecrets(text21).replace(/\s+/g, " ").trim();
   return line3.length <= max ? line3 : `${line3.slice(0, max - 1)}\u2026`;
 };
 function skillOf(line3) {
@@ -28291,23 +28737,41 @@ function canTake(runner, job, now) {
   if (job.toRunner !== null) return job.toRunner === runner.id;
   return job.toFleet === null || job.toFleet === runner.fleet;
 }
-var queueStuck = ({ now, jobs, runners }) => jobs.flatMap((job) => {
-  if (job.status !== "queued") return [];
-  const since = Math.max(Date.parse(job.queuedAt), job.resumeAfter === null ? 0 : Date.parse(job.resumeAfter));
-  const waited = now - since;
-  if (waited < 15 * MINUTE3 || runners.some((runner) => canTake(runner, job, now))) return [];
-  return [{
-    fingerprint: `stuck:queue:${job.id}`,
-    check: "queue-stuck",
-    kind: "stuck",
-    severity: "medium",
-    title: `A job for ${job.repo} waits with no runner to take it`,
-    checkLine: `Queue nobody can take: queued ${minutes(waited)} min, no online runner can take ${job.repo}`,
-    figures: { queuedMin: Number(minutes(waited)), runners: runners.length },
-    evidence: [{ of: "job", id: job.id, text: clean(job.line) }],
-    evidenceKey: evidenceKey([job.id])
-  }];
-});
+var GROUP_EVIDENCE = 50;
+function grouped(waits) {
+  const longest = [...waits].sort((a, b) => b.waited - a.waited || a.job.id.localeCompare(b.job.id));
+  return {
+    evidence: longest.slice(0, GROUP_EVIDENCE).map(({ job }) => ({ of: "job", id: job.id, text: clean(job.line) })),
+    evidenceKey: evidenceKey(waits.map(({ job }) => job.id).sort()),
+    oldest: longest[0]?.waited ?? 0
+  };
+}
+var days = (ms2) => String(Number((ms2 / (24 * HOUR2)).toFixed(1)));
+var queueStuck = ({ now, jobs, runners }) => {
+  const byRepo = /* @__PURE__ */ new Map();
+  for (const job of jobs) {
+    if (job.status !== "queued") continue;
+    const since = Math.max(Date.parse(job.queuedAt), job.resumeAfter === null ? 0 : Date.parse(job.resumeAfter));
+    const waited = now - since;
+    if (waited < 15 * MINUTE3 || runners.some((runner) => canTake(runner, job, now))) continue;
+    const repo = job.repo.toLowerCase();
+    byRepo.set(repo, [...byRepo.get(repo) ?? [], { job, waited }]);
+  }
+  return [...byRepo.entries()].map(([repo, waits]) => {
+    const { evidence, evidenceKey: key, oldest } = grouped(waits);
+    return {
+      fingerprint: `stuck:queue-repo:${repo}`,
+      check: "queue-stuck",
+      kind: "stuck",
+      severity: "medium",
+      title: `${String(waits.length)} jobs for ${repo} wait with no runner to take them`,
+      checkLine: `Queue nobody can take: ${String(waits.length)} jobs queued up to ${days(oldest)} days, no online runner can take ${repo}`,
+      figures: { jobs: waits.length, oldestDays: Number(days(oldest)), oldestMin: Number(minutes(oldest)), runners: runners.length },
+      evidence,
+      evidenceKey: key
+    };
+  });
+};
 var resumeLoop = ({ now, jobs }) => jobs.flatMap((job) => {
   if (job.status !== "failed" || job.attempt < 3 || job.reason === null || !LOST_REASONS2.includes(job.reason)) return [];
   if (age(job.endedAt, now) > 24 * HOUR2) return [];
@@ -28361,36 +28825,45 @@ var missionNotMoving = ({ now, missions }) => missions.flatMap((mission) => {
     ]
   }];
 });
-var waitingTooLong = ({ now, jobs }) => jobs.flatMap((job) => {
-  const label2 = job.outcome === null ? void 0 : WAITING[job.outcome];
-  if (job.status !== "done" || label2 === void 0 || job.continued) return [];
-  const waited = age(job.endedAt, now);
-  if (!Number.isFinite(waited) || waited <= 4 * HOUR2) return [];
-  return [{
-    fingerprint: `stuck:waiting:${job.id}`,
-    check: "waiting-too-long",
-    kind: "stuck",
-    severity: "medium",
-    title: `A ${skillOf(job.line)} job waits on a person`,
-    checkLine: `Waiting too long: ${label2} for ${hours(waited)} h`,
-    figures: { waitedHours: Number(hours(waited)), state: label2 },
-    evidence: [{ of: "job", id: job.id, text: clean(job.line) }],
-    evidenceKey: evidenceKey([job.id])
-  }];
-});
+var waitingTooLong = ({ now, jobs }) => {
+  const byState = /* @__PURE__ */ new Map();
+  for (const job of jobs) {
+    const label2 = job.outcome === null ? void 0 : WAITING[job.outcome];
+    if (job.status !== "done" || job.outcome === null || label2 === void 0 || job.continued) continue;
+    const waited = age(job.endedAt, now);
+    if (!Number.isFinite(waited) || waited <= 4 * HOUR2) continue;
+    byState.set(job.outcome, [...byState.get(job.outcome) ?? [], { job, waited }]);
+  }
+  return [...byState.entries()].map(([state, waits]) => {
+    const label2 = WAITING[state] ?? state;
+    const { evidence, evidenceKey: key, oldest } = grouped(waits);
+    return {
+      fingerprint: `stuck:waiting:${state}`,
+      check: "waiting-too-long",
+      kind: "stuck",
+      severity: "medium",
+      title: `${String(waits.length)} jobs wait on a person: ${label2}`,
+      checkLine: `Waiting too long: ${String(waits.length)} jobs ${label2} for up to ${hours(oldest)} h`,
+      figures: { jobs: waits.length, waitedHours: Number(hours(oldest)), state: label2 },
+      evidence,
+      evidenceKey: key
+    };
+  });
+};
+var EXPIRED_REASON = "Expired:";
 function failureGroups(jobs, now) {
   const groups = /* @__PURE__ */ new Map();
   const add = (by, raw, id) => {
-    const text20 = raw === null ? "" : clean(raw, 160);
-    if (text20 === "") return;
+    const text21 = raw === null ? "" : clean(raw, 160);
+    if (text21 === "") return;
     const group2 = groups.get(`${by}
-${text20}`) ?? { by, text: text20, ids: [] };
+${text21}`) ?? { by, text: text21, ids: [] };
     group2.ids.push(id);
     groups.set(`${by}
-${text20}`, group2);
+${text21}`, group2);
   };
   for (const job of jobs) {
-    if (job.status !== "failed" || age(job.endedAt, now) > 6 * HOUR2) continue;
+    if (job.status !== "failed" || age(job.endedAt, now) > 6 * HOUR2 || job.reason?.startsWith(EXPIRED_REASON) === true) continue;
     add("reason", job.reason, job.id);
     add("line", job.lastLine, job.id);
   }
@@ -28612,10 +29085,11 @@ function planWatch({ now, state, fires, before: before2, after: after2, linked, 
   const fired = new Set(fires.map((fire) => fire.fingerprint));
   const findingOf = new Map(linked.map((finding) => [finding.id, finding]));
   const gone = before2.filter((signal) => !fired.has(signal.fingerprint));
-  const resolve3 = gone.flatMap((signal) => {
+  const held2 = new Set(before2.flatMap((signal) => fired.has(signal.fingerprint) && signal.findingId !== null ? [signal.findingId] : []));
+  const resolve3 = [...new Set(gone.flatMap((signal) => {
     const finding = signal.findingId === null ? void 0 : findingOf.get(signal.findingId);
-    return finding?.state === "open" && finding.raisedBy === "check" && finding.lookedAt === null ? [finding.id] : [];
-  });
+    return finding?.state === "open" && !held2.has(finding.id) ? [finding.id] : [];
+  }))];
   const signalOf = new Map(after2.map((signal) => [signal.fingerprint, signal]));
   const raise = fires.flatMap((fire) => {
     const signal = signalOf.get(fire.fingerprint);
@@ -28692,7 +29166,7 @@ async function watchOnce({ store, notify, workspace, now, log: log2 }) {
 
 // apps/omni-app/src/jobs/embed.ts
 import { createHash as createHash9 } from "node:crypto";
-import { z as z116 } from "zod";
+import { z as z118 } from "zod";
 
 // kit/lib/knowledge/entries.ts
 var DEFAULTS = parseConfig("kit: 1\n");
@@ -28772,7 +29246,12 @@ function registerEntries(repo, files, knowledgeRoot) {
     status: statusOf9(entry)
   }));
 }
-function lawEntries(home) {
+function variantsOf(home) {
+  if (home === null) return null;
+  const found2 = lawVariantsOfPackFiles(home.files, trimmed3(configOf(home.files).paths.knowledge));
+  return found2.state === "read" ? found2.variants : null;
+}
+function lawEntries(home, differs) {
   const config = configOf(home.files);
   const owners = config.laws.owners.map((owner) => lawOwnerParts(owner).owner);
   return lawsOfPackFiles(home.files, trimmed3(config.paths.knowledge)).map((law) => ({
@@ -28785,13 +29264,17 @@ function lawEntries(home) {
       law.statement,
       law.why !== null && `Why: ${law.why}`,
       `Domains: ${[law.domain, ...law.also].join(", ")}`,
-      owners.length > 0 && `Owner: ${owners.join(", ")}`
+      owners.length > 0 && `Owner: ${owners.join(", ")}`,
+      ...differs(law.id)
     ),
     file: law.file,
     status: null
   }));
 }
 function knowledgeEntries(sources) {
+  const variants = variantsOf(sources.lawHome);
+  const today2 = sources.today ?? /* @__PURE__ */ new Date();
+  const differs = (id) => variants === null ? [] : variantLines(variants, id, today2);
   const fromRepositories = sources.repositories.flatMap(({ repo, files }) => {
     if (files === null) return [];
     const config = configOf(files);
@@ -28805,7 +29288,7 @@ function knowledgeEntries(sources) {
     domain: null,
     file: null,
     status: null,
-    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`)
+    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...differs(row.id))
   }));
   const terms = sources.glossary.map((row) => ({
     id: `term:${row.term}`,
@@ -28827,12 +29310,12 @@ function knowledgeEntries(sources) {
     status: null,
     body: row.body
   }));
-  const all = [...sources.lawHome ? lawEntries(sources.lawHome) : [], ...legal, ...fromRepositories, ...terms, ...never];
+  const all = [...sources.lawHome ? lawEntries(sources.lawHome, differs) : [], ...legal, ...fromRepositories, ...terms, ...never];
   return all.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 // apps/omni-app/src/jobs/search-eval-run.ts
-import { z as z115 } from "zod";
+import { z as z117 } from "zod";
 
 // kit/lib/knowledge/search-eval.ts
 var MISS_TOP = 5;
@@ -28841,8 +29324,8 @@ function bestRank(ranked2, right) {
   return at4 < 0 ? null : at4 + 1;
 }
 function recallAt(ranked2, right, k) {
-  const found = new Set(ranked2.slice(0, k).filter((id) => right.has(id)));
-  return found.size / right.size;
+  const found2 = new Set(ranked2.slice(0, k).filter((id) => right.has(id)));
+  return found2.size / right.size;
 }
 function measure(group2) {
   const sums = { top1: 0, top5: 0, recall5: 0, recall10: 0, mrr: 0 };
@@ -28885,7 +29368,7 @@ var AGAIN_MS2 = 6e4;
 var PARALLEL = 4;
 var NO_CATEGORY = "other";
 var FIRST = 5;
-var PayloadSchema2 = z115.object({ slot: z115.string().min(1).max(80), productId: z115.string().min(1).optional() });
+var PayloadSchema2 = z117.object({ slot: z117.string().min(1).max(80), productId: z117.string().min(1).optional() });
 function searchEvalRunJob({ productId, slot }) {
   return { kind: SEARCH_EVAL_RUN_KIND, key: `${productId}@${slot}`, subject: productId, payload: { productId, slot }, lane: SEARCH_EVAL_RUN_KIND, maxTries: 3 };
 }
@@ -28969,15 +29452,15 @@ function payloadOf2(raw) {
 var EMBED_KIND = "knowledge-embed";
 var EMBED_BUDGET_MS = 15e4;
 var AGAIN_MS3 = 6e4;
-var EmbedPayloadSchema = z116.object({
-  repository: z116.string().regex(/^[^/\s]+\/[^/\s]+$/),
-  sha: z116.string().regex(/^[0-9a-f]{40}$/)
+var EmbedPayloadSchema = z118.object({
+  repository: z118.string().regex(/^[^/\s]+\/[^/\s]+$/),
+  sha: z118.string().regex(/^[0-9a-f]{40}$/)
 });
 function embedJob({ repository, sha }) {
   const subject = repository.toLowerCase();
   return { kind: EMBED_KIND, key: `${subject}@${sha}`, subject, payload: { repository: subject, sha } };
 }
-var textHash = (text20) => createHash9("sha256").update(text20, "utf8").digest("hex");
+var textHash = (text21) => createHash9("sha256").update(text21, "utf8").digest("hex");
 function packEntries(repository, pack2) {
   const own = knowledgeEntries({ repositories: [{ repo: repository, files: pack2.files }], lawHome: null, legal: [], glossary: [], never: [] });
   const products = pack2.products.flatMap(
@@ -28994,8 +29477,8 @@ function packEntries(repository, pack2) {
 function textsByHash(entries) {
   const texts2 = /* @__PURE__ */ new Map();
   for (const entry of entries) {
-    const text20 = embedText(entry);
-    texts2.set(textHash(text20), text20);
+    const text21 = embedText(entry);
+    texts2.set(textHash(text21), text21);
   }
   return texts2;
 }
@@ -29057,7 +29540,7 @@ function payloadOf3(raw) {
 }
 
 // apps/omni-app/src/jobs/pack.ts
-import { z as z118 } from "zod";
+import { z as z120 } from "zod";
 
 // apps/omni-app/src/knowledge-pack/files.ts
 import { createHash as createHash10 } from "node:crypto";
@@ -29068,13 +29551,13 @@ function sha256Of(bytes) {
 var utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 function textOf2(bytes) {
   if (bytes.length > MAX_FILE_BYTES) return { why: "over 1 MiB" };
-  let text20;
+  let text21;
   try {
-    text20 = utf8.decode(bytes);
+    text21 = utf8.decode(bytes);
   } catch {
     return { why: "not UTF-8 text" };
   }
-  return text20.includes("\0") ? { why: "holds a NUL character" } : { text: text20 };
+  return text21.includes("\0") ? { why: "holds a NUL character" } : { text: text21 };
 }
 function packFiles(read2) {
   const files = [];
@@ -29092,12 +29575,12 @@ function packFiles(read2) {
 import { mkdtempSync as mkdtempSync17, readdirSync as readdirSync23, readFileSync as readFileSync51, rmSync as rmSync22, statSync as statSync16 } from "node:fs";
 import { tmpdir as tmpdir17 } from "node:os";
 import { join as join77 } from "node:path";
-import { z as z117 } from "zod";
-var PullFileSchema = z117.looseObject({ filename: z117.string().min(1), previous_filename: z117.string().nullish() });
+import { z as z119 } from "zod";
+var PullFileSchema = z119.looseObject({ filename: z119.string().min(1), previous_filename: z119.string().nullish() });
 async function changedPaths(octokit, { owner, repo, prNumber }) {
   const files = await paginate(async (page) => {
     const { data } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { owner, repo, pull_number: prNumber, per_page: PER_PAGE, page });
-    return z117.array(PullFileSchema).parse(data);
+    return z119.array(PullFileSchema).parse(data);
   });
   return files.map((file) => ({ path: file.filename, previous: file.previous_filename ?? null }));
 }
@@ -29177,12 +29660,12 @@ function touchesPack(changed, { folders, files }) {
 
 // apps/omni-app/src/jobs/pack.ts
 var PACK_KIND = "knowledge-pack";
-var PackPayloadSchema = z118.object({
-  installationId: z118.number(),
-  owner: z118.string().min(1),
-  repo: z118.string().min(1),
-  sha: z118.string().regex(/^[0-9a-f]{40}$/),
-  committedAt: z118.string().min(1),
+var PackPayloadSchema = z120.object({
+  installationId: z120.number(),
+  owner: z120.string().min(1),
+  repo: z120.string().min(1),
+  sha: z120.string().regex(/^[0-9a-f]{40}$/),
+  committedAt: z120.string().min(1),
   prNumber: PrNumberSchema.optional()
 });
 function packHandler({
@@ -29298,19 +29781,19 @@ function searchCategorizeHandler({
     const searches = await store.ungrouped(limit);
     if (searches.length === 0) return { outcome: "done" };
     const start = clock();
-    let grouped = 0;
+    let grouped2 = 0;
     let started = 0;
     let categorized = 0;
     for (let at4 = 0; at4 < searches.length; at4 += EMBED_BATCH) {
       if (clock() - start >= budgetMs) {
-        log2(`search categorize: ${String(grouped)} of ${String(searches.length)} searches grouped, out of time: again in a minute`);
-        return { outcome: "later", at: new Date(clock() + AGAIN_MS4), progress: { grouped } };
+        log2(`search categorize: ${String(grouped2)} of ${String(searches.length)} searches grouped, out of time: again in a minute`);
+        return { outcome: "later", at: new Date(clock() + AGAIN_MS4), progress: { grouped: grouped2 } };
       }
       const batch = searches.slice(at4, at4 + EMBED_BATCH);
       const vectors = await embed(batch.map((search) => search.question));
       for (const [i, search] of batch.entries()) {
         if (await groupSearch(store, search, vectors[i] ?? [], threshold)) started += 1;
-        grouped += 1;
+        grouped2 += 1;
         const category = await categoryOf(categorize, search);
         if (category !== null) {
           await store.setCategory(search.id, category);
@@ -29318,15 +29801,15 @@ function searchCategorizeHandler({
         }
       }
     }
-    log2(`search categorize: ${String(grouped)} searches grouped (${String(started)} new groups), ${String(categorized)} categorized`);
+    log2(`search categorize: ${String(grouped2)} searches grouped (${String(started)} new groups), ${String(categorized)} categorized`);
     return { outcome: "done" };
   };
 }
 
 // apps/omni-app/src/search-categorize/galaxy.ts
-import { z as z119 } from "zod";
+import { z as z121 } from "zod";
 var TIMEOUT_MS2 = 2e4;
-var ReplySchema2 = z119.looseObject({ category: z119.string().nullable() });
+var ReplySchema2 = z121.looseObject({ category: z121.string().nullable() });
 function categorizeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/search/categorize`;
 }
@@ -29349,10 +29832,10 @@ function galaxyCategorizer({ url, secret, fetch: post2 = fetch, timeoutMs = TIME
 }
 
 // apps/omni-app/src/search-categorize/store.ts
-import { z as z120 } from "zod";
-var UngroupedRowSchema = z120.object({ id: z120.string().min(1), product_id: z120.string().min(1), workspace_id: z120.string().min(1), query: z120.string().min(1) });
-var NearestRowSchema = z120.object({ group_id: z120.string().min(1), cosine: z120.number() });
-var GroupIdSchema = z120.object({ id: z120.string().min(1) });
+import { z as z122 } from "zod";
+var UngroupedRowSchema = z122.object({ id: z122.string().min(1), product_id: z122.string().min(1), workspace_id: z122.string().min(1), query: z122.string().min(1) });
+var NearestRowSchema = z122.object({ group_id: z122.string().min(1), cosine: z122.number() });
+var GroupIdSchema = z122.object({ id: z122.string().min(1) });
 var vectorText = (vector) => `[${vector.join(",")}]`;
 function refused8(error) {
   return new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
@@ -29370,7 +29853,7 @@ function searchStore(connection) {
     nearest: async (productId, model, vector) => {
       const { data, error } = await db.rpc("mcp_search_group_nearest", { p_product: productId, p_model: model, p_query: vectorText(vector) });
       if (error) throw refused8(error);
-      const [row] = z120.array(NearestRowSchema).parse(data);
+      const [row] = z122.array(NearestRowSchema).parse(data);
       return row ? { groupId: row.group_id, cosine: row.cosine } : null;
     },
     addGroup: async ({ productId, workspaceId, firstSearchId, question, model, vector }) => {
@@ -29390,22 +29873,22 @@ function searchStore(connection) {
 }
 
 // apps/omni-app/src/search-eval/galaxy.ts
-import { z as z121 } from "zod";
+import { z as z123 } from "zod";
 var TIMEOUT_MS3 = 2e4;
 var RELEVANT_MAX = 20;
-var VerdictsSchema = z121.looseObject({
-  verdicts: z121.array(z121.looseObject({ entryId: z121.string().min(1), relevant: z121.boolean().nullable(), confidence: z121.number().min(0).max(1).nullable().optional() }))
+var VerdictsSchema = z123.looseObject({
+  verdicts: z123.array(z123.looseObject({ entryId: z123.string().min(1), relevant: z123.boolean().nullable(), confidence: z123.number().min(0).max(1).nullable().optional() }))
 });
-var SearchSchema2 = z121.looseObject({ ids: z121.array(z121.string().min(1)) });
+var SearchSchema2 = z123.looseObject({ ids: z123.array(z123.string().min(1)) });
 var host = (galaxyUrl) => new URL(stageEventUrl(galaxyUrl)).origin;
 var relevantUrl = (galaxyUrl) => `${host(galaxyUrl)}/api/search/relevant`;
 var evalSearchUrl = (galaxyUrl) => `${host(galaxyUrl)}/api/search/eval-search`;
 async function signedPost2({ name, url, secret, body, post: post2, timeoutMs }) {
-  const text20 = JSON.stringify(body);
-  const headers = { "content-type": "application/json", [STAGE_SIGNATURE_HEADER]: signStageEvent(secret, text20) };
+  const text21 = JSON.stringify(body);
+  const headers = { "content-type": "application/json", [STAGE_SIGNATURE_HEADER]: signStageEvent(secret, text21) };
   let response;
   try {
-    response = await post2(url, { method: "POST", body: text20, headers, signal: AbortSignal.timeout(timeoutMs) });
+    response = await post2(url, { method: "POST", body: text21, headers, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     throw new Error(`${name}: galaxy could not be reached`);
   }
@@ -29432,19 +29915,19 @@ function galaxyEvalSearcher({ url, secret, fetch: post2 = fetch, timeoutMs = TIM
 }
 
 // apps/omni-app/src/search-eval/store.ts
-import { z as z122 } from "zod";
+import { z as z124 } from "zod";
 var PAGE3 = 1e3;
 var CHUNK = 50;
-var LogRowSchema = z122.object({ group_id: z122.string().min(1), product_id: z122.string().min(1), workspace_id: z122.string().min(1), category: z122.string().nullable() });
-var GroupRowSchema = z122.object({ group_id: z122.string().min(1) });
-var QuestionTextSchema = z122.object({ question: z122.string() });
-var OpenedRowSchema = z122.object({ opened_id: z122.string().min(1) });
-var ProductRowSchema4 = z122.object({ product_id: z122.string().min(1) });
-var HolderRowSchema5 = z122.object({ product_id: z122.string().min(1) });
-var LiveProductSchema = z122.object({ id: z122.string().min(1) });
-var QuestionRowSchema = z122.object({ id: z122.string().min(1), product_id: z122.string().min(1), workspace_id: z122.string().min(1), question: z122.string(), category: z122.string().nullable() });
-var AnswerRowSchema = z122.object({ question_id: z122.string().min(1), entry_id: z122.string().min(1) });
-var RunRowSchema = z122.object({ id: z122.string().min(1) });
+var LogRowSchema = z124.object({ group_id: z124.string().min(1), product_id: z124.string().min(1), workspace_id: z124.string().min(1), category: z124.string().nullable() });
+var GroupRowSchema = z124.object({ group_id: z124.string().min(1) });
+var QuestionTextSchema = z124.object({ question: z124.string() });
+var OpenedRowSchema = z124.object({ opened_id: z124.string().min(1) });
+var ProductRowSchema4 = z124.object({ product_id: z124.string().min(1) });
+var HolderRowSchema5 = z124.object({ product_id: z124.string().min(1) });
+var LiveProductSchema = z124.object({ id: z124.string().min(1) });
+var QuestionRowSchema = z124.object({ id: z124.string().min(1), product_id: z124.string().min(1), workspace_id: z124.string().min(1), question: z124.string(), category: z124.string().nullable() });
+var AnswerRowSchema = z124.object({ question_id: z124.string().min(1), entry_id: z124.string().min(1) });
+var RunRowSchema = z124.object({ id: z124.string().min(1) });
 function refused9(error) {
   return new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
 }
@@ -29479,7 +29962,7 @@ function searchEvalStore(connection) {
     promote: async ({ productId, groupId, category }) => {
       const { data, error } = await db.rpc("search_eval_question_promote", { p_product: productId, p_group: groupId, p_category: category });
       if (error) throw refused9(error);
-      return z122.string().min(1).nullable().parse(data);
+      return z124.string().min(1).nullable().parse(data);
     },
     questionOf: async (questionId) => {
       const [row] = rowsOf(QuestionTextSchema, await db.from("search_eval_questions").select("question").eq("id", questionId).limit(1));
@@ -29492,7 +29975,7 @@ function searchEvalStore(connection) {
     answerJev: async ({ questionId, entryId, relevant: relevant2, confidence }) => {
       const { data, error } = await db.rpc("search_eval_answer_jev", { p_question: questionId, p_entry: entryId, p_relevant: relevant2, p_confidence: confidence });
       if (error) throw refused9(error);
-      return z122.boolean().parse(data);
+      return z124.boolean().parse(data);
     },
     evalProducts: async (filter) => {
       const withQuestions = await liveQuestionProducts();
@@ -29525,7 +30008,7 @@ function searchEvalStore(connection) {
         p_questions: questions
       });
       if (error) throw refused9(error);
-      return z122.string().min(1).nullable().parse(data);
+      return z124.string().min(1).nullable().parse(data);
     }
   };
 }
@@ -29567,7 +30050,7 @@ var SEARCH_EVAL_PROMOTE_KIND = "search-eval-promote";
 var HITS = 10;
 var BUDGET_MS3 = 15e4;
 var AGAIN_MS5 = 6e4;
-var DAY_MS6 = 864e5;
+var DAY_MS7 = 864e5;
 async function judge4({ store, search, ask: ask3, group: group2, questionId }) {
   const question = await store.questionOf(questionId);
   if (question === null) return null;
@@ -29588,14 +30071,14 @@ function searchEvalPromoteHandler({
   search,
   ask: ask3,
   top: top2 = TOP_GROUPS,
-  days = WINDOW_DAYS,
+  days: days2 = WINDOW_DAYS,
   clock = Date.now,
   budgetMs = BUDGET_MS3,
   log: log2 = noteTo("search-eval-promote")
 }) {
   return async () => {
     const start = clock();
-    const since = new Date(start - days * DAY_MS6).toISOString();
+    const since = new Date(start - days2 * DAY_MS7).toISOString();
     const picks = pickGroups(countGroups(await store.searches(since)), await store.joined(), top2);
     const counters = { promoted: 0, judged: 0, unjudged: 0 };
     for (const group2 of picks) {
@@ -29616,19 +30099,19 @@ function searchEvalPromoteHandler({
 }
 
 // kit/lib/ready/report.ts
-import { z as z123 } from "zod";
+import { z as z125 } from "zod";
 var ACCEPTANCE_REPORT_FORMAT = "omni-acceptance/1";
 var ACCEPTANCE_CHECK_NAME = "acceptance";
 var RESULT_STATES = ["passed", "failed", "skipped", "pending"];
-var ResultSchema = z123.object({
-  ac: z123.number().int().positive(),
-  kind: z123.enum(AC_KINDS),
-  state: z123.enum(RESULT_STATES),
+var ResultSchema = z125.object({
+  ac: z125.number().int().positive(),
+  kind: z125.enum(AC_KINDS),
+  state: z125.enum(RESULT_STATES),
   /** The test's title, `AC-<n>: …`. */
-  title: z123.string().min(1),
+  title: z125.string().min(1),
   /** Where the proof lives: the test file, or the e2e run's report. */
-  proof: z123.string().min(1).nullable().default(null),
-  why: z123.string().min(1).optional()
+  proof: z125.string().min(1).nullable().default(null),
+  why: z125.string().min(1).optional()
 }).strict().superRefine((result, issues) => {
   const proves = acNumberOfTitle(result.title);
   if (proves !== result.ac) {
@@ -29636,15 +30119,15 @@ var ResultSchema = z123.object({
     issues.addIssue({ code: "custom", path: ["title"], message: `${result.title} ${says3}` });
   }
 });
-var ReportSchema = z123.object({
-  format: z123.literal(ACCEPTANCE_REPORT_FORMAT),
-  commit: z123.string().regex(/^[0-9a-f]{7,40}$/, "the commit the proofs ran on, as a hexadecimal sha"),
-  results: z123.array(ResultSchema)
+var ReportSchema = z125.object({
+  format: z125.literal(ACCEPTANCE_REPORT_FORMAT),
+  commit: z125.string().regex(/^[0-9a-f]{7,40}$/, "the commit the proofs ran on, as a hexadecimal sha"),
+  results: z125.array(ResultSchema)
 }).strict();
-function parseAcceptanceReport(text20) {
+function parseAcceptanceReport(text21) {
   let raw;
   try {
-    raw = JSON.parse(text20);
+    raw = JSON.parse(text21);
   } catch (error) {
     return { ok: false, why: `the acceptance report is not JSON (${messageOf2(error).split("\n")[0]})` };
   }
@@ -29662,8 +30145,8 @@ function renderAcceptanceReport(report) {
 
 // kit/lib/runner/acceptance-line.ts
 var ACCEPTANCE_SKILL = "acceptance";
-function acceptanceLine({ prd, pr, sha }) {
-  return `/omni:${ACCEPTANCE_SKILL} ${String(prd)} --pr ${String(pr)} --sha ${sha}`;
+function acceptanceLine({ prd, pr: pr2, sha }) {
+  return `/omni:${ACCEPTANCE_SKILL} ${String(prd)} --pr ${String(pr2)} --sha ${sha}`;
 }
 var ACCEPTANCE_MARK = "omni-acceptance:";
 function acceptanceOfLog(log2) {
@@ -29684,8 +30167,8 @@ import { join as join80 } from "node:path";
 // kit/lib/outbox/excuses.ts
 import { statSync as statSync17 } from "node:fs";
 import { join as join78 } from "node:path";
-function itemExcuses(text20) {
-  return readFrontMatterBlock(text20, null, OutboxItemFrontMatterSchema).data?.excuses ?? [];
+function itemExcuses(text21) {
+  return readFrontMatterBlock(text21, null, OutboxItemFrontMatterSchema).data?.excuses ?? [];
 }
 
 // kit/lib/ready/excuses.ts
@@ -29751,7 +30234,7 @@ var SUPPRESSIONS = [
 var KEYED_TIMEOUT = /(?<![\w$])(testTimeout|hookTimeout|teardownTimeout|timeout|retry|retries)\s*:\s*(\d[\d_]*)/g;
 var POSITIONAL_TIMEOUT = /\}\s*,\s*(\d[\d_]{3,})\s*\)/g;
 var POSITIONAL_NAME = "a test timeout";
-var count3 = (text20, pattern2) => [...text20.matchAll(pattern2)].length;
+var count3 = (text21, pattern2) => [...text21.matchAll(pattern2)].length;
 function texts(file) {
   const before2 = file.status === "added" ? "" : file.before;
   const after2 = file.status === "deleted" ? "" : file.after;
@@ -29777,11 +30260,11 @@ function assertionFindings(ends) {
 function suppressionFindings(ends) {
   return SUPPRESSIONS.filter(({ pattern: pattern2 }) => rose(ends, pattern2)).map(({ what }) => ({ kind: "suppressions", what: `${what} added` }));
 }
-function timeouts(text20, positional) {
+function timeouts(text21, positional) {
   const out = /* @__PURE__ */ new Map();
   const keep4 = (key, raw) => out.set(key, Math.max(out.get(key) ?? -Infinity, Number(raw.replace(/_/g, ""))));
-  for (const match of text20.matchAll(KEYED_TIMEOUT)) keep4(match[1] ?? "", match[2] ?? "0");
-  if (positional) for (const match of text20.matchAll(POSITIONAL_TIMEOUT)) keep4(POSITIONAL_NAME, match[1] ?? "0");
+  for (const match of text21.matchAll(KEYED_TIMEOUT)) keep4(match[1] ?? "", match[2] ?? "0");
+  if (positional) for (const match of text21.matchAll(POSITIONAL_TIMEOUT)) keep4(POSITIONAL_NAME, match[1] ?? "0");
   return out;
 }
 function timeoutFindings(ends, positional) {
@@ -29794,9 +30277,9 @@ function numbers(value, at4) {
   if (!isRecord4(value)) return [];
   return Object.entries(value).flatMap(([key, inner]) => numbers(inner, at4 === "" ? key : `${at4}.${key}`));
 }
-function json(text20) {
+function json(text21) {
   try {
-    const parsed3 = JSON.parse(text20);
+    const parsed3 = JSON.parse(text21);
     return parsed3;
   } catch {
     return void 0;
@@ -29831,8 +30314,8 @@ function grownList(before2, after2, at4) {
 function grownRecord(before2, after2, at4) {
   const had = isRecord4(before2) ? before2 : {};
   for (const [key, inner] of Object.entries(after2)) {
-    const found = grown(had[key], inner, at4 === "" ? key : `${at4}.${key}`);
-    if (found !== null) return found;
+    const found2 = grown(had[key], inner, at4 === "" ? key : `${at4}.${key}`);
+    if (found2 !== null) return found2;
   }
   return null;
 }
@@ -29840,33 +30323,33 @@ function baselineFindings(file, ends) {
   if (file.status === "deleted") return [];
   const has2 = json(ends.after);
   if (has2 === void 0) return "it is not JSON";
-  const found = grown(json(ends.before), has2, "");
-  return found === null ? [] : [{ kind: "suppressions", what: `the baseline grew (${found})` }];
+  const found2 = grown(json(ends.before), has2, "");
+  return found2 === null ? [] : [{ kind: "suppressions", what: `the baseline grew (${found2})` }];
 }
-function acTests(text20) {
+function acTests(text21) {
   const out = /* @__PURE__ */ new Map();
-  for (const match of text20.matchAll(AC_TEST)) {
+  for (const match of text21.matchAll(AC_TEST)) {
     const start = match.index;
     const next = new RegExp(DECLARATION.source, "g");
     next.lastIndex = start + match[0].length;
-    const end = next.exec(text20)?.index ?? text20.length;
+    const end = next.exec(text21)?.index ?? text21.length;
     const number = Number(match[2]);
-    const segment = text20.slice(start, end).replace(/\s+/g, "");
+    const segment = text21.slice(start, end).replace(/\s+/g, "");
     out.set(number, [out.get(number), segment].filter(Boolean).join("\n"));
   }
   return out;
 }
 function sameCriterion(criteria, number) {
   const shape = (list2) => {
-    const found = list2.find((criterion) => criterion.number === number);
-    return found === void 0 ? null : JSON.stringify({ kind: found.kind, lines: found.lines.map((line3) => line3.trim()) });
+    const found2 = list2.find((criterion) => criterion.number === number);
+    return found2 === void 0 ? null : JSON.stringify({ kind: found2.kind, lines: found2.lines.map((line3) => line3.trim()) });
   };
   const base = shape(criteria.base);
   return base !== null && base === shape(criteria.head);
 }
 function acTestFindings(path, ends, criteria) {
   const [had, has2] = [acTests(ends.before), acTests(ends.after)];
-  const changed = [...had].filter(([number, text20]) => has2.get(number) !== text20).map(([number]) => number);
+  const changed = [...had].filter(([number, text21]) => has2.get(number) !== text21).map(([number]) => number);
   if (criteria === null) return { findings: [], unjudged: changed.map((number) => `${path}: AC-${String(number)}'s test changed, and the spec could not be read at both ends`) };
   const findings = changed.filter((number) => sameCriterion(criteria, number)).map((number) => ({ kind: "ac-tests", path, what: `AC-${String(number)}'s test changed while the spec's AC-${String(number)} did not` }));
   return { findings, unjudged: [] };
@@ -29883,9 +30366,9 @@ function relevant(path, ground) {
 var isBaseline = (path, ground) => path.endsWith(".json") && ground.baselines.some((prefix) => path.startsWith(prefix));
 function groundFindings(file, ends, ground) {
   const out = { findings: [], unjudged: [] };
-  const add = (found) => {
-    if (typeof found === "string") out.unjudged.push(`${file.path}: ${found}`);
-    else out.findings.push(...found.map((finding) => ({ ...finding, path: file.path })));
+  const add = (found2) => {
+    if (typeof found2 === "string") out.unjudged.push(`${file.path}: ${found2}`);
+    else out.findings.push(...found2.map((finding) => ({ ...finding, path: file.path })));
   };
   if (CODE.test(file.path)) add(suppressionFindings(ends));
   if (TEST_CONFIG.test(file.path)) add(timeoutFindings(ends, false));
@@ -29905,9 +30388,9 @@ function loosenings(files, { ground, criteria, generated = [] }) {
   const out = { findings: [], unjudged: [] };
   const read2 = files.filter(({ path }) => relevant(path, ground) && !generated.some((prefix) => path.startsWith(prefix)));
   for (const file of read2) {
-    const found = fileLoosenings(file, ground, criteria);
-    out.findings.push(...found.findings);
-    out.unjudged.push(...found.unjudged);
+    const found2 = fileLoosenings(file, ground, criteria);
+    out.findings.push(...found2.findings);
+    out.unjudged.push(...found2.unjudged);
   }
   return out;
 }
@@ -29989,7 +30472,7 @@ function proofsCheck(criteria, report) {
 function acceptanceCheck(facts) {
   const { criteria, report } = facts;
   if (!criteria.ok) return unjudged(criteria.why);
-  if (criteria.value.problems.length > 0) return fail(`the spec's criteria are malformed: ${listed4(criteria.value.problems.map(({ problem }) => problem), "; ")}`);
+  if (criteria.value.problems.length > 0) return fail(`the spec's criteria are malformed: ${listed4(criteria.value.problems.map(({ problem: problem2 }) => problem2), "; ")}`);
   if (criteria.value.criteria.length === 0) return fail("the spec has no criterion written ### AC-<n> \xB7 <kind>");
   if (!report.ok) return unjudged(report.why);
   if (report.value === null) return noReport(facts.runs);
@@ -29998,15 +30481,15 @@ function acceptanceCheck(facts) {
   }
   return proofsCheck(criteria.value.criteria, report.value);
 }
-function excuseAll(found, ledger, check) {
-  if (found.length === 0) return { open: [], excused: [] };
+function excuseAll(found2, ledger, check) {
+  if (found2.length === 0) return { open: [], excused: [] };
   if (!ledger.ok) return unjudged(`the outbox could not be read: ${ledger.why}`);
   const open = [];
   const excused = [];
-  for (const { path, text: text20 } of found) {
+  for (const { path, text: text21 } of found2) {
     const read2 = excuse(path, ledger.value, check);
     if (read2.excused) excused.push({ path, item: read2.item });
-    else open.push(read2.note === null ? text20 : `${text20} (${read2.note})`);
+    else open.push(read2.note === null ? text21 : `${text21} (${read2.note})`);
   }
   return { open, excused };
 }
@@ -30063,25 +30546,25 @@ function readyVerdict(facts) {
 }
 
 // apps/omni-app/src/ready-check/ready-check.ts
-import { z as z126 } from "zod";
+import { z as z128 } from "zod";
 
 // apps/omni-app/src/ready-check/facts.ts
 import { existsSync as existsSync53, readFileSync as readFileSync52 } from "node:fs";
 import { join as join79 } from "node:path";
-import { z as z124 } from "zod";
+import { z as z126 } from "zod";
 var read = (value) => ({ ok: true, value });
 var unread = (why) => ({ ok: false, why });
-var RunSchema3 = z124.looseObject({
-  name: z124.string(),
-  status: z124.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]),
-  conclusion: z124.string().nullish(),
-  html_url: z124.string().nullish(),
-  output: z124.looseObject({ title: z124.string().nullish(), summary: z124.string().nullish(), text: z124.string().nullish() }).nullish()
+var RunSchema3 = z126.looseObject({
+  name: z126.string(),
+  status: z126.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]),
+  conclusion: z126.string().nullish(),
+  html_url: z126.string().nullish(),
+  output: z126.looseObject({ title: z126.string().nullish(), summary: z126.string().nullish(), text: z126.string().nullish() }).nullish()
 });
-var RunsPageSchema2 = z124.looseObject({ check_runs: z124.array(RunSchema3) });
-var ComparePageSchema2 = z124.looseObject({
-  merge_base_commit: z124.looseObject({ sha: z124.string() }).nullish(),
-  files: z124.array(z124.looseObject({ filename: z124.string(), status: z124.string(), previous_filename: z124.string().nullish() })).nullish()
+var RunsPageSchema2 = z126.looseObject({ check_runs: z126.array(RunSchema3) });
+var ComparePageSchema2 = z126.looseObject({
+  merge_base_commit: z126.looseObject({ sha: z126.string() }).nullish(),
+  files: z126.array(z126.looseObject({ filename: z126.string(), status: z126.string(), previous_filename: z126.string().nullish() })).nullish()
 });
 var STATUS2 = Object.freeze({
   added: "added",
@@ -30102,7 +30585,7 @@ async function subfolders(octokit, { owner, repo, ref, dir }) {
   }
   return entries.filter((entry) => entry.type === "tree").map((entry) => entry.path);
 }
-async function prdAtHead(octokit, ctx, { owner, repo, pr }) {
+async function prdAtHead(octokit, ctx, { owner, repo, pr: pr2 }) {
   const { inbox, outbox, shipped } = ctx.layout.dirs;
   const places = [
     { dir: inbox, read: (name) => [`${inbox}/${name}`, `${outbox}/${name}`] },
@@ -30110,12 +30593,12 @@ async function prdAtHead(octokit, ctx, { owner, repo, pr }) {
   ];
   const named = [];
   for (const { dir, read: readOf } of places) {
-    for (const name of await subfolders(octokit, { owner, repo, ref: pr.headSha, dir })) named.push({ name, read: readOf(name) });
+    for (const name of await subfolders(octokit, { owner, repo, ref: pr2.headSha, dir })) named.push({ name, read: readOf(name) });
   }
-  const prd = prdOfBranch(pr.headRef, { branches: ctx.config.branches, folders: named.map(({ name }) => name) });
+  const prd = prdOfBranch(pr2.headRef, { branches: ctx.config.branches, folders: named.map(({ name }) => name) });
   if (prd === null) return null;
   const paths = named.filter(({ name }) => parseFolderName(name)?.prd === prd).flatMap((folder) => folder.read);
-  await snapshot(octokit, { owner, repo, ref: pr.headSha, paths, dest: ctx.root });
+  await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths, dest: ctx.root });
   return prd;
 }
 async function runsOf2(octokit, { owner, repo, headSha }) {
@@ -30124,25 +30607,25 @@ async function runsOf2(octokit, { owner, repo, headSha }) {
     return RunsPageSchema2.parse(data).check_runs;
   });
 }
-async function compareOf(octokit, { owner, repo, pr }) {
+async function compareOf(octokit, { owner, repo, pr: pr2 }) {
   const bases = [];
   const files = await paginate(async (page) => {
-    const { data } = await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${pr.baseSha}...${pr.headSha}`, per_page: PER_PAGE, page });
+    const { data } = await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${pr2.baseSha}...${pr2.headSha}`, per_page: PER_PAGE, page });
     const compare2 = ComparePageSchema2.parse(data);
     if (compare2.merge_base_commit) bases.push(compare2.merge_base_commit.sha);
     return compare2.files ?? [];
   });
-  return { mergeBase: bases[0] ?? pr.baseSha, files };
+  return { mergeBase: bases[0] ?? pr2.baseSha, files };
 }
 function textAt(root, path) {
   const file = join79(root, path);
   return existsSync53(file) ? readFileSync52(file, "utf8") : null;
 }
 function reportText(run) {
-  for (const text20 of [run.output?.text, run.output?.summary]) {
-    if (!text20?.trim()) continue;
-    if (text20.trim().startsWith("{")) return text20;
-    const block = /```json\s*\n([\s\S]*?)\n```/.exec(text20)?.[1];
+  for (const text21 of [run.output?.text, run.output?.summary]) {
+    if (!text21?.trim()) continue;
+    if (text21.trim().startsWith("{")) return text21;
+    const block = /```json\s*\n([\s\S]*?)\n```/.exec(text21)?.[1];
     if (block !== void 0) return block;
   }
   return null;
@@ -30150,14 +30633,14 @@ function reportText(run) {
 function reportOf(runs) {
   const run = runs.find((candidate) => candidate.name === ACCEPTANCE_CHECK_NAME);
   if (run === void 0) return read(null);
-  const text20 = reportText(run);
-  if (text20 === null) return read(null);
-  const parsed3 = parseAcceptanceReport(text20);
+  const text21 = reportText(run);
+  if (text21 === null) return read(null);
+  const parsed3 = parseAcceptanceReport(text21);
   return parsed3.ok ? read(parsed3.report) : unread(parsed3.why);
 }
 function criteriaAt(root, specPath) {
-  const text20 = specPath === null ? null : textAt(root, specPath);
-  return text20 === null ? null : parseCriteria(text20);
+  const text21 = specPath === null ? null : textAt(root, specPath);
+  return text21 === null ? null : parseCriteria(text21);
 }
 function criteriaAtHead({ prd, ctx }) {
   return criteriaAt(ctx.root, ctx.layout.specPath(prd))?.criteria ?? [];
@@ -30168,9 +30651,9 @@ function ledgerOf3({ prd, ctx }) {
   const settledText = textAt(ctx.root, `${dir}/${SETTLED_FILE}`);
   const settled2 = settledText === null ? [] : parseSettledEntries(settledText, ctx.markers);
   const open = outboxItemFiles({ ctx }).filter((file) => file.startsWith(`${dir}/`)).flatMap((file) => {
-    const text20 = readFileSync52(join79(ctx.root, file), "utf8");
-    const parsed3 = parseOutboxItem(text20, { file });
-    return parsed3.ok ? [{ id: parsed3.item.id, text: text20 }] : [];
+    const text21 = readFileSync52(join79(ctx.root, file), "utf8");
+    const parsed3 = parseOutboxItem(text21, { file });
+    return parsed3.ok ? [{ id: parsed3.item.id, text: text21 }] : [];
   });
   return excuseItems({ settled: settled2, open });
 }
@@ -30199,7 +30682,7 @@ function evidenceOf2({ owner, repo, prNumber, headSha, runs, planPath }, full) {
     area: planPath === null ? `${github}/pull/${String(prNumber)}/files` : `${github}/blob/${headSha}/${planPath}`
   };
 }
-async function diffOf(octokit, { owner, repo, pr, base, files }) {
+async function diffOf(octokit, { owner, repo, pr: pr2, base, files }) {
   const diff = files.flatMap((file) => {
     const status2 = STATUS2[file.status];
     if (status2 === void 0) return [];
@@ -30207,7 +30690,7 @@ async function diffOf(octokit, { owner, repo, pr, base, files }) {
   });
   const wanted = diff.filter((file) => READ_AT_BOTH_ENDS.test(file.path));
   try {
-    const head = await snapshot(octokit, { owner, repo, ref: pr.headSha, paths: wanted.filter((file) => file.status !== "deleted").map((file) => file.path) });
+    const head = await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths: wanted.filter((file) => file.status !== "deleted").map((file) => file.path) });
     const before2 = await snapshot(octokit, {
       owner,
       repo,
@@ -30223,10 +30706,10 @@ async function diffOf(octokit, { owner, repo, pr, base, files }) {
     throw error;
   }
 }
-async function readyFacts(octokit, at4, { owner, repo, prNumber, pr, baseFolder }) {
+async function readyFacts(octokit, at4, { owner, repo, prNumber, pr: pr2, baseFolder }) {
   const { prd, ctx } = at4;
-  const runs = await runsOf2(octokit, { owner, repo, headSha: pr.headSha });
-  const { mergeBase, files } = await compareOf(octokit, { owner, repo, pr });
+  const runs = await runsOf2(octokit, { owner, repo, headSha: pr2.headSha });
+  const { mergeBase, files } = await compareOf(octokit, { owner, repo, pr: pr2 });
   const specPath = ctx.layout.specPath(prd);
   const head = criteriaAt(ctx.root, specPath);
   if (specPath !== null) await snapshot(octokit, { owner, repo, ref: mergeBase, paths: [specPath], dest: baseFolder });
@@ -30234,22 +30717,22 @@ async function readyFacts(octokit, at4, { owner, repo, prNumber, pr, baseFolder 
   const report = reportOf(runs);
   const full = ctx.config.ready.full;
   const facts = {
-    head: pr.headSha,
+    head: pr2.headSha,
     runs: read(runs.map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion ?? null, url: run.html_url ?? null }))),
     full,
     criteria: head === null ? unread(`the spec is not at the head (${specPath ?? "no PRD folder"})`) : read(head),
     baseCriteria: read(base?.criteria ?? []),
     report,
-    diff: await diffOf(octokit, { owner, repo, pr, base: mergeBase, files }),
+    diff: await diffOf(octokit, { owner, repo, pr: pr2, base: mergeBase, files }),
     area: areaOf2(at4),
     ledger: read(ledgerOf3(at4)),
-    evidence: evidenceOf2({ owner, repo, prNumber, headSha: pr.headSha, runs, planPath: ctx.layout.planPath(prd) }, full)
+    evidence: evidenceOf2({ owner, repo, prNumber, headSha: pr2.headSha, runs, planPath: ctx.layout.planPath(prd) }, full)
   };
   return { facts, criteria: head?.criteria ?? [], report: report.ok ? report.value : null };
 }
 
 // apps/omni-app/src/ready-check/runner-fallback.ts
-import { z as z125 } from "zod";
+import { z as z127 } from "zod";
 
 // apps/omni-app/src/ready-check/zip.ts
 import { inflateRawSync } from "node:zlib";
@@ -30307,11 +30790,11 @@ function unzipText(zip, name) {
 var KEPT_ARTIFACT = "acceptance-report";
 var KEPT_FILE = "report.json";
 var ACCEPTANCE_EXTERNAL_ID = "omni-acceptance";
-var ArtifactsSchema = z125.looseObject({
-  artifacts: z125.array(z125.looseObject({ id: z125.number(), expired: z125.boolean().nullish(), workflow_run: z125.looseObject({ head_sha: z125.string().nullish() }).nullish() }))
+var ArtifactsSchema = z127.looseObject({
+  artifacts: z127.array(z127.looseObject({ id: z127.number(), expired: z127.boolean().nullish(), workflow_run: z127.looseObject({ head_sha: z127.string().nullish() }).nullish() }))
 });
-var RunSchema4 = z125.looseObject({ id: z125.number(), status: z125.string().nullish(), conclusion: z125.string().nullish(), output: z125.looseObject({ title: z125.string().nullish(), summary: z125.string().nullish(), text: z125.string().nullish() }).nullish() });
-var RunsSchema = z125.looseObject({ check_runs: z125.array(RunSchema4).nullish() });
+var RunSchema4 = z127.looseObject({ id: z127.number(), status: z127.string().nullish(), conclusion: z127.string().nullish(), output: z127.looseObject({ title: z127.string().nullish(), summary: z127.string().nullish(), text: z127.string().nullish() }).nullish() });
+var RunsSchema = z127.looseObject({ check_runs: z127.array(RunSchema4).nullish() });
 async function keptReport(octokit, { owner, repo, headSha }) {
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/actions/artifacts", { owner, repo, name: KEPT_ARTIFACT, per_page: 100 });
   const own = ArtifactsSchema.parse(data).artifacts.filter((artifact) => artifact.workflow_run?.head_sha === headSha && artifact.expired !== true);
@@ -30360,15 +30843,15 @@ function acceptanceOutput(criteria, report) {
     "",
     "Written by the Omni App from the report CI kept and the e2e run of a runner of the workspace (PRD 2898)."
   ].join("\n");
-  const text20 = renderAcceptanceReport(report);
-  if (rows.some((row) => row.mark === "\u2026")) return { status: "in_progress", conclusion: null, title: `${count4}; the e2e scenarios wait on a runner`, summary: summary2, text: text20 };
-  return { status: "completed", conclusion: proven === rows.length ? "success" : "failure", title: count4, summary: summary2, text: text20 };
+  const text21 = renderAcceptanceReport(report);
+  if (rows.some((row) => row.mark === "\u2026")) return { status: "in_progress", conclusion: null, title: `${count4}; the e2e scenarios wait on a runner`, summary: summary2, text: text21 };
+  return { status: "completed", conclusion: proven === rows.length ? "success" : "failure", title: count4, summary: summary2, text: text21 };
 }
 var says = (run, output) => run.status === output.status && (run.conclusion ?? null) === output.conclusion && run.output?.title === output.title && run.output.summary === output.summary && run.output.text === output.text;
 async function postAcceptance(octokit, { owner, repo, headSha, going, output }) {
   if (going !== null && says(going, output)) return false;
-  const { status: status2, conclusion, title, summary: summary2, text: text20 } = output;
-  const body = { owner, repo, status: status2, ...conclusion === null ? {} : { conclusion, completed_at: (/* @__PURE__ */ new Date()).toISOString() }, output: { title, summary: summary2, text: text20 } };
+  const { status: status2, conclusion, title, summary: summary2, text: text21 } = output;
+  const body = { owner, repo, status: status2, ...conclusion === null ? {} : { conclusion, completed_at: (/* @__PURE__ */ new Date()).toISOString() }, output: { title, summary: summary2, text: text21 } };
   if (going !== null) await octokit.request("PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}", { ...body, check_run_id: going.id });
   else await octokit.request("POST /repos/{owner}/{repo}/check-runs", { ...body, name: ACCEPTANCE_CHECK_NAME, head_sha: headSha, external_id: ACCEPTANCE_EXTERNAL_ID });
   return true;
@@ -30443,29 +30926,29 @@ function notJudgedOutput(reason2) {
 // apps/omni-app/src/ready-check/ready-check.ts
 async function readyTarget(octokit, { store, request, head }) {
   const { owner, repo, prNumber, installationId } = request;
-  const pr = await readPull2(octokit, { owner, repo, prNumber });
+  const pr2 = await readPull2(octokit, { owner, repo, prNumber });
   const base = mkdtempSync18(join80(tmpdir18(), "omni-ready-config-"));
   let config;
   try {
-    ({ config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr.baseSha, dest: base }));
+    ({ config } = await readBaseConfig(octokit, { owner, repo, baseSha: pr2.baseSha, dest: base }));
   } finally {
     rmSync23(base, { recursive: true, force: true });
   }
   if (!config || config.ready.checks === "off") return { skip: "the ready checks are off here, or the loop is not installed" };
-  const kind = pullKind(pr, config);
+  const kind = pullKind(pr2, config);
   if ("skip" in kind || kind.kind !== "feature") return { skip: "not a feature pull request into the default branch" };
   const ctx = createContext(head, config);
-  const prd = await prdAtHead(octokit, ctx, { owner, repo, pr });
-  if (prd === null) return { skip: `no PRD folder at the head carries ${pr.headRef}'s topic` };
+  const prd = await prdAtHead(octokit, ctx, { owner, repo, pr: pr2 });
+  if (prd === null) return { skip: `no PRD folder at the head carries ${pr2.headRef}'s topic` };
   if (config.ready.checks === "mission") {
     if (store === null) return { skip: "the missions cannot be read here" };
     if (!await store.inMission({ installationId, repository: `${owner}/${repo}`, prd })) return { skip: `PRD ${String(prd)} is in no running or paused mission` };
   }
-  return { pr, config, prd, ctx };
+  return { pr: pr2, config, prd, ctx };
 }
-var RunSchema5 = z126.looseObject({ id: z126.number(), status: z126.string().nullish(), conclusion: z126.string().nullish(), html_url: z126.string().nullish(), output: z126.looseObject({ title: z126.string().nullish(), summary: z126.string().nullish() }).nullish() });
-var RunsSchema2 = z126.looseObject({ check_runs: z126.array(RunSchema5).nullish() });
-var WrittenSchema2 = z126.looseObject({ id: z126.number(), html_url: z126.string().nullish() });
+var RunSchema5 = z128.looseObject({ id: z128.number(), status: z128.string().nullish(), conclusion: z128.string().nullish(), html_url: z128.string().nullish(), output: z128.looseObject({ title: z128.string().nullish(), summary: z128.string().nullish() }).nullish() });
+var RunsSchema2 = z128.looseObject({ check_runs: z128.array(RunSchema5).nullish() });
+var WrittenSchema2 = z128.looseObject({ id: z128.number(), html_url: z128.string().nullish() });
 var says2 = (run, output) => run.status === output.status && (run.conclusion ?? null) === (output.status === "completed" ? output.conclusion : null) && run.output?.title === output.title && run.output.summary === output.summary;
 async function postReady(octokit, { owner, repo, headSha, output }) {
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", { owner, repo, ref: headSha, check_name: READY_CHECK_NAME, per_page: 100 });
@@ -30484,8 +30967,8 @@ async function postReady(octokit, { owner, repo, headSha, output }) {
 }
 function proofOf3(criterion, report) {
   const own = (report?.results ?? []).filter((result) => result.ac === criterion.number && result.kind === criterion.kind);
-  const found = ["failed", "passed", "pending", "skipped"].map((state) => own.find((result) => result.state === state)).find((result) => result !== void 0);
-  return { proof: found?.proof ?? null, state: found?.state ?? null };
+  const found2 = ["failed", "passed", "pending", "skipped"].map((state) => own.find((result) => result.state === state)).find((result) => result !== void 0);
+  return { proof: found2?.proof ?? null, state: found2?.state ?? null };
 }
 var criteriaRows = (criteria, report) => criteria.map((criterion) => ({ number: criterion.number, kind: criterion.kind, scenario: criterion.scenario, lines: criterion.lines, ...proofOf3(criterion, report) }));
 async function runReadyCheck(octokit, { store, request }) {
@@ -30494,18 +30977,18 @@ async function runReadyCheck(octokit, { store, request }) {
   try {
     const target2 = await readyTarget(octokit, { store, request, head });
     if ("skip" in target2) return { posted: false, reason: target2.skip };
-    const { pr, config, prd, ctx } = target2;
+    const { pr: pr2, config, prd, ctx } = target2;
     const { owner, repo, prNumber, installationId } = request;
-    await runnerFallback(octokit, store, { owner, repo, installationId, prNumber, prd, headSha: pr.headSha, criteria: criteriaAtHead({ prd, ctx }), config });
-    const read2 = await readyFacts(octokit, { prd, ctx }, { owner, repo, prNumber, pr, baseFolder: base });
+    await runnerFallback(octokit, store, { owner, repo, installationId, prNumber, prd, headSha: pr2.headSha, criteria: criteriaAtHead({ prd, ctx }), config });
+    const read2 = await readyFacts(octokit, { prd, ctx }, { owner, repo, prNumber, pr: pr2, baseFolder: base });
     const verdict = readyVerdict(read2.facts);
-    const posted = await postReady(octokit, { owner, repo, headSha: pr.headSha, output: readyOutput(verdict, { prd, signature: config.signature }) });
+    const posted = await postReady(octokit, { owner, repo, headSha: pr2.headSha, output: readyOutput(verdict, { prd, signature: config.signature }) });
     const saved = store === null ? { saved: false, reason: "the database cannot be reached here" } : await store.save({
       installationId,
       repository: `${owner}/${repo}`,
       prd,
       prNumber,
-      headSha: pr.headSha,
+      headSha: pr2.headSha,
       state: verdict.state,
       passed: verdict.passed,
       headline: verdict.headline,
@@ -30559,22 +31042,22 @@ function readyFailureHook({ octokitFor, store = null }) {
 }
 
 // apps/omni-app/src/ready-check/store.ts
-import { z as z127 } from "zod";
+import { z as z129 } from "zod";
 var LIVE_MISSIONS = Object.freeze(["running", "waiting", "paused"]);
-var AppJobRowSchema = z127.object({
-  status: z127.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  log_tail: z127.string(),
-  reason: z127.string().nullable()
+var AppJobRowSchema = z129.object({
+  status: z129.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  log_tail: z129.string(),
+  reason: z129.string().nullable()
 });
-var MissionScopeRowSchema = z127.object({
-  scope: z127.object({
-    prds: z127.array(z127.union([PrdNumberSchema, ProductPrdIdSchema])),
-    roadmaps: z127.array(z127.union([z127.number().int().positive(), ProductRoadmapIdSchema]))
+var MissionScopeRowSchema = z129.object({
+  scope: z129.object({
+    prds: z129.array(z129.union([PrdNumberSchema, ProductPrdIdSchema])),
+    roadmaps: z129.array(z129.union([z129.number().int().positive(), ProductRoadmapIdSchema]))
   })
 });
-var RoadmapRowOfSchema = z127.object({ roadmap_id: z127.string().min(1) });
+var RoadmapRowOfSchema = z129.object({ roadmap_id: z129.string().min(1) });
 function scopesOf(answer, repo, warn) {
-  return rowsOf(z127.unknown(), answer).flatMap((row) => {
+  return rowsOf(z129.unknown(), answer).flatMap((row) => {
     const parsed3 = MissionScopeRowSchema.safeParse(row);
     if (parsed3.success) return [parsed3.data.scope];
     warn({ event: "ready-check", repo, message: `a live mission of ${repo} has a scope out of shape, left out: ${parsed3.error.message}` });
@@ -30713,6 +31196,7 @@ function liveWorkers(env, octokitFor) {
       }),
       [SEARCH_EVAL_RUN_KIND]: searchEvalRunHandler({ store: evalStore, search: evalSearch }),
       [CHECKPOINTS_FORGET_KIND]: checkpointsForgetHandler({ store: checkpointStore(supabase) }),
+      [RUNNER_JOBS_EXPIRE_KIND]: runnerJobsExpireHandler({ store: expireStore(supabase) }),
       // No push is sent from the App: the high finding waits with notified_at unset (PRD omni-loop-34 s2's outbox).
       [SUPERVISOR_WATCH_KIND]: supervisorWatchHandler({ store: watchStore(supabase), notify: null }),
       [NOTEBOOK_KIND]: notebookHandler({ store: notebookStore(supabase), model: liveNotebookModel(env.openrouter ?? null) }),

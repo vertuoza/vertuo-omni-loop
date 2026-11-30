@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { CopyCommand } from '../../roadmap/page/CopyCommand';
 import { readJobLines } from '../runners.client';
+import type { ChildRow, LeadRef } from './children';
 import type { Job } from '../runners.contract';
 import {
   drawn, EMPTY_TERMINAL, followJob, isLive, noticeOf, UPDATE_COMMAND, withTerminal, WORDS, atBottom, type TerminalNotice, type TerminalState,
@@ -14,9 +15,10 @@ import './terminal.css';
 // in `?terminal=<job id>` (history.replaceState, so the refresh draws the same URL). Escape, the close
 // button or the dimmed page behind close it. The reads and the rules live in ./terminal-model.ts; this file
 // only draws them, and follows the newest line while the scroll is at the bottom. No input of any kind.
+// A lead job's panel lists its sub-sessions above the lines, and a child's names its lead (PRD omni-loop-36 s10, ./children.ts).
 
-/** A job as the panel's header names it. */
-export type TerminalJob = { id: string; repo: string; runner: string | null; status: Job['status'] };
+/** A job as the panel's header names it; a lead's child jobs, and a child's lead (PRD omni-loop-36), when it has them. */
+export type TerminalJob = { id: string; repo: string; runner: string | null; status: Job['status']; children?: readonly ChildRow[]; lead?: LeadRef | null };
 
 const Opener = createContext<(job: string) => void>(() => undefined);
 
@@ -129,6 +131,41 @@ function Body({ id, state, notice }: { id: string; state: TerminalState; notice:
   return state.lines.length === 0 ? null : <Lines lines={state.lines} dropped={notice.kind === 'dropped'} />;
 }
 
+/** A button that opens another job's panel in this one's place. */
+function OpenJob({ job, label }: { job: string; label: string }) {
+  const open = useContext(Opener);
+  return <button type="button" className="runners-ghost" data-terminal={job} onClick={() => { open(job); }}>{label}</button>;
+}
+
+/** A lead job's sub-sessions: each child's repository and wave, its state (not finished while it runs or is taken over, BL-GATE-1), its log. */
+function Children({ rows }: { rows: readonly ChildRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="terminal-children" aria-label="Sub-sessions">
+      <h3>Sub-sessions</h3>
+      <ul>
+        {rows.map((row) => (
+          <li key={row.id}>
+            <span className="terminal-child-name" data-content>{row.wave === null ? row.repo : `${row.repo} · wave ${String(row.wave)}`}</span>
+            <span className={`runners-status is-${row.tone}`}>{row.words}</span>
+            <OpenJob job={row.id} label="Log" />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A child job's lead, with a button to its panel. */
+function Lead({ lead }: { lead: LeadRef }) {
+  return (
+    <p className="terminal-lead">
+      <span data-content>Sub-session of {lead.line ?? `job ${lead.id.slice(0, 8)}`}</span>
+      <OpenJob job={lead.id} label="Lead's log" />
+    </p>
+  );
+}
+
 /** The header's title: `job <short id> · <repo> · <runner>`, each part it knows. */
 function titleOf(id: string, job: TerminalJob | null): string {
   const parts = [`job ${id.slice(0, 8)}`];
@@ -145,6 +182,8 @@ export function TerminalView({ id, job, state, following, box, onScroll, onJump,
       <div className="terminal-scrim" aria-hidden="true" onClick={onClose} />
       <section className="terminal" data-screen="runner-terminal" role="dialog" aria-label={`Terminal, ${title}`}>
         <Head title={title} status={state.status ?? job?.status ?? null} failed={state.failed} onClose={onClose} />
+        {job?.lead ? <Lead lead={job.lead} /> : null}
+        <Children rows={job?.children ?? []} />
         <div className="terminal-body" ref={box} onScroll={onScroll}>
           <Body id={id} state={state} notice={noticeOf(state, job !== null)} />
         </div>

@@ -108,8 +108,8 @@ import {
 import { isProductPrdId, productPrdParts, productRoadmapParts } from 'omni-loop/kit/lib/ids.ts';
 import { planTargets } from './branch.ts';
 import { expandMissionScope, rowsOfRoadmap, type ScopeEntry, type ScopeRow } from './expand.ts';
-import { endedOf, specBlockersOf } from './held.ts';
-import { numberedOf, PrdIdSchema, prdColumns, productRunOfKey, type MissionPrd, type ProductNamed } from './store.prd.ts';
+import { endedOf, specBlockersOf, stepEndedOf } from './held.ts';
+import { numberedOf, PrdIdSchema, prdColumns, productRunOfKey, productStepOfKey, type MissionPrd, type ProductNamed } from './store.prd.ts';
 import { DEFAULT_RESUMES, MISSION_LEVELS, type MissionKind } from 'omni-loop/kit/lib/mission/brief.ts';
 import { BUG_STATES, BUG_TRIES, bugFixLine, bugKey, bugOfKey, type Bug, type BugJob, type BugMove } from './bug-team.ts';
 import type { DecisionEvent } from 'omni-loop/kit/lib/mission/overturn.ts';
@@ -150,7 +150,9 @@ import {
   type PrdFacts,
   type ProductFact,
   type ProductRun,
+  type ProductStepRun,
   type RecordedEvent,
+  type ReviewStep,
   type RoadmapRow,
   type RoomRunner,
   type Run,
@@ -258,7 +260,7 @@ export type MissionRetros = {
 };
 
 /** An item's committee to send (PRD 2896 s10): the mission, the PRD, the item, and whether the fleet's runners take it. */
-export type Ask = { mission: MissionRecord; prd: PrdNumber; item: string; toFleet: boolean };
+export type Ask = { mission: MissionRecord; prd: MissionPrd; item: string; toFleet: boolean };
 
 /** The skill a mission builds its PRD with: `ultra-yolo` for a PRD of a plan repository, `yolo` otherwise (PRD 2873). */
 export type MissionSkill = BuildSkill;
@@ -337,7 +339,7 @@ export type MissionStore = {
   pmJobs: (id: string) => Promise<(PmJob & Resumed)[]>;
   /** The mission's PM job queued under its key: its id, or null when the key was already held. */
   pm: (job: PmSend) => Promise<string | null>;
-  /** The item committees the mission sent (PRD 2896 s10): its jobs whose line is `/omni:committee <n> --item <id>`, in order. */
+  /** The item committees the mission sent (PRD 2896 s10): its jobs whose line is `/omni:committee <n> --item <id>` (or `<key>-<n>`, bug #3363), in order. */
   asks: (id: string) => Promise<Omit<ItemCommittee, 'decision'>[]>;
   /** An item's committee queued, with no mission key: its id, or null when one was sent for that item already. */
   ask: (job: Ask) => Promise<string | null>;
@@ -399,7 +401,8 @@ export type PlanDecide = { prd: ProductPrdId; job: string; kind: PlanDecision['k
 export type PlanDecided = { outcome: PlanDecision['outcome']; why: string[]; plan: string | null; latest: boolean | null };
 
 /** A product PRD's build to send: the mission, the PRD, its run, its line (`/omni:ultra-yolo <id> --base-of …`) and where it goes. */
-export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: number; line: string; toFleet: boolean };
+/** A product PRD's job to queue: its build of run `run`, or that run's Reviewer step `step` and its fresh job `resume` (bug #3404). */
+export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: number; line: string; toFleet: boolean; step?: ReviewStep; resume?: number };
 
 /**
  * A mission's product PRDs (PRD omni-loop-21 s9b), as the service role: the scope's product PRDs and each product roadmap's rows in wave
@@ -409,6 +412,8 @@ export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: numb
 export type MissionProducts = {
   facts: (mission: MissionRecord) => Promise<StoredProduct[]>;
   runs: (id: string) => Promise<ProductRun[]>;
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`), each its end read. */
+  steps: (id: string) => Promise<ProductStepRun[]>;
   send: (job: ProductSend) => Promise<string | null>;
   /** PRD omni-loop-26: the Architect's reviews the mission sent, and its `plan` and `tech` decisions, in the order recorded. */
   reviews: (id: string) => Promise<{ techs: TechJob[]; decisions: PlanDecision[] }>;
@@ -532,8 +537,9 @@ export const JobRowSchema = z.object({
 });
 export const JobLogRowSchema = z.object({ id: text, log_tail: z.string() });
 /** An item committee's job (PRD 2896 s10): a job row with its line, which names the PRD and the item. */
-export const ASK = `${JOB}, line`;
-export const AskRowSchema = JobRowSchema.extend({ line: z.string() });
+export const ASK = `${JOB}, line, queued_at`;
+/** Bug #3369: with when it was queued, which a product PRD's build and its item committees are ordered by. */
+export const AskRowSchema = JobRowSchema.extend({ line: z.string(), queued_at: z.string().nullable().default(null) });
 export const CareRowSchema = z.object({ id: text });
 export const EventRowSchema = z.object({ kind: text, prd_id: PrdIdSchema.nullable(), job_id: z.string().nullable() });
 export const DecisionRowSchema = z.object({ job_id: text, outcome: z.enum(['carried', 'escalated']), why: z.array(z.string()) });
@@ -703,6 +709,9 @@ const attemptOf = (row: JobRow): Attempt => ({
   ...(row.limited_until === null ? {} : { limitedUntil: row.limited_until, guessed: row.parts?.at(-1)?.guessed === true }),
 });
 
+/** When a job was queued (bug #3369), absent when the row does not say. */
+const sentOf = (row: z.infer<typeof AskRowSchema>): { sentAt?: string } => (row.queued_at === null ? {} : { sentAt: row.queued_at });
+
 /** A Reviewer job that ended on its verdict (PRD 2871): its log says what it posted. */
 const isVerdict = (step: Step, attempt: Attempt): boolean => step.startsWith('review:') && attempt.status === 'done' && (attempt.outcome === 'changes' || attempt.outcome === 'ready');
 
@@ -719,6 +728,13 @@ function scopeOf(scope: z.infer<typeof MissionRowSchema>['scope']): { numbers: M
 /** The store, as the service role on `connection`. */
 export function missionStore(connection: Connection): MissionStore {
   const db = serviceDb(connection);
+
+  /**
+   * The mission's own runner jobs, never a lead's child job (PRD omni-loop-36 s8): a lead (`/omni:ultra-yolo`) sends one child per
+   * target repository per wave (`runner_jobs.parent_job_id`), and a child's ending is its lead's to read. The mission counts only the
+   * lead's: a child never reads as a PRD's attempt, failure, resume or repair.
+   */
+  const missionJobs = (columns: string, mission: string) => db.from('runner_jobs').select(columns).eq('mission_id', mission).is('parent_job_id', null);
 
   /** Each roadmap of the scope, by its number, with its rows, in the order the scope names the roadmaps. */
   async function roadmapsOf(mission: MissionRecord): Promise<{ number: IssueNumber; rows: z.infer<typeof RoadmapPrdRowSchema>[] }[]> {
@@ -739,7 +755,7 @@ export function missionStore(connection: Connection): MissionStore {
 
   /** The mission's jobs whose key is like `like`, each with the resumes that carry it on, its line read with it. */
   async function keyedJobs(id: string, like: string): Promise<{ row: z.infer<typeof AskRowSchema>; attempts: Attempt[] }[]> {
-    const jobs = rowsOf(AskRowSchema, await db.from('runner_jobs').select(ASK).eq('mission_id', id).like('mission_key', like).order('queued_at'));
+    const jobs = rowsOf(AskRowSchema, await missionJobs(ASK, id).like('mission_key', like).order('queued_at'));
     const chains = jobs.length === 0 ? new Map<string, JobRow[]>() : await chainsOf(jobs);
     return jobs.map((row) => ({ row, attempts: (chains.get(row.id) ?? [row]).map(attemptOf) }));
   }
@@ -1036,11 +1052,19 @@ export function missionStore(connection: Connection): MissionStore {
     async runs(id) {
       return withHeldOn((await keyedJobs(id, `mission:${id}:prd:%-%:run:%`)).flatMap(({ row, attempts }): ProductRun[] => {
         const key = row.mission_key === null ? null : productRunOfKey(row.mission_key);
-        return key === null ? [] : [{ prd: key.prd, run: key.run, job: row.id, attempts }];
+        return key === null ? [] : [{ prd: key.prd, run: key.run, job: row.id, attempts, ...sentOf(row) }];
       }));
     },
 
-    send: ({ mission, prd, run, line, toFleet }) => queue({ mission, toFleet, line, key: missionKey(mission.id, prd, run) }),
+    async steps(id) {
+      const steps = (await keyedJobs(id, `mission:${id}:prd:%-%:run:%:%`)).flatMap(({ row, attempts }): ProductStepRun[] => {
+        const key = row.mission_key === null ? null : productStepOfKey(row.mission_key);
+        return key === null ? [] : [{ ...key, job: row.id, attempts }];
+      });
+      return withLogs(steps, (_one, attempt) => attempt.status === 'done' && attempt.outcome === null, (one, attempt, log) => (log === undefined ? attempt : stepEndedOf(attempt, log, one.prd)));
+    },
+
+    send: ({ mission, prd, run, line, toFleet, step, resume = 0 }) => queue({ mission, toFleet, line, key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
 
     async reviews(id) {
       const techs = (await keyedJobs(id, `mission:${id}:prd:%:tech:%`)).flatMap(({ row, attempts }): TechJob[] => {
@@ -1110,7 +1134,7 @@ export function missionStore(connection: Connection): MissionStore {
     },
 
     async runs(id) {
-      const jobs = rowsOf(JobRowSchema, await db.from('runner_jobs').select(JOB).eq('mission_id', id).order('queued_at'));
+      const jobs = rowsOf(JobRowSchema, await missionJobs(JOB, id).order('queued_at'));
       const chains = await chainsOf(jobs);
       const runs = jobs.flatMap((job): (Run & Resumed)[] => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
@@ -1162,12 +1186,12 @@ export function missionStore(connection: Connection): MissionStore {
 
     async care({ mission, line, since, toFleet }) {
       // The mission's runs happen one at a time (its lane): a read, then the insert, sends one.
-      const sent = rowsOf(CareRowSchema, await db.from('runner_jobs').select(CARE).eq('mission_id', mission.id).eq('line', line).gte('queued_at', since).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq('line', line).gte('queued_at', since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line, key: null });
     },
 
     async committees(id) {
-      const jobs = rowsOf(JobRowSchema, await db.from('runner_jobs').select(JOB).eq('mission_id', id).like('mission_key', `mission:${id}:prd:%:approve:%`).order('queued_at'));
+      const jobs = rowsOf(JobRowSchema, await missionJobs(JOB, id).like('mission_key', `mission:${id}:prd:%:approve:%`).order('queued_at'));
       if (jobs.length === 0) return [];
       // An approval's decisions only: an item's (PRD omni-loop-21) are read by `decisions`.
       const decided = rowsOf(DecisionRowSchema, await db.from('mission_decisions').select(DECISION).eq('mission_id', id).eq('kind', 'approve'));
@@ -1200,7 +1224,7 @@ export function missionStore(connection: Connection): MissionStore {
     approve: ({ mission, prd, round, toFleet, author = null, resume = 0 }) => queue({ mission, toFleet, line: approveLine(prd, author), key: resumeKey(committeeKey(mission.id, prd, round), resume) }),
 
     async pmJobs(id) {
-      const jobs = rowsOf(AskRowSchema, await db.from('runner_jobs').select(ASK).eq('mission_id', id).like('mission_key', `mission:${id}:pm:%`).order('queued_at'));
+      const jobs = rowsOf(AskRowSchema, await missionJobs(ASK, id).like('mission_key', `mission:${id}:pm:%`).order('queued_at'));
       return jobs.flatMap((job): (PmJob & Resumed)[] => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
         const round = step === null ? null : pmRoundOfKey(step.key);
@@ -1211,16 +1235,16 @@ export function missionStore(connection: Connection): MissionStore {
     pm: ({ mission, round, line, toFleet, resume = 0 }) => queue({ mission, toFleet, line, key: resumeKey(pmKey(mission.id, round), resume) }),
 
     async asks(id) {
-      const rows = rowsOf(AskRowSchema, await db.from('runner_jobs').select(ASK).eq('mission_id', id).is('mission_key', null).like('line', '/omni:committee % --item %').order('queued_at'));
+      const rows = rowsOf(AskRowSchema, await missionJobs(ASK, id).is('mission_key', null).like('line', '/omni:committee % --item %').order('queued_at'));
       return rows.flatMap((row) => {
         const named = itemOfLine(row.line);
-        return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row) }];
+        return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
       });
     },
 
     async ask({ mission, prd, item, toFleet }) {
       // The mission's runs happen one at a time (its lane): a read, then the insert, sends one per item, whatever its bound.
-      const sent = rowsOf(CareRowSchema, await db.from('runner_jobs').select(CARE).eq('mission_id', mission.id).is('mission_key', null).like('line', `${askPrefix(prd, item)}%`).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).is('mission_key', null).like('line', `${askPrefix(prd, item)}%`).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: askLine(prd, item, mission.hardToRevert ?? DEFAULT_BOUND), key: null });
     },
 

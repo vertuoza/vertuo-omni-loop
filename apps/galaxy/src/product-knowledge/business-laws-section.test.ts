@@ -2,9 +2,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
+import type { LawVariant, LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { BusinessLawsSection, DomainLaws } from './BusinessLawsSection';
 import {
-  LAWS_NONE_TEXT, domainsOfLaw, lawCountOf, lawFileHref, lawHomeOfRepositories, lawsOfDomain, noHomeWhy, ownersLine, type LawsRead,
+  LAWS_NONE_TEXT, domainsOfLaw, hasDiffersColumn, lawCountOf, lawFileHref, lawHomeOfRepositories, lawsOfDomain, noHomeWhy, ownersLine,
+  variantCheckView, variantHref, variantsFor, type LawsRead,
 } from './business-laws-section';
 import { DomainItem } from './KnowledgeItem';
 import { demoKnowledgeTab } from './KnowledgeTab';
@@ -21,7 +23,21 @@ const law = (id: string, domain: string, over: Partial<BusinessLaw> = {}): Busin
   file: `.omni-loop/knowledge/${domain === 'product' ? 'product' : `domains/${domain}`}/business-laws.md`, problems: [], ...over,
 });
 const LAWS = [law('BL-PRODUCT-1', 'product'), law('BL-QUOTES-1', 'quotes', { also: ['invoicing'] }), law('BL-QUOTES-2', 'quotes'), law('BL-PLANNING-1', 'planning')];
-const READ: LawsRead = { state: 'read', home: 'acme/plan', sha: 'abc123', laws: LAWS, owners: ['pm'] };
+const TODAY = new Date('2026-11-30T12:00:00Z');
+const READ: LawsRead = { state: 'read', home: 'acme/plan', sha: 'abc123', laws: LAWS, owners: ['pm'], variants: { state: 'none' }, today: TODAY };
+type ReadOf = Extract<LawsRead, { state: 'read' }>;
+const checked = (how: 'live' | 'code' | 'unchecked', on: string | null) => ({ how, on, release: null, note: null });
+const variant = (id: string, over: Partial<LawVariant> = {}): LawVariant => ({
+  id, condition: { kind: 'flag', key: `${id}-flag` }, feature: `Feature of ${id}`, on: 'on text', off: 'off text',
+  audiences: { INTERNAL: 'on', BETA: 'off', 'new-tenants': 'on' }, laws: ['BL-QUOTES-1'], legal: [], checked: checked('live', '2026-11-18'), ...over,
+});
+const FILE: LawVariants = {
+  version: 1, staleAfterDays: 30,
+  audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'new-tenants', label: 'New tenants' }],
+  variants: [variant('v-fresh'), variant('v-stale', { checked: checked('code', '2026-10-01'), laws: ['BL-QUOTES-1', 'BL-QUOTES-2'] }), variant('v-unchecked', { laws: ['BL-QUOTES-2'], checked: checked('unchecked', null) })],
+};
+const WITH_VARIANTS = { ...READ, variants: { state: 'read', file: 'f.json', variants: FILE } } as ReadOf;
+const UNREADABLE = { ...READ, variants: { state: 'unreadable', file: 'f.json', problems: ['bad'], note: 'law variants: f.json does not read — bad' } } as ReadOf;
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\'').replace(/\s+/g, ' ').trim();
 const section = (read: LawsRead, query = {}) => renderToStaticMarkup(createElement(BusinessLawsSection, { tab: TAB, read, query }));
@@ -69,7 +85,7 @@ describe('the section', () => {
   it('lists each law with its statement, Why, domains, owner and a link to its file, and offers no edit', () => {
     const html = section(READ);
     expect(html).toContain('data-law="BL-QUOTES-1"');
-    expect(text(html)).toContain('The rule BL-QUOTES-1. Because BL-QUOTES-1. quotes , invoicing @pm');
+    expect(text(html)).toContain('The rule BL-QUOTES-1. Because BL-QUOTES-1. quotes , invoicing — @pm');
     expect(html).toContain('href="https://github.com/acme/plan/blob/abc123/.omni-loop/knowledge/domains/quotes/business-laws.md"');
     expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/domains/quotes"`);
     expect(text(html)).toContain('Everywhere');
@@ -115,5 +131,70 @@ describe('a domain\'s page', () => {
 
   it('draws the same list on its own', () => {
     expect(renderToStaticMarkup(createElement(DomainLaws, { product: PRODUCT, domain: 'planning', read: READ }))).toContain('data-law="BL-PLANNING-1"');
+  });
+});
+
+describe('the Differs for column (PRD 3375 s4)', () => {
+  it('writes a check as its way and age, past the limit in the warning tone, and unchecked as not checked', () => {
+    expect(variantCheckView(checked('live', '2026-11-18'), 30, TODAY)).toEqual({ text: 'live · 12d', tone: 'fresh' });
+    expect(variantCheckView(checked('code', '2026-11-30'), 30, TODAY)).toEqual({ text: 'code · 0d', tone: 'fresh' });
+    expect(variantCheckView(checked('live', '2026-10-31'), 30, TODAY)).toEqual({ text: 'live · 30d', tone: 'fresh' });
+    expect(variantCheckView(checked('code', '2026-10-21'), 30, TODAY)).toEqual({ text: 'code · 40d · stale', tone: 'stale' });
+    expect(variantCheckView(checked('unchecked', null), 30, TODAY)).toEqual({ text: 'not checked', tone: 'unchecked' });
+  });
+
+  it('links a variant to its row in Law variants', () => {
+    expect(variantHref(PRODUCT, 'new-quotes')).toBe(`/app/products/${PRODUCT}/knowledge/law-variants#new-quotes`);
+    expect(variantHref(PRODUCT, 'a b')).toMatch(/#a%20b$/);
+  });
+
+  it('keeps the variants naming a law, with the audiences on for them in the file\'s order, and none for a law no variant names', () => {
+    const views = variantsFor(WITH_VARIANTS, 'BL-QUOTES-1', PRODUCT);
+    expect(views.map((v) => v.id)).toEqual(['v-fresh', 'v-stale']);
+    expect(views[0]).toMatchObject({ audiences: ['Internal', 'New tenants'], feature: 'Feature of v-fresh', condition: 'v-fresh-flag', check: { text: 'live · 12d' } });
+    expect(variantsFor(WITH_VARIANTS, 'BL-PRODUCT-1', PRODUCT)).toEqual([]);
+    expect(variantsFor(READ, 'BL-QUOTES-1', PRODUCT)).toEqual([]);
+    expect(variantsFor(UNREADABLE, 'BL-QUOTES-1', PRODUCT)).toEqual([]);
+  });
+
+  it('draws the column unless the file does not read', () => {
+    expect(hasDiffersColumn(WITH_VARIANTS)).toBe(true);
+    expect(hasDiffersColumn(READ)).toBe(true);
+    expect(hasDiffersColumn(UNREADABLE)).toBe(false);
+  });
+
+  it('shows a line per variant of a named law: badges, feature linking to its row, the key as code and the check', () => {
+    const html = section(WITH_VARIANTS);
+    const row = /<tr[^>]*data-law="BL-QUOTES-1".*?<\/tr>/s.exec(html)?.[0] ?? '';
+    expect(text(html)).toContain('Domains Differs for Owner');
+    expect(text(row)).toContain('Internal New tenants Feature of v-fresh v-fresh-flag live · 12d Internal New tenants Feature of v-stale v-stale-flag code · 60d · stale');
+    expect(row).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#v-fresh"`);
+    expect(row).toContain('<code>v-fresh-flag</code>');
+    expect(row).toContain('data-check="fresh"');
+    expect(row).toContain('data-check="stale"');
+    expect(/<tr[^>]*data-law="BL-QUOTES-2".*?<\/tr>/s.exec(html)?.[0]).toContain('data-check="unchecked"');
+  });
+
+  it('shows a dash for a law no variant names', () => {
+    const row = /<tr[^>]*data-law="BL-PLANNING-1".*?<\/tr>/s.exec(section(WITH_VARIANTS))?.[0] ?? '';
+    expect(row).toContain('<td data-differs="true">—</td>');
+  });
+
+  it('draws the column on a domain\'s page too', () => {
+    const html = renderToStaticMarkup(createElement(DomainLaws, { product: PRODUCT, domain: 'quotes', read: WITH_VARIANTS }));
+    expect(text(html)).toContain('Differs for');
+    expect(html).toContain('data-variant="v-fresh"');
+  });
+
+  it('draws the table without its column, laws still listed, when the file does not read', () => {
+    const html = section(UNREADABLE);
+    expect(html).not.toContain('Differs for');
+    expect(html).not.toContain('data-differs');
+    expect(html).toContain('data-law="BL-QUOTES-1"');
+    expect(renderToStaticMarkup(createElement(DomainLaws, { product: PRODUCT, domain: 'quotes', read: UNREADABLE }))).not.toContain('Differs for');
+  });
+
+  it('says where the laws were read in a short line', () => {
+    expect(text(section(READ))).toContain('Read from acme/plan · newest merge');
   });
 });
