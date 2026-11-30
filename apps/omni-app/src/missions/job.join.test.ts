@@ -151,7 +151,7 @@ describe('a PRD the gate does not pass waits, saying on what (criterion 6)', () 
   });
 
   it('merges nothing on a check that did not decide (BL-GATE-1)', async () => {
-    const gh = githubOf({ 41: passing(41, { runs: [{ id: 1, name: 'test', status: 'completed', conclusion: 'neutral', title: 'not measured' }] }) });
+    const gh = githubOf({ 41: passing(41, { runs: [{ id: 1, name: 'test', status: 'completed', conclusion: 'cancelled', title: 'not measured' }] }) });
     const { fake, run } = setup({ joins: gh.joins });
     await readyOn41(fake, run);
     await run();
