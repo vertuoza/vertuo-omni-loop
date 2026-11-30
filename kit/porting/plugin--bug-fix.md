@@ -42,7 +42,9 @@ Bug section are PRD 556's spec, carried whole.
   `risk.sharedContract`, a new screen, route or API), with the `/omni:brainstorm` line, as
   `/omni:visual-fix`'s stop.
 - **Stop rule 5** leaves the PR draft labelled `labels.needsFix`, and comments on the issue.
-- **Red that cannot run here** says `Red not proven here — <why>; CI is the proof` and carries on.
+- **Red that cannot run here** first runs the repository's documented one-file command (a missing
+  browser installed through its own Playwright), then says `Red not proven here — <why>; CI is the
+  proof`, the why naming the harness that is missing, and carries on (#3402).
 - **The record,** `<paths.delivery>/bugs/<nnnn>-<slug>/bug.md`, and its proof, `omni bug <n>`, are
   new; the Bug section gains a **Record:** line.
 - **The triage comment** gains a `Kind:` line, and names `Reproduction:` instead of `Scenario:`.
