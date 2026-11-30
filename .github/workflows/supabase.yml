@@ -608,6 +608,13 @@ jobs:
         # continued job and an answered round are untouched; the open stuck:queue:<job> and stuck:waiting:<job> findings
         # close as resolved with a Grouped now line; a second run changes nothing (PRD omni-loop-35 s1).
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/runner_jobs_expire.sql
+      - name: Who switches sub-sessions
+        # Every flag starts off (a workspace off, a product follow); only the workspace's owner switches the
+        # workspace's default and a product's, through set_workspace_sub_sessions() and set_product_sub_sessions();
+        # a member, another workspace's owner and anyone signed out are refused and the flag stays as it was;
+        # nobody signed in writes either column; product_sub_sessions() answers a member the two values and
+        # refuses a stranger (PRD omni-loop-36 s1, AC-9).
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/sub_sessions.sql
 
   deploy:
     if: github.event_name != 'pull_request' && vars.SUPABASE_PROJECT_ID != ''

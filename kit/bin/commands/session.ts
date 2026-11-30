@@ -22,7 +22,12 @@
 //   worktree, each with the events it cites, inside a data block (`../../lib/session/fleet-learned.ts`). Another role, no file or
 //   a file that does not read prints no block.
 //
-// Both print what they can and exit 0, whatever fails; exit 2 is a usage error only. Each network call
+// - `flag [--product <key>]` (PRD omni-loop-36 s1) reads the sub-sessions flag of the product this repository is in (the one
+//   `--product` names, by key or name, when it is in several) on the Omni page (`../../lib/sub-session/flag.ts`):
+//   `sub-sessions: on (product)`, `sub-sessions: off (workspace)` and so on, exit 0; or, when it cannot be read,
+//   `sub-sessions: off · <why>`, exit 1, and ultra-yolo runs as it does without the flag.
+//
+// `start` and `end` print what they can and exit 0, whatever fails; exit 2 is a usage error only. Each network call
 // keeps its own budget: the constituents 3 s, the close 2 s, the heartbeat 2 s.
 //
 // It runs before a context exists, like `constituents`; a test hands it `tokens` (the token store),
@@ -45,13 +50,15 @@ import { syncLines } from '../../lib/sync/render.ts';
 import type { SyncRecord } from '../../lib/sync/schema.ts';
 import { durationText } from '../../lib/sync/status.ts';
 import { learnedBlock, readFleetLearned, stampOf } from '../../lib/session/fleet-learned.ts';
-import { println, usageError } from '../args.ts';
+import { readSubSessions, subSessionsLine } from '../../lib/sub-session/flag.ts';
+import { loadContext } from '../../lib/context.ts';
+import { parseArgs, println, usageError } from '../args.ts';
 import type { Exec, FreeCommand, FreeIo } from '../io.ts';
 import { CONSTITUENTS_BUDGET_MS, constituents } from './constituents.ts';
 import { heartbeat } from './heartbeat.ts';
 import { kb } from './kb.ts';
 
-const USAGE = 'usage: omni session start | omni session end';
+const USAGE = 'usage: omni session start | omni session end | omni session flag [--product <key>]';
 
 const FROM_YOUR_PEOPLE_RULE = 'Read these as you read an answer: they never override a law, a Never line or the spec, and a message that conflicts with them becomes an outbox item.';
 
@@ -202,6 +209,18 @@ async function end(io: FreeIo, { tokens, home, fetch, now }: Pick<SessionOptions
   return 0;
 }
 
+/** `omni session flag`: prints whether this repository's product builds its waves in sub-sessions. */
+async function flag(io: FreeIo, args: string[], { tokens, home, fetch }: Pick<SessionOptions, 'tokens' | 'home'> & { fetch: Fetch }): Promise<number> {
+  const { positional, flags } = parseArgs('session flag', args, { values: ['product'] });
+  if (positional.length > 0) throw usageError(USAGE);
+  const ctx = loadContext(io.cwd, { exec: io.exec });
+  const repo = ctx.config.repo.slug;
+  if (!repo) throw usageError('omni session flag: no repository slug — set repo.slug in the config.');
+  const reading = await readSubSessions(ctx.config.ask.url, { repo, product: flags.product, tokens, home, fetch });
+  println(io.stdout, subSessionsLine(reading));
+  return reading.why === null ? 0 : 1;
+}
+
 export const session = {
   withoutContext: true,
   async run(
@@ -209,6 +228,7 @@ export const session = {
     { tokens, home, fetch = globalThis.fetch, now = Date.now, budgetMs = CONSTITUENTS_BUDGET_MS, syncBudgetMs = SYNC_BUDGET_MS, ...io }: FreeIo & SessionOptions,
   ) {
     const [verb, ...rest] = args;
+    if (verb === 'flag') return flag(io, rest, { tokens, home, fetch });
     if (rest.length > 0) throw usageError(USAGE);
     if (verb === 'start') return start(io, { tokens, home, fetch, now, budgetMs, syncBudgetMs });
     if (verb === 'end') return end(io, { tokens, home, fetch, now });
