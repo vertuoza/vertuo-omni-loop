@@ -330,6 +330,26 @@ describe('the page\'s situations', () => {
     expect(text(html)).not.toContain('We sell');
   });
 
+  it('AC-2: draws a SettingsSection with a title and one help line for What you sell and Agents, and Connect an agent and the questions sit under Agents', () => {
+    const html = screen({
+      kind: 'business', source: { kind: 'demo' }, claims: DEMO_CLAIMS, products: DEMO_PRODUCTS,
+      agents: { source: { kind: 'demo' }, tokens: DEMO_TOKENS },
+      questions: { source: { kind: 'demo', lastSeq: 6 }, questions: DEMO_QUESTIONS, products: DEMO_PRODUCTS },
+    });
+    const sections = html.split('class="omni-settings-section"').slice(1);
+    expect(sections).toHaveLength(2);
+    expect(html).toContain('omni-settings-header');
+    expect(text(sections[0] ?? '')).toContain('What you sell');
+    expect(text(sections[0] ?? '')).toContain(ADD_PRODUCT);
+    const agents = sections[1] ?? '';
+    expect(text(agents)).toContain('Agents');
+    expect(text(agents)).toContain(CONNECT_TITLE);
+    expect(text(agents)).toContain('Do we sell in Luxembourg?');
+    expect(text(html)).not.toContain('Who for and where');
+    expect(text(html)).not.toContain('Against whom');
+    for (const s of sections) expect(s.match(/<p /g)?.length ?? 0).toBeGreaterThan(0);
+  });
+
   it('draws Knowledge › Settings: Region shared by every product, the picks, the claims and the draft, with no product tabs and no Add a product', () => {
     const two = [...DEMO_PRODUCTS, { id: 'demo-product-2', name: 'Acme CRM' }];
     for (const products of [DEMO_PRODUCTS, two]) {
