@@ -25,12 +25,7 @@ const PROJECTS = '/home/dev/.claude/projects';
 const THREAD = 'mcp:fabd03d6-4537-4cfb-9d39-cc065784f406';
 
 const prd = parseProductPrdId('omni-loop-36');
-const slices = ['s3', 's4'].map((id) => {
-  const slice = parseSliceId(id);
-  if (slice === null) throw new Error(id);
-  return slice;
-});
-if (prd === null) throw new Error('prd');
+const slices = [parseSliceId('s3'), parseSliceId('s4')];
 
 const start = (over: Partial<SubSessionStart> = {}): SubSessionStart => ({ prd, wave: 2, repo: 'acme/widgets', slices, cap: 2, folder: CHECKOUT, checkout: CHECKOUT, kit: '/opt/omni/omni.mjs', ...over });
 

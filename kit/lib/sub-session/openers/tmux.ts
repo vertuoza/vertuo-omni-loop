@@ -8,7 +8,7 @@ import type { ClaudeOpenerDeps } from './claude.ts';
 import { firstLine, interactiveClaude } from './session.ts';
 
 /** The window's name: the repository and the wave, as a person reads them in tmux's status line. */
-export const tmuxWindowName = (start: SubSessionStart): string => `${start.repo.split('/').at(-1) ?? start.repo} w${String(start.wave)}`;
+const tmuxWindowName = (start: SubSessionStart): string => `${start.repo.split('/').at(-1) ?? start.repo} w${String(start.wave)}`;
 
 /** The `tmux` arguments that open the session `sessionId` of `start`. */
 export function tmuxArgs(start: SubSessionStart, sessionId: string, message: string): string[] {

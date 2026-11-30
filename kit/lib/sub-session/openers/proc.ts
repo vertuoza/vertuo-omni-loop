@@ -6,9 +6,10 @@
 // - `start` starts a long-lived process detached from the lead (a headless `claude -p`), its standard
 //   input written once and its output appended to a log file, and answers its pid. The lead never
 //   waits for it and never stops it: a sub-session ends on its own.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
+import type { Writable } from 'node:stream';
 
 /** What one command came to: its exit code (127 when it could not be started) and its output. */
 export type ProcResult = { code: number; stdout: string; stderr: string };
@@ -22,27 +23,28 @@ export interface Proc {
   start(file: string, args: readonly string[], options: ProcOptions & { log: string }): { pid: number } | { refused: string };
 }
 
+/** The most a command may print before it is cut off: a thread's transcript can be long. */
+const MAX_OUTPUT = 64 * 1024 * 1024;
+
 const envWith = (env: ProcOptions['env']): NodeJS.ProcessEnv => (env === undefined ? process.env : { ...process.env, ...env });
 
 /** This machine's processes. */
 export function realProc(): Proc {
   return {
     run: (file, args, { cwd, stdin, env }) => new Promise((resolve) => {
-      let stdout = '';
-      let stderr = '';
-      const child = spawn(file, args, { cwd, env: envWith(env), stdio: ['pipe', 'pipe', 'pipe'] });
-      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
-      child.stdin.on('error', () => {
+      const child = execFile(file, args, { cwd, env: envWith(env), encoding: 'utf8', maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
+        if (error === null) {
+          resolve({ code: 0, stdout, stderr });
+          return;
+        }
+        const code = typeof error.code === 'number' ? error.code : 127;
+        resolve({ code, stdout, stderr: code === 127 ? `${file}: could not be started` : stderr });
+      });
+      const input: Writable | null = child.stdin;
+      input?.on('error', () => {
         // A command that exits before reading its input leaves nothing to write it to.
       });
-      child.stdin.end(stdin ?? '');
-      child.on('error', () => {
-        resolve({ code: 127, stdout, stderr: `${file}: could not be started` });
-      });
-      child.on('close', (code) => {
-        resolve({ code: code ?? 1, stdout, stderr });
-      });
+      input?.end(stdin ?? '');
     }),
     start(file, args, { cwd, stdin, env, log }) {
       mkdirSync(dirname(log), { recursive: true });
@@ -52,10 +54,11 @@ export function realProc(): Proc {
         child.on('error', () => {
           // A program that is not installed: the pid below is already `undefined`, so the start says so.
         });
-        child.stdin.on('error', () => {
+        const input: Writable | null = child.stdin;
+        input?.on('error', () => {
           // A program that exits before reading its input.
         });
-        child.stdin.end(stdin ?? '');
+        input?.end(stdin ?? '');
         child.unref();
         return child.pid === undefined ? { refused: `${file}: could not be started` } : { pid: child.pid };
       } finally {

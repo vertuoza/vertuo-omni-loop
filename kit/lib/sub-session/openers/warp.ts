@@ -22,7 +22,7 @@ export type WarpDeps = ClaudeOpenerDeps & {
 };
 
 /** Where Warp reads its launch configurations under `home`. */
-export const warpLaunchConfigurations = (home: string = homedir()): string => join(home, '.warp', 'launch_configurations');
+const warpLaunchConfigurations = (home: string = homedir()): string => join(home, '.warp', 'launch_configurations');
 
 /** The file name of the launch configuration of the session `sessionId`. */
 export const warpConfigName = (sessionId: string): string => `omni-sub-session-${sessionId}.yaml`;
