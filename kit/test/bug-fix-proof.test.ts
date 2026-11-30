@@ -281,7 +281,7 @@ describe('step 12 takes the proof from the first level of the ladder that works'
   it('the reason table has no ffmpeg not found row, and names the old omni, the proof push and the red not seen', () => {
     const rows = tableRows(skillSection(read('bug-fix'), '12.'));
     expect(rows.filter((row: string) => row.includes('ffmpeg not found'))).toEqual([]);
-    for (const reason of ['`the pinned omni is too old: run omni update`', '`proof push: <its line>`', '`red not proven here`']) {
+    for (const reason of ['`the pinned omni is too old: run omni update`', '`proof push: <its line>`', '`red not proven here — <why>`']) {
       expect(rows.some((row: string) => row.includes(reason)), reason).toBe(true);
     }
   });
