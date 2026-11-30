@@ -191,6 +191,14 @@ describe('the product home\'s storage', () => {
     expect(await repo.roadmaps('ws-1', 'p-1')).toEqual([row]);
   });
 
+  it('reads a product-level fix, which has no home repository (bug 3396)', async () => {
+    // A bug or visual fix of the product itself (PRD 2014) is numbered by its product, not by a
+    // repository: its dossiers row holds no home_repo, and the product home still opens.
+    const row = { id: 'd-p', kind: 'bug', home_repo: null, title: 'Missions stall on QA', created_at: '2026-11-30T09:00:00Z' };
+    const { repo } = stub({ dossiers: { data: [row] } });
+    expect(await repo.fixes('ws-1', 'p-1')).toEqual([row]);
+  });
+
   it('throws on a refused or out-of-shape read of the ideas, roadmaps or fixes', async () => {
     await expect(stub({ ideas: { error: { message: 'down' } } }).repo.ideas('ws-1', 'p-1')).rejects.toThrow('could not read the product\'s ideas (down)');
     await expect(stub({ roadmaps: { error: { message: 'down' } } }).repo.roadmaps('ws-1', 'p-1')).rejects.toThrow('could not read the product\'s roadmaps (down)');

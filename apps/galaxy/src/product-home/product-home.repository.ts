@@ -165,7 +165,8 @@ const FIX_COLUMNS = 'id, kind, home_repo, title, created_at';
 export const StoredFix = z.object({
   id: z.string(),
   kind: z.enum(FIX_KINDS),
-  home_repo: z.string(),
+  /** Null for a fix of the product itself (PRD 2014), numbered by its product rather than a repository. */
+  home_repo: z.string().nullable(),
   title: z.string(),
   created_at: z.string(),
 });

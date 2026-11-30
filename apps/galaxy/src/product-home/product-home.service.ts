@@ -121,7 +121,8 @@ export interface HomeRoadmap {
 /** A bug or visual fix of the product (s10), each on its own tab. */
 export interface HomeFix {
   dossier: string;
-  repo: string;
+  /** Its repository; null for a fix of the product itself. */
+  repo: string | null;
   title: string;
   created: string;
 }
