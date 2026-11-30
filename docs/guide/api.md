@@ -220,10 +220,7 @@ attach that App to a key.
    and no other:
    - **Contents:** Read and write;
    - **Pull requests:** Read and write;
-   - **Issues:** Read and write;
-   - **Actions:** Read-only, optional: a bug fix's job then reads its pull request's CI runs, and proves
-     the fix from them when the repository has no preview environment. Without it, the proof falls
-     back to the runner's own run of the reproduction.
+   - **Issues:** Read and write.
 
    GitHub adds **Metadata:** Read-only itself. Note the **App ID** on the app's page, and generate
    a key for the app there: GitHub downloads it as a `.pem` file.
@@ -266,9 +263,8 @@ for the job from the key's App, and the job writes with that token and nothing e
   while a job runs gives the later tokens to the new App;
 - it covers the job's repository. For a mega bug fix it covers the plan repository and every
   repository its product names that the app's installation holds, each within the key's allow-list;
-- it holds `contents`, `pull_requests` and `issues` write and `metadata` read and, when the app's
-  installation holds **Actions**, `actions` read, nothing more. A fix that changes a workflow file
-  therefore fails to push, as any push that fails does;
+- it holds `contents`, `pull_requests` and `issues` write and `metadata` read, nothing more. A fix
+  that changes a workflow file therefore fails to push, as any push that fails does;
 - the runner replaces it with `***` in every line, log tail and report it sends to Omni.
 
 Each token the app makes moves `last token <date>` on **Settings › API keys**, so an owner sees when
