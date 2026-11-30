@@ -1,6 +1,6 @@
 ---
 name: ultra-wave
-description: Build ONE wave of a multi-repository PRD from its plan repository — read the board across every repository, claim each takeable slice in its target (a draft sub-PR into that target's feature branch; a target the board names under `inlineRepos` is built on its feature branch itself, with no sub-PR), start one agent per slice, each in its own worktree, following /omni:do-work --in-wave --target, merge each sub-PR in its target after the territory check, relay each slice's items into the plan repository's outbox, adopt the wave's medium decisions there, check each touched target and tick the slices on both feature PRs. With a product PRD's id (<key>-<n>) it reads the approval first and claims nothing while it is drifted or the server is held, takes the plan through omni dossier get and relays every item to the PRD's outbox on the server, with no plan PR. Followed by /omni:ultra-yolo for each wave; a person may run it on a PRD. Never merges into any default branch. Triggers on "run the next ultra wave", "build this wave across the repositories", "/omni:ultra-wave".
+description: Build ONE wave of a multi-repository PRD from its plan repository — read the board across every repository, claim each takeable slice in its target (a draft sub-PR into that target's feature branch; a target the board names under `inlineRepos` is built on its feature branch itself, with no sub-PR), start one agent per slice, each in its own worktree, following /omni:do-work --in-wave --target, merge each sub-PR in its target after the territory check, relay each slice's items into the plan repository's outbox, adopt the wave's medium decisions there, check each touched target and tick the slices on both feature PRs. With a product PRD's id (<key>-<n>) it reads the approval first and claims nothing while it is drifted or the server is held, takes the plan through omni dossier get and relays every item to the PRD's outbox on the server, with no plan PR. With --only <owner/repo> --cap <k>, the line a sub-session of /omni:ultra-yolo's lead gets, it builds one repository's part of a wave inside that repository's checkout and writes a result file, relaying, adopting and ticking nothing. Followed by /omni:ultra-yolo for each wave; a person may run it on a PRD. Never merges into any default branch. Triggers on "run the next ultra wave", "build this wave across the repositories", "/omni:ultra-wave".
 ---
 
 # Ultra-wave: one wave, across repositories
@@ -50,6 +50,10 @@ omni-loop-21), each named target's feature branch was cut from that branch, a mi
 target feature PR opens into it. Nothing else here changes: a sub-PR still goes into the target's
 feature branch, and step 4's base check refuses one whose base is that branch, as it refuses the
 default branch.
+
+With `--only <owner/repo> --cap <k>`, sent by `/omni:ultra-yolo`'s lead to a sub-session (PRD
+omni-loop-36), it builds one repository's part of one wave: see **One repository's part**. Without
+`--only`, that section does not apply and every step runs as written.
 
 ## Step 0
 
@@ -132,6 +136,75 @@ The plan repository's check (item 2) does not run: no plan repository holds the 
 written, in each touched target. Item 4 ticks each merged slice in its target PR's **Slices**
 checklist only, keeping the `Part of <key>-<n>` line first; never mark any feature PR ready. The
 report (step 6) opens with `PRD <key>-<n>: <page link>`, the `page:` line `omni prd` printed.
+
+## One repository's part (`--only <owner/repo> --cap <k>`)
+
+A **sub-session** is a session of its own, not a sub-agent, that `/omni:ultra-yolo`'s lead opens in
+one target's checkout when sub-sessions are on (its step 3). It builds that repository's slices of
+one wave, starting its own slice agents, and hands the rest back to the lead: it relays nothing,
+adopts nothing and ticks nothing. Every step runs as written, with these differences.
+
+- **Where it runs.** Its working folder is inside `<owner/repo>`'s own checkout (the clone of its
+  feature branch), never the plan repository nor a folder above several repositories, so the
+  instructions it reads are that repository's own (its `AGENTS.md` or `CLAUDE.md`, its playbook, its
+  flow) and no file of the plan repository or of another target. Check it first:
+  `gh repo view --json nameWithOwner --jq .nameWithOwner`, run in the folder, must print
+  `<owner/repo>`; otherwise stop in one line, `<owner/repo>: not built: <folder> is not inside
+  <owner/repo>'s checkout`, and write no result (the lead counts it failed).
+- **Its kit.** `omni` is `node "$OMNI_KIT"` when `OMNI_KIT` is set: the target's own installed kit,
+  else the lead's by its absolute path, which reads nothing of the plan repository. Without it,
+  `omni` is the checkout's own `node .omni-loop/bin/omni.mjs`. It runs in the checkout, never in the
+  plan repository.
+- **Its wave** is the one its first message names (`PRD <prd> · wave <w> · <owner/repo> · slices …
+  · cap <k>`). On a runner the line is all it gets: its wave is then the lowest wave still open
+  among `<owner/repo>`'s rows.
+- **The plan and the spec** are never read from a plan repository's folder. A product PRD's come
+  through `omni dossier get <key>-<n> plan` and `… spec`, as **From a product** reads them. A
+  repository PRD's are read with `gh` from the plan PR's feature branch: the plan repository is the
+  one the target feature PR's `Part of <plan slug>#<n>` line names
+  (`gh pr list --repo <owner/repo> --head <feature branch> --state open --json body`), and its
+  `plan.md` and `spec.md` are the PRD's, read with `gh api` at that branch.
+- **Step 1, the board,** grades only the rows whose repository is `<owner/repo>` and whose wave is
+  its wave, as **From a product**'s step 1 grades them, from the target's pull requests.
+- **Step 3** starts at most `<k>` slice agents at once, the rest as those return: the lead split
+  `limits.parallelSteps` across the wave's sub-sessions, and `<k>` is this one's share. The prompt is
+  as written.
+- **Step 4** runs items 1 to 5 as written: a sub-PR merges only into `<owner/repo>`'s feature branch,
+  through the gate, never into its default branch or a `--base-of` branch. Item 6, the relay, does
+  not run: each slice's `<out>` goes into the result file. **Inline targets** run as written, the
+  relay left out the same way.
+- **Step 5 does not run:** the lead adopts, checks each touched target and ticks both feature PRs
+  once every sub-session of the wave has written its result.
+- **Step 6, the result file,** written last, once every slice of the wave in `<owner/repo>` has
+  ended. It is one JSON object, every such slice in it once:
+
+  ```json
+  { "prd": "<the PRD, a number or <key>-<n>>", "wave": 2, "repo": "<owner/repo>",
+    "slices": [
+      { "slice": "s3", "status": "merged", "reason": null, "out": "<its scratch folder>" },
+      { "slice": "s4", "status": "open", "reason": "gate: <the first reason>", "out": "<…>" },
+      { "slice": "s5", "status": "failed", "reason": "<why>", "out": null } ] }
+  ```
+
+  `merged` is merged into the feature branch (or built inline); `open` is a sub-PR left open, with
+  the reason the "not merged" table gives; `failed` is a slice that ended `red`, `stopped` or
+  `blocked`, or was never claimed, with why. `out` is the slice's scratch folder, `null` when it
+  wrote none. The file is `<tmp>/omni-sub-sessions/<prd>/wave-<w>/<owner>__<name>/result.json`,
+  `<tmp>` being what `node -p "require('node:os').tmpdir()"` prints, the folder the lead reads. Write
+  it to a file beside it first, then move it in place, so the lead never reads half of it. A
+  sub-session that ends without it has failed, and every slice it held counts as failed.
+
+  **On a runner** (`OMNI_JOB` set), the lead runs on another machine, out of the file's reach. The
+  reply then ends with the result as record lines, one per line, each exactly as this prints it:
+
+  ```bash
+  node -e 'const t=Buffer.from(JSON.stringify(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))),"utf8").toString("base64url");const p=t.match(/.{1,400}/g)??[];p.forEach((s,i)=>console.log(`omni sub-session ${i+1}/${p.length} ${s}`))' <result file>
+  ```
+
+  A runner job whose reply carries no record line ends with no result, and fails.
+
+The report then follows step 6 for this repository alone. A person may type into the sub-session at any time: the lead then waits for its
+result with no time limit, and merges and relays nothing for it until the file is written.
 
 ## 1. The board
 
@@ -303,3 +376,5 @@ with its reason. This is what `/omni:ultra-yolo` reads.
 - Subagents never merge; one slice per worktree, branch and sub-PR; claim before you dispatch.
 - Inline only for a target `inlineRepos` names: never claim, open a sub-PR or build side by side on one
   branch then, and never inline a target that already has a sub-PR (the board leaves it out).
+- Under `--only`, touch no repository but `<owner/repo>`, start no more than `<k>` slice agents at
+  once, and relay, adopt and tick nothing: those are the lead's.
