@@ -112,6 +112,8 @@ export interface KnowledgeTab extends Omit<KnowledgeRead, 'domains'> {
   notOnList?: number;
   /** How many business laws the product's law home holds (PRD 2632 s6), put there by the page; absent when they could not be read. */
   businessLaws?: number;
+  /** How many law variants the law home's newest pack holds (PRD 3375 s5), put there by the page beside the laws; absent when the pack could not be read. */
+  lawVariants?: number;
 }
 
 const text = (most: number) => z.string().trim().max(most);

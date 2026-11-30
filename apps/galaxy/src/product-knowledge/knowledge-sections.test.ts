@@ -23,8 +23,8 @@ describe('a save', () => {
 });
 
 describe('the sections', () => {
-  it('are ten, in the sub-menu\'s order, Domains after Glossary, Search before Settings, Knowledge opening on the first', () => {
-    expect(SECTION_KEYS).toEqual(['constituents', 'personas', 'legal', 'glossary', 'domains', 'business-laws', 'pitch', 'repositories', 'search', 'settings']);
+  it('are eleven, in the sub-menu\'s order, Domains after Glossary, Law variants right after Business laws, Search before Settings, Knowledge opening on the first', () => {
+    expect(SECTION_KEYS).toEqual(['constituents', 'personas', 'legal', 'glossary', 'domains', 'business-laws', 'law-variants', 'pitch', 'repositories', 'search', 'settings']);
     expect(FIRST_SECTION).toBe('constituents');
   });
 
@@ -47,11 +47,11 @@ describe('the sections', () => {
 
   it('give a count only to the sections whose items are read, and none at 0 once drawn', () => {
     const tabs = knowledgeSectionTabs('p', { legal: 3, glossary: 0, domains: 6 });
-    expect(tabs.map((t) => t.label)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Pitch', 'Repositories', 'Search', 'Settings']);
-    expect(tabs.map((t) => t.count)).toEqual([undefined, undefined, 3, 0, 6, undefined, undefined, undefined, undefined, undefined]);
-    expect(tabs[8]?.href).toBe('/app/products/p/knowledge/search');
+    expect(tabs.map((t) => t.label)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Pitch', 'Repositories', 'Search', 'Settings']);
+    expect(tabs.map((t) => t.count)).toEqual([undefined, undefined, 3, 0, 6, undefined, undefined, undefined, undefined, undefined, undefined]);
+    expect(tabs[9]?.href).toBe('/app/products/p/knowledge/search');
     expect(tabs[4]?.href).toBe('/app/products/p/knowledge/domains');
-    expect(tabs[7]?.href).toBe('/app/products/p/knowledge/repositories');
+    expect(tabs[8]?.href).toBe('/app/products/p/knowledge/repositories');
     expect(tabs[0]?.href).toBe('/app/products/p/knowledge/constituents');
   });
 
@@ -59,6 +59,16 @@ describe('the sections', () => {
     const counts = { legal: 3, glossary: 0, domains: 6 };
     expect(knowledgeSectionTabs('p', counts, null, 12)[5]).toEqual({ href: '/app/products/p/knowledge/business-laws', label: 'Business laws', count: 12 });
     expect(knowledgeSectionTabs('p', counts)[5]?.count).toBeUndefined();
+  });
+
+  it('count the law variants right after the business laws once they were read (PRD 3375 s5), and show none before', () => {
+    const counts = { legal: 3, glossary: 0, domains: 6 };
+    expect(knowledgeSectionTabs('p', counts, null, 12, 10)[6]).toEqual({ href: '/app/products/p/knowledge/law-variants', label: 'Law variants', count: 10 });
+    expect(knowledgeSectionTabs('p', counts, null, 12, 0)[6]?.count).toBe(0);
+    expect(knowledgeSectionTabs('p', counts, null, 12)[6]?.count).toBeUndefined();
+    expect(knowledgeSectionTabs('p', counts, null, null, 4)[5]?.count).toBeUndefined();
+    expect(sectionOf('law-variants')).toBe('law-variants');
+    expect(listSectionOf('law-variants')).toBeNull();
   });
 
   it('count active items only', () => {

@@ -98,10 +98,10 @@ export interface VariantView {
   href: string;
 }
 
-/** The variants of a file that name `lawId`, in the file's order. */
+/** The variants of a file that name `lawId` as a business law or a Legal entry (the two never share an id), in the file's order. */
 function variantsOfLaw(variants: LawVariants, lawId: string, { product, today }: { product: string; today: Date }): VariantView[] {
   return variants.variants
-    .filter((variant) => variant.laws.includes(lawId))
+    .filter((variant) => variant.laws.includes(lawId) || variant.legal.includes(lawId))
     .map((variant) => ({
       id: variant.id,
       audiences: variants.audiences.filter(({ id }) => variant.audiences[id] === 'on').map(({ label }) => label),
