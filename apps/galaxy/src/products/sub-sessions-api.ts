@@ -16,6 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { authenticate, withInstallLink, type TokenCheck } from '../ask/auth';
 import { refuse, reply } from '../business-api/reply';
+import { productSubSessions } from './sub-sessions-api.repository';
 
 /** A Supabase client acting as one access token: the Auth server's check and the functions. */
 export type SubSessionsClient = TokenCheck & Pick<SupabaseClient, 'rpc'>;
@@ -72,7 +73,7 @@ export async function readSubSessions(request: Request, deps: SubSessionsDeps): 
   const query = queryOf(request.url);
   if (query instanceof Response) return query;
   const { repo, product } = query;
-  const answer = await deps.connect(auth.caller.token).rpc('product_sub_sessions', { p_repo: repo, ...(product === null ? {} : { p_product: product }) });
+  const answer = await productSubSessions(deps.connect(auth.caller.token), repo, product);
   if (answer.error) return refusalOf(answer.error, deps.installLink);
   const values = SubSessionsSchema.safeParse(answer.data);
   if (!values.success) {
