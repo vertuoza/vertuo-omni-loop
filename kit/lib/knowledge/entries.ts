@@ -3,6 +3,7 @@
 // what an agent reads here is what the terminal and the business-law judge read.
 //
 //   business-law  the law home's pack only (lawsOfPackFiles, the judge's read)    BL-QUOTES-1
+//                 and legal end with a Differs for paragraph for each law variant naming them (PRD 3375)
 //   adr           each pack's `paths.adr` records (parseDecisionRecord)          <repo>/ADR-0067
 //   rule          each pack's registers (readKnowledge on memorySource)          <repo>/BR-PRODUCT-3
 //   legal         product_legal                                                  L-GDPR-2
@@ -15,6 +16,7 @@ import { CONFIG_FILE, lawOwnerParts, parseConfig } from '../config.ts';
 import type { Config } from '../types.ts';
 import { parseDecisionRecord } from '../playbook/decisions.ts';
 import { BUSINESS_LAWS_FILE, parseBusinessLaws, type BusinessLaw } from './business-laws.ts';
+import { lawVariantsOfPackFiles, variantLines, type LawVariants } from './law-variants.ts';
 import { isLaw, memorySource, readKnowledge, type KnowledgeEntry as RegisterEntry } from './registers.ts';
 
 /** The kinds of knowledge an entry is. */
@@ -44,6 +46,8 @@ export type EntrySources = {
   legal: readonly { id: string; statement: string; source: string; owner: string | null }[];
   glossary: readonly { term: string; meaning: string; avoid: readonly string[] }[];
   never: readonly { seq: number; body: string }[];
+  /** The caller's clock, for the age of a variant's check; the moment of the call when left out. */
+  today?: Date;
 };
 
 /** The kit's own config: what a pack with no config, or one that does not read, is read by. */
@@ -140,7 +144,17 @@ function registerEntries(repo: string, files: readonly PackText[], knowledgeRoot
   }));
 }
 
-function lawEntries(home: { repo: string; files: readonly PackText[] }): KnowledgeEntry[] {
+/** The variants of the law home's pack, when its file reads; a missing file or one that does not read gives none (the laws show as they are). */
+function variantsOf(home: { files: readonly PackText[] } | null): LawVariants | null {
+  if (home === null) return null;
+  const found = lawVariantsOfPackFiles(home.files, trimmed(configOf(home.files).paths.knowledge));
+  return found.state === 'read' ? found.variants : null;
+}
+
+/** The Differs for paragraph of an entry: one line per variant naming it, the terminal's own lines. */
+type Differs = (id: string) => string[];
+
+function lawEntries(home: { repo: string; files: readonly PackText[] }, differs: Differs): KnowledgeEntry[] {
   const config = configOf(home.files);
   const owners = config.laws.owners.map((owner) => lawOwnerParts(owner).owner);
   return lawsOfPackFiles(home.files, trimmed(config.paths.knowledge)).map((law) => ({
@@ -150,7 +164,7 @@ function lawEntries(home: { repo: string; files: readonly PackText[] }): Knowled
     repo: null,
     domain: law.domain,
     body: lines(law.statement, law.why !== null && `Why: ${law.why}`, `Domains: ${[law.domain, ...law.also].join(', ')}`,
-      owners.length > 0 && `Owner: ${owners.join(', ')}`),
+      owners.length > 0 && `Owner: ${owners.join(', ')}`, ...differs(law.id)),
     file: law.file,
     status: null,
   }));
@@ -158,6 +172,9 @@ function lawEntries(home: { repo: string; files: readonly PackText[] }): Knowled
 
 /** Every entry of the product's knowledge, in id order. */
 export function knowledgeEntries(sources: EntrySources): KnowledgeEntry[] {
+  const variants = variantsOf(sources.lawHome);
+  const today = sources.today ?? new Date();
+  const differs: Differs = (id) => (variants === null ? [] : variantLines(variants, id, today));
   const fromRepositories = sources.repositories.flatMap(({ repo, files }) => {
     if (files === null) return [];
     const config = configOf(files);
@@ -165,7 +182,7 @@ export function knowledgeEntries(sources: EntrySources): KnowledgeEntry[] {
   });
   const legal = sources.legal.map((row): KnowledgeEntry => ({
     id: row.id, kind: 'legal', title: row.statement, repo: null, domain: null, file: null, status: null,
-    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`),
+    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...differs(row.id)),
   }));
   const terms = sources.glossary.map((row): KnowledgeEntry => ({
     id: `term:${row.term}`, kind: 'term', title: row.term, repo: null, domain: null, file: null, status: null,
@@ -174,6 +191,6 @@ export function knowledgeEntries(sources: EntrySources): KnowledgeEntry[] {
   const never = sources.never.map((row): KnowledgeEntry => ({
     id: `never#${String(row.seq)}`, kind: 'never', title: row.body, repo: null, domain: null, file: null, status: null, body: row.body,
   }));
-  const all = [...(sources.lawHome ? lawEntries(sources.lawHome) : []), ...legal, ...fromRepositories, ...terms, ...never];
+  const all = [...(sources.lawHome ? lawEntries(sources.lawHome, differs) : []), ...legal, ...fromRepositories, ...terms, ...never];
   return all.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
