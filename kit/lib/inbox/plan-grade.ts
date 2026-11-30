@@ -44,12 +44,18 @@
 // `null` when the folder has none): where the receiving repository asks, each kind a slice declares
 // needs a block marked `data-contract="<kind>"` there, and one missing is refused naming the slice
 // and the kind. A caller that gives no page (`undefined`) grades the plan's Markdown alone.
+//
+// A plan made with sub-sessions (its header says `planned: sub-sessions`, PRD omni-loop-37) has its
+// slices' `- rules:` lines graded too (`./plan-rules.ts`), against each repository's rule book
+// (`rules`); a repository whose book is not given has its lines checked for their form alone. A plan
+// without that line is graded as it always was.
 import { planRuleViolations } from '../flow/plan-rules.ts';
 import { resolveFlow } from '../flow/resolve.ts';
 import { NO_FLOW } from '../plan-repo/copy-flow.ts';
 import type { FlowConfig, TargetFlow } from '../plan-repo/copy-flow.ts';
 import { defined, messageOf } from '../narrow.ts';
 import type { Config, Slice } from '../types.ts';
+import { rulesViolations, type RuleBooks } from './plan-rules.ts';
 import { collisionRows, parsePlanLandings, parsePlanRepositories, parsePlanSlices, sameWaveCollisions, unknownTiers } from './territory.ts';
 import type { Collision, PlanLanding, PlanRepository } from './territory.ts';
 
@@ -407,11 +413,17 @@ function byRepository(slices: readonly Slice[]): Map<string | null, Slice[]> {
  *   (`plan`, `repo.slug`, `landings.alone` and `flow` are read), in a plan repository each target's
  *   copied flow by its short name (`targetFlows`): a target absent from it meets the kit's defaults,
  *   and the PRD's `before-after.html` (`null` when the folder has none), whose `data-contract`
- *   blocks each declared kind must have where the repository asks; left out, the page is not graded
+ *   blocks each declared kind must have where the repository asks; left out, the page is not graded;
+ *   and each repository's rule book (`rules`), for a plan made with sub-sessions
  */
 export function gradePlan(
   markdown: string,
-  { config, targets = new Map(), beforeAfter }: { config: GradeConfig; targets?: ReadonlyMap<string, TargetFlow>; beforeAfter?: string | null },
+  {
+    config,
+    targets = new Map(),
+    beforeAfter,
+    rules,
+  }: { config: GradeConfig; targets?: ReadonlyMap<string, TargetFlow>; beforeAfter?: string | null; rules?: RuleBooks },
 ): PlanGrade {
   let slices: Slice[];
   try {
@@ -450,6 +462,7 @@ export function gradePlan(
     ...unknownTiers(markdown).map(({ slice, value }) => `tier: ${slice} reads "${value}", not deep, build, light, a blank or —.`),
     ...(multi ? repositoryFlowViolations(slices, { config, targets }) : planRuleViolations(slices, resolveFlow(config))),
     ...blockedByViolations(slices),
+    ...rulesViolations(markdown, slices, rules),
     ...slices.flatMap((slice) => {
       const asks = contractAsk(slice, { config, multi, targets });
       return [...contractViolations(slice, asks), ...(beforeAfter === undefined ? [] : contractPageViolations(slice, asks, beforeAfter))];
