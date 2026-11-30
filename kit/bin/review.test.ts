@@ -209,3 +209,24 @@ describe('omni review — its usage', () => {
     expect((await omni(r, ['read'])).code).toBe(2);
   });
 });
+
+// Bug #3404: a product PRD's Reviewer reviews each target pull request, named with --pr and --repo.
+describe('omni review — a product PRD', () => {
+  it('posts and reads on the target pull request --pr and --repo name', async () => {
+    const r = repo();
+    const gh = fakeGh();
+    expect((await omni(r, ['post', 'omni-loop-28', '--pr', '9', '--repo', 'acme/widgets', '--file', verdictFile(r, { round: 1, verdict: 'pass' })], gh)).code).toBe(0);
+    expect(gh.calls[0]).toBe('api repos/acme/widgets/pulls/9');
+    expect(gh.bodies).toHaveLength(1);
+    expect((await omni(r, ['read', 'omni-loop-28', '--pr', '9'], fakeGh({ reviews: [posted(402, '<!-- omni-review: 1 pass -->')] }))).out).toBe(`round 1 pass · PR #9 · ${PR_URL}#pullrequestreview-402\n`);
+  });
+
+  it('refuses a product PRD with no --pr, calling GitHub not at all', async () => {
+    const r = repo();
+    const gh = fakeGh();
+    const { code, err } = await omni(r, ['read', 'omni-loop-28'], gh);
+    expect(code).toBe(2);
+    expect(err).toContain('omni review: omni-loop-28 is a product PRD: name its target pull request with --pr <n> --repo <owner/name>.');
+    expect(gh.calls).toEqual([]);
+  });
+});

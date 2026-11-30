@@ -1236,8 +1236,8 @@ export function eventsOf({
 // ── Product PRDs (PRD omni-loop-21 s9b, item s7-05) ──────────────────────────────
 // A product PRD of the scope (`<key>-<n>`, or a row of a product roadmap `<key>-R<n>`, expanded by ./expand.ts) runs beside the
 // repository's PRDs, on the mission branch of every repository its plan names: held until its blockers joined, built once its approval
-// stands with `/omni:ultra-yolo <id> --base-of …` (no QA pair, no Reviewer: its target pull requests carry its gate), joined through
-// ./join.ts › joinProduct once its build ended Ready. A build that ended halfway or held is sent again as its next run, as a repository
+// stands with `/omni:ultra-yolo <id> --base-of …` (no QA pair: its target pull requests carry its gate), joined through
+// ./join.ts › joinProduct once its build ended Ready and the Reviewer passed each target pull request (bug #3404, `reviewNext`). A build that ended halfway or held is sent again as its next run, as a repository
 // PRD's step is (bug #3287): at `alone` while it ended halfway at most `mandate.resumes` times (the resume step, ./resume.ts), below it
 // and for a hold once (the table). A build its runner lost (bug #3330) is no failure: no skill the database resumes, it is sent again
 // as its next run, within the same cap at `alone` and once below it. Past that, or once it failed, it gets a repair as a repository PRD's step does (bug #3302,
@@ -1493,6 +1493,58 @@ export function productStateOf(fact: ProductFact, runs: readonly ProductRun[], {
   if (by.length > 0) return { state: 'blocked', by };
   if (fact.approval !== 'standing') return { state: 'waits', why: `PRD ${fact.prd}: ${fact.approval === 'voided' ? 'approve it again' : 'approve it'} on its page (${branch})` };
   return { state: 'startable', run: 1 };
+}
+
+/** A product PRD's steps after its build (bug #3404): the Reviewer's round 1, the fix of its findings, and its round 2. */
+export type ReviewStep = Extract<Step, 'review:1' | 'fix:1' | 'review:2'>;
+
+/** A Reviewer step or fix the mission sent for a product PRD, under the run of its build that ended ready: its fresh job's number, its job and attempts. */
+export type ProductStepRun = { prd: ProductPrdId; run: number; step: ReviewStep; resume: number; job: string; attempts: Attempt[] };
+
+/** What a product PRD the merge gate holds for the Reviewer does next: a step to send, one at work, or what it waits on (null: only the gate's words). */
+export type ReviewNext = { next: 'send'; step: ReviewStep; resume: number } | { next: 'running' } | { next: 'waits'; why: string | null };
+
+/** `round 1 of the Reviewer`, `the fix of the Reviewer's findings`, `round 2 of the Reviewer`. */
+const reviewStepWords = (step: ReviewStep): string => (step === 'fix:1' ? "the fix of the Reviewer's findings" : `round ${step === 'review:1' ? '1' : '2'} of the Reviewer`);
+
+/** Where each Reviewer step goes on each end it hands off on, as a repository PRD's (PRD 2871): the step to send, a person, or the gate's words. */
+const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
+  'review:1 changes': 'fix:1',
+  'review:1 ready': 'gate',
+  'fix:1 review': 'review:2',
+  'fix:1 ready': 'review:2',
+  'review:2 changes': 'decide',
+  'review:2 ready': 'gate',
+};
+
+/** Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. */
+function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd): ReviewNext | null {
+  const to = HANDED_OFF[`${step} ${end}`];
+  if (to === undefined) return null;
+  if (to === 'gate') return { next: 'waits', why: null };
+  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  return { next: 'send', step: to, resume: 0 };
+}
+
+/**
+ * What product PRD `prd`, its build of run `run` ended ready, does while the merge gate lacks the Reviewer's pass on a target pull
+ * request (bug #3404): the Reviewer's round 1 (`/omni:review <key>-<n>`) once none was sent, the fix of its findings after it, then
+ * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings, and there is no round
+ * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why. A pass
+ * the gate still does not count leaves only the gate's words. No new build and no repair: the build's ready end stands.
+ */
+export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[]): ReviewNext {
+  const latest = steps
+    .filter((one) => one.prd === prd && one.run === run)
+    .reduce<ProductStepRun | null>((last, one) => (last === null || stepRank(one.step) > stepRank(last.step) || (one.step === last.step && one.resume > last.resume) ? one : last), null);
+  if (latest === null) return { next: 'send', step: 'review:1', resume: 0 };
+  const last = latest.attempts.at(-1);
+  const end = last === undefined ? null : endOf(last);
+  if (end === null) return { next: 'running' };
+  const handed = reviewHandedOff(prd, latest.step, end);
+  if (handed !== null) return handed;
+  if (end !== 'cancelled' && latest.resume + 1 < LAST_RUN) return { next: 'send', step: latest.step, resume: latest.resume + 1 };
+  return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 
 /** What the product PRDs left for the mission: whether one is not on the branch yet, one moved or is at work, and what they wait on. */

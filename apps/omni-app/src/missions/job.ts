@@ -153,10 +153,13 @@ import {
   cut,
   lineOf,
   productStateOf,
+  reviewNext,
   withProducts,
   type ProductRun,
   type ProductState,
+  type ProductStepRun,
   type ProductsRun,
+  type ReviewNext,
   eventsOf,
   featurePrOf,
   landedOf,
@@ -1446,8 +1449,9 @@ async function productAll(at: ProductAt): Promise<ProductsDone> {
   const ready = await productBranch(at, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined], pending: true, waits: [ready.why], events: reviews.events };
   const runs = await products.runs(at.mission.id);
+  const steps = await products.steps(at.mission.id);
   const answered = answeredOf(await at.store.decisions(at.mission.id));
-  const done = await productSteps({ ...at, ...ready, products, runs, joined, answered, reviews, rounds: nextPlanRound(at.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
+  const done = await productSteps({ ...at, ...ready, products, runs, steps, joined, answered, reviews, rounds: nextPlanRound(at.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
   return { ...done, events: [...reviews.events, ...done.events] };
 }
 
@@ -1459,6 +1463,8 @@ type ProductSteps = ProductAt & {
   held: ReadonlyMap<MissionPrd, string>;
   products: MissionProducts;
   runs: readonly ProductRun[];
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs whose build ended ready. */
+  steps: readonly ProductStepRun[];
   joined: Set<MissionPrd>;
   answered: ReadonlyMap<MissionPrd, ReadonlySet<string>>;
   reviews: Reviews;
@@ -1513,8 +1519,11 @@ function productWhere(at: ProductSteps, facts: readonly StoredProduct[]) {
 /** Each product PRD in scope order: its build sent, at work, joined, or what it waits on. */
 async function productSteps(at: ProductSteps, facts: readonly StoredProduct[]): Promise<ProductsDone> {
   const where = productWhere(at, facts);
-  // A repair runs on its PRD's own slot (PRD 2980), as a build at work does.
-  const busy = facts.filter((fact) => ['running', 'repairing'].includes(productStateOf(fact, at.runs, where).state)).length;
+  // A repair runs on its PRD's own slot (PRD 2980), as a build at work does, and so does a Reviewer step at work (bug #3404).
+  const busy = facts.filter((fact) => {
+    const state = productStateOf(fact, at.runs, where);
+    return ['running', 'repairing'].includes(state.state) || (state.state === 'ready' && reviewNext(fact.prd, state.run.run, at.steps).next === 'running');
+  }).length;
   const step: ProductStep = { room: at.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at.repairs, repaired: [], asked: [] };
   for (const fact of facts) {
     const held = at.held.get(fact.prd);
@@ -1547,7 +1556,7 @@ async function productStep(at: ProductSteps, fact: StoredProduct, state: ReturnT
   else if (state.state === 'blocked') step.waits.push(heldWords(fact.prd, state.by, at.branch));
   else if (state.state === 'waits') step.waits.push(state.why);
   else if (state.state === 'startable') await startStep(at, fact, state.run, step);
-  else if (state.state === 'ready') await joinStep(at, fact, step);
+  else if (state.state === 'ready') await joinStep(at, fact, state.run.run, step);
 }
 
 /**
@@ -1563,16 +1572,42 @@ async function askProduct(at: ProductSteps, prd: ProductPrdId, state: Extract<Pr
   }
 }
 
-/** A product PRD whose build ended Ready: joined, or what it lacks. */
-async function joinStep(at: ProductSteps, fact: StoredProduct, step: ProductStep): Promise<void> {
+/**
+ * A product PRD whose build of run `run` ended Ready: joined, or what it lacks. Bug #3404: while the merge gate lacks the Reviewer's
+ * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join.
+ */
+async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
+  const next = reviewNext(fact.prd, run, at.steps);
+  if (next.next === 'running') {
+    step.moving = true;
+    return;
+  }
   const joined = await joinOneProduct(at, fact);
   if ('lacks' in joined) {
-    step.waits.push(joined.lacks);
+    if (joined.unreviewed !== true || !(await reviewerStep(at, fact, run, next, step))) step.waits.push(joined.lacks);
     return;
   }
   step.events.push(joined.event);
   at.joined.add(fact.prd);
   step.moving = true;
+}
+
+/**
+ * A product PRD's Reviewer step (bug #3404): sent under its ready build's run, `/omni:review <key>-<n>` for a round and
+ * `/omni:ultra-yolo-fix <key>-<n> --for-review --base-of …` for the fix between them; or what it waits on. False when only the
+ * gate's words say what it waits on.
+ */
+async function reviewerStep(at: ProductSteps, fact: StoredProduct, run: number, next: Exclude<ReviewNext, { next: 'running' }>, step: ProductStep): Promise<boolean> {
+  if (next.next === 'waits') {
+    if (next.why !== null) step.waits.push(next.why);
+    return next.why !== null;
+  }
+  step.moving = true;
+  const line = lineOf(fact.prd, next.step, 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const job = await at.products.send({ mission: at.mission, prd: fact.prd, run, line, toFleet: at.toFleet, step: next.step, resume: next.resume });
+  const resumed = next.resume === 0 ? '' : `, resume ${String(next.resume)}`;
+  if (job !== null) step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}, ${next.step}${resumed}).`) });
+  return true;
 }
 
 /** A product PRD's repair step (bug #3302): its repair sent, or at work, saying so; false for any other state. */
@@ -1624,14 +1659,14 @@ async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): 
 }
 
 /** A product PRD whose build ended Ready, at the merge gate of every repository's mission branch: its `prd-joined`, or what it lacks. */
-async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string }> {
+async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; unreviewed?: true }> {
   const joins = at.github.joins;
   const lacks = (why: string): { lacks: string } => ({ lacks: cut(`PRD ${fact.prd} waits to join ${at.branch}: ${why}`) });
   if (joins?.targets === undefined) return lacks('the app has no GitHub access to its target pull requests here');
   const targets = await joins.targets({ installation: at.installation, repos: fact.targets, prd: fact.prd, branch: at.branch });
   const answered = at.answered.get(fact.prd) ?? new Set<string>();
   const joined = await joinProduct(joins, { installation: at.installation, targets, branch: at.branch, items: fact.items, answered });
-  if (!joined.joined) return lacks(joined.lacks.join('; '));
+  if (!joined.joined) return { ...lacks(joined.lacks.join('; ')), ...(joined.unreviewed === true ? { unreviewed: true as const } : {}) };
   const named = joined.pulls.map(({ repo, pr }) => `${repo} #${String(pr)}`).join(', ');
   const link = joined.pulls[0]?.url ?? null;
   return { event: { kind: 'prd-joined', role: 'supervisor', prd: fact.prd, job: null, link, sentence: cut(`PRD ${fact.prd} joined ${at.branch}: ${named} squash-merged.`) } };

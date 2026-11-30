@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePrd, parseProductPrdId } from 'omni-loop/kit/lib/ids.ts';
-import { endedOf, gateRedOf, heldBuildsOf, heldOnOf, specBlockersOf, withoutHeld } from './held.ts';
+import { endedOf, gateRedOf, heldBuildsOf, heldOnOf, specBlockersOf, stepEndedOf, withoutHeld } from './held.ts';
 import { NO_REPAIRS, type RepairRow } from './repair.ts';
 
 // Bug #3345: what a product PRD's build waits on, read from what its build ended on and from its spec, and which builds were sent
@@ -143,5 +143,25 @@ describe('endedOf: a build that ended ready on its hand-off', () => {
     expect(endedOf(done, ended('/omni:ultra-yolo omni-loop-28'), P28).outcome).toBeNull();
     expect(endedOf(done, '/omni:mega-pr-care omni-loop-28\nthen I stopped', P28).outcome).toBeNull();
     expect(endedOf(done, ended('/omni:ultra-yolo-fix omni-loop-28'), P28)).toMatchObject({ outcome: null, gateRed: true });
+  });
+});
+
+// Bug #3404: a product PRD's Reviewer step and the fix between its rounds end on their hand-off line, and the runner sets no result
+// word for either: the mission reads it from the last line, as it reads a build's.
+describe("stepEndedOf: a product PRD's Reviewer step or fix, by its hand-off", () => {
+  const done = { id: 'job-6', status: 'done', outcome: null, reason: null, prUrl: null } as const;
+  const ended = (last: string) => `20:31:02 Round 1 posted.\n20:31:02 ${last}\nSessionEnd hook [node "x" heartbeat --end || true] failed: Hook cancelled`;
+
+  it('reads a pass, the findings and the fix handed back from the last line', () => {
+    expect(stepEndedOf(done, ended('/omni:mega-pr-care omni-loop-28'), P28).outcome).toBe('ready');
+    expect(stepEndedOf(done, ended('`/omni:ultra-yolo-fix omni-loop-28 --for-review`'), P28).outcome).toBe('changes');
+    expect(stepEndedOf(done, ended('/omni:review omni-loop-28'), P28).outcome).toBe('review');
+  });
+
+  it('reads no result word for another PRD, a red gate, a stop line or an earlier hand-off', () => {
+    expect(stepEndedOf(done, ended('/omni:review omni-loop-30'), P28).outcome).toBeNull();
+    expect(stepEndedOf(done, ended('/omni:ultra-yolo-fix omni-loop-28'), P28).outcome).toBeNull();
+    expect(stepEndedOf(done, ended('review: PRD omni-loop-28 has no open target PR'), P28).outcome).toBeNull();
+    expect(stepEndedOf(done, '/omni:review omni-loop-28\nthen I stopped', P28).outcome).toBeNull();
   });
 });

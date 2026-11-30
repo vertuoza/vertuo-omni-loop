@@ -8,6 +8,9 @@
 // `omni review read <prd> [--pr <n>] [--repo <owner/name>] [--json]` — the latest round and verdict the
 // feature PR carries, read back by the review marker; `none` when it carries no Reviewer review.
 //
+// A product PRD (`<key>-<n>`, bug #3404) has no feature branch here: `post` and `read` take it with
+// `--pr` and `--repo`, one target pull request at a time, and refuse it without `--pr`.
+//
 // `omni review look-for [--json]` — what the Reviewer looks for: the kit default's six items in order
 // of harm, then each item the repository's `look-for` section adds (`kit/lib/review/look-for.ts`).
 //
@@ -16,7 +19,7 @@
 import { z } from 'zod';
 import { fillBranch } from '../../lib/board.ts';
 import type { Context } from '../../lib/context.ts';
-import { PrNumberSchema } from '../../lib/ids.ts';
+import { isProductPrdId, parsePrd, PrNumberSchema } from '../../lib/ids.ts';
 import type { PrNumber, PrdNumber } from '../../lib/ids.ts';
 import { parseFolderName } from '../../lib/layout.ts';
 import { messageOf, propertyOf } from '../../lib/narrow.ts';
@@ -26,7 +29,7 @@ import type { ListedReview, PostedReview } from '../../lib/review/posted.ts';
 import { parseVerdict, renderReview } from '../../lib/review/verdict.ts';
 import type { Verdict } from '../../lib/review/verdict.ts';
 import { footerLine } from '../../lib/signature.ts';
-import { parseArgs, prArg, prdArg, println, readUserFile, repoSlug, usageError } from '../args.ts';
+import { parseArgs, prArg, prdIdArg, println, readUserFile, repoSlug, usageError } from '../args.ts';
 import { githubEnv } from '../github.ts';
 import type { Command, CommandIo, Env, Exec } from '../io.ts';
 import { synchronous } from '../synchronous.ts';
@@ -77,10 +80,13 @@ function featureBranch(prd: PrdNumber, ctx: Context): string {
   return fillBranch(ctx.config.branches.feature, { topic: parsed.topic });
 }
 
+/** The pull request a subcommand reads: `--pr`, or the one of a repository PRD's feature branch. */
+type Which = { pr: PrNumber } | { prd: PrdNumber };
+
 /** The pull request reviewed: `--pr`, else the open one from PRD n's feature branch. */
-function pullRequest(prd: PrdNumber, pr: PrNumber | null, { ctx, gh }: { ctx: Context; gh: Gh }): Pull {
-  if (pr !== null) return ghJson(['api', `repos/${gh.repo}/pulls/${String(pr)}`], GhPullSchema, gh, { what: `the pull request #${String(pr)}` });
-  const branch = featureBranch(prd, ctx);
+function pullRequest(which: Which, { ctx, gh }: { ctx: Context; gh: Gh }): Pull {
+  if ('pr' in which) return ghJson(['api', `repos/${gh.repo}/pulls/${String(which.pr)}`], GhPullSchema, gh, { what: `the pull request #${String(which.pr)}` });
+  const branch = featureBranch(which.prd, ctx);
   const [owner = ''] = gh.repo.split('/');
   const pulls = ghJson(['api', '-X', 'GET', `repos/${gh.repo}/pulls`, '-f', 'state=open', '-f', `head=${owner}:${branch}`], z.array(GhPullSchema), gh, {
     what: `the pull requests of ${branch}`,
@@ -113,16 +119,18 @@ function readVerdict(path: string, ctx: Context): { ok: true; verdict: Verdict }
 const FLAGS = { values: ['file', 'pr', 'repo'] as const, booleans: ['json'] as const };
 
 /** A pull request one subcommand reads: PRD n's, or `--pr`, in `--repo` or `repo.slug`. */
-type Target = { prd: PrdNumber; pr: PrNumber | null; gh: Gh; json: boolean; file: string | undefined };
+type Target = { which: Which; gh: Gh; json: boolean; file: string | undefined };
 
 /** What `post` and `read` take from their arguments. */
 function targetOf(args: string[], { ctx, exec, env }: CommandIo): Target {
   const { positional, flags } = parseArgs('review', args, FLAGS);
   if (positional.length !== 1) throw usageError(USAGE);
-  const prd = prdArg('review', '<prd>', positional[0]);
+  const prd = prdIdArg('review', '<prd>', positional[0]);
   const pr = flags.pr === undefined ? null : prArg('review', '--pr', flags.pr);
+  // Bug #3404: a product PRD has no feature branch here: the Reviewer names each target pull request it reviews.
+  if (pr === null && isProductPrdId(prd)) throw usageError(`omni review: ${prd} is a product PRD: name its target pull request with --pr <n> --repo <owner/name>.`);
   const repo = repoSlug('review', ctx, flags.repo);
-  return { prd, pr, gh: { exec, env: githubEnv(ctx, { exec, env }), repo }, json: flags.json === true, file: flags.file };
+  return { which: pr === null ? { prd: parsePrd(prd) } : { pr }, gh: { exec, env: githubEnv(ctx, { exec, env }), repo }, json: flags.json === true, file: flags.file };
 }
 
 /** `run`'s exit code, or 1 with GitHub's refusal on stderr. */
@@ -149,9 +157,9 @@ function latestLine(latest: PostedReview | null, pull: Pull): string {
 /** `omni review read`: the latest round and verdict the pull request carries. */
 function readLatest(args: string[], io: CommandIo): number {
   const { ctx, stdout, stderr } = io;
-  const { prd, pr, gh, json } = targetOf(args, io);
+  const { which, gh, json } = targetOf(args, io);
   return onGitHub(stderr, () => {
-    const pull = pullRequest(prd, pr, { ctx, gh });
+    const pull = pullRequest(which, { ctx, gh });
     const latest = latestReview(reviewsOf(pull.number, gh));
     println(stdout, json ? JSON.stringify({ pr: pull.number, ...(latest ?? NO_REVIEW) }) : latestLine(latest, pull));
     return 0;
@@ -161,7 +169,7 @@ function readLatest(args: string[], io: CommandIo): number {
 /** `omni review post`: the verdict in `--file`, checked, then posted unless its round already is. */
 function postVerdict(args: string[], io: CommandIo): number {
   const { ctx, stderr } = io;
-  const { prd, pr, gh, json, file } = targetOf(args, io);
+  const { which, gh, json, file } = targetOf(args, io);
   if (file === undefined) throw usageError(USAGE);
   const verdict = readVerdict(file, ctx);
   if (!verdict.ok) {
@@ -169,7 +177,7 @@ function postVerdict(args: string[], io: CommandIo): number {
     return 1;
   }
   return onGitHub(stderr, () => {
-    const pull = pullRequest(prd, pr, { ctx, gh });
+    const pull = pullRequest(which, { ctx, gh });
     return post(verdict.verdict, { pull, reviews: reviewsOf(pull.number, gh), gh, ctx, stdout: io.stdout, json });
   });
 }
