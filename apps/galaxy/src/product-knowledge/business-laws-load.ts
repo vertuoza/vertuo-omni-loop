@@ -7,6 +7,7 @@ import { lawsOfPackFiles } from '../business-laws/law-home';
 import { knowledgePacksRepository, type FileRow, type KnowledgePacksDb } from '../knowledge-packs/knowledge-packs.repository';
 import { knowledgeReader } from './constituents/knowledge-reader';
 import { lawCountOf, lawHomeOfRepositories, noHomeWhy, type LawsRead } from './business-laws-section';
+import { lawVariantCountOf } from './law-variants-section';
 import type { KnowledgeTabView } from './KnowledgeTab';
 import { productRepositoriesOf } from './repositories/repositories.repository';
 
@@ -87,9 +88,10 @@ async function readLaws(product: string): Promise<LawsRead> {
 /** One read per request, whichever of the sub-menu, the section and a domain's page asks first. */
 export const loadBusinessLaws = cache(readLaws);
 
-/** A page's view with the number of business laws put on its tab, once the product was read and its laws too. */
+/** A page's view with the number of business laws, and of law variants, put on its tab, once the product was read and its laws too. */
 export async function loadLawCount(view: KnowledgeTabView): Promise<KnowledgeTabView> {
   if (view.kind !== 'tab') return view;
-  const count = lawCountOf(await loadBusinessLaws(view.tab.product.id));
-  return count === null ? view : { ...view, tab: { ...view.tab, businessLaws: count } };
+  const read = await loadBusinessLaws(view.tab.product.id);
+  const [laws, variants] = [lawCountOf(read), lawVariantCountOf(read)];
+  return laws === null ? view : { ...view, tab: { ...view.tab, businessLaws: laws, ...(variants === null ? {} : { lawVariants: variants }) } };
 }

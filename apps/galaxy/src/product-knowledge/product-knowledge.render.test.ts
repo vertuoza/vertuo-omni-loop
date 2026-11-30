@@ -8,7 +8,9 @@ import { DomainItem, LegalItem, TermItem } from './KnowledgeItem';
 import { NO_DOMAINS, NO_LEGAL, NO_TERMS, type SectionKey } from './knowledge-sections';
 import { OWNERS_DECIDE, proposalLine } from './KnowledgeTabPage';
 import { BusinessLawsSection } from './BusinessLawsSection';
-import { loadBusinessLaws } from './business-laws-load';
+import { loadBusinessLaws, loadLawCount } from './business-laws-load';
+import type { LawsRead } from './business-laws-section';
+import { LawVariantsSection } from './LawVariantsSection';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('server-only', () => ({}));
@@ -65,8 +67,8 @@ describe('the frame', () => {
 
   it('draws the sub-menu in order, the counts on Legal and Glossary, the section showing marked', () => {
     const nav = html.slice(html.indexOf('aria-label="Widgets knowledge"'));
-    const labels = [...nav.matchAll(/class="section-tab"[^>]*>([A-Za-z]+(?: laws)?)/g)].map((m) => m[1]);
-    expect(labels.slice(0, 10)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Pitch', 'Repositories', 'Search', 'Settings']);
+    const labels = [...nav.matchAll(/class="section-tab"[^>]*>([A-Za-z]+(?: laws| variants)?)/g)].map((m) => m[1]);
+    expect(labels.slice(0, 11)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Pitch', 'Repositories', 'Search', 'Settings']);
     expect(nav).toContain(`href="/app/products/${PRODUCT}/knowledge/legal"`);
     expect(nav).toContain(`href="/app/products/${PRODUCT}/knowledge/repositories"`);
     expect(/<a [^>]*aria-current="page"[^>]*>([^<]*)</.exec(nav)?.[1]).toBe('Legal');
@@ -330,8 +332,8 @@ describe('the Domains list (PRD 2583)', () => {
   it('is in the sub-menu after Glossary, with its active count, and marked when it shows', () => {
     const html = domainsPage(withDomains(true));
     const nav = html.slice(html.indexOf('aria-label="Widgets knowledge"'));
-    const labels = [...nav.matchAll(/class="section-tab"[^>]*>([A-Za-z]+(?: laws)?)/g)].map((m) => m[1]);
-    expect(labels.slice(0, 10)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Pitch', 'Repositories', 'Search', 'Settings']);
+    const labels = [...nav.matchAll(/class="section-tab"[^>]*>([A-Za-z]+(?: laws| variants)?)/g)].map((m) => m[1]);
+    expect(labels.slice(0, 11)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Pitch', 'Repositories', 'Search', 'Settings']);
     expect(nav).toContain(`href="/app/products/${PRODUCT}/knowledge/domains"`);
     expect(/<a [^>]*aria-current="page"[^>]*>([^<]*)</.exec(nav)?.[1]).toBe('Domains');
     expect(nav).toContain('Domains: 1 waiting');
@@ -435,5 +437,51 @@ describe('the Business laws table in demo mode (PRD 3375 s4)', () => {
     expect(text(html)).toContain('Internal Beta A warning before an empty invoice is sent zero-total-warning live · 10d');
     expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#zero-total-warning"`);
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
+  });
+});
+
+describe('the Law variants section in demo mode (PRD 3375 s5)', () => {
+  it('shows the fictional variant as a matrix with no database, and counts it in the sub-menu', async () => {
+    const read = await loadBusinessLaws(PRODUCT);
+    const view = await loadLawCount(live(BASE));
+    const html = screen(view, 'law-variants', (tab) => createElement(LawVariantsSection, { tab, read }));
+    expect(text(html)).toContain('Law variants Read from demo/widgets · newest merge');
+    expect(text(html)).toContain('Variant Internal Beta General Laws Legal Checked');
+    expect(text(html)).toContain('A warning before an empty invoice is sent flag zero-total-warning');
+    expect(html).toContain('id="zero-total-warning"');
+    expect(text(html)).toContain('On and off On The invoice page warns when the total is zero, then refuses to send.');
+    expect(html).toContain('data-cell="off"');
+    expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
+    expect(view.kind === 'tab' && view.tab.lawVariants).toBe(1);
+  });
+});
+
+describe('a Legal entry\'s Differs for block (PRD 3375 s5)', () => {
+  const TODAY = new Date('2026-11-30T00:00:00Z');
+  const read = (legal: string[]): LawsRead => ({
+    state: 'read', home: 'acme/plan', sha: 'abc', laws: [], owners: [], today: TODAY,
+    variants: {
+      state: 'read', file: 'f.json',
+      variants: {
+        version: 1, staleAfterDays: 30, audiences: [{ id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
+        variants: [{
+          id: 'hotjar', condition: { kind: 'flag', key: 'hotjar' }, feature: 'Session recording', on: 'It records.', off: 'It does not.',
+          audiences: { BETA: 'on', GENERAL: 'off' }, laws: [], legal, checked: { how: 'live', on: '2026-11-18', release: null, note: null },
+        }],
+      },
+    },
+  });
+  const page = (laws?: LawsRead) => screen(live(BASE), 'legal', (tab, source) => createElement(LegalItem, { tab, source, entry: LEGAL, query: {}, ...(laws === undefined ? {} : { laws }) }));
+
+  it('shows a line per variant naming the entry: the audiences it is on for, the feature, the condition key and the check', () => {
+    const html = page(read([LEGAL.id]));
+    expect(text(html)).toContain('Differs for Beta Session recording hotjar live · 12d');
+    expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#hotjar"`);
+  });
+
+  it('shows no block when no variant names the entry, or the variants were not read', () => {
+    expect(text(page(read(['L-OTHER-1'])))).not.toContain('Differs for');
+    expect(text(page({ state: 'none', why: 'no-pack' }))).not.toContain('Differs for');
+    expect(text(page())).not.toContain('Differs for');
   });
 });

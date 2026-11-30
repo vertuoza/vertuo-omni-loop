@@ -15,7 +15,7 @@ import type { KnowledgeTab } from './product-knowledge.contract';
 type ReadLaws = Extract<LawsRead, { state: 'read' }>;
 
 /** A line of the Differs for column: who it is on for, the feature linking to its row, the condition key and the check. */
-function VariantLine({ variant }: { variant: VariantView }) {
+export function VariantLine({ variant }: { variant: VariantView }) {
   return (
     <div className="kn-differs" data-variant={variant.id}>
       {variant.audiences.map((label) => <span key={label} className="kn-level" data-audience>{label}</span>)}
