@@ -99,12 +99,13 @@ import { missionRefusal } from 'omni-loop/kit/lib/runner/line.ts';
 import {
   CHECKPOINT_BYTES_MAX, type FleetMessageClaim, MAX_FLEET_MESSAGES, type CheckpointLinkReply, type CheckpointManifest, type CheckpointRecordReply, type CheckpointRequest, type ResumeClaim, type ResumeSave, checkLine, checkLineShape, ENDED_JOBS_SHOWN, isAppLine, JOB_LINES_KEPT, JOB_LINES_PAGE, JOB_OUTCOMES, linePrd, LOG_TAIL_BYTES, LOG_TAIL_LINES, LOST_AFTER_MS, NEXT_HOLD_MS, SAMPLES_KEPT_MS, STARTING_LOST_AFTER_MS,
   type StoredOutcome, type AnswerRequest, type AskRequest, type Board, type BoardSave, type GithubGrant, type GithubTokenReply, type HealthReport, type Job, type JobLines, type JobQuestions, type JobUpdate, type LineCheck, type RegisterReply, type RegisterRequest,
-  type Runner, type RunnerJob, RunnerJobSchema, type RunnerRefusal, type RunnerSample, type KeyCloser, type KeyJob, type KeySend, type KitRunner, type Notifier, type PingEvent, type PrdJob, type RunnerState, type SendRequest, type Target,
+  type Runner, type RunnerJob, RunnerJobSchema, type RunnerRefusal, type RunnerSample, type KeyCloser, type KeyJob, type KeySend, type KitRunner, type Notifier, type PingEvent, type PrdJob, type RunnerState, type Target,
 } from './runners.contract';
 import type { OutboxStand } from '../dossier/page/stage';
 import type { AppCredentials, AppInstallation, MintedToken } from '../public-api/keys/github-app';
 import { missionJobRole } from './mission-role';
 import { shouldContinue, unansweredWhy } from './continue';
+import { childFromPlan, leadRefusal, type ChildSendRequest, type Lead } from './runners.parent';
 import type { AppOfJob, ProductPlanReads, CheckpointRow, CheckpointsRepository, ContinuationsRepository, JobPatch, JobRow, JobRowStatus, KeyStart, NewJob, NewRelaunch, QuestionsRefusal, QuestionsRow, RunnerRow, RunnersRepository, SampleRow } from './runners.repository';
 
 /** The time, and a pause: real in production, fixed in tests. */
@@ -736,28 +737,42 @@ export function runnersService(
     return no('malformed', `/${line.skill} is not allowed on a runner for ${repo}: an owner allows it in Settings › Repositories.`);
   }
 
-  /** Whether an ultra line may be sent from the repository (PRD 2873): only from a live product's plan repository; any other line may. */
-  async function fromPlan(workspaceId: string, repo: string, line: LineCheck & { ok: true }): Promise<Served<null>> {
+  /** Whether an ultra line may be sent from the repository (PRD 2873): only from a live product's plan repository; any other line may.
+   * A lead's child (PRD omni-loop-36 s4) runs its `/omni:ultra-wave --only <repo>` on its target, under a lead in that product's plan
+   * repository. */
+  async function fromPlan(workspaceId: string, repo: string, line: LineCheck & { ok: true }, lead: Lead | null): Promise<Served<null>> {
     if (line.kind !== 'omni' || !FROM_PLAN.has(line.skill)) return ok(null);
-    const refusal = planRefusal(await store.productPlans(workspaceId), repo, line.skill);
+    const read = await store.productPlans(workspaceId);
+    if (lead !== null && childFromPlan({ skill: line.skill, args: line.args, repo, leadRepo: lead.repo, plans: plansOf(read) })) return ok(null);
+    const refusal = planRefusal(read, repo, line.skill);
     return refusal === null ? ok(null) : no('malformed', refusal);
   }
 
+  /** The lead a child job names (PRD omni-loop-36 s4): a job of the workspace that has neither ended nor been asked to stop; null for
+   * a job that names none. */
+  async function leadOf(workspaceId: string, parent: string | undefined): Promise<Served<Lead | null>> {
+    if (parent === undefined) return ok(null);
+    const lead = await store.job(parent);
+    const refusal = leadRefusal(lead, workspaceId);
+    return refusal === null ? ok(lead) : no(refusal.kind, refusal.error);
+  }
+
   /** Whether the line may run from the repository: a repository's own skill as its owner allowed, an ultra skill from a plan repository. */
-  async function mayRun(workspaceId: string, repo: string, line: LineCheck & { ok: true }): Promise<Served<null>> {
+  async function mayRun(workspaceId: string, repo: string, line: LineCheck & { ok: true }, lead: Lead | null = null): Promise<Served<null>> {
     // A person's or a key's job belongs to no mission: the PM's writing skills are sent by a mission at `alone` alone (PRD 2896 s12).
     const pm = line.kind === 'omni' ? missionRefusal(line.skill, null) : null;
     if (pm !== null) return no('malformed', `${pm}: it is sent by a mission at Works alone, never from here.`);
     const allowed = await allowance(workspaceId, repo, line);
-    return allowed.ok ? fromPlan(workspaceId, repo, line) : allowed;
+    return allowed.ok ? fromPlan(workspaceId, repo, line, lead) : allowed;
   }
 
   /** Queues the job as `caller`, a member of the workspace the repository belongs to; for a key, that must be the key's.
    * The line's shape is checked first; a repository's own skill, once the repository is placed, against what its owner allowed.
    * A relaunch (PRD 2425 s7) names the `thread` it carries on: the job it continues, which no other job may continue. A key's start
-   * (PRD 2425 s8) says whom it acts for and the link to ping, which the job stores as given. */
+   * (PRD 2425 s8) says whom it acts for and the link to ping, which the job stores as given. A child job (PRD omni-loop-36 s4) names its
+   * lead, a job of the same workspace still running its course. */
   async function queue(
-    caller: string, request: SendRequest, key: Pick<KeySender, 'id' | 'workspace'> | null, thread: Thread | null = null, start: KeyStart = {},
+    caller: string, request: ChildSendRequest, key: Pick<KeySender, 'id' | 'workspace'> | null, thread: Thread | null = null, start: KeyStart = {},
   ): Promise<Served<JobRow>> {
     const line = checkLineShape(request.line);
     if (!line.ok) return no('malformed', line.reason);
@@ -765,11 +780,23 @@ export function runnersService(
     const placed = await senderIn(caller, repo, key?.workspace ?? null);
     if (!placed.ok) return placed;
     const { workspaceId, sender } = placed.value;
-    const allowed = await mayRun(workspaceId, repo, line);
+    const checked = await sendable(workspaceId, sender, repo, line, request);
+    if (!checked.ok) return checked;
+    return insert({ workspaceId, line: request.line, repo, ...checked.value, sentBy: caller, sentByKey: key?.id ?? null, ...start }, thread);
+  }
+
+  /** Where a send placed in the workspace goes, and the lead it names (PRD omni-loop-36 s4), once the lead, the line and the target
+   * are allowed; why not otherwise. */
+  async function sendable(
+    workspaceId: string, sender: Sender, repo: string, line: LineCheck & { ok: true }, request: ChildSendRequest,
+  ): Promise<Served<Addressed & { parentJobId?: string }>> {
+    const lead = await leadOf(workspaceId, request.parent);
+    if (!lead.ok) return lead;
+    const allowed = await mayRun(workspaceId, repo, line, lead.value);
     if (!allowed.ok) return allowed;
     const target = await mayTarget(store, workspaceId, sender, request.target);
     if (!target.ok) return target;
-    return insert({ workspaceId, line: request.line, repo, ...target.value, sentBy: caller, sentByKey: key?.id ?? null, ...start }, thread);
+    return ok(lead.value === null ? target.value : { ...target.value, parentJobId: lead.value.id });
   }
 
   /** Stores a queued job: a new one, or, with a `thread`, one that carries a job on, which another job may already (runner_jobs.continues is unique). */
@@ -1250,8 +1277,8 @@ export function runnersService(
      * asks before it queues anything; the send itself repeats none, and every ping checks the link again before it is made. */
     notifyCheck: (url: string): Promise<string | null> => notifier.check(url),
 
-    /** Queues a job: a listed line, for a repository of the workspace, to a target the sender may use. */
-    async send(caller: string, request: SendRequest): Promise<Served<Job>> {
+    /** Queues a job: a listed line, for a repository of the workspace, to a target the sender may use; a child job under its lead. */
+    async send(caller: string, request: ChildSendRequest): Promise<Served<Job>> {
       const queued = await queue(caller, request, null);
       if (!queued.ok) return queued;
       return ok(jobOf(queued.value, await store.logins(queued.value.workspace_id, [caller])));
