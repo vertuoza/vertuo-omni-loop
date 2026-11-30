@@ -15921,10 +15921,36 @@ function lawVariantProblems(file, { laws, today: today2 }) {
     ...file.variants.flatMap(ofVariant)
   ];
 }
+function freshnessOf(checked2, staleAfterDays, today2) {
+  if (checked2.how === "unchecked" || checked2.on === null) return { state: "unchecked" };
+  const days2 = Math.floor((Date.parse(`${dayOf(today2)}T00:00:00Z`) - Date.parse(`${checked2.on}T00:00:00Z`)) / DAY_MS4);
+  return { state: days2 > staleAfterDays ? "stale" : "fresh", days: days2 };
+}
+function onLabels(file, variant) {
+  return file.audiences.filter(({ id }) => variant.audiences[id] === "on").map(({ label: label2 }) => label2);
+}
+function checkText(file, checked2, today2) {
+  const freshness = freshnessOf(checked2, file.staleAfterDays, today2);
+  if (freshness.state === "unchecked") return "not checked";
+  return [`checked ${checked2.how} ${checked2.on ?? ""}`, checked2.release, freshness.state === "stale" ? "stale" : null].filter((part) => part !== null).join(" \xB7 ");
+}
+function variantLines(file, id, today2) {
+  return file.variants.filter((variant) => variant.laws.includes(id) || variant.legal.includes(id)).map((variant) => {
+    const labels = onLabels(file, variant);
+    const who = labels.length === 0 ? "none" : labels.join(", ");
+    return `Differs for: ${who} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file, variant.checked, today2)}`;
+  });
+}
 function found(path, source) {
   const read2 = parseLawVariants(source);
   if (read2.ok) return { state: "read", file: path, variants: read2.value };
   return { state: "unreadable", file: path, problems: read2.problems, note: `law variants: ${path} does not read \u2014 ${read2.problems[0] ?? "no problem named"}` };
+}
+var lawVariantsPath = (knowledgeRoot) => `${knowledgeRoot}/product/${LAW_VARIANTS_FILE}`;
+function lawVariantsOfPackFiles(files, knowledgeRoot = ".omni-loop/knowledge") {
+  const path = lawVariantsPath(knowledgeRoot);
+  const file = files.find((one) => one.path === path);
+  return file === void 0 ? { state: "none" } : found(path, file.content);
 }
 function readLawVariants({ ctx, source = diskSource(ctx.root) }) {
   if (!source.files(productDir(ctx)).includes(LAW_VARIANTS_FILE)) return { state: "none" };
@@ -29397,7 +29423,12 @@ function registerEntries(repo, files, knowledgeRoot) {
     status: statusOf9(entry)
   }));
 }
-function lawEntries(home) {
+function variantsOf(home) {
+  if (home === null) return null;
+  const found2 = lawVariantsOfPackFiles(home.files, trimmed3(configOf(home.files).paths.knowledge));
+  return found2.state === "read" ? found2.variants : null;
+}
+function lawEntries(home, differs) {
   const config = configOf(home.files);
   const owners = config.laws.owners.map((owner) => lawOwnerParts(owner).owner);
   return lawsOfPackFiles(home.files, trimmed3(config.paths.knowledge)).map((law) => ({
@@ -29410,13 +29441,17 @@ function lawEntries(home) {
       law.statement,
       law.why !== null && `Why: ${law.why}`,
       `Domains: ${[law.domain, ...law.also].join(", ")}`,
-      owners.length > 0 && `Owner: ${owners.join(", ")}`
+      owners.length > 0 && `Owner: ${owners.join(", ")}`,
+      ...differs(law.id)
     ),
     file: law.file,
     status: null
   }));
 }
 function knowledgeEntries(sources) {
+  const variants = variantsOf(sources.lawHome);
+  const today2 = sources.today ?? /* @__PURE__ */ new Date();
+  const differs = (id) => variants === null ? [] : variantLines(variants, id, today2);
   const fromRepositories = sources.repositories.flatMap(({ repo, files }) => {
     if (files === null) return [];
     const config = configOf(files);
@@ -29430,7 +29465,7 @@ function knowledgeEntries(sources) {
     domain: null,
     file: null,
     status: null,
-    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`)
+    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...differs(row.id))
   }));
   const terms = sources.glossary.map((row) => ({
     id: `term:${row.term}`,
@@ -29452,7 +29487,7 @@ function knowledgeEntries(sources) {
     status: null,
     body: row.body
   }));
-  const all = [...sources.lawHome ? lawEntries(sources.lawHome) : [], ...legal, ...fromRepositories, ...terms, ...never];
+  const all = [...sources.lawHome ? lawEntries(sources.lawHome, differs) : [], ...legal, ...fromRepositories, ...terms, ...never];
   return all.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
