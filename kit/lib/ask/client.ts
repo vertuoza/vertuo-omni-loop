@@ -491,6 +491,11 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
     /** PRD 1299: where `repo`'s (owner/name) new PRDs are born, `pr` or `server`, as its row on the Omni
      * page says. `../approval/flag.ts` reads the reply. @returns {Promise<{ phase0: 'pr' | 'server' }>} */
     readPhase0Flag: (repo: string) => call('GET', `/api/repositories/phase0?${new URLSearchParams({ repo })}`),
+    /** PRD omni-loop-36: the sub-sessions values of the product a terminal in `repo` (owner/name) works
+     * on, `product` naming it when the repository is in several; `../sub-session/flag.ts` reads the reply.
+     * @returns {Promise<{ name: string, key: string | null, workspace: 'off' | 'on', product: 'follow' | 'on' | 'off' }>} */
+    readSubSessions: ({ repo, product }: { repo: string; product?: string | undefined }) =>
+      call('GET', `/api/products/sub-sessions?${new URLSearchParams({ repo, ...(product === undefined ? {} : { product }) })}`),
     /** PRD 1364: the repository links of the product named `product`, in the workspace that lists the
      * plan repository `repo` (owner/name); `../product/targets.ts` reads the reply.
      * @returns {Promise<{ product: { name: string }, targets: Array<{ repo: string, role: string | null, knowledge: string,
