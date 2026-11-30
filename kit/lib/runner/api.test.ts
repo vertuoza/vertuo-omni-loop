@@ -229,6 +229,15 @@ describe('runnerApi() terminal reads (PRD 2251)', () => {
     const refused = api(() => Promise.resolve(new Response(JSON.stringify({ error: 'No runner takes that.' }), { status: 400 })));
     await expect(refused.client.send({ line: '/omni:yolo 7', repo: 'a/b', target: { kind: 'any' } })).rejects.toThrow(new RunnerRefused('No runner takes that.'));
   });
+
+  it("cancels a job through its cancel route, or throws the app's refusal in its words (PRD omni-loop-36 s7)", async () => {
+    const cancelled = api(body({ job: { id: 'j 9', status: 'cancelled' } }));
+    await cancelled.client.cancel('j 9');
+    expect(cancelled.calls[0]?.url).toBe('https://omni.test/api/runners/jobs/j%209/cancel');
+    expect(cancelled.calls[0]?.init).toMatchObject({ method: 'POST' });
+    const refused = api(() => Promise.resolve(new Response(JSON.stringify({ error: 'This job has already ended.' }), { status: 409 })));
+    await expect(refused.client.cancel('j')).rejects.toThrow(new RunnerRefused('This job has already ended.'));
+  });
 });
 
 const ASKED: JobQuestions = {
