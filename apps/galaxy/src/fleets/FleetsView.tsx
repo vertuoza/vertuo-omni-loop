@@ -1,3 +1,4 @@
+'use client';
 import type { SubmitEvent } from 'react';
 import { Button, Input, SettingsField, SettingsHeader, SettingsRow, SettingsSaveBar, SettingsSection } from '@omni/ui';
 import { FleetCard, mascotSvg } from './FleetCard';
