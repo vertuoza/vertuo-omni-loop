@@ -28,6 +28,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
 import { gradePlan } from '../../lib/inbox/plan-grade.ts';
+import { ruleBooks } from '../../lib/inbox/plan-rules-read.ts';
 import { parsePlanRepositories, parsePlanSlices } from '../../lib/inbox/territory.ts';
 import { landingPlan, mergeAfterLine } from '../../lib/landings/landing-plan.ts';
 import { parseFolderName } from '../../lib/layout.ts';
@@ -92,7 +93,7 @@ function readBeforeAfter(prd: PrdNumber, { ctx }: { ctx: Context }): string | nu
  * error, as it always was. */
 function checkPlan(prd: PrdNumber, { ctx }: { ctx: Context }) {
   const { planPath, markdown } = readPlanText(prd, { ctx, verb: 'check' });
-  const graded = gradePlan(markdown, { config: ctx.config, targets: targetFlows(ctx), beforeAfter: readBeforeAfter(prd, { ctx }) });
+  const graded = gradePlan(markdown, { config: ctx.config, targets: targetFlows(ctx), beforeAfter: readBeforeAfter(prd, { ctx }), rules: ruleBooks(ctx) });
   if (graded.parseError !== null) throw usageError(`omni plan check: ${planPath}: ${graded.parseError}`);
   return { planPath, ...graded };
 }
