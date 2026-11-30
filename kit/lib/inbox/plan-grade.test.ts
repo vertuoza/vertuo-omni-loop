@@ -739,3 +739,49 @@ describe('gradePlan — each declared kind has its block on the before/after pag
     expect(gradePlan(markdown, { config: planRepo, targets, beforeAfter: page('db') }).violations).toEqual([]);
   });
 });
+
+describe('gradePlan — the rules line of a plan made with sub-sessions (PRD omni-loop-37)', () => {
+  const header = '| id | slice | territory | blocked by | wave |';
+  const rows = ['| s1 | A | `a/` | — | 1 |', '| s2 | B | `b/` | s1 | 2 |'];
+  const plan = (perSlice: string[], planned = true) =>
+    [
+      '# A plan',
+      '',
+      ...(planned ? ['planned: sub-sessions', ''] : []),
+      planMd(rows, header),
+      '## Per slice: done when',
+      '',
+      ...perSlice,
+    ].join('\n');
+  const HOLDS = new Map([[null, { holds: true, ids: new Set(['ADR-0012', 'BR-GANTT-3', 'N-PRODUCT-15']) }]]);
+  const NONE = new Map([[null, { holds: false, ids: new Set<string>() }]]);
+
+  it('AC-3: refuses a slice with no rules line in a repository with ADRs or laws, naming the slice', () => {
+    const graded = gradePlan(plan(['### s1', '', '- rules: ADR-0012 tenant data in its schema · BR-GANTT-3 default color names', '', '### s2', '', '- It works.']), {
+      config: CONFIG,
+      rules: HOLDS,
+    });
+    expect(graded.violations).toEqual([
+      'rules: s2 has no "- rules:" line — a plan made with sub-sessions names the ADRs and laws each slice keeps where its repository holds some.',
+    ]);
+  });
+
+  it('AC-3: passes "rules: none in this repository" in a repository with none, and a slice with no line there', () => {
+    expect(gradePlan(plan(['### s1', '', '- rules: none in this repository', '', '### s2', '', '- It works.']), { config: CONFIG, rules: NONE }).violations).toEqual([]);
+  });
+
+  it('AC-4: refuses an ADR or law id the repository does not hold, naming the id and the slice', () => {
+    const graded = gradePlan(plan(['### s1', '', '- rules: ADR-0999 a record that is not there · BR-GANTT-3 kept', '', '### s2', '', '- rules: N-PRODUCT-15 · BL-QUOTES-4']), {
+      config: CONFIG,
+      rules: HOLDS,
+    });
+    expect(graded.violations).toEqual([
+      'rules: s1 names ADR-0999, which this repository does not hold.',
+      'rules: s2 names BL-QUOTES-4, which this repository does not hold.',
+    ]);
+  });
+
+  it('grades a plan without "planned: sub-sessions" exactly as today', () => {
+    expect(gradePlan(plan(['### s1', '', '- rules: ADR-0999', '', '### s2', '', '- It works.'], false), { config: CONFIG, rules: HOLDS }).violations).toEqual([]);
+  });
+});
