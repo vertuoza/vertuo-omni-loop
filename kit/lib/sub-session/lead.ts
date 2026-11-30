@@ -18,6 +18,9 @@
 //   whatever its opener says, so nothing is merged or relayed for it until that file is written.
 // - It returns one wave result (`mergeResults`) once every sub-session ended (AC-3), in the order the
 //   repositories were given.
+// - Opening, following, the take-over and the stale limit are `followSubSessions`, which any round
+//   of sub-sessions shares: the wave reads result files through it, the planning round of PRD
+//   omni-loop-37 (`./plan-lead.ts`) reads plan parts.
 //
 // The result folder is one both sides compute (`waveResultDir`), so the sub-session's first message
 // (`firstMessage`) needs no path in it. The environment is read from the source a command hands in,
@@ -33,7 +36,7 @@ import type { Slice } from '../types.ts';
 import { messageOf } from '../narrow.ts';
 import { splitCap } from './cap.ts';
 import { folderRefusal, takenOverBy } from './opener.ts';
-import type { Opener, OpenerEnv, SubSessionHandle, TranscriptLine } from './opener.ts';
+import type { Opener, OpenerEnv, OpenerKind, SubSessionHandle, SubSessionStart, TranscriptLine } from './opener.ts';
 import { failedResult, mergeResults, readResult, resultPath } from './result.ts';
 import type { SubSessionResult, WaveResult } from './result.ts';
 
@@ -97,6 +100,17 @@ export function openerEnvOf(source: EnvSource): OpenerEnv {
 /** The kit a target installs, from its checkout's root. */
 const TARGET_KIT = join('.omni-loop', 'bin', 'omni.mjs');
 
+/** The kit a sub-session in `checkout` runs: the target's own when it has one, else the lead's by its absolute path. */
+export function targetKit(checkout: string, where: Pick<WaveWhere, 'leadKit' | 'hasKit'>): string {
+  const own = join(checkout, TARGET_KIT);
+  return where.hasKit(own) ? own : resolve(where.leadKit);
+}
+
+/** The lead's clone of `repo` (`owner/name`) for `prd`: `<worktrees>/targets/<name>@<prd>` of the plan repository at `root`. */
+export function targetCheckout(where: { root: string; worktrees: string }, repo: string, prd: PrdNumber | ProductPrdId): string {
+  return resolve(where.root, where.worktrees, 'targets', `${repo.slice(repo.indexOf('/') + 1)}@${String(prd)}`);
+}
+
 /** Where the lead finds each target: the plan repository's root and worktrees folder, its own kit, and whether a checkout has a kit. */
 export type WaveWhere = { root: string; worktrees: string; leadKit: string; hasKit: (file: string) => boolean };
 
@@ -114,10 +128,8 @@ export function waveRepos(slices: readonly Slice[], prd: PrdNumber | ProductPrdI
     if (slice.wave !== wave || slice.repo === null || !id.success) continue;
     let repo = repos.get(slice.repo);
     if (repo === undefined) {
-      const name = slice.repo.slice(slice.repo.indexOf('/') + 1);
-      const checkout = resolve(where.root, where.worktrees, 'targets', `${name}@${String(prd)}`);
-      const own = join(checkout, TARGET_KIT);
-      repo = { repo: slice.repo, slices: [], checkout, folder: checkout, kit: where.hasKit(own) ? own : resolve(where.leadKit) };
+      const checkout = targetCheckout(where, slice.repo, prd);
+      repo = { repo: slice.repo, slices: [], checkout, folder: checkout, kit: targetKit(checkout, where) };
       repos.set(slice.repo, repo);
     }
     repo.slices.push(id.data);
@@ -135,154 +147,231 @@ export function slicesLine(result: SubSessionResult): string {
     .join(', ');
 }
 
+/** One sub-session the lead opens: its repository, its target's checkout, the folder it starts in, and its start once its cap is known. */
+export type FollowSession = { repo: string; checkout: string; folder: string; start: (cap: number) => SubSessionStart };
+
+/** What the lead reads of a sub-session's output at one look: its value once written, nothing yet, or why it does not read. */
+export type FollowReading<T> = { value: T } | { missing: true } | { invalid: string };
+
+/** How a sub-session ended: its value when it wrote one that reads, else why not. */
+export type FollowEnding<T> = { repo: string; state: 'done' | 'failed' | 'not opened'; takenOverBy: string | null; why: string | null; value: T | null };
+
+/** A round of sub-sessions the lead opens and follows until each one ended: a wave's, or a planning round's. */
+export type FollowRound<T> = {
+  sessions: readonly FollowSession[];
+  /** `limits.parallelSteps`: the most agents running at once for this lead. */
+  cap: number;
+  /** `limits.claimStaleMinutes`, in milliseconds: a transcript silent this long fails its sub-session. */
+  staleMs: number;
+  /** How long the lead waits between two looks; 15 seconds unless given. */
+  pollMs?: number | undefined;
+  /** Why one that ended wrote nothing that reads: `it ended without a result file`. */
+  noOutput: string;
+  /** Forgets what an earlier run of the same sub-session left, before it opens. */
+  clear: (repo: string) => void;
+  /** Reads the sub-session's output once. */
+  read: (repo: string) => FollowReading<T>;
+  /** The lead's lines: opened, done (every line it prints), failed, and not opened (`why` already names the repository). */
+  lines: {
+    opened: (repo: string, kind: OpenerKind) => string;
+    done: (repo: string, value: T) => string[];
+    failed: (repo: string, why: string) => string;
+    notOpened: (why: string) => string;
+  };
+};
+
 type Running = {
-  repo: LeadRepo;
+  session: FollowSession;
   cap: number;
   handle: SubSessionHandle;
-  file: string;
   seen: number;
   lastActive: number;
   takenOverBy: string | null;
   invalid: string | null;
 };
 
-type Ended = { result: SubSessionResult; ending: LeadEnding };
-
 const minutes = (ms: number): string => `${String(Math.round(ms / 60_000))} min`;
 
-/** The lead's wave: opens, follows and ends each repository's sub-session, then merges their results into one. */
-export async function runLeadWave(wave: LeadWave, deps: LeadDeps): Promise<LeadOutcome> {
-  const { prd, resultDir, staleMs } = wave;
-  const pollMs = wave.pollMs ?? DEFAULT_POLL_MS;
+/**
+ * Opens a round's sub-sessions through one opener, the cap split by `splitCap` (those past it wait
+ * for a share to free up), follows each through its transcript and its output, and returns how each
+ * ended, in the order given. A folder outside its checkout, or a checkout that is not there, is not
+ * opened; one that ends with no output that reads, or stays silent past `staleMs`, fails; one a person
+ * took over has no time limit.
+ */
+export async function followSubSessions<T>(round: FollowRound<T>, deps: LeadDeps): Promise<FollowEnding<T>[]> {
+  const { sessions, staleMs, lines } = round;
+  const pollMs = round.pollMs ?? DEFAULT_POLL_MS;
   const { opener, now, sleep, print } = deps;
-  const repos = wave.repos.filter((repo) => repo.slices.length > 0);
-  const ended = new Map<string, Ended>();
+  const ended = new Map<string, FollowEnding<T>>();
   const running: Running[] = [];
-  let waiting = repos;
-  let free = wave.cap;
+  let waiting = sessions;
+  let free = round.cap;
 
-  const fail = (repo: LeadRepo, why: string, state: 'failed' | 'not opened'): void => {
-    print(state === 'failed' ? `${repo.repo}: failed · ${why}` : why);
-    ended.set(repo.repo, { result: failedResult({ prd, wave: wave.wave, repo: repo.repo, slices: repo.slices }, why), ending: { repo: repo.repo, state, takenOverBy: null, why } });
+  const fail = (repo: string, why: string, state: 'failed' | 'not opened'): void => {
+    print(state === 'failed' ? lines.failed(repo, why) : lines.notOpened(why));
+    ended.set(repo, { repo, state, takenOverBy: null, why, value: null });
   };
 
-  const open = async (repo: LeadRepo, cap: number): Promise<boolean> => {
-    const refusal = folderRefusal(repo.repo, repo.folder, repo.checkout);
+  const open = async (session: FollowSession, cap: number): Promise<boolean> => {
+    const { repo } = session;
+    const refusal = folderRefusal(repo, session.folder, session.checkout);
     if (refusal !== null) {
       fail(repo, refusal, 'not opened');
       return false;
     }
-    if (!existsSync(repo.folder)) {
-      fail(repo, `${repo.repo}: not opened: ${repo.folder} does not exist`, 'not opened');
+    if (!existsSync(session.folder)) {
+      fail(repo, `${repo}: not opened: ${session.folder} does not exist`, 'not opened');
       return false;
     }
-    const file = resultPath(resultDir, repo.repo);
-    rmSync(file, { force: true });
+    round.clear(repo);
     let opened: Awaited<ReturnType<Opener['open']>>;
     try {
-      opened = await opener.open({ prd, wave: wave.wave, repo: repo.repo, slices: repo.slices, cap, folder: repo.folder, checkout: repo.checkout, kit: repo.kit });
+      opened = await opener.open(session.start(cap));
     } catch (error) {
       opened = { refused: messageOf(error) };
     }
     if ('refused' in opened) {
-      const why = opened.refused.startsWith(`${repo.repo}: `) ? opened.refused : `${repo.repo}: not opened: ${opened.refused}`;
+      const why = opened.refused.startsWith(`${repo}: `) ? opened.refused : `${repo}: not opened: ${opened.refused}`;
       fail(repo, why, 'not opened');
       return false;
     }
-    print(`wave ${String(wave.wave)} · ${repo.repo}: sub-session opened in ${opener.kind}`);
-    running.push({ repo, cap, handle: opened, file, seen: 0, lastActive: now(), takenOverBy: null, invalid: null });
+    print(lines.opened(repo, opener.kind));
+    running.push({ session, cap, handle: opened, seen: 0, lastActive: now(), takenOverBy: null, invalid: null });
     return true;
   };
 
   const openWaiting = async (): Promise<void> => {
     while (free > 0 && waiting.length > 0) {
-      const split = splitCap(waiting.map((repo) => repo.repo), free);
-      waiting = repos.filter((repo) => split.waiting.includes(repo.repo));
+      const split = splitCap(waiting.map((session) => session.repo), free);
+      waiting = sessions.filter((session) => split.waiting.includes(session.repo));
       free = 0;
       for (const share of split.open) {
-        const repo = repos.find((one) => one.repo === share.repo);
-        if (repo === undefined) continue;
-        if (!(await open(repo, share.cap))) free += share.cap;
+        const session = sessions.find((one) => one.repo === share.repo);
+        if (session === undefined) continue;
+        if (!(await open(session, share.cap))) free += share.cap;
       }
     }
   };
 
-  /** Reads the sub-session's result file: `true` once it holds this wave's result, which ends it; else keeps why it does not read. */
-  const settled = (session: Running): boolean => {
-    const { repo } = session;
-    const read = readResult(session.file);
+  /** Reads the sub-session's output: `true` once it holds a value that reads, which ends it; else keeps why it does not read. */
+  const settled = (one: Running): boolean => {
+    const { repo } = one.session;
+    const read = round.read(repo);
     if ('missing' in read) {
-      session.invalid = null;
+      one.invalid = null;
       return false;
     }
     if ('invalid' in read) {
-      session.invalid = `its result file does not read: ${read.invalid}`;
+      one.invalid = read.invalid;
       return false;
     }
-    const { result } = read;
-    if (result.prd !== prd || result.wave !== wave.wave || result.repo !== repo.repo) {
-      session.invalid = `its result file is PRD ${String(result.prd)} wave ${String(result.wave)} ${result.repo}`;
-      return false;
-    }
-    if (result.slices.length > 0) print(`${repo.repo}: ${slicesLine(result)}`);
-    print(`${repo.repo}: done`);
-    ended.set(repo.repo, { result, ending: { repo: repo.repo, state: 'done', takenOverBy: session.takenOverBy, why: null } });
+    for (const line of lines.done(repo, read.value)) print(line);
+    ended.set(repo, { repo, state: 'done', takenOverBy: one.takenOverBy, why: null, value: read.value });
     return true;
   };
 
   /** Reads the transcript once: a new line keeps it alive, and the first line a person wrote marks it taken over. */
-  const follow = async (session: Running): Promise<void> => {
-    let lines: TranscriptLine[];
+  const follow = async (one: Running): Promise<void> => {
+    let transcript: TranscriptLine[];
     try {
-      lines = await opener.transcript(session.handle);
+      transcript = await opener.transcript(one.handle);
     } catch {
       return; // A transcript that does not read this time counts as no new line.
     }
-    if (lines.length > session.seen) {
-      session.seen = lines.length;
-      session.lastActive = now();
+    if (transcript.length > one.seen) {
+      one.seen = transcript.length;
+      one.lastActive = now();
     }
-    const by = session.takenOverBy === null ? takenOverBy(lines) : null;
+    const by = one.takenOverBy === null ? takenOverBy(transcript) : null;
     if (by === null) return;
-    session.takenOverBy = by;
-    print(`${session.repo.repo}: taken over by ${by}`);
+    one.takenOverBy = by;
+    print(`${one.session.repo}: taken over by ${by}`);
   };
 
   /** Whether its opener says it ended; no check, or one that fails, reads as not ended. */
-  const hasEnded = async (session: Running): Promise<boolean> => {
+  const hasEnded = async (one: Running): Promise<boolean> => {
     if (deps.ended === undefined) return false;
-    return deps.ended(session.handle).catch(() => false);
+    return deps.ended(one.handle).catch(() => false);
   };
 
-  /** Looks at one sub-session once: its result, its transcript, its ending and its silence. `true` once it ended. */
-  const look = async (session: Running): Promise<boolean> => {
-    if (settled(session)) return true;
-    await follow(session);
-    if (session.takenOverBy !== null) return false;
-    if (await hasEnded(session)) {
-      // It may have written its result just before it ended.
-      if (settled(session)) return true;
-      fail(session.repo, session.invalid ?? 'it ended without a result file', 'failed');
+  /** Looks at one sub-session once: its output, its transcript, its ending and its silence. `true` once it ended. */
+  const look = async (one: Running): Promise<boolean> => {
+    if (settled(one)) return true;
+    await follow(one);
+    if (one.takenOverBy !== null) return false;
+    if (await hasEnded(one)) {
+      // It may have written its output just before it ended.
+      if (settled(one)) return true;
+      fail(one.session.repo, one.invalid ?? round.noOutput, 'failed');
       return true;
     }
-    const silent = now() - session.lastActive;
+    const silent = now() - one.lastActive;
     if (silent <= staleMs) return false;
     const why = `silent for ${minutes(silent)}`;
-    fail(session.repo, session.invalid === null ? why : `${why}; ${session.invalid}`, 'failed');
+    fail(one.session.repo, one.invalid === null ? why : `${why}; ${one.invalid}`, 'failed');
     return true;
   };
 
   await openWaiting();
   while (running.length > 0) {
     await sleep(pollMs);
-    for (const session of [...running]) {
-      if (!(await look(session))) continue;
-      running.splice(running.indexOf(session), 1);
-      free += session.cap;
+    for (const one of [...running]) {
+      if (!(await look(one))) continue;
+      running.splice(running.indexOf(one), 1);
+      free += one.cap;
     }
     await openWaiting();
   }
+  return sessions.map((session) => ended.get(session.repo)).filter((one): one is FollowEnding<T> => one !== undefined);
+}
 
-  const order = repos.map((repo) => ended.get(repo.repo)).filter((one): one is Ended => one !== undefined);
-  return { result: mergeResults({ prd, wave: wave.wave }, order.map((one) => one.result)), endings: order.map((one) => one.ending) };
+/** The lead's wave: opens, follows and ends each repository's sub-session, then merges their results into one. */
+export async function runLeadWave(wave: LeadWave, deps: LeadDeps): Promise<LeadOutcome> {
+  const { prd, resultDir } = wave;
+  const repos = wave.repos.filter((repo) => repo.slices.length > 0);
+  const fileOf = (repo: string): string => resultPath(resultDir, repo);
+  const endings = await followSubSessions<SubSessionResult>(
+    {
+      sessions: repos.map((repo) => ({
+        repo: repo.repo,
+        checkout: repo.checkout,
+        folder: repo.folder,
+        start: (cap) => ({ prd, wave: wave.wave, repo: repo.repo, slices: repo.slices, cap, folder: repo.folder, checkout: repo.checkout, kit: repo.kit }),
+      })),
+      cap: wave.cap,
+      staleMs: wave.staleMs,
+      pollMs: wave.pollMs,
+      noOutput: 'it ended without a result file',
+      clear: (repo) => {
+        rmSync(fileOf(repo), { force: true });
+      },
+      read: (repo) => {
+        const read = readResult(fileOf(repo));
+        if ('missing' in read) return read;
+        if ('invalid' in read) return { invalid: `its result file does not read: ${read.invalid}` };
+        const { result } = read;
+        if (result.prd !== prd || result.wave !== wave.wave || result.repo !== repo) {
+          return { invalid: `its result file is PRD ${String(result.prd)} wave ${String(result.wave)} ${result.repo}` };
+        }
+        return { value: result };
+      },
+      lines: {
+        opened: (repo, kind) => `wave ${String(wave.wave)} · ${repo}: sub-session opened in ${kind}`,
+        done: (repo, result) => [...(result.slices.length > 0 ? [`${repo}: ${slicesLine(result)}`] : []), `${repo}: done`],
+        failed: (repo, why) => `${repo}: failed · ${why}`,
+        notOpened: (why) => why,
+      },
+    },
+    deps,
+  );
+  const results = endings.map((ending) => {
+    if (ending.value !== null) return ending.value;
+    const slices = repos.find((repo) => repo.repo === ending.repo)?.slices ?? [];
+    return failedResult({ prd, wave: wave.wave, repo: ending.repo, slices }, ending.why ?? 'failed');
+  });
+  return {
+    result: mergeResults({ prd, wave: wave.wave }, results),
+    endings: endings.map(({ repo, state, takenOverBy: by, why }) => ({ repo, state, takenOverBy: by, why })),
+  };
 }

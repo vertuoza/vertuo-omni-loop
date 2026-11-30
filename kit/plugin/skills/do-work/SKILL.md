@@ -118,6 +118,14 @@ never overrides this skill's rules.
    written: its **Regions**, **States**, **Words** and **Refusals** and its mockup are that screen's
    spec, and it is never redesigned. A draft is a starting point. A change the spec asks of a
    locked screen or law is step 3's **A change to a locked screen or law**.
+7. **The slice's rules.** Before writing any code, read the first bullet under the slice's `### <id>`
+   in the plan's `## Per slice: done when`. A plan made with sub-sessions puts there the ADRs and
+   laws the slice must keep, as one line:
+   `- rules: ADR-0012 tenant data in its schema · BR-GANTT-3 default color names`. Read each one whole
+   (`node .omni-loop/bin/omni.mjs knowledge <id>`, or `kb get <id>` for one this repository does not
+   hold): they bind the slice as if written here, and the sub-PR says how each was kept
+   (**Rules kept**). `rules: none in this repository` names nothing to keep. No rules line (a plan
+   made without sub-sessions): this step adds nothing, and the skill reads and writes as it did.
 
 The slice branch is `branches.slice` filled with the feature branch's topic and the slice id.
 Never work on the default branch or on the feature branch (under `--inline`, whose whole point it
@@ -160,6 +168,10 @@ building, commit and push work in progress at least every half of
   `AC-<n>:`, the criterion's number, then what it proves: `it('AC-2: refuses a second save', …)`.
   The acceptance report reads only that start: `… (AC-2)`, or the number in a `describe`, proves
   nothing, and the feature PR's acceptance check counts the criterion unproven.
+- **Keep the slice's rules.** Each rule step 1 read from the slice's rules line is kept as the code
+  is written, not checked afterwards: where a test can prove it, write that test (its title says
+  which rule it keeps), and note for the others the one line that says how. A rule the slice cannot
+  keep is no quiet departure: see **Rules kept**.
 - **Tracer bullets, not layer piles.** Prove the smallest vertical path, then widen.
 - **Territory only.** A change outside the row's territory is a decision (below), not a fix you
   just make.
@@ -419,7 +431,8 @@ carries here, and what done means. What they ask of a push or a hand-off is part
    hook and its reason in the hand-off, as a red preflight would be.
 6. **Hand off to `/omni:pr`** for the sub-PR into the feature branch: it turns the claim into the
    sub-PR (title; a body that carries the `Tier:` line (**The tier**) under its summary, step 4's
-   **Design review** section when the design flag is on, and ends with the `omni sign footer` line; the co-author trailer and the
+   **Design review** section when the design flag is on, the **Rules kept** section (**Rules kept**)
+   when the slice has a rules line, and ends with the `omni sign footer` line; the co-author trailer and the
    `omni sign trailer` line on every commit), keeps its status comment, marks it ready once the
    preflight is green, and runs its lifecycle. A sub-PR has no CI: its lifecycle
    ends at a green preflight and no conflict with the feature branch. Never merge it, never touch
@@ -444,6 +457,32 @@ later PRD can tell whether the cheaper tiers hold up.
 It goes in the sub-PR's body, under its summary, and in the result as `tier`:
 `{ "tier": "build", "agent": "claude", "model": "sonnet", "effort": "medium" }` (no `effort` key when
 none is set), or `{ "tier": "build", "inherited": "<why>" }` (`"tier": null` when none is advised).
+
+## Rules kept
+
+The slice's rules line (step 1) is answered in the sub-PR's body, in a **Rules kept** section below
+the **Design review** one: one line per rule the line names, in its order, saying how it was kept.
+
+```markdown
+**Rules kept**
+
+- `<id>` <its words>: kept by the test `<its title>`
+- `<id>` <its words>: <one line saying how>
+- `<id>` <its words>: not kept, item `<item id>`
+```
+
+A test's title is the line to prefer; one plain sentence serves where no test can prove the rule
+(a rule about wording, or a path the slice never touched). `rules: none in this repository` makes
+the section the one line `— Rules kept: none in this repository`. With no rules line, the sub-PR
+has no **Rules kept** section.
+
+**A rule the slice cannot keep** is recorded through step 3 before the sub-PR opens,
+with `bearsOn` set to its id and `hardToRevert: true` by rule (skip the Jev step: the item is high
+whatever anyone says). Its `questionPlain` names the rule and what the slice does instead, its options are A, as
+built, and B, the slice reworked to keep the rule. Its line in the section reads `not kept`, with
+the item's id. A locked law the slice would break is still the **stop** outcome of step 3
+(`breaksNamedLaw`), not this item: the slice stops there and the section is not written. Never
+drop a rule from the section to make it read as kept.
 
 ## Under `--in-wave`
 
