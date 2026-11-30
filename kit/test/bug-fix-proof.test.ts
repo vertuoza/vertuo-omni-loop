@@ -248,6 +248,21 @@ describe('step 12 takes the proof from the first level of the ladder that works'
     ])).toEqual([]);
   });
 
+  it('a red not seen runs the repository\'s own one-file command first, and its why names the harness that is missing (#3402)', () => {
+    expect(gaps(skillSection(read('bug-fix'), '7.'), [
+      '**It cannot run in this session**',
+      'first run the narrowest command the repository documents for one test or one file',
+      'A note that such tests "run in CI" is no reason when the same notes name that command',
+      'installed through the repository\'s own Playwright (`playwright install chromium`',
+      'Only when that command cannot run',
+      '`Red not proven here — <why>; CI is the proof`',
+      '`<why>` names the command run and the harness its output says is missing',
+      'never that the tests run in CI',
+    ])).toEqual([]);
+    const rows = tableRows(skillSection(read('bug-fix'), '12.'));
+    expect(rows.some((row: string) => row.includes('`red not proven here — <why>`') && row.includes('step 7')), 'level C\'s reason carries step 7\'s why').toBe(true);
+  });
+
   it('level D names the reasons omni bug <n> takes, and its check names the two refusals', () => {
     const step = skillSection(read('bug-fix'), '12.');
     expect(gaps(step, [
