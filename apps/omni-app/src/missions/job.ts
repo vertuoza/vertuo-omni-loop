@@ -116,7 +116,7 @@ import { retroSkillLine } from './milestone.ts';
 import type { MissionAgrees, MissionAnswers } from './settle.ts';
 import type { MissionDrops, Reopened } from './drop.ts';
 import { checksOf, judge, type OpenItems } from './gate.ts';
-import { joinProduct, type MissionJoins } from './join.ts';
+import { joinProduct, type MissionJoins, type ProductJoin, type TargetPull } from './join.ts';
 import { careLine, keptWaits, type FeatureAt, type MissionKeepUps } from './keep-up.ts';
 import {
   answerLinks,
@@ -1574,17 +1574,20 @@ async function askProduct(at: ProductSteps, prd: ProductPrdId, state: Extract<Pr
 
 /**
  * A product PRD whose build of run `run` ended Ready: joined, or what it lacks. Bug #3404: while the merge gate lacks the Reviewer's
- * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join.
+ * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join. Bug #3427: a merge
+ * GitHub refused for the conflicts with the mission branch goes to the fleet (`conflictStep`), and a pass the fleet's merge moved the
+ * head past sends the Reviewer's round 2.
  */
 async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
-  const next = reviewNext(fact.prd, run, at.steps);
-  if (next.next === 'running') {
+  if (reviewNext(fact.prd, run, at.steps).next === 'running') {
     step.moving = true;
     return;
   }
   const joined = await joinOneProduct(at, fact);
   if ('lacks' in joined) {
-    if (joined.unreviewed !== true || !(await reviewerStep(at, fact, run, next, step))) step.waits.push(joined.lacks);
+    const { unreviewed, stale, conflict } = joined.waiting ?? {};
+    if (conflict !== undefined) await conflictStep(at, fact, conflict, joined.lacks, step);
+    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, stale === true), step)))) step.waits.push(joined.lacks);
     return;
   }
   step.events.push(joined.event);
@@ -1593,11 +1596,32 @@ async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step
 }
 
 /**
+ * A product PRD whose target pull request `target` GitHub refused to merge for its conflicts with the mission branch (bug #3427): no
+ * product decision, so the fleet takes it. Its build goes again, `/omni:ultra-yolo <key>-<n> --base-of …`, whose finish merges the
+ * mission branch into each target and resolves the conflict, then follows its CI; sent as a care job, outside `mandate.parallel` and
+ * its runs, its ready build standing, once per head of the mission branch in that repository. Already sent for this head, it waits,
+ * naming the fleet's job: a person is needed only once that job ended and it still conflicts.
+ */
+async function conflictStep(at: ProductSteps, fact: StoredProduct, target: TargetPull, lacks: string, step: ProductStep): Promise<void> {
+  const line = lineOf(fact.prd, 'build', 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const since = (await at.github.joins?.movedAt?.({ installation: at.installation, repo: target.repo, branch: at.branch })) ?? SINCE_EVER;
+  const job = await at.store.care({ mission: at.mission, line, since, toFleet: at.toFleet });
+  if (job === null) {
+    step.waits.push(cut(`${lacks}; the fleet sent ${line} to merge ${at.branch} into it: if it still conflicts once that job ended, resolve it by hand`));
+    return;
+  }
+  step.moving = true;
+  const pr = `${target.repo} #${String(target.pr)}`;
+  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pr} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}, which merges the branch in and resolves it.`) });
+}
+
+/**
  * A product PRD's Reviewer step (bug #3404): sent under its ready build's run, `/omni:review <key>-<n>` for a round and
  * `/omni:ultra-yolo-fix <key>-<n> --for-review --base-of …` for the fix between them; or what it waits on. False when only the
  * gate's words say what it waits on.
  */
-async function reviewerStep(at: ProductSteps, fact: StoredProduct, run: number, next: Exclude<ReviewNext, { next: 'running' }>, step: ProductStep): Promise<boolean> {
+async function reviewerStep(at: ProductSteps, fact: StoredProduct, run: number, next: ReviewNext, step: ProductStep): Promise<boolean> {
+  if (next.next === 'running') return false;
   if (next.next === 'waits') {
     if (next.why !== null) step.waits.push(next.why);
     return next.why !== null;
@@ -1658,15 +1682,18 @@ async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): 
   return { kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}).`) };
 }
 
+/** What a product PRD's join that did not happen read (bug #3404, #3427): whether the Reviewer's pass lacks, is stale, or a conflict refused it. */
+type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'conflict'>;
+
 /** A product PRD whose build ended Ready, at the merge gate of every repository's mission branch: its `prd-joined`, or what it lacks. */
-async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; unreviewed?: true }> {
+async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; waiting?: Waiting }> {
   const joins = at.github.joins;
   const lacks = (why: string): { lacks: string } => ({ lacks: cut(`PRD ${fact.prd} waits to join ${at.branch}: ${why}`) });
   if (joins?.targets === undefined) return lacks('the app has no GitHub access to its target pull requests here');
   const targets = await joins.targets({ installation: at.installation, repos: fact.targets, prd: fact.prd, branch: at.branch });
   const answered = at.answered.get(fact.prd) ?? new Set<string>();
   const joined = await joinProduct(joins, { installation: at.installation, targets, branch: at.branch, items: fact.items, answered });
-  if (!joined.joined) return { ...lacks(joined.lacks.join('; ')), ...(joined.unreviewed === true ? { unreviewed: true as const } : {}) };
+  if (!joined.joined) return { ...lacks(joined.lacks.join('; ')), waiting: joined };
   const named = joined.pulls.map(({ repo, pr }) => `${repo} #${String(pr)}`).join(', ');
   const link = joined.pulls[0]?.url ?? null;
   return { event: { kind: 'prd-joined', role: 'supervisor', prd: fact.prd, job: null, link, sentence: cut(`PRD ${fact.prd} joined ${at.branch}: ${named} squash-merged.`) } };

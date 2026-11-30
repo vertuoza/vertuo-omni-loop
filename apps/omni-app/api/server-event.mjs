@@ -22324,6 +22324,10 @@ function reviewLacks(reviews, head) {
   if (latest.verdict !== "pass") return [`the Reviewer asked for changes in round ${String(latest.round)}`];
   return latest.commit === head ? [] : ["the Reviewer passed an older commit, not its head"];
 }
+function passedOlder(reviews, head) {
+  const latest = latestVerdict(reviews);
+  return latest?.verdict === "pass" && latest.commit !== head;
+}
 var count2 = (n, what) => `${String(n)} ${what} item${n === 1 ? "" : "s"}`;
 function stillOpen(items, answered) {
   if (items.open === void 0 || answered.size === 0) return items.ranks;
@@ -22385,6 +22389,8 @@ var CheckRunsSchema2 = z89.looseObject({
 var StatusSchema = z89.looseObject({ statuses: z89.array(z89.looseObject({ context: z89.string(), state: z89.string(), description: z89.string().nullish() })) });
 var ReviewsSchema = z89.array(z89.looseObject({ body: z89.string().nullish(), commit_id: z89.string().nullish() }));
 var REFUSED2 = /* @__PURE__ */ new Set([405, 409, 422]);
+var CONFLICTS = /merge conflict/i;
+var CommitTimeSchema = z89.looseObject({ commit: z89.looseObject({ committer: z89.looseObject({ date: z89.string().nullish() }).nullish() }) });
 var DefaultBranchMergeError = class extends Error {
   constructor(branch) {
     super(`refusing to merge into ${branch}, the default branch: only a person merges there`);
@@ -22435,7 +22441,10 @@ async function joinProduct(joins, {
     judged4.push({ target: target2, pull, gate: judge3(pull, branch, answered) });
   }
   const lacks = judged4.flatMap(({ target: target2, gate: gate2 }) => gate2.decision === "waits" ? gate2.lacks.map((lack) => lackOf(target2, lack)) : []);
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...judged4.some(({ pull, gate: gate2 }) => gate2.decision === "waits" && reviewLacks(pull.reviews, pull.head).length > 0) ? { unreviewed: true } : {} };
+  const waiting2 = judged4.filter(({ gate: gate2 }) => gate2.decision === "waits");
+  const unreviewed = waiting2.some(({ pull }) => reviewLacks(pull.reviews, pull.head).length > 0);
+  const stale = waiting2.some(({ pull }) => passedOlder(pull.reviews, pull.head));
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...unreviewed ? { unreviewed: true } : {}, ...stale ? { stale: true } : {} };
   return mergeAll(joins, installation, judged4);
 }
 async function mergeAll(joins, installation, judged4) {
@@ -22443,7 +22452,7 @@ async function mergeAll(joins, installation, judged4) {
   for (const { target: target2, pull, gate: gate2 } of judged4) {
     const at4 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
     const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
-    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)] };
+    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)], ...merged.conflict === true ? { conflict: target2 } : {} };
     pulls.push({ ...target2, url: pull.url });
   }
   return { joined: true, pulls };
@@ -22524,9 +22533,16 @@ function missionJoins({ octokitFor }) {
         return { ok: true };
       } catch (error) {
         const status2 = statusOf(error);
-        if (typeof status2 === "number" && REFUSED2.has(status2)) return { ok: false, why: `GitHub refused the merge: ${String(messageOf3(error)).split("\n")[0] ?? ""}` };
+        const message = String(messageOf3(error)).split("\n")[0] ?? "";
+        if (typeof status2 === "number" && REFUSED2.has(status2)) return { ok: false, why: `GitHub refused the merge: ${message}`, ...CONFLICTS.test(message) ? { conflict: true } : {} };
         throw error;
       }
+    },
+    async movedAt({ installation, repo: slug, branch }) {
+      const [owner = "", repo = ""] = slug.split("/");
+      const octokit = await octokitFor(installation);
+      const ref = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${branch}` })).data).object.sha;
+      return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
     },
     async targets({ installation, repos, prd, branch }) {
       const octokit = await octokitFor(installation);
@@ -24350,20 +24366,24 @@ var HANDED_OFF = {
   "review:2 changes": "decide",
   "review:2 ready": "gate"
 };
-function reviewHandedOff(prd, step, end) {
+function reviewHandedOff(prd, step, end, stale) {
   const to = HANDED_OFF[`${step} ${end}`];
   if (to === void 0) return null;
+  if (to === "gate" && stale) {
+    if (step === "review:1") return { next: "send", step: "review:2", resume: 0 };
+    return { next: "waits", why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
+  }
   if (to === "gate") return { next: "waits", why: null };
   if (to === "decide") return { next: "waits", why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
   return { next: "send", step: to, resume: 0 };
 }
-function reviewNext(prd, run, steps) {
+function reviewNext(prd, run, steps, stale = false) {
   const latest = steps.filter((one) => one.prd === prd && one.run === run).reduce((last2, one) => last2 === null || stepRank(one.step) > stepRank(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2, null);
   if (latest === null) return { next: "send", step: "review:1", resume: 0 };
   const last = latest.attempts.at(-1);
   const end = last === void 0 ? null : endOf(last);
   if (end === null) return { next: "running" };
-  const handed = reviewHandedOff(prd, latest.step, end);
+  const handed = reviewHandedOff(prd, latest.step, end, stale);
   if (handed !== null) return handed;
   const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
   if (end !== "cancelled" && latest.resume + 1 < sends) return { next: "send", step: latest.step, resume: latest.resume + 1 };
@@ -26635,21 +26655,35 @@ async function askProduct(at4, prd, state, step) {
   }
 }
 async function joinStep(at4, fact, run, step) {
-  const next = reviewNext(fact.prd, run, at4.steps);
-  if (next.next === "running") {
+  if (reviewNext(fact.prd, run, at4.steps).next === "running") {
     step.moving = true;
     return;
   }
   const joined2 = await joinOneProduct(at4, fact);
   if ("lacks" in joined2) {
-    if (joined2.unreviewed !== true || !await reviewerStep(at4, fact, run, next, step)) step.waits.push(joined2.lacks);
+    const { unreviewed, stale, conflict } = joined2.waiting ?? {};
+    if (conflict !== void 0) await conflictStep(at4, fact, conflict, joined2.lacks, step);
+    else if (!(unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, stale === true), step))) step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
   at4.joined.add(fact.prd);
   step.moving = true;
 }
+async function conflictStep(at4, fact, target2, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+  const since = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
+  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  if (job === null) {
+    step.waits.push(cut3(`${lacks}; the fleet sent ${line3} to merge ${at4.branch} into it: if it still conflicts once that job ended, resolve it by hand`));
+    return;
+  }
+  step.moving = true;
+  const pr2 = `${target2.repo} #${String(target2.pr)}`;
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pr2} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which merges the branch in and resolves it.`) });
+}
 async function reviewerStep(at4, fact, run, next, step) {
+  if (next.next === "running") return false;
   if (next.next === "waits") {
     if (next.why !== null) step.waits.push(next.why);
     return next.why !== null;
@@ -26704,7 +26738,7 @@ async function joinOneProduct(at4, fact) {
   const targets = await joins.targets({ installation: at4.installation, repos: fact.targets, prd: fact.prd, branch: at4.branch });
   const answered = at4.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
   const joined2 = await joinProduct(joins, { installation: at4.installation, targets, branch: at4.branch, items: fact.items, answered });
-  if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), ...joined2.unreviewed === true ? { unreviewed: true } : {} };
+  if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), waiting: joined2 };
   const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
   return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at4.branch}: ${named} squash-merged.`) } };
