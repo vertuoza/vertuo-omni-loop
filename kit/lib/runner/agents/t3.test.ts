@@ -15,7 +15,7 @@ import type { Account } from '../accounts.ts';
 import { rawLogPath, runJobProcess } from '../job.ts';
 import { projectFolder } from '../tokens.ts';
 import type { AgentAccount, Run } from './agent.ts';
-import { t3Agent } from './t3.ts';
+import { lineAsWords, t3Agent } from './t3.ts';
 import type { T3Deps } from './t3.ts';
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures', 't3');
@@ -253,5 +253,13 @@ describe('the t3 adapter: a job runs through it', () => {
     const raw = readFileSync(rawLogPath(files.log), 'utf8').trim().split('\n');
     expect(agent.session({ cwd, lines: raw, exit: 0 })).toBe(THREAD);
     expect(agent.limit({ cwd, lines: raw, exit: 0 })).toBeNull();
+  });
+});
+
+describe('lineAsWords', () => {
+  it('gives a skill line as words, for an instance that reads skills by their names (PRD omni-loop-36)', () => {
+    expect(lineAsWords('/omni:ultra-wave omni-loop-36 --only acme/widgets --cap 2')).toBe('Use the omni-ultra-wave skill with these arguments: omni-loop-36 --only acme/widgets --cap 2');
+    expect(lineAsWords('/release')).toBe('Use the release skill.');
+    expect(lineAsWords('not a skill')).toBe('not a skill');
   });
 });
