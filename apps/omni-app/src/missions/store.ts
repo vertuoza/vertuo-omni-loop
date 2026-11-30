@@ -729,6 +729,13 @@ function scopeOf(scope: z.infer<typeof MissionRowSchema>['scope']): { numbers: M
 export function missionStore(connection: Connection): MissionStore {
   const db = serviceDb(connection);
 
+  /**
+   * The mission's own runner jobs, never a lead's child job (PRD omni-loop-36 s8): a lead (`/omni:ultra-yolo`) sends one child per
+   * target repository per wave (`runner_jobs.parent_job_id`), and a child's ending is its lead's to read. The mission counts only the
+   * lead's: a child never reads as a PRD's attempt, failure, resume or repair.
+   */
+  const missionJobs = (columns: string, mission: string) => db.from('runner_jobs').select(columns).eq('mission_id', mission).is('parent_job_id', null);
+
   /** Each roadmap of the scope, by its number, with its rows, in the order the scope names the roadmaps. */
   async function roadmapsOf(mission: MissionRecord): Promise<{ number: IssueNumber; rows: z.infer<typeof RoadmapPrdRowSchema>[] }[]> {
     if (mission.scope.roadmaps.length === 0) return [];
@@ -748,7 +755,7 @@ export function missionStore(connection: Connection): MissionStore {
 
   /** The mission's jobs whose key is like `like`, each with the resumes that carry it on, its line read with it. */
   async function keyedJobs(id: string, like: string): Promise<{ row: z.infer<typeof AskRowSchema>; attempts: Attempt[] }[]> {
-    const jobs = rowsOf(AskRowSchema, await db.from('runner_jobs').select(ASK).eq('mission_id', id).like('mission_key', like).order('queued_at'));
+    const jobs = rowsOf(AskRowSchema, await missionJobs(ASK, id).like('mission_key', like).order('queued_at'));
     const chains = jobs.length === 0 ? new Map<string, JobRow[]>() : await chainsOf(jobs);
     return jobs.map((row) => ({ row, attempts: (chains.get(row.id) ?? [row]).map(attemptOf) }));
   }
@@ -1127,7 +1134,7 @@ export function missionStore(connection: Connection): MissionStore {
     },
 
     async runs(id) {
-      const jobs = rowsOf(JobRowSchema, await db.from('runner_jobs').select(JOB).eq('mission_id', id).order('queued_at'));
+      const jobs = rowsOf(JobRowSchema, await missionJobs(JOB, id).order('queued_at'));
       const chains = await chainsOf(jobs);
       const runs = jobs.flatMap((job): (Run & Resumed)[] => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
@@ -1179,12 +1186,12 @@ export function missionStore(connection: Connection): MissionStore {
 
     async care({ mission, line, since, toFleet }) {
       // The mission's runs happen one at a time (its lane): a read, then the insert, sends one.
-      const sent = rowsOf(CareRowSchema, await db.from('runner_jobs').select(CARE).eq('mission_id', mission.id).eq('line', line).gte('queued_at', since).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq('line', line).gte('queued_at', since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line, key: null });
     },
 
     async committees(id) {
-      const jobs = rowsOf(JobRowSchema, await db.from('runner_jobs').select(JOB).eq('mission_id', id).like('mission_key', `mission:${id}:prd:%:approve:%`).order('queued_at'));
+      const jobs = rowsOf(JobRowSchema, await missionJobs(JOB, id).like('mission_key', `mission:${id}:prd:%:approve:%`).order('queued_at'));
       if (jobs.length === 0) return [];
       // An approval's decisions only: an item's (PRD omni-loop-21) are read by `decisions`.
       const decided = rowsOf(DecisionRowSchema, await db.from('mission_decisions').select(DECISION).eq('mission_id', id).eq('kind', 'approve'));
@@ -1217,7 +1224,7 @@ export function missionStore(connection: Connection): MissionStore {
     approve: ({ mission, prd, round, toFleet, author = null, resume = 0 }) => queue({ mission, toFleet, line: approveLine(prd, author), key: resumeKey(committeeKey(mission.id, prd, round), resume) }),
 
     async pmJobs(id) {
-      const jobs = rowsOf(AskRowSchema, await db.from('runner_jobs').select(ASK).eq('mission_id', id).like('mission_key', `mission:${id}:pm:%`).order('queued_at'));
+      const jobs = rowsOf(AskRowSchema, await missionJobs(ASK, id).like('mission_key', `mission:${id}:pm:%`).order('queued_at'));
       return jobs.flatMap((job): (PmJob & Resumed)[] => {
         const step = job.mission_key === null ? null : resumeOfKey(job.mission_key);
         const round = step === null ? null : pmRoundOfKey(step.key);
@@ -1228,7 +1235,7 @@ export function missionStore(connection: Connection): MissionStore {
     pm: ({ mission, round, line, toFleet, resume = 0 }) => queue({ mission, toFleet, line, key: resumeKey(pmKey(mission.id, round), resume) }),
 
     async asks(id) {
-      const rows = rowsOf(AskRowSchema, await db.from('runner_jobs').select(ASK).eq('mission_id', id).is('mission_key', null).like('line', '/omni:committee % --item %').order('queued_at'));
+      const rows = rowsOf(AskRowSchema, await missionJobs(ASK, id).is('mission_key', null).like('line', '/omni:committee % --item %').order('queued_at'));
       return rows.flatMap((row) => {
         const named = itemOfLine(row.line);
         return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
@@ -1237,7 +1244,7 @@ export function missionStore(connection: Connection): MissionStore {
 
     async ask({ mission, prd, item, toFleet }) {
       // The mission's runs happen one at a time (its lane): a read, then the insert, sends one per item, whatever its bound.
-      const sent = rowsOf(CareRowSchema, await db.from('runner_jobs').select(CARE).eq('mission_id', mission.id).is('mission_key', null).like('line', `${askPrefix(prd, item)}%`).limit(1));
+      const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).is('mission_key', null).like('line', `${askPrefix(prd, item)}%`).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: askLine(prd, item, mission.hardToRevert ?? DEFAULT_BOUND), key: null });
     },
 

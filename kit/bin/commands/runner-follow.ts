@@ -1,10 +1,13 @@
-// `omni runner send '<line>' [--to <runner|fleet>]` and `omni runner follow <n>` (PRD 2251): the
-// terminal's side of Send to terminal, with its own sign-in.
+// `omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>]` and `omni runner follow <n>` (PRD 2251):
+// the terminal's side of Send to terminal, with its own sign-in.
 //
 // `send` queues a line for this repository's workspace and prints the job's id, then, when the line names a PRD,
 // `follow it: omni runner follow <n>`: the line that follows that job (#2592). A line no runner runs is
 // refused before any call (`../../lib/runner/line.ts`). `--to` names a runner or a fleet of the workspace
-// (the runner first); without it the job goes to any runner.
+// (the runner first); without it the job goes to any runner. `--parent` names the lead job a child job belongs to (PRD omni-loop-36
+// s4): a lead job sends one child per target repository per wave, and the app queues it under a lead of the same workspace that has
+// neither ended nor been asked to stop. `--repo` queues it for another repository of the workspace than this checkout's: a child
+// runs on its target repository, never the plan repository it was sent from.
 //
 // `follow` finds the newest job of PRD n in this repository (waiting for one while there is none), then
 // reads the job and its new lines every 5 seconds and prints its milestones (`../../lib/runner/follow.ts`)
@@ -32,7 +35,7 @@ import { parseArgs, prdArg, println, usageError } from '../args.ts';
 import type { FreeIo, Out } from '../io.ts';
 import { board } from './board.ts';
 
-const SEND_USAGE = "usage: omni runner send '<line>' [--to <runner|fleet>]";
+const SEND_USAGE = "usage: omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>]";
 const FOLLOW_USAGE = 'usage: omni runner follow <n>';
 
 /** How often a follow reads the job and its lines. */
@@ -106,16 +109,32 @@ async function targetOf(to: string | undefined, repo: string, reads: KitReads): 
   return `omni runner: no runner or fleet named "${to}" in this workspace.`;
 }
 
-/** `omni runner send '<line>' [--to <runner|fleet>]`. */
-export async function send(args: string[], io: Io): Promise<number> {
-  const { positional, flags } = parseArgs('runner', args, { values: ['to'] });
+/** A repository as `--repo` takes it: `<owner>/<name>`. */
+const REPO = /^[\w.-]+\/[\w.-]+$/;
+
+/** What `send` reads of its arguments; a usage error otherwise. */
+function sendArgs(args: string[]): { line: string; to: string | undefined; parent: string | undefined; repo: string | undefined } {
+  const { positional, flags } = parseArgs('runner', args, { values: ['to', 'parent', 'repo'] });
   const [line] = positional;
-  if (positional.length !== 1 || line === undefined || flags.to === '') throw usageError(SEND_USAGE);
+  if (positional.length !== 1 || line === undefined || flags.to === '' || flags.parent === '') throw usageError(SEND_USAGE);
+  if (flags.repo !== undefined && !REPO.test(flags.repo)) throw usageError(`omni runner: --repo takes one repository, as <owner>/<name>. ${SEND_USAGE}`);
+  return { line, to: flags.to, parent: flags.parent, repo: flags.repo };
+}
+
+/** Why no runner runs `line`, checked before any call; null when one may. */
+function lineRefusal(line: string): string | null {
   // A repository's own skill (PRD 2313) is the app's to allow: the shape and the fixed list are checked here, the name left to it.
   const own = /^\/([a-z][a-z0-9-]*)(?: |$)/.exec(line)?.[1];
   const checked = checkRunnerLine(line, own === undefined ? [] : [own]);
+  if (!checked.ok) return checked.reason;
   // A line sent from a terminal belongs to no mission: the PM's writing skills are a mission's at `alone` alone (PRD 2896).
-  const why = checked.ok ? (checked.kind === 'omni' ? missionRefusal(checked.skill, null) : null) : checked.reason;
+  return checked.kind === 'omni' ? missionRefusal(checked.skill, null) : null;
+}
+
+/** `omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>]`. */
+export async function send(args: string[], io: Io): Promise<number> {
+  const { line, to, parent, repo: named } = sendArgs(args);
+  const why = lineRefusal(line);
   if (why !== null) {
     println(io.stderr, `omni runner: ${why}`);
     return 1;
@@ -123,12 +142,13 @@ export async function send(args: string[], io: Io): Promise<number> {
   const at = signedInAt(io);
   if (at === 1) return 1;
   try {
-    const target = await targetOf(flags.to, at.repo, at.api);
+    const repo = named ?? at.repo;
+    const target = await targetOf(to, repo, at.api);
     if (typeof target === 'string') {
       println(io.stderr, target);
       return 1;
     }
-    const job = await at.api.send({ line, repo: at.repo, target });
+    const job = await at.api.send({ line, repo, target, ...(parent === undefined ? {} : { parent }) });
     println(io.stdout, job.id);
     const prd = prdOfRunnerLine(line);
     if (prd !== null) println(io.stdout, `follow it: omni runner follow ${String(prd)}`);

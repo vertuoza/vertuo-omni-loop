@@ -384,6 +384,14 @@ describe('POST /api/runners/jobs/<id>/cancel', () => {
     expect(await read(await cancelJob(job.id, world({ jobs: [job], viewer: MO }).deps))).toMatchObject({ status: 200, body: { job: { status: 'cancelled' } } });
     expect((await cancelJob('nope', world({ viewer: MO }).deps)).status).toBe(404);
   });
+
+  it('cancels a job for its sender with the kit\'s sign-in, judging the header alone, and no one outside its workspace (PRD omni-loop-36 s7)', async () => {
+    const job = jobRow({ sent_by: MO });
+    const cancel = (token: string | null) => post(`/jobs/${job.id}/cancel`, token, {});
+    expect(await read(await cancelJob(job.id, world({ jobs: [job], viewer: MO }).deps, cancel('eve-token')))).toMatchObject({ status: 404 });
+    expect(await read(await cancelJob(job.id, world({ jobs: [job], viewer: null }).deps, cancel('mo-token')))).toMatchObject({ status: 200, body: { job: { status: 'cancelled' } } });
+    expect((await cancelJob(job.id, world({ jobs: [job], viewer: MO }).deps, cancel('bad-token'))).status).toBe(401);
+  });
 });
 
 describe('PATCH /api/runners/<id>', () => {

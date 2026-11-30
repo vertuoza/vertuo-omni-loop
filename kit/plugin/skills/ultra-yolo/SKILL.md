@@ -1,6 +1,6 @@
 ---
 name: ultra-yolo
-description: Build a multi-repository PRD from its plan repository with nothing asked along the way — plan it first when it has no plan yet, as /omni:mega-brainstorm plans one, graded by omni plan check, then record each target that moved since the plan was read, clone every target and open its draft target feature PR, run /omni:ultra-wave until every slice is merged into its target's feature branch or nothing more can move, finish each target to ready with green CI, then run one outbox gate in the plan repository. Green gate — omni ship, commit, push, and the plan PR is marked ready last. Red gate — the plan PR stays draft with the questions posted, then, with answers.enabled on, it offers to take the answers here and carry on into /omni:ultra-yolo-fix. With a product PRD's id (<key>-<n>) it runs instead from any kitted checkout of a repository the product holds — waits on its approval, takes the plan through omni dossier get, opens one Part of <key>-<n> target PR per target, relays every item to the server, parks on held, refuses on drifted, and marks the target PRs ready once omni status <key>-<n> is green, with no plan PR. With --base-of <owner/repo>=<branch>,…, which a mission sends, each named target's feature PR opens into that branch instead of its default branch, and its finish and its gate read it there. Never merges into any repository's default branch. Triggers on "ultra-yolo this PRD", "build it across the repositories", "/omni:ultra-yolo".
+description: Build a multi-repository PRD from its plan repository with nothing asked along the way — plan it first when it has no plan yet, as /omni:mega-brainstorm plans one, graded by omni plan check, then record each target that moved since the plan was read, clone every target and open its draft target feature PR, run /omni:ultra-wave until every slice is merged into its target's feature branch or nothing more can move, finish each target to ready with green CI, then run one outbox gate in the plan repository. Green gate — omni ship, commit, push, and the plan PR is marked ready last. Red gate — the plan PR stays draft with the questions posted, then, with answers.enabled on, it offers to take the answers here and carry on into /omni:ultra-yolo-fix. With a product PRD's id (<key>-<n>) it runs instead from any kitted checkout of a repository the product holds — waits on its approval, takes the plan through omni dossier get, opens one Part of <key>-<n> target PR per target, relays every item to the server, parks on held, refuses on drifted, and marks the target PRs ready once omni status <key>-<n> is green, with no plan PR. With sub-sessions on (omni session flag, read once), it is the lead and builds each wave through one sub-session per repository, opened inside that repository's checkout, then relays, adopts and ticks; off, it runs as before. With --base-of <owner/repo>=<branch>,…, which a mission sends, each named target's feature PR opens into that branch instead of its default branch, and its finish and its gate read it there. Never merges into any repository's default branch. Triggers on "ultra-yolo this PRD", "build it across the repositories", "/omni:ultra-yolo".
 ---
 
 # Ultra-yolo: every repository, every wave, one gate
@@ -101,6 +101,14 @@ branch is the mission's to cut, never this skill's.
    1, which runs this check again once the plan is written.
 3. The briefing (`node .omni-loop/bin/omni.mjs session start`), then
    `node .omni-loop/bin/omni.mjs kb status` once, as `/omni:yolo` step 0 runs them. A sync status other than 🟢 in the output's `sync` block is said to the person in one line, with its fix, and the run carries on.
+4. **Sub-sessions, read once** (PRD omni-loop-36). Run
+   `node .omni-loop/bin/omni.mjs session flag` (for a product PRD,
+   `node .omni-loop/bin/omni.mjs session flag --product <key>`), print its line as is, and keep what it
+   said for the whole run, never reading it again. `sub-sessions: on (…)`: the run is the **lead**,
+   and step 3 builds each wave through sub-sessions; run `node .omni-loop/bin/omni.mjs session opener`
+   once and print its line (`opener: <t3|warp|tmux|headless|runner> (…)`), where every sub-session
+   of the run opens. Anything else, `sub-sessions: off (…)` or `sub-sessions: off · <why>` (a page it
+   could not read), and the run is as written, with no sub-session anywhere.
 
 ## From a product (`<key>-<n>`)
 
@@ -184,7 +192,8 @@ Under `--base-of`, a named target's opens with `--base <target base>` in place o
 `--base <target default branch>` (**Input**), and step 2 item 4 retargets one already open.
 
 **Step 3, the waves,** run `/omni:ultra-wave <key>-<n>` (its **From a product**), the approval read
-again before each.
+again before each. With sub-sessions on, each wave goes through step 3's **With sub-sessions on**,
+its relay and adoption on the server as **From a product** relays and adopts.
 
 **Step 4, finish each target,** runs items 1 to 4 as written, keeping the `Part of <key>-<n>` line
 first. Item 5 waits for the gate: no target feature PR of a product PRD is marked ready before
@@ -422,6 +431,48 @@ on when given, and the same stop table. A slice `unreadable` on the board (its r
 be read) holds like a `blocked` one, naming its repository. Refresh the plan checkout, as `/omni:yolo` step 1 items 1–2, and fetch
 each clone before every board read.
 
+**With sub-sessions on** (step 0 item 4), each wave is built through one **sub-session** per target
+repository with slices in it: a session of its own, opened inside that repository's checkout, that
+runs `/omni:ultra-wave <n> --only <owner/repo> --cap <k>` (its **One repository's part**) and starts
+that repository's slice agents itself. The lead keeps everything else. For each wave:
+
+1. **The wave** is the lowest wave still open on the board (`omni board <n> --json`, or, for a product
+   PRD, graded as `/omni:ultra-wave`'s **From a product** step 1 grades it).
+2. **Open and follow.** From the plan repository's root (for a product PRD, this checkout), run
+   `node .omni-loop/bin/omni.mjs session wave <n> --wave <w>`, adding `--plan <file>` for a product
+   PRD (the path `omni dossier get <key>-<n> plan` printed). It opens one sub-session per repository
+   with slices in the wave, all at once, each inside that repository's checkout and refused anywhere
+   else (`<repo>: not opened: <folder> is not inside <repo>'s checkout`), splits
+   `limits.parallelSteps` across them as their caps (one repository past the cap waits for a free
+   one), follows each through its transcript and its result file, and prints one line per event:
+   `wave <w> · <repo>: sub-session opened in <opener>`, `<repo>: s3 merged, s4 left open (gate)`,
+   `<repo>: taken over by <login>`, `<repo>: done`, `<repo>: failed · <why>`. Print each line as it
+   comes. It ends on `wave result: <file>`. Run it in the foreground; when the shell moves it to the
+   background past its time limit, read its output in this turn until it prints that line.
+3. **Taken over.** A message in a sub-session the lead did not send marks it `taken over by <login>`:
+   a person is working in it. It then has no time limit, and nothing is merged or relayed for it
+   until it writes its result. Never type into it, and never close a thread, tab or window a
+   sub-session opened: the person may be reading it.
+4. **Failed.** A sub-session that ends with no result file, or whose transcript stays silent past
+   `limits.claimStaleMinutes`, fails: its slices count as failed slices, as `/omni:ultra-wave`'s
+   do, their claims go stale and the next wave retries them, up to `limits.attempts`.
+5. **Built here instead.** A repository the command could not open (`<repo>: not opened: …`), and
+   every repository of a wave that exits 1 (`no <kind> opener in this kit yet`), is built in this same
+   wave by the lead as written above, `/omni:ultra-wave <n>` with that repository's slices only.
+6. **Relay, adopt and tick,** once every sub-session of the wave has written its result: the file the
+   command printed holds the wave's one result, each slice `merged`, `open` with its reason or
+   `failed` with why, beside its `out` folder. As `/omni:ultra-wave` step 4 item 6 onward: relay each
+   merged slice's `out` (`omni item relay <out> --prd <n>`), then its step 5 (adopt the medium items,
+   commit once, the plan repository's check, each touched target's check, tick both feature PRs),
+   then its step 6's report, its rows read from that result. A slice left open keeps its sub-PR and
+   its `out`, named in the report, as one not merged there.
+7. **Only into a target's feature branch.** A sub-session merges a sub-PR only into its target's
+   feature branch (N-PRODUCT-15). Before ticking, read each merged slice's sub-PR
+   (`gh pr view <n> --repo <slug> --json baseRefName --jq .baseRefName`): one whose base is not that
+   feature branch is never ticked, and the run is **stuck** on it, naming the pull request.
+
+Then the next wave, as written. The stop table and every step after this one run as written.
+
 ## 4. Finish each target
 
 For each target with a slice merged into its feature branch, in a detached worktree of its clone at
@@ -576,3 +627,6 @@ plan PR keeps its one line and prints no hand-off.
   or before every target PR is ready with green CI.
 - **Never ask along the way.** One outbox, in the plan repository; the one question is step 5's last
   part, as in `/omni:yolo`.
+- **With sub-sessions on, the lead keeps the relay, the adoption and the ticks,** and a sub-session
+  merges only into its target's feature branch. The lead closes nothing a sub-session opened, and
+  merges and relays nothing for one taken over until its result is written.

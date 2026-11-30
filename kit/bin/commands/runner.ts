@@ -5,7 +5,7 @@
 //               [--max-memory 85] [--min-disk 10] [--max-load 1.5]
 //   omni runner sender
 //   omni runner github-token [--git get]
-//   omni runner send '<line>' [--to <runner|fleet>]
+//   omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>]
 //   omni runner follow <n>
 //   omni runner job --line <file> --log <file> --exit <file> [--account <id>]
 //   omni runner ask --file <file> --issue <n> --lead <file>
@@ -64,7 +64,8 @@
 // (`../../lib/runner/github-refresh.ts`).
 //
 // `send` queues a line for this repository's workspace and `follow` prints a PRD's job milestones
-// until it ends (PRD 2251, `./runner-follow.ts`); both use the terminal's own sign-in.
+// until it ends (PRD 2251, `./runner-follow.ts`); both use the terminal's own sign-in. `send --parent <job> --repo <owner/repo>`
+// queues a lead's child job on its target repository (PRD omni-loop-36 s4).
 //
 // `ask` and `answers` run inside a job's session too (PRD 2255): `/omni:bug-fix` and `/omni:mega-bug-fix`, at
 // their stop for a decision, ask the person on the job. `ask` reads `OMNI_JOB`, checks `--file` (`omni ask`'s
@@ -128,7 +129,7 @@ import type { Exec, FreeCommand, FreeIo, Out } from '../io.ts';
 import { boardCount, followCommand, interrupts, send } from './runner-follow.ts';
 import type { FollowOptions } from './runner-follow.ts';
 
-const USAGE = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner log <job> | omni runner t3-signin";
+const USAGE = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner log <job> | omni runner t3-signin";
 const T3_RUN_USAGE = 'usage: omni runner t3-run --instance <id> --model <model> [--thread <id>]';
 const ASK_USAGE = 'usage: omni runner ask --file <file> --issue <n> --lead <file>';
 const ANSWERS_USAGE = 'usage: omni runner answers <job>';

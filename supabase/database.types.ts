@@ -4450,6 +4450,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         Insert: {
@@ -4469,6 +4470,7 @@ export type Database = {
           plan_repository?: string | null
           prd_count?: number
           roadmap_seq?: number
+          sub_sessions?: string
           workspace_id: string
         }
         Update: {
@@ -4488,6 +4490,7 @@ export type Database = {
           plan_repository?: string | null
           prd_count?: number
           roadmap_seq?: number
+          sub_sessions?: string
           workspace_id?: string
         }
         Relationships: [
@@ -5481,6 +5484,7 @@ export type Database = {
           mission_key: string | null
           notify_url: string | null
           outcome: string | null
+          parent_job_id: string | null
           parts: Json | null
           pr_url: string | null
           prs: Json
@@ -5525,6 +5529,7 @@ export type Database = {
           mission_key?: string | null
           notify_url?: string | null
           outcome?: string | null
+          parent_job_id?: string | null
           parts?: Json | null
           pr_url?: string | null
           prs?: Json
@@ -5569,6 +5574,7 @@ export type Database = {
           mission_key?: string | null
           notify_url?: string | null
           outcome?: string | null
+          parent_job_id?: string | null
           parts?: Json | null
           pr_url?: string | null
           prs?: Json
@@ -5614,6 +5620,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "missions"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "runner_jobs_parent_same_workspace"
+            columns: ["parent_job_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "runner_jobs"
+            referencedColumns: ["id", "workspace_id"]
           },
           {
             foreignKeyName: "runner_jobs_resumes_fkey"
@@ -6639,6 +6652,7 @@ export type Database = {
           plan_repo: string | null
           settings_repository: string | null
           slug: string
+          sub_sessions: string
           theme: Json
         }
         Insert: {
@@ -6652,6 +6666,7 @@ export type Database = {
           plan_repo?: string | null
           settings_repository?: string | null
           slug: string
+          sub_sessions?: string
           theme?: Json
         }
         Update: {
@@ -6665,6 +6680,7 @@ export type Database = {
           plan_repo?: string | null
           settings_repository?: string | null
           slug?: string
+          sub_sessions?: string
           theme?: Json
         }
         Relationships: []
@@ -7481,6 +7497,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -8739,6 +8756,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -8776,6 +8794,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9089,6 +9108,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9209,6 +9229,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9417,6 +9438,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9461,6 +9483,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9489,6 +9512,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9517,6 +9541,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9546,6 +9571,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9604,6 +9630,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -9642,6 +9669,10 @@ export type Database = {
       product_restore: { Args: { p_product: string }; Returns: Json }
       product_set_key: {
         Args: { p_key: string; p_product: string }
+        Returns: Json
+      }
+      product_sub_sessions: {
+        Args: { p_product?: string; p_repo: string }
         Returns: Json
       }
       proof_criteria_valid: { Args: { c: Json }; Returns: boolean }
@@ -9951,6 +9982,7 @@ export type Database = {
           mission_key: string | null
           notify_url: string | null
           outcome: string | null
+          parent_job_id: string | null
           parts: Json | null
           pr_url: string | null
           prs: Json
@@ -10010,6 +10042,7 @@ export type Database = {
           mission_key: string | null
           notify_url: string | null
           outcome: string | null
+          parent_job_id: string | null
           parts: Json | null
           pr_url: string | null
           prs: Json
@@ -10362,6 +10395,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -10390,6 +10424,7 @@ export type Database = {
           plan_repository: string | null
           prd_count: number
           roadmap_seq: number
+          sub_sessions: string
           workspace_id: string
         }
         SetofOptions: {
@@ -10398,6 +10433,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_product_sub_sessions: {
+        Args: { p_product: string; p_value: string }
+        Returns: string
       }
       set_repository_fix_when_answered: {
         Args: { p_full_name: string; p_on: boolean; p_workspace: string }
@@ -10513,6 +10552,7 @@ export type Database = {
           plan_repo: string | null
           settings_repository: string | null
           slug: string
+          sub_sessions: string
           theme: Json
         }
         SetofOptions: {
@@ -10522,7 +10562,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_workspace_sub_sessions: {
+        Args: { p_value: string; p_workspace: string }
+        Returns: string
+      }
       spec_says_server: { Args: { p_content: string }; Returns: boolean }
+      sub_sessions_owner_only: {
+        Args: { p_workspace: string }
+        Returns: undefined
+      }
       submit_score: {
         Args: { game: string; score: number; workspace: string }
         Returns: number

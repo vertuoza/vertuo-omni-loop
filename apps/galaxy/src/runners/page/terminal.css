@@ -33,3 +33,12 @@
 @media (max-width: 720px) {
   .terminal { width: 100%; border-left: 0; }
 }
+
+/* A lead job's sub-sessions, and a child's lead (PRD omni-loop-36 s10): a card under the header, one row per child job. */
+.terminal-children, .terminal-lead { margin: 0; padding: 10px 14px; background: var(--ask-surface); border-bottom: 1px solid var(--ask-line); font-size: 14px; }
+.terminal-children h3 { margin: 0 0 4px; font-size: 14px; }
+.terminal-children ul { margin: 0; padding: 0; list-style: none; }
+.terminal-children li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--ask-line); min-width: 0; }
+.terminal-children li:first-child { border-top: 0; }
+.terminal-child-name, .terminal-lead > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-lead { display: flex; align-items: center; gap: 12px; color: var(--ask-muted); }

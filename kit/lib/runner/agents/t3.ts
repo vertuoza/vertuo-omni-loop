@@ -87,8 +87,8 @@ function eventsOf(run: Run): object[] {
 /** The run's last line of T3's of type `type`. */
 const lastOf = (events: readonly object[], type: string): object | undefined => events.filter((event) => field(event, 'type') === type).at(-1);
 
-/** The job's line as words, for an agent that reads skills by their names. */
-function lineAsWords(line: string): string {
+/** A skill's line as words, for an agent that reads skills by their names: a job's, or a sub-session's (PRD omni-loop-36). */
+export function lineAsWords(line: string): string {
   const parsed = LINE.exec(line);
   if (parsed === null) return line;
   const skill = `${parsed[1] === undefined ? '' : 'omni-'}${parsed[2] ?? ''}`;

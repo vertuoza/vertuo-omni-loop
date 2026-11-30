@@ -33,7 +33,7 @@ import { IssueNumberSchema, PrdNumberSchema, type PrdNumber } from 'omni-loop/ki
 import { BUG_FIX_OUTCOMES, PRS_MAX, type BugFixOutcome } from 'omni-loop/kit/lib/runner/log.ts';
 import { CheckpointManifestSchema } from 'omni-loop/kit/lib/runner/checkpoint.manifest.ts';
 import { ResumeClaimSchema } from 'omni-loop/kit/lib/runner/resume.claim.ts';
-import { checkRunnerLine } from 'omni-loop/kit/lib/runner/line.ts';
+import { checkRunnerLine, subSessionFault } from 'omni-loop/kit/lib/runner/line.ts';
 
 /** The skills a runner may run: the ones the app copies that need no person typing and end on their own. The ultra skills (PRD 2873)
  * are sent from a product's plan repository only, which the service checks once it knows the repository. `review` is the Reviewer's
@@ -114,10 +114,19 @@ function verdict(line: string, allows: Allows): LineCheck {
   return ownVerdict(own[1] ?? '', own[2] ?? '', allows);
 }
 
+/** A sub-session's two flags refused (PRD omni-loop-36 s3), on the kit's own verdict (`subSessionFault`), in the app's words. */
+const SUB_SESSION_REFUSALS = {
+  elsewhere: '--only and --cap run on /omni:ultra-wave only.',
+  only: '--only takes one repository, as <owner>/<name>.',
+  cap: '--cap takes one positive whole number.',
+} as const;
+
 function fixedVerdict(name: string, args: string): FixedLine | Refused {
   const skill = RUNNER_SKILLS.find((listed) => listed === name);
   if (!skill) return { ok: false, reason: `/omni:${name} is not a skill a runner runs: only ${RUNNER_SKILLS.join(', ')}.` };
   if (!ARGS.test(args)) return { ok: false, reason: BAD_ARGS };
+  const fault = subSessionFault(skill, args);
+  if (fault) return { ok: false, reason: SUB_SESSION_REFUSALS[fault] };
   return { ok: true, kind: 'omni', skill, args };
 }
 
@@ -449,7 +458,6 @@ export const TargetSchema = z.discriminatedUnion('kind', [
 export type Target = z.infer<typeof TargetSchema>;
 
 export const SendRequestSchema = z.object({ line: z.string().max(400), repo: RepoSchema, target: TargetSchema }).strict();
-export type SendRequest = z.infer<typeof SendRequestSchema>;
 
 /** A runner's fleet, set or cleared by a workspace owner. */
 export const FleetRequestSchema = z.object({ fleet: FleetSchema.nullable() }).strict();
@@ -494,6 +502,8 @@ const JobSchema = z.object({
   slicesTotal: z.number().int().nullable().optional(),
   /** The job it continues (PRD 2270): a `/omni:yolo-fix` queued once that job's answers were in; null for any other. */
   continues: IdSchema.nullable().optional(),
+  /** The lead job that sent it as a child, one per target repository per wave (PRD omni-loop-36); null for any other job. */
+  parent: IdSchema.nullable().optional(),
   /** The mission that sent it (PRD 3233); null for a job of no mission. */
   missionId: IdSchema.nullable().optional(),
   /** Its part in that mission, worked out from the mission's key (PRD 3233); null for a job of no mission. */

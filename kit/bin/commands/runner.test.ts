@@ -1996,6 +1996,29 @@ describe('omni runner send', () => {
     expect(unknown.calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
+  it('queues a lead\'s child job on its target repository with --parent and --repo (PRD omni-loop-36 s4)', async () => {
+    const page = fakePage();
+    const line = '/omni:ultra-wave omni-loop-36 --only acme/api --cap 2';
+    const run = await terminal(fixture(), page, ['send', line, '--parent', 'lead-1', '--repo', 'acme/api']);
+    expect(run.code).toBe(0);
+    expect(run.stdout.split('\n')[0]).toBe('job-9');
+    expect(page.calls).toEqual([{ method: 'POST', path: '/api/runners/jobs', body: { line, repo: 'acme/api', target: { kind: 'any' }, parent: 'lead-1' } }]);
+    const here = fakePage();
+    await terminal(fixture(), here, ['send', '/omni:yolo 2251', '--parent', 'lead-1']);
+    expect(here.calls.at(-1)?.body).toEqual({ line: '/omni:yolo 2251', repo: 'acme/widgets', target: { kind: 'any' }, parent: 'lead-1' });
+  });
+
+  it('prints the page\'s refusal of a lead that ended, and refuses a malformed --repo before any call', async () => {
+    const ended = await terminal(fixture(), fakePage({ sendStatus: 409 }), ['send', '/omni:yolo 2251', '--parent', 'lead-1']);
+    expect(ended.code).toBe(1);
+    expect(ended.stderr).toMatch(/^omni runner: /);
+    const page = fakePage();
+    const malformed = await terminal(fixture(), page, ['send', '/omni:yolo 2251', '--repo', 'not a repo']);
+    expect(malformed.code).toBe(2);
+    expect(malformed.stderr).toContain('--repo takes one repository, as <owner>/<name>');
+    expect(page.calls).toEqual([]);
+  });
+
   it('prints the page\'s refusal, and holds when signed out', async () => {
     const refused = await terminal(fixture(), fakePage({ sendStatus: 403 }), ['send', '/omni:yolo 2251']);
     expect(refused).toMatchObject({ code: 1, stderr: 'omni runner: Not in this workspace.\n' });
