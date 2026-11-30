@@ -24,14 +24,16 @@
 // never from the process (`openerEnvOf`).
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { runnerJobOf } from '../env/read.ts';
 import type { EnvSource } from '../env/read.ts';
+import { SliceIdSchema } from '../ids.ts';
 import type { PrdNumber, ProductPrdId, SliceId } from '../ids.ts';
+import type { Slice } from '../types.ts';
 import { messageOf } from '../narrow.ts';
 import { splitCap } from './cap.ts';
 import { folderRefusal, takenOverBy } from './opener.ts';
-import type { Opener, OpenerEnv, SubSessionHandle } from './opener.ts';
+import type { Opener, OpenerEnv, SubSessionHandle, TranscriptLine } from './opener.ts';
 import { failedResult, mergeResults, readResult, resultPath } from './result.ts';
 import type { SubSessionResult, WaveResult } from './result.ts';
 
@@ -90,6 +92,37 @@ export function openerEnvOf(source: EnvSource): OpenerEnv {
     return text === '' ? null : text;
   };
   return { job: runnerJobOf(source)?.job ?? null, t3Thread: null, termProgram: value('TERM_PROGRAM'), tmux: value('TMUX') };
+}
+
+/** The kit a target installs, from its checkout's root. */
+const TARGET_KIT = join('.omni-loop', 'bin', 'omni.mjs');
+
+/** Where the lead finds each target: the plan repository's root and worktrees folder, its own kit, and whether a checkout has a kit. */
+export type WaveWhere = { root: string; worktrees: string; leadKit: string; hasKit: (file: string) => boolean };
+
+/**
+ * The repositories of wave `wave` of a plan, in the plan's order, each with its slices of that wave:
+ * its checkout is `<worktrees>/targets/<name>@<prd>` of the plan repository, the clone
+ * `/omni:ultra-yolo` set up on the target's feature branch, and the sub-session starts there. It runs
+ * the target's own kit when the checkout has one, else the lead's by its absolute path. A row naming
+ * no repository names no target, and is left out.
+ */
+export function waveRepos(slices: readonly Slice[], prd: PrdNumber | ProductPrdId, wave: number, where: WaveWhere): LeadRepo[] {
+  const repos = new Map<string, LeadRepo>();
+  for (const slice of slices) {
+    const id = SliceIdSchema.safeParse(slice.id);
+    if (slice.wave !== wave || slice.repo === null || !id.success) continue;
+    let repo = repos.get(slice.repo);
+    if (repo === undefined) {
+      const name = slice.repo.slice(slice.repo.indexOf('/') + 1);
+      const checkout = resolve(where.root, where.worktrees, 'targets', `${name}@${String(prd)}`);
+      const own = join(checkout, TARGET_KIT);
+      repo = { repo: slice.repo, slices: [], checkout, folder: checkout, kit: where.hasKit(own) ? own : resolve(where.leadKit) };
+      repos.set(slice.repo, repo);
+    }
+    repo.slices.push(id.data);
+  }
+  return [...repos.values()];
 }
 
 /** `s3 merged, s4 left open (gate), s5 failed (silent)`: a result's slices, in its order. */
@@ -197,39 +230,46 @@ export async function runLeadWave(wave: LeadWave, deps: LeadDeps): Promise<LeadO
     return true;
   };
 
+  /** Reads the transcript once: a new line keeps it alive, and the first line a person wrote marks it taken over. */
+  const follow = async (session: Running): Promise<void> => {
+    let lines: TranscriptLine[];
+    try {
+      lines = await opener.transcript(session.handle);
+    } catch {
+      return; // A transcript that does not read this time counts as no new line.
+    }
+    if (lines.length > session.seen) {
+      session.seen = lines.length;
+      session.lastActive = now();
+    }
+    const by = session.takenOverBy === null ? takenOverBy(lines) : null;
+    if (by === null) return;
+    session.takenOverBy = by;
+    print(`${session.repo.repo}: taken over by ${by}`);
+  };
+
+  /** Whether its opener says it ended; no check, or one that fails, reads as not ended. */
+  const hasEnded = async (session: Running): Promise<boolean> => {
+    if (deps.ended === undefined) return false;
+    return deps.ended(session.handle).catch(() => false);
+  };
+
   /** Looks at one sub-session once: its result, its transcript, its ending and its silence. `true` once it ended. */
   const look = async (session: Running): Promise<boolean> => {
-    const { repo } = session;
     if (settled(session)) return true;
-
-    try {
-      const lines = await opener.transcript(session.handle);
-      if (lines.length > session.seen) {
-        session.seen = lines.length;
-        session.lastActive = now();
-      }
-      const by = session.takenOverBy ?? takenOverBy(lines);
-      if (by !== null && session.takenOverBy === null) {
-        session.takenOverBy = by;
-        print(`${repo.repo}: taken over by ${by}`);
-      }
-    } catch {
-      // A transcript that does not read this time counts as no new line.
-    }
+    await follow(session);
     if (session.takenOverBy !== null) return false;
-
-    if (deps.ended !== undefined && (await deps.ended(session.handle).catch(() => false))) {
+    if (await hasEnded(session)) {
       // It may have written its result just before it ended.
       if (settled(session)) return true;
-      fail(repo, session.invalid ?? 'it ended without a result file', 'failed');
+      fail(session.repo, session.invalid ?? 'it ended without a result file', 'failed');
       return true;
     }
     const silent = now() - session.lastActive;
-    if (silent > staleMs) {
-      fail(repo, session.invalid === null ? `silent for ${minutes(silent)}` : `silent for ${minutes(silent)}; ${session.invalid}`, 'failed');
-      return true;
-    }
-    return false;
+    if (silent <= staleMs) return false;
+    const why = `silent for ${minutes(silent)}`;
+    fail(session.repo, session.invalid === null ? why : `${why}; ${session.invalid}`, 'failed');
+    return true;
   };
 
   await openWaiting();
