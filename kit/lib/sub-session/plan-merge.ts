@@ -90,9 +90,8 @@ function ordered(slices: readonly Merged[]): Merged[] {
   const out: Merged[] = [];
   let left = [...slices];
   while (left.length > 0) {
-    const ready = left.filter((slice) => slice.blockedBy.every((blocker) => done.has(blocker)));
-    if (ready.length === 0) throw new Error(`the blockers form a cycle: ${left.map((slice) => `${slice.id} (${slice.repo} ${slice.slice.id})`).join(', ')}`);
-    const first = ready[0] as Merged;
+    const first = left.find((slice) => slice.blockedBy.every((blocker) => done.has(blocker)));
+    if (first === undefined) throw new Error(`the blockers form a cycle: ${left.map((slice) => `${slice.id} (${slice.repo} ${slice.slice.id})`).join(', ')}`);
     out.push(first);
     done.add(first.id);
     left = left.filter((slice) => slice !== first);

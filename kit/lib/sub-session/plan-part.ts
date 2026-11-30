@@ -10,6 +10,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { PrdNumberSchema, ProductPrdIdSchema, SliceIdSchema } from '../ids.ts';
+import type { SliceId } from '../ids.ts';
 import { messageOf } from '../narrow.ts';
 
 /** The part file's name, in the folder the lead gives each planning sub-session. */
@@ -40,9 +41,9 @@ const ConventionSchema = z.object({ layer: text, name: text, source: text }).str
 
 type Fault = { path: (string | number)[]; message: string };
 type Shape = {
-  slices: readonly { id: string; blockedBy: readonly string[] }[];
-  provides: readonly { contract: string; slice: string }[];
-  needs: readonly { slice: string }[];
+  slices: readonly { id: SliceId; blockedBy: readonly SliceId[] }[];
+  provides: readonly { contract: string; slice: SliceId }[];
+  needs: readonly { slice: SliceId }[];
 };
 
 /** A slice id used twice. */
@@ -62,7 +63,7 @@ function blockerFaults(slices: Shape['slices'], known: ReadonlySet<string>): Fau
 
 /** A contract provided or needed by no slice of the part, and a contract provided twice. */
 function contractFaults({ provides, needs }: Shape, known: ReadonlySet<string>): Fault[] {
-  const unknown = (field: 'provides' | 'needs', rows: readonly { slice: string }[]): Fault[] =>
+  const unknown = (field: 'provides' | 'needs', rows: Shape['needs']): Fault[] =>
     rows.flatMap(({ slice }, index) => (known.has(slice) ? [] : [{ path: [field, index, 'slice'], message: `${slice} names no slice of this part` }]));
   const contracts = provides.map(({ contract }) => contract);
   const twice = [...new Set(contracts.filter((contract, index) => contracts.indexOf(contract) !== index))];
