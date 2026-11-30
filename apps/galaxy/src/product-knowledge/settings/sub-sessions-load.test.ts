@@ -4,11 +4,13 @@ import type { MemberSession } from '../../data/member-session';
 // The Sub-sessions switch of a product's Settings, read (PRD omni-loop-36 s9) with the storage stubbed: the
 // demo's switch, nothing signed out or unreadable, and the owner told apart from any other member.
 
-const state = vi.hoisted(() => ({
-  own: null as { workspace: string; product: 'follow' | 'on' | 'off' } | null,
-  workspace: null as 'off' | 'on' | null,
-  role: null as unknown,
-}));
+interface Stubs {
+  own: { workspace: string; product: 'follow' | 'on' | 'off' } | null;
+  workspace: 'off' | 'on' | null;
+  role: string | null;
+}
+
+const state = vi.hoisted((): Stubs => ({ own: null, workspace: null, role: null }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('../../products/sub-sessions-switch.repository', () => ({
