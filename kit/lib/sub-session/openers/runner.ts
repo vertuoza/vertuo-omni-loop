@@ -210,9 +210,7 @@ export function runnerOpener(deps: RunnerOpenerDeps): RunnerOpener {
       if (child.instead === null || !('handle' in child.instead)) return [...child.lines];
       return [...child.lines, ...(await deps.fallback.transcript(child.instead.handle))];
     },
-    async sent(handle, message) {
-      return leadSent(childOf(handle).lines, message);
-    },
+    sent: (handle, message) => Promise.resolve(leadSent(childOf(handle).lines, message)),
     async ended(handle) {
       const child = await look(handle);
       if (child.instead !== null && 'refused' in child.instead) return true;

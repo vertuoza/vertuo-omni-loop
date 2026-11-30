@@ -126,9 +126,17 @@ describe('omni session wave', () => {
 
   it('says so in one line, exit 1, when the kit has no opener of that kind, the wave has no slices, or there is no plan', async () => {
     const root = planRepo();
-    expect(await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'plan.md'], { root })).toMatchObject({ code: 1, out: 'wave 1: no headless opener in this kit yet; build the wave with /omni:ultra-wave\n' });
+    expect(await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'plan.md'], { root, openers: () => null })).toMatchObject({ code: 1, out: 'wave 1: no headless opener in this kit yet; build the wave with /omni:ultra-wave\n' });
     expect(await run(['wave', 'omni-loop-36', '--wave', '3', '--plan', 'plan.md'], { root, openers: () => null })).toMatchObject({ code: 1, out: 'wave 3: no repository has slices in it\n' });
     expect(await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'nope.md'], { root })).toMatchObject({ code: 1, out: `wave 1: no plan at ${join(root, 'nope.md')}\n` });
+  });
+
+  it("the kit's own openers: none for a runner job with no Omni page, nor for T3 with no T3 account (PRD omni-loop-36 s7)", async () => {
+    const root = planRepo();
+    const home = mkdtempSync(join(tmpdir(), 'omni-home-'));
+    expect(await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'plan.md'], { root, env: { OMNI_JOB: 'job-7' }, home })).toMatchObject({ code: 1, out: 'wave 1: no runner opener in this kit yet; build the wave with /omni:ultra-wave\n' });
+    expect((await run(['opener', 't3'], { root, home })).code).toBe(0);
+    expect(await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'plan.md'], { root, home })).toMatchObject({ code: 1, out: 'wave 1: no t3 opener in this kit yet; build the wave with /omni:ultra-wave\n' });
   });
 
   it('refuses a missing or malformed wave, and a missing PRD', async () => {

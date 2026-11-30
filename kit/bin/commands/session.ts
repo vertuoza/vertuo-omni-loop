@@ -32,7 +32,8 @@
 //   picked from where it runs (`omni session opener` wins), the cap `limits.parallelSteps`, the stale limit
 //   `limits.claimStaleMinutes` (`../../lib/sub-session/lead.ts`). It prints one line per event, then writes the wave's one
 //   result to `wave.json` in the wave's result folder and prints `wave result: <file>`, exit 0. Exit 1 is one line: no plan,
-//   no repository with slices in the wave, or no opener of that kind in this kit.
+//   no repository with slices in the wave, or no opener of that kind here (`kitOpeners`: t3 needs a T3 account in the
+//   accounts file, runner needs `OMNI_JOB` and an Omni page). The runner opener (s7) sends child jobs with this sign-in.
 // - `opener [<t3|warp|tmux|headless> | --clear]` prints the opener a lead here would use, and whether it is the person's own
 //   setting or picked from where it runs; given one, keeps it as the person's own, on this machine only; `--clear` forgets it.
 //
@@ -46,6 +47,18 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { askClient } from '../../lib/ask/client.ts';
 import type { Fetch, TokenStore } from '../../lib/ask/client.ts';
 import { homeTokens } from '../../lib/ask/client-tokens.ts';
+import { homedir } from 'node:os';
+import { readAccounts } from '../../lib/runner/accounts.ts';
+import { t3HomeOf, t3Instance } from '../../lib/runner/agents/t3-home.ts';
+import { t3Cli } from '../../lib/runner/agents/t3-run.ts';
+import { runnerApi } from '../../lib/runner/api.ts';
+import { runnerJobOf } from '../../lib/env/read.ts';
+import { headlessOpener } from '../../lib/sub-session/openers/headless.ts';
+import { realProc } from '../../lib/sub-session/openers/proc.ts';
+import { endedOf, runnerOpener } from '../../lib/sub-session/openers/runner.ts';
+import { t3Opener } from '../../lib/sub-session/openers/t3.ts';
+import { tmuxOpener } from '../../lib/sub-session/openers/tmux.ts';
+import { warpOpener } from '../../lib/sub-session/openers/warp.ts';
 import { readTerminal } from '../../lib/ask/local-state.ts';
 import { FleetMessagesSchema, FROM_YOUR_PEOPLE_FILE } from '../../lib/runner/fleet-messages.ts';
 import { closeTerminal } from '../../lib/ask/round.ts';
@@ -251,8 +264,53 @@ async function flag(io: FreeIo, args: string[], { tokens, home, fetch }: Pick<Se
 /** The opener of `kind` for a lead in `ctx`, or `null` when this kit has none of that kind. */
 type OpenerFactory = (kind: OpenerKind, ctx: Context) => Opener | null;
 
-/** The kit's openers: none yet, until the openers behind the port are wired in (PRD omni-loop-36 s5, s7). */
-const NO_OPENERS: OpenerFactory = () => null;
+/** The login a sub-session's typed messages are from: the person this terminal is signed in as. */
+function personOf(tokens: TokenStore, askUrl: string | null): string {
+  const login = askUrl === null ? undefined : tokens.read(new URL(askUrl).host)?.login;
+  return typeof login === 'string' && login !== '' ? login : 'a person';
+}
+
+/** The T3 opener of the first T3 account of the accounts file under `home`, or `null` when there is none or the file does not read. */
+function t3OpenerOf(io: FreeIo, home: string, person: string): Opener | null {
+  let account;
+  try {
+    account = readAccounts({ home }).accounts.find((one) => one.instance !== null);
+  } catch {
+    return null;
+  }
+  const instance = account?.instance ?? null;
+  if (account === undefined || instance === null) return null;
+  const claude = t3Instance(t3HomeOf(home), home, instance)?.claude ?? true;
+  return t3Opener({ cli: t3Cli(io.env), instance, model: account.model, claude, person });
+}
+
+/** The runner opener of the lead's job (`OMNI_JOB`), sending child jobs with this terminal's sign-in; `null` outside a job or with no Omni page. */
+function runnerOpenerOf(io: FreeIo, { askUrl, tokens, fetch, scratch, fallback }: { askUrl: string | null; tokens: TokenStore; fetch: Fetch; scratch: string | undefined; fallback: Opener }): Opener | null {
+  const parent = runnerJobOf(io.env)?.job ?? null;
+  if (parent === null || !askUrl) return null;
+  const api = runnerApi({ askUrl, tokens, fetch });
+  return runnerOpener({
+    children: { send: (request) => api.send({ ...request, target: { kind: 'any' } }), lines: (job, after) => api.lines(job, after), cancel: (job) => api.cancel(job) },
+    parent,
+    fallback,
+    resultDir: (prd, number) => waveResultDir(prd, number, scratch),
+    print: (line) => { println(io.stdout, line); },
+  });
+}
+
+/** The kit's five openers (PRD omni-loop-36 s5, s7), on this machine's processes; T3 and the runner may be none here. */
+function kitOpeners(io: FreeIo, { tokens, home, fetch, scratch }: { tokens: TokenStore | undefined; home: string | undefined; fetch: Fetch; scratch: string | undefined }): OpenerFactory {
+  return (kind, ctx) => {
+    const store = tokens ?? homeTokens({ home, omniToken: io.vars.omniToken?.token ?? null });
+    const askUrl = ctx.config.ask.url;
+    const deps = { proc: realProc(io.env), person: personOf(store, askUrl) };
+    if (kind === 'headless') return headlessOpener(deps);
+    if (kind === 'tmux') return tmuxOpener(deps);
+    if (kind === 'warp') return warpOpener(deps);
+    if (kind === 't3') return t3OpenerOf(io, home ?? homedir(), deps.person);
+    return runnerOpenerOf(io, { askUrl, tokens: store, fetch, scratch, fallback: headlessOpener(deps) });
+  };
+}
 
 /** A product PRD's plan, through `omni dossier get <key>-<n> plan` run by this same kit. */
 function productPlan(io: FreeIo, prd: ProductPrdId): string | { none: string } {
@@ -307,7 +365,7 @@ async function wave(io: FreeIo, args: string[], { home, openers, sleep, now, scr
   const { limits } = ctx.config;
   const { result } = await runLeadWave(
     { prd, wave: number, repos, cap: limits.parallelSteps, resultDir, staleMs: limits.claimStaleMinutes * 60_000 },
-    { opener, now, sleep, print: (line) => { println(io.stdout, line); } },
+    { opener, now, sleep, print: (line) => { println(io.stdout, line); }, ended: endedOf(opener) },
   );
   const file = join(resultDir, 'wave.json');
   writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
@@ -345,7 +403,7 @@ export const session = {
       now = Date.now,
       budgetMs = CONSTITUENTS_BUDGET_MS,
       syncBudgetMs = SYNC_BUDGET_MS,
-      openers = NO_OPENERS,
+      openers,
       sleep = pause,
       scratch,
       ...io
@@ -353,7 +411,7 @@ export const session = {
   ) {
     const [verb, ...rest] = args;
     if (verb === 'flag') return flag(io, rest, { tokens, home, fetch });
-    if (verb === 'wave') return wave(io, rest, { home, openers, sleep, now, scratch });
+    if (verb === 'wave') return wave(io, rest, { home, openers: openers ?? kitOpeners(io, { tokens, home, fetch, scratch }), sleep, now, scratch });
     if (verb === 'opener') return opener(io, rest, { home });
     if (rest.length > 0) throw usageError(USAGE);
     if (verb === 'start') return start(io, { tokens, home, fetch, now, budgetMs, syncBudgetMs });
