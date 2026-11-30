@@ -19,6 +19,7 @@ import { ReposButton, RepositoriesProvider } from './ReposDrawer';
 import { repositoryRows, reposWords, type RepoRow, type RunnerRepos } from './repositories';
 import { runnerJob, terminalOf } from './terminal-model';
 import { TerminalButton, TerminalProvider, type TerminalJob } from './Terminal';
+import { childrenOf, leadOf } from './children';
 import { holdsSeat, keptSlots, keptWords, moveTargets, seatStrip, type SeatOnPage } from './seat';
 import { MoveSeatButton, PlaceSeatButton } from './SeatActions';
 import '../../dashboard/board/board.css';
@@ -475,11 +476,13 @@ export function RunnersPage({ view, supabase, signinError, terminal = null, answ
     return <Notice title="Runners"><p className="ask-muted">The runners could not be read. Try again in a moment.</p></Notice>;
   }
   const runnerName = (id: string | null) => view.board.runners.find((runner) => runner.id === id)?.name ?? null;
-  const jobs: TerminalJob[] = view.board.jobs.map((job) => ({ id: job.id, repo: job.repo, runner: runnerName(job.runner), status: job.status }));
+  const now = new Date(view.now);
+  const jobs: TerminalJob[] = view.board.jobs.map((job) => ({
+    id: job.id, repo: job.repo, runner: runnerName(job.runner), status: job.status, children: childrenOf(job, view.board.jobs, now), lead: leadOf(job, view.board.jobs),
+  }));
   // The job `?answer=` opens, once the board lists it; with it, the Terminal panel stays shut, so two panels never stack.
   const asked = listedAnswer(answer, view.board.jobs);
   const needJobs: NeedJob[] = view.board.jobs.map((job) => ({ id: job.id, repo: job.repo }));
-  const now = new Date(view.now);
   const drawers: RunnerRepos[] = view.board.runners.map((runner) => ({ name: runner.name, rows: repositoryRows(runner, view.board, view.fleets, now) }));
   return (
     <TerminalProvider initial={terminalOf(asked === null ? terminal : null)} jobs={jobs}>

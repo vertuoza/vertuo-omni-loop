@@ -502,6 +502,8 @@ const JobSchema = z.object({
   slicesTotal: z.number().int().nullable().optional(),
   /** The job it continues (PRD 2270): a `/omni:yolo-fix` queued once that job's answers were in; null for any other. */
   continues: IdSchema.nullable().optional(),
+  /** The lead job that sent it as a child, one per target repository per wave (PRD omni-loop-36); null for any other job. */
+  parent: IdSchema.nullable().optional(),
   /** The mission that sent it (PRD 3233); null for a job of no mission. */
   missionId: IdSchema.nullable().optional(),
   /** Its part in that mission, worked out from the mission's key (PRD 3233); null for a job of no mission. */
