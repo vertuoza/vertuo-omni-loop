@@ -153,13 +153,13 @@ describe('the Differs for column (PRD 3375 s4)', () => {
     expect(views.map((v) => v.id)).toEqual(['v-fresh', 'v-stale']);
     expect(views[0]).toMatchObject({ audiences: ['Internal', 'New tenants'], feature: 'Feature of v-fresh', condition: 'v-fresh-flag', check: { text: 'live · 12d' } });
     expect(variantsFor(WITH_VARIANTS, 'BL-PRODUCT-1', PRODUCT)).toEqual([]);
-    expect(variantsFor(READ as ReadOf, 'BL-QUOTES-1', PRODUCT)).toEqual([]);
+    expect(variantsFor(READ, 'BL-QUOTES-1', PRODUCT)).toEqual([]);
     expect(variantsFor(UNREADABLE, 'BL-QUOTES-1', PRODUCT)).toEqual([]);
   });
 
   it('draws the column unless the file does not read', () => {
     expect(hasDiffersColumn(WITH_VARIANTS)).toBe(true);
-    expect(hasDiffersColumn(READ as ReadOf)).toBe(true);
+    expect(hasDiffersColumn(READ)).toBe(true);
     expect(hasDiffersColumn(UNREADABLE)).toBe(false);
   });
 

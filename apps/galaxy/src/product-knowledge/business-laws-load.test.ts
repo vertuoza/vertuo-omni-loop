@@ -93,7 +93,7 @@ describe('the law variants of a law home', () => {
     expect(result.state).toBe('read');
     if (result.state !== 'read') return;
     expect(result.laws).toHaveLength(1);
-    expect(result.variants).toMatchObject({ state: 'unreadable', note: expect.stringContaining('law-variants.json does not read') });
+    expect(result.variants).toMatchObject({ state: 'unreadable', note: 'law variants: .omni-loop/knowledge/product/law-variants.json does not read — version — must be 1' });
   });
 });
 
