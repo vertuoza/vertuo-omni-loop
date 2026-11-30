@@ -63,7 +63,7 @@ import { territoryOf } from 'omni-loop/kit/lib/mission/drop.ts';
 import { endedHalfway, halfwayEvent, resumeOf, resumeStep, resumeWords } from './resume.ts';
 import { approvalNext, approveLine, verdictWords, type Committee } from './committee.ts';
 import { answerEvents, answersNext, itemsOpen, type ItemCommittee, type OpenAt } from './answers.ts';
-import { endedReady } from './held.ts';
+import { endedReady, KIT_REFUSED } from './held.ts';
 import { NO_REPAIRS, ofRepository, repairEvents, repairingWords, repairNext, type RepairView, type SentAfter } from './repair.ts';
 import type { QaPosted } from 'omni-loop/kit/lib/qa/verdict.ts';
 import type { IssueNumber } from 'omni-loop/kit/lib/ids.ts';
@@ -1530,7 +1530,8 @@ function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd): Revi
  * What product PRD `prd`, its build of run `run` ended ready, does while the merge gate lacks the Reviewer's pass on a target pull
  * request (bug #3404): the Reviewer's round 1 (`/omni:review <key>-<n>`) once none was sent, the fix of its findings after it, then
  * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings, and there is no round
- * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why. A pass
+ * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why; one that
+ * last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass
  * the gate still does not count leaves only the gate's words. No new build and no repair: the build's ready end stands.
  */
 export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[]): ReviewNext {
@@ -1543,7 +1544,9 @@ export function reviewNext(prd: ProductPrdId, run: number, steps: readonly Produ
   if (end === null) return { next: 'running' };
   const handed = reviewHandedOff(prd, latest.step, end);
   if (handed !== null) return handed;
-  if (end !== 'cancelled' && latest.resume + 1 < LAST_RUN) return { next: 'send', step: latest.step, resume: latest.resume + 1 };
+  // Bug #3410: a stop on the kit's refusal of an `omni` command is cured by a resend on the job's own kit: it goes once more.
+  const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
+  if (end !== 'cancelled' && latest.resume + 1 < sends) return { next: 'send', step: latest.step, resume: latest.resume + 1 };
   return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 

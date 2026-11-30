@@ -7,7 +7,8 @@
 //                 /omni:ultra-yolo ends on when open items hold its gate. Its items wait for an answer: no failure, no stop mid-way
 //   endedOf       a build that ended ready (bug #3373): the hand-off's last line is `/omni:mega-pr-care <id>`, which /omni:ultra-yolo
 //                 ends on once its target PRs read ready; the runner gives an ultra-yolo job no result word, so it reads `ready` here
-//   stepEndedOf   how a product PRD's Reviewer step or its fix ended (bug #3404), read from its last line as endedOf reads a build's
+//   stepEndedOf   how a product PRD's Reviewer step or its fix ended (bug #3404), read from its last line as endedOf reads a build's;
+//                 a stop on the kit's refusal of an `omni` command reads `kit-refused` (bug #3410)
 //   specBlockersOf the PRDs a product PRD's spec says it is blocked by: its front matter's `blocked-by: [27, 28]` (the kit's own
 //                 field, kit/lib/schema/front-matter.ts), each a PRD of the same product
 //   heldBuildsOf  the builds sent before a PRD of the scope they wait on joined the mission branch (`early`): they built nothing it
@@ -57,12 +58,21 @@ export function endedOf(attempt: Attempt, log: string, prd: ProductPrdId): Attem
   return { ...attempt, ...(heldOn.length === 0 ? {} : { heldOn }), ...(red ? { gateRed: true } : {}) };
 }
 
+/**
+ * The end of a Reviewer step whose stop line names the `omni` command that refused it (bug #3410): the kit it ran refused what the
+ * skill handed it, which a resend on the job's own kit cures, so the mission sends it once more than any other stop (./supervisor.ts).
+ */
+export const KIT_REFUSED = 'kit-refused';
+
 /** The line claude prints when one of the session's hooks fails, which may come after the hand-off (kit/lib/runner/log.ts). */
 const HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
 
-/** The words of a job's last line: its stamp, backticks and a failed hook's line after it left out. */
+/** The `PR: <link>` line the runner writes after a hand-off that names a pull request (kit/lib/runner/steps.ts), never the job's own. */
+const RUNNER_PR = /^PR: https?:\/\/\S+$/;
+
+/** The words of a job's last line: its stamp, backticks, a failed hook's line and the runner's `PR:` lines after it left out. */
 function lastWords(log: string): string[] {
-  const last = log.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !HOOK_FAILED.test(line)).at(-1) ?? '';
+  const last = log.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !HOOK_FAILED.test(line) && !RUNNER_PR.test(line)).at(-1) ?? '';
   return last.replace(STAMP, '').replaceAll('`', '').trim().split(/\s+/);
 }
 
@@ -76,10 +86,12 @@ function endsOn(log: string, command: string, prd: ProductPrdId): boolean {
  * `attempt`, a Reviewer step or the fix between its rounds of product PRD `prd` that ended done with no result word (bug #3404), with
  * what its log `log` ends on: `ready` on `/omni:mega-pr-care <prd>` (a pass on every target pull request), `changes` on
  * `/omni:ultra-yolo-fix <prd> --for-review` (the Reviewer's findings), `review` on `/omni:review <prd>` (the fix, handed back to the
- * Reviewer); as it is on any other line.
+ * Reviewer); `kit-refused` on a Reviewer's stop line that names the `omni` command it refused (`review: omni <command> …`, bug #3410);
+ * as it is on any other line.
  */
 export function stepEndedOf(attempt: Attempt, log: string, prd: ProductPrdId): Attempt {
   const words = lastWords(log);
+  if (words[0] === 'review:' && words[1] === 'omni') return { ...attempt, outcome: KIT_REFUSED };
   if (words[1] !== prd) return attempt;
   if (words[0] === '/omni:mega-pr-care') return { ...attempt, outcome: 'ready' };
   if (words[0] === '/omni:review') return { ...attempt, outcome: 'review' };
