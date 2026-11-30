@@ -222,7 +222,8 @@ export function runnerOpener(deps: RunnerOpenerDeps): RunnerOpener {
 
 /** Whether an opener can tell that a sub-session ended: the runner opener's `ended`, else none. */
 export function endedOf(opener: Opener): ((handle: SubSessionHandle) => Promise<boolean>) | undefined {
-  if (!('ended' in opener) || typeof opener.ended !== 'function') return undefined;
-  const runner = opener as RunnerOpener;
-  return (handle) => runner.ended(handle);
+  if (!isRunnerOpener(opener)) return undefined;
+  return (handle) => opener.ended(handle);
 }
+
+const isRunnerOpener = (opener: Opener): opener is RunnerOpener => 'ended' in opener && typeof opener.ended === 'function';
