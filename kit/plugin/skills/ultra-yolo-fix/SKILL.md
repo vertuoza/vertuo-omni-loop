@@ -86,13 +86,18 @@ report names each rework as `<slug>#<sub-PR>` beside its item.
 
 **Under `--for-review`** (bug #3404), a mission sends this run after the Reviewer's round 1 posted
 findings on the target PRs (`/omni:review <key>-<n>`'s **From a product**). Step 3's **The
-Reviewer's threads** reads each target PR in turn instead of a plan PR: `node .omni-loop/bin/omni.mjs
+Reviewer's threads** reads each target PR in turn instead of a plan PR: `node <home>/.omni-loop/bin/omni.mjs
 review read <key>-<n> --pr <pr> --repo <slug>`, then its open threads under the
 `<!-- omni-review: ` marker, each judged and answered there, in that target's clone and against its
-own review form, with `omni care reply --thread`; a **fixed** one is a commit on that target's
-feature branch, pushed. Those findings are the run's work even when no answer drifted. Step 7 never
-moves a target PR back to draft, and the run ends on `/omni:review <key>-<n>`, its last line, for
-the Reviewer's round 2.
+own review form, with `omni care reply --thread`; a **fixed** one is a commit on that target PR's
+own head branch (`gh pr view <pr> --repo <slug> --json headRefName`), pushed there, so it lands on
+the pull request the Reviewer reviewed. Every `omni` command of this run is
+`node <home>/.omni-loop/bin/omni.mjs`, `<home>` being the top of the checkout it started in
+(`git rev-parse --show-toplevel`, read once before any clone): a target's clone carries its pull
+request's kit, which may be older than this skill and refuse a product PRD's id (bug #3410). A command
+that reads a clone runs with that clone as its working directory, by that path. Those findings are
+the run's work even when no answer drifted. Step 7 never moves a target PR back to draft, and the
+run ends on `/omni:review <key>-<n>`, its last line, for the Reviewer's round 2.
 
 ## 1. Find the plan PR
 

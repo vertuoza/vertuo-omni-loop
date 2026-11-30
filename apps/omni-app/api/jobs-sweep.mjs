@@ -24821,8 +24821,8 @@ var KIT_REFUSED = "kit-refused";
 var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
 var RUNNER_PR = /^PR: https?:\/\/\S+$/;
 function lastWords(log2) {
-  const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
-  return last.replace(STAMP4, "").replaceAll("`", "").trim().split(/\s+/);
+  const last = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
+  return last.replaceAll("`", "").trim().split(/\s+/);
 }
 function endsOn(log2, command, prd) {
   const words = lastWords(log2);
