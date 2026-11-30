@@ -99,7 +99,6 @@ function Picker({ chosen, listed, saving, onCancel }: { chosen: string | null; l
   };
   return (
     <form className="omni-settings-line omni-settings-picker" onSubmit={submit}>
-      <span className="omni-settings-picker-label">Settings repository</span>
       <Select
         label="Settings repository" name="repository" required disabled={saving.busy}
         {...(chosen !== null && listed.includes(chosen) ? { defaultValue: chosen } : {})}
