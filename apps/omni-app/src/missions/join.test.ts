@@ -65,6 +65,7 @@ function github({ files = {}, pull = {}, runs = [], statuses = [], reviews = [],
     'GET /repos/{owner}/{repo}/commits/{ref}/status': () => ({ state: 'success', statuses }),
     'GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews': (params) => page(params, reviews),
     'GET /repos/{owner}/{repo}/git/ref/{ref}': () => ({ object: { sha: HEAD } }),
+    'GET /repos/{owner}/{repo}/commits/{ref}': () => ({ sha: HEAD, commit: { committer: { date: '2027-01-31T08:00:00Z' } } }),
     'GET /repos/{owner}/{repo}/git/trees/{tree_sha}': (params) => {
       const sha = String(params.tree_sha);
       const dir = sha === HEAD ? '' : sha.replace(/^tree:/, '');
@@ -136,6 +137,17 @@ describe('missionJoins.read: what the gate reads of a feature pull request (PRD 
   });
 });
 
+describe('missionJoins.movedAt: when a mission branch last moved (bug #3427)', () => {
+  it("reads its head commit's time", async () => {
+    const gh = github();
+    expect(await gh.joins.movedAt?.({ installation: 7, repo: 'acme/widgets', branch: BRANCH })).toBe('2027-01-31T08:00:00Z');
+    expect(gh.calls.map(({ route, params }) => [route, params.ref])).toEqual([
+      ['GET /repos/{owner}/{repo}/git/ref/{ref}', `heads/${BRANCH}`],
+      ['GET /repos/{owner}/{repo}/commits/{ref}', HEAD],
+    ]);
+  });
+});
+
 describe('missionJoins.merge: a squash-merge into the mission branch, pinned to the head judged', () => {
   const merging = { ...at, head: HEAD, title: 'feat(quotes): faster', base: BRANCH, defaultBranch: 'main' };
 
@@ -151,6 +163,11 @@ describe('missionJoins.merge: a squash-merge into the mission branch, pinned to 
   it('answers a refusal (the head moved, not mergeable) with GitHub\'s reason, never a throw', async () => {
     const gh = github({ merge: () => Promise.reject(Object.assign(new Error('Head branch was modified. Review and try the merge again.'), { status: 409 })) });
     expect(await gh.joins.merge(merging)).toEqual({ ok: false, why: 'GitHub refused the merge: Head branch was modified. Review and try the merge again.' });
+  });
+
+  it('says a refusal for the conflicts with its base is one (bug #3427)', async () => {
+    const gh = github({ merge: () => Promise.reject(Object.assign(new Error('Pull Request has merge conflicts'), { status: 405 })) });
+    expect(await gh.joins.merge(merging)).toEqual({ ok: false, why: 'GitHub refused the merge: Pull Request has merge conflicts', conflict: true });
   });
 
   it('throws on any other failure, so the run is retried', async () => {

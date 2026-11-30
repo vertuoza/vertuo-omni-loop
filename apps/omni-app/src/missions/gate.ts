@@ -136,6 +136,12 @@ export function reviewLacks(reviews: readonly ListedReview[], head: string): str
   return latest.commit === head ? [] : ['the Reviewer passed an older commit, not its head'];
 }
 
+/** Whether the Reviewer's latest verdict is a pass on a commit before `head` (bug #3427: the fleet merged the mission branch in since). */
+export function passedOlder(reviews: readonly ListedReview[], head: string): boolean {
+  const latest = latestVerdict(reviews);
+  return latest?.verdict === 'pass' && latest.commit !== head;
+}
+
 /** `1 high item`, `2 high items`. */
 const count = (n: number, what: string): string => `${String(n)} ${what} item${n === 1 ? '' : 's'}`;
 
