@@ -26,10 +26,13 @@ export interface Proc {
 /** The most a command may print before it is cut off: a thread's transcript can be long. */
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-const envWith = (env: ProcOptions['env']): NodeJS.ProcessEnv => (env === undefined ? process.env : { ...process.env, ...env });
 
-/** This machine's processes. */
-export function realProc(): Proc {
+/**
+ * This machine's processes, each started with `base` (the lead's environment, read through the kit's
+ * env module by the caller) and the variables its options add.
+ */
+export function realProc(base: Readonly<Record<string, string | undefined>>): Proc {
+  const envWith = (env: ProcOptions['env']): Record<string, string | undefined> => ({ ...base, ...env });
   return {
     run: (file, args, { cwd, stdin, env }) => new Promise((resolve) => {
       const child = execFile(file, args, { cwd, env: envWith(env), encoding: 'utf8', maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {

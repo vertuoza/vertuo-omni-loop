@@ -302,17 +302,17 @@ describe('sessionKit', () => {
 
 describe('realProc', () => {
   it('runs a command to its end, its input given, and says when a program cannot be started', async () => {
-    const proc = realProc();
+    const proc = realProc(process.env);
     expect(await proc.run(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], { cwd: tmpdir(), stdin: 'hi', env: { X: '1' } })).toEqual({ code: 0, stdout: 'hi', stderr: '' });
     expect((await proc.run('omni-no-such-program', [], { cwd: tmpdir() })).code).toBe(127);
   });
 
   it('starts a detached process, its output appended to its log', async () => {
     const log = join(mkdtempSync(join(tmpdir(), 'omni-proc-')), 'logs', 'run.log');
-    const started = realProc().start(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], { cwd: tmpdir(), stdin: 'hello', env: { X: '1' }, log });
+    const started = realProc(process.env).start(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], { cwd: tmpdir(), stdin: 'hello', env: { X: '1' }, log });
     expect('pid' in started).toBe(true);
     for (let tries = 0; tries < 50 && !readFileSync(log, 'utf8').includes('hello'); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(readFileSync(log, 'utf8')).toBe('hello');
-    expect(realProc().start('omni-no-such-program', [], { cwd: tmpdir(), log })).toEqual({ refused: 'omni-no-such-program: could not be started' });
+    expect(realProc(process.env).start('omni-no-such-program', [], { cwd: tmpdir(), log })).toEqual({ refused: 'omni-no-such-program: could not be started' });
   });
 });
