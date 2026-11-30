@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIssue, parsePrd, parseProductPrdId } from 'omni-loop/kit/lib/ids.ts';
 import { missionStore, type MissionRecord } from './store.ts';
 import { fakeMissionStore } from './store.fake.ts';
-import { numberedOf, PrdIdSchema, prdColumns, prdKeyPart, prdOfKey, productRunOfKey } from './store.prd.ts';
+import { numberedOf, PrdIdSchema, prdColumns, prdKeyPart, prdOfKey, productRunOfKey, productStepOfKey } from './store.prd.ts';
 
 const ID = '0b7c1f6e-3a52-4d8e-9f10-2c4b6a8d0e11';
 const PRODUCT = parseProductPrdId('omni-loop-15');
@@ -161,6 +161,24 @@ describe("the store reads and sends a mission's product PRDs (PRD omni-loop-21 s
     expect(runs.map(({ prd, attempts }) => [prd, attempts.at(-1)?.heldOn ?? null])).toEqual([['omni-loop-30', ['omni-loop-28']], ['omni-loop-28', null], ['omni-loop-29', null]]);
     expect(db.requests.at(-1)?.query.get('id')).toBe('in.(j30)');
     expect(db.requests.at(-1)?.query.get('select')).toBe('id,log_tail');
+  });
+
+  it("reads a product PRD's Reviewer step back from its key, its fresh job's number with it, and no other key (bug #3404)", () => {
+    expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:1:review:1`)).toEqual({ prd: 'omni-loop-28', run: 1, step: 'review:1', resume: 0 });
+    expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:2:fix:1:resume:1`)).toEqual({ prd: 'omni-loop-28', run: 2, step: 'fix:1', resume: 1 });
+    expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:1:review:2`)).toMatchObject({ step: 'review:2' });
+    for (const other of [`mission:${ID}:prd:omni-loop-28:run:1`, `mission:${ID}:prd:2896:run:1:review:1`, `mission:${ID}:prd:omni-loop-28:run:1:qa:1`, `mission:${ID}:prd:omni-loop-28:repair:1`]) expect(productStepOfKey(other)).toBeNull();
+  });
+
+  it("queues a product PRD's Reviewer step under its build's run, and reads its end from its log tail (bug #3404)", async () => {
+    const queued = recordingFetch([[{ id: 'job-10' }]]);
+    expect(await storeOn(queued.fetch).products?.send({ mission, prd: PRODUCT, run: 1, line: '/omni:review omni-loop-15', toFleet: true, step: 'review:1', resume: 1 })).toBe('job-10');
+    expect(queued.requests[0]).toMatchObject({ body: { line: '/omni:review omni-loop-15', mission_key: `mission:${ID}:prd:omni-loop-15:run:1:review:1:resume:1` } });
+    const row = (id: string, key: string) => ({ id, mission_key: `mission:${ID}:prd:omni-loop-15:run:1${key}`, resumes: null, status: 'done', outcome: null, reason: null, pr_url: null, limited_until: null, parts: null, line: '/omni:review omni-loop-15' });
+    const db = recordingFetch([[row('j-build', ''), row('j-review', ':review:1')], [], [{ id: 'j-review', log_tail: '12:00:00 /omni:ultra-yolo-fix omni-loop-15 --for-review' }]]);
+    const steps = (await storeOn(db.fetch).products?.steps(ID)) ?? [];
+    expect(steps.map(({ step, resume, job, attempts }) => [step, resume, job, attempts.at(-1)?.outcome])).toEqual([['review:1', 0, 'j-review', 'changes']]);
+    expect(db.requests.at(-1)?.query.get('id')).toBe('in.(j-review)');
   });
 
   it('reads when each product build and each item committee was queued, which orders them (bug #3369)', async () => {

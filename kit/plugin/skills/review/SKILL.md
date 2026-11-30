@@ -45,7 +45,8 @@ stops the point. With no `flow`, `flow show` prints `hooks none` and `kitStep: r
 
 ## Input
 
-`<n>`: a PRD number. With none, say that this skill takes one, and stop.
+`<n>`: a PRD number, or a product PRD's id (`<key>-<n>`, as `omni-loop-28`): see **From a product**.
+With none, say that this skill takes one, and stop.
 
 ## Step 0
 
@@ -60,6 +61,51 @@ rules bind every step below.
 **Every stop** ends the run on one line, `review: <why>`, its last: never a hand-off line, so a
 mission reads the job as stopped and sends it again once. Remove the worktree first, when there is
 one (step 7).
+
+Given a product PRD's id, follow **From a product** below from here on.
+
+## From a product (`<key>-<n>`)
+
+A **product PRD** (◆, PRD 1548) has no feature PR here: its pull requests are the one target feature
+PR per target that `/omni:ultra-yolo`'s **From a product** opened, each saying `Part of <key>-<n>`,
+into the branch its build was sent with (a mission's branch under `--base-of`). A mission sends this
+run once the PRD's build ended ready and the merge gate of its branch lacks the Reviewer's pass on a
+target PR (bug #3404). It runs from any kitted checkout of a repository the product holds, and every
+step below runs as written, with these differences.
+
+- **Step 1, the target PRs.** The list is `/omni:mega-pr-care`'s **From a product** step 1: for each
+  target of the plan (`node .omni-loop/bin/omni.mjs dossier get <key>-<n> plan`), its open target
+  feature PR, kept only when its body's first line is `Part of <key>-<n> · <page link>`. None open:
+  stop with `review: PRD <key>-<n> has no open target PR`. Each target is checked out detached at its
+  PR's head in its clone, `<worktrees>/targets/<name>@<key>-<n>` (on a runner, with `OMNI_JOB` set,
+  `<worktrees>/targets/job-<id>/<name>`), made as `/omni:ultra-yolo` step 2 makes one. No `omni prd`
+  `repos:` stop applies. Each target PR's base, `<base>`, is its own (`gh pr view <pr> --repo <slug>
+  --json baseRefName`): every diff below reads `<remote>/<base>...HEAD` in place of the default
+  branch. The round is read per target PR:
+  `node .omni-loop/bin/omni.mjs review read <key>-<n> --pr <pr> --repo <slug> --json`, by the table
+  of step 1, item 5; a round-1 `pass` that is not on the PR's head (`gh pr view --json headRefOid`)
+  reviews round 2 on what changed since.
+- **Step 2, the PRD** is its spec and plan from the server: `node .omni-loop/bin/omni.mjs dossier get
+  <key>-<n> spec` and `… plan`. The rules are each target's own: `kb laws`, `kb show` and
+  `review look-for` run in that target's clone.
+- **Steps 3 to 5** run once per target PR, in the plan's merge order: its own findings, at most five,
+  its own verification pass, and its own review, posted with
+  `node .omni-loop/bin/omni.mjs review post <key>-<n> --file <file> --pr <pr> --repo <slug> --json`.
+  Round 2's threads are that PR's (`gh api graphql` on its `reviewThreads`), each judged by the reply
+  the Engineer left with `omni care reply`, as step 4's table says.
+- **Step 6 is skipped:** the target PRs are already ready (`/omni:ultra-yolo` marked them once
+  `omni status <key>-<n>` was green), and this run never marks one ready or moves one back to draft.
+- **Step 7, the hand-off.** Each clone's checkout is left as it was found. The report names each
+  target PR with its review's link, round and verdict. The last line is, with `<prd>` the id:
+
+  | the run ended | its last line |
+  |---|---|
+  | a pass on every target PR, each on its head | `/omni:mega-pr-care <prd>` |
+  | findings on a target PR, round 1 or round 2 | `/omni:ultra-yolo-fix <prd> --for-review` |
+  | on a stop | `review: <why>` |
+
+  On round 2's findings the line before it reads `waits on a person: decide the Reviewer's findings
+  on <slug> #<pr>, …`, and there is no round 3.
 
 ## 1. Find the feature PR and the round
 

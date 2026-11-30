@@ -108,8 +108,8 @@ import {
 import { isProductPrdId, productPrdParts, productRoadmapParts } from 'omni-loop/kit/lib/ids.ts';
 import { planTargets } from './branch.ts';
 import { expandMissionScope, rowsOfRoadmap, type ScopeEntry, type ScopeRow } from './expand.ts';
-import { endedOf, specBlockersOf } from './held.ts';
-import { numberedOf, PrdIdSchema, prdColumns, productRunOfKey, type MissionPrd, type ProductNamed } from './store.prd.ts';
+import { endedOf, specBlockersOf, stepEndedOf } from './held.ts';
+import { numberedOf, PrdIdSchema, prdColumns, productRunOfKey, productStepOfKey, type MissionPrd, type ProductNamed } from './store.prd.ts';
 import { DEFAULT_RESUMES, MISSION_LEVELS, type MissionKind } from 'omni-loop/kit/lib/mission/brief.ts';
 import { BUG_STATES, BUG_TRIES, bugFixLine, bugKey, bugOfKey, type Bug, type BugJob, type BugMove } from './bug-team.ts';
 import type { DecisionEvent } from 'omni-loop/kit/lib/mission/overturn.ts';
@@ -150,7 +150,9 @@ import {
   type PrdFacts,
   type ProductFact,
   type ProductRun,
+  type ProductStepRun,
   type RecordedEvent,
+  type ReviewStep,
   type RoadmapRow,
   type RoomRunner,
   type Run,
@@ -399,7 +401,8 @@ export type PlanDecide = { prd: ProductPrdId; job: string; kind: PlanDecision['k
 export type PlanDecided = { outcome: PlanDecision['outcome']; why: string[]; plan: string | null; latest: boolean | null };
 
 /** A product PRD's build to send: the mission, the PRD, its run, its line (`/omni:ultra-yolo <id> --base-of …`) and where it goes. */
-export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: number; line: string; toFleet: boolean };
+/** A product PRD's job to queue: its build of run `run`, or that run's Reviewer step `step` and its fresh job `resume` (bug #3404). */
+export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: number; line: string; toFleet: boolean; step?: ReviewStep; resume?: number };
 
 /**
  * A mission's product PRDs (PRD omni-loop-21 s9b), as the service role: the scope's product PRDs and each product roadmap's rows in wave
@@ -409,6 +412,8 @@ export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: numb
 export type MissionProducts = {
   facts: (mission: MissionRecord) => Promise<StoredProduct[]>;
   runs: (id: string) => Promise<ProductRun[]>;
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`), each its end read. */
+  steps: (id: string) => Promise<ProductStepRun[]>;
   send: (job: ProductSend) => Promise<string | null>;
   /** PRD omni-loop-26: the Architect's reviews the mission sent, and its `plan` and `tech` decisions, in the order recorded. */
   reviews: (id: string) => Promise<{ techs: TechJob[]; decisions: PlanDecision[] }>;
@@ -1051,7 +1056,15 @@ export function missionStore(connection: Connection): MissionStore {
       }));
     },
 
-    send: ({ mission, prd, run, line, toFleet }) => queue({ mission, toFleet, line, key: missionKey(mission.id, prd, run) }),
+    async steps(id) {
+      const steps = (await keyedJobs(id, `mission:${id}:prd:%-%:run:%:%`)).flatMap(({ row, attempts }): ProductStepRun[] => {
+        const key = row.mission_key === null ? null : productStepOfKey(row.mission_key);
+        return key === null ? [] : [{ ...key, job: row.id, attempts }];
+      });
+      return withLogs(steps, (_one, attempt) => attempt.status === 'done' && attempt.outcome === null, (one, attempt, log) => (log === undefined ? attempt : stepEndedOf(attempt, log, one.prd)));
+    },
+
+    send: ({ mission, prd, run, line, toFleet, step, resume = 0 }) => queue({ mission, toFleet, line, key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
 
     async reviews(id) {
       const techs = (await keyedJobs(id, `mission:${id}:prd:%:tech:%`)).flatMap(({ row, attempts }): TechJob[] => {

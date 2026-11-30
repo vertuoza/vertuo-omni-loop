@@ -22613,7 +22613,7 @@ async function joinProduct(joins, {
     judged4.push({ target: target2, pull, gate: judge3(pull, branch, answered) });
   }
   const lacks = judged4.flatMap(({ target: target2, gate: gate2 }) => gate2.decision === "waits" ? gate2.lacks.map((lack) => lackOf(target2, lack)) : []);
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks };
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...judged4.some(({ pull, gate: gate2 }) => gate2.decision === "waits" && reviewLacks(pull.reviews, pull.head).length > 0) ? { unreviewed: true } : {} };
   return mergeAll(joins, installation, judged4);
 }
 async function mergeAll(joins, installation, judged4) {
@@ -22864,6 +22864,13 @@ function productRunOfKey(key) {
   const match2 = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*)$/.exec(key);
   const prd = ProductPrdIdSchema.safeParse(match2?.[1]);
   return match2 !== null && prd.success ? { prd: prd.data, run: Number(match2[2]) } : null;
+}
+function productStepOfKey(key) {
+  const match2 = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:1|fix:1|review:2)(?::resume:([1-9]|10))?$/.exec(key);
+  const prd = ProductPrdIdSchema.safeParse(match2?.[1]);
+  const step = match2?.[3];
+  if (match2 === null || !prd.success || step !== "review:1" && step !== "fix:1" && step !== "review:2") return null;
+  return { prd: prd.data, run: Number(match2[2]), step, resume: match2[4] === void 0 ? 0 : Number(match2[4]) };
 }
 function numberedOf(prd) {
   return prd !== null && isProductPrdId(prd) ? { prd: null, product: prd } : { prd };
@@ -23764,10 +23771,20 @@ function endedOf(attempt3, log2, prd) {
   return { ...attempt3, ...heldOn.length === 0 ? {} : { heldOn }, ...red ? { gateRed: true } : {} };
 }
 var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
-function endsOn(log2, command, prd) {
+function lastWords(log2) {
   const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3)).at(-1) ?? "";
-  const words = last.replace(STAMP4, "").replaceAll("`", "").trim().split(/\s+/);
+  return last.replace(STAMP4, "").replaceAll("`", "").trim().split(/\s+/);
+}
+function endsOn(log2, command, prd) {
+  const words = lastWords(log2);
   return words[0] === command && words[1] === prd;
+}
+function stepEndedOf(attempt3, log2, prd) {
+  const words = lastWords(log2);
+  if (words[1] !== prd) return attempt3;
+  if (words[0] === "/omni:mega-pr-care") return { ...attempt3, outcome: "ready" };
+  if (words[0] === "/omni:review") return { ...attempt3, outcome: "review" };
+  return words[0] === "/omni:ultra-yolo-fix" && words.includes("--for-review") ? { ...attempt3, outcome: "changes" } : attempt3;
 }
 var gateRedOf = (log2, prd) => endsOn(log2, "/omni:ultra-yolo-fix", prd);
 function specBlockersOf(spec, prd) {
@@ -24498,6 +24515,33 @@ function productStateOf(fact, runs, { joined: joined2, done, branch, resumes = n
   if (by.length > 0) return { state: "blocked", by };
   if (fact.approval !== "standing") return { state: "waits", why: `PRD ${fact.prd}: ${fact.approval === "voided" ? "approve it again" : "approve it"} on its page (${branch})` };
   return { state: "startable", run: 1 };
+}
+var reviewStepWords = (step) => step === "fix:1" ? "the fix of the Reviewer's findings" : `round ${step === "review:1" ? "1" : "2"} of the Reviewer`;
+var HANDED_OFF = {
+  "review:1 changes": "fix:1",
+  "review:1 ready": "gate",
+  "fix:1 review": "review:2",
+  "fix:1 ready": "review:2",
+  "review:2 changes": "decide",
+  "review:2 ready": "gate"
+};
+function reviewHandedOff(prd, step, end) {
+  const to = HANDED_OFF[`${step} ${end}`];
+  if (to === void 0) return null;
+  if (to === "gate") return { next: "waits", why: null };
+  if (to === "decide") return { next: "waits", why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  return { next: "send", step: to, resume: 0 };
+}
+function reviewNext(prd, run, steps) {
+  const latest = steps.filter((one) => one.prd === prd && one.run === run).reduce((last2, one) => last2 === null || stepRank(one.step) > stepRank(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2, null);
+  if (latest === null) return { next: "send", step: "review:1", resume: 0 };
+  const last = latest.attempts.at(-1);
+  const end = last === void 0 ? null : endOf(last);
+  if (end === null) return { next: "running" };
+  const handed = reviewHandedOff(prd, latest.step, end);
+  if (handed !== null) return handed;
+  if (end !== "cancelled" && latest.resume + 1 < LAST_RUN) return { next: "send", step: latest.step, resume: latest.resume + 1 };
+  return { next: "waits", why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 function withProducts(next, products, now2) {
   if (next.status === "paused" || next.status === "draft" || !products.pending && products.waits.length === 0) return next;
@@ -26747,8 +26791,9 @@ async function productAll(at4) {
   const ready = await productBranch(at4, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined2], pending: true, waits: [ready.why], events: reviews.events };
   const runs = await products.runs(at4.mission.id);
+  const steps = await products.steps(at4.mission.id);
   const answered = answeredOf(await at4.store.decisions(at4.mission.id));
-  const done = await productSteps({ ...at4, ...ready, products, runs, joined: joined2, answered, reviews, rounds: nextPlanRound(at4.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
+  const done = await productSteps({ ...at4, ...ready, products, runs, steps, joined: joined2, answered, reviews, rounds: nextPlanRound(at4.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
   return { ...done, events: [...reviews.events, ...done.events] };
 }
 function reviewViewOf(at4, fact) {
@@ -26782,7 +26827,10 @@ function productWhere(at4, facts) {
 }
 async function productSteps(at4, facts) {
   const where = productWhere(at4, facts);
-  const busy = facts.filter((fact) => ["running", "repairing"].includes(productStateOf(fact, at4.runs, where).state)).length;
+  const busy = facts.filter((fact) => {
+    const state = productStateOf(fact, at4.runs, where);
+    return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at4.steps).next === "running";
+  }).length;
   const step = { room: at4.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at4.repairs, repaired: [], asked: [] };
   for (const fact of facts) {
     const held2 = at4.held.get(fact.prd);
@@ -26807,7 +26855,7 @@ async function productStep(at4, fact, state, step) {
   else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at4.branch));
   else if (state.state === "waits") step.waits.push(state.why);
   else if (state.state === "startable") await startStep(at4, fact, state.run, step);
-  else if (state.state === "ready") await joinStep(at4, fact, step);
+  else if (state.state === "ready") await joinStep(at4, fact, state.run.run, step);
 }
 async function askProduct(at4, prd, state, step) {
   step.moving = true;
@@ -26817,15 +26865,32 @@ async function askProduct(at4, prd, state, step) {
     if (job !== null) step.asked.push({ prd, item, job, attempt: { id: job, status: "queued", outcome: null, reason: null, prUrl: null }, decision: null });
   }
 }
-async function joinStep(at4, fact, step) {
+async function joinStep(at4, fact, run, step) {
+  const next = reviewNext(fact.prd, run, at4.steps);
+  if (next.next === "running") {
+    step.moving = true;
+    return;
+  }
   const joined2 = await joinOneProduct(at4, fact);
   if ("lacks" in joined2) {
-    step.waits.push(joined2.lacks);
+    if (joined2.unreviewed !== true || !await reviewerStep(at4, fact, run, next, step)) step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
   at4.joined.add(fact.prd);
   step.moving = true;
+}
+async function reviewerStep(at4, fact, run, next, step) {
+  if (next.next === "waits") {
+    if (next.why !== null) step.waits.push(next.why);
+    return next.why !== null;
+  }
+  step.moving = true;
+  const line3 = lineOf5(fact.prd, next.step, "ultra-yolo", basesOf(fact.targets, at4.branch));
+  const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet, step: next.step, resume: next.resume });
+  const resumed3 = next.resume === 0 ? "" : `, resume ${String(next.resume)}`;
+  if (job !== null) step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}, ${next.step}${resumed3}).`) });
+  return true;
 }
 async function productRepairStep(at4, fact, state, step) {
   if (state.state === "repairable") await repairProduct(at4, fact, state, step);
@@ -26870,7 +26935,7 @@ async function joinOneProduct(at4, fact) {
   const targets = await joins.targets({ installation: at4.installation, repos: fact.targets, prd: fact.prd, branch: at4.branch });
   const answered = at4.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
   const joined2 = await joinProduct(joins, { installation: at4.installation, targets, branch: at4.branch, items: fact.items, answered });
-  if (!joined2.joined) return lacks(joined2.lacks.join("; "));
+  if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), ...joined2.unreviewed === true ? { unreviewed: true } : {} };
   const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
   return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at4.branch}: ${named} squash-merged.`) } };
@@ -27816,7 +27881,14 @@ function missionStore(connection) {
         return key === null ? [] : [{ prd: key.prd, run: key.run, job: row.id, attempts, ...sentOf(row) }];
       }));
     },
-    send: ({ mission, prd, run, line: line3, toFleet }) => queue({ mission, toFleet, line: line3, key: missionKey(mission.id, prd, run) }),
+    async steps(id) {
+      const steps = (await keyedJobs(id, `mission:${id}:prd:%-%:run:%:%`)).flatMap(({ row, attempts }) => {
+        const key = row.mission_key === null ? null : productStepOfKey(row.mission_key);
+        return key === null ? [] : [{ ...key, job: row.id, attempts }];
+      });
+      return withLogs(steps, (_one, attempt3) => attempt3.status === "done" && attempt3.outcome === null, (one, attempt3, log2) => log2 === void 0 ? attempt3 : stepEndedOf(attempt3, log2, one.prd));
+    },
+    send: ({ mission, prd, run, line: line3, toFleet, step, resume = 0 }) => queue({ mission, toFleet, line: line3, key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
     async reviews(id) {
       const techs = (await keyedJobs(id, `mission:${id}:prd:%:tech:%`)).flatMap(({ row, attempts }) => {
         const key = row.mission_key === null ? null : techOfKey(row.mission_key);
