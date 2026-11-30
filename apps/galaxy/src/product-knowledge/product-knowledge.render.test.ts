@@ -434,7 +434,7 @@ describe('the Business laws table in demo mode (PRD 3375 s4)', () => {
     const html = screen(live(BASE), 'business-laws', (tab) => createElement(BusinessLawsSection, { tab, read, query: {} }));
     expect(text(html)).toContain('Read from demo/widgets · newest merge');
     expect(text(html)).toContain('Domains Differs for Owner');
-    expect(text(html)).toContain('Internal Beta A warning before an empty invoice is sent zero-total-warning live · 10d');
+    expect(text(html)).toContain('Internal Beta Warns before an empty invoice zero-total-warning live · 10d');
     expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#zero-total-warning"`);
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
   });
@@ -447,9 +447,9 @@ describe('the Law variants section in demo mode (PRD 3375 s5)', () => {
     const html = screen(view, 'law-variants', (tab) => createElement(LawVariantsSection, { tab, read }));
     expect(text(html)).toContain('Law variants Read from demo/widgets · newest merge');
     expect(text(html)).toContain('Variant Internal Beta General Laws Legal Checked');
-    expect(text(html)).toContain('A warning before an empty invoice is sent flag zero-total-warning');
+    expect(text(html)).toContain('Warns before an empty invoice flag zero-total-warning');
     expect(html).toContain('id="zero-total-warning"');
-    expect(text(html)).toContain('On and off On The invoice page warns when the total is zero, then refuses to send.');
+    expect(text(html)).toContain('On and off On Warns when the total is zero.');
     expect(html).toContain('data-cell="off"');
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
     expect(view.kind === 'tab' && view.tab.lawVariants).toBe(1);

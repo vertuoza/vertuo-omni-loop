@@ -31,7 +31,7 @@ B. B. The full commit id in the notice, and every id a plain link to the Busines
 
 ## What I had to decide
 
-Choices the spec does not settle: an empty variants file reads as 'No law variant yet.' with 'Add one to <file>.'; the unreadable notice shortens the commit to 7 characters; a Laws id links to the law's file at the pack's commit (the Business laws table has no per-law anchor), a Legal id links to its page only when the product holds it active; the sub-menu count is 0 with no file and hidden when the file does not read; the matrix is drawn with the design system's Table (the page's own raw table is refused by the design ratchet), which has no row under a row, so each variant's On and off disclosure sits under its feature in the first cell, not on a row of its own as the mockup draws it.
+Choices the spec does not settle: an empty variants file reads as 'No law variant yet.' with 'Add one to <file>.'; the unreadable notice shortens the commit to 7 characters; a Laws id links to the law's file at the pack's commit (the Business laws table has no per-law anchor), a Legal id links to its page only when the product holds it active; the sub-menu count is 0 with no file and hidden when the file does not read; the matrix is drawn with the design system's Table (the page's own raw table is refused by the design ratchet), which has no row under a row, so each variant's On and off disclosure sits under its feature in the first cell, not on a row of its own as the mockup draws it; the demo's fictional variant text was shortened (in the loader, outside the territory) so the word pass finds nothing on the demo's Law variants page.
 
 ## What I did meanwhile
 

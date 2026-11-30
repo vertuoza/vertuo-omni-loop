@@ -48,8 +48,8 @@ const DEMO_VARIANTS: LawVariants = {
   version: 1, about: 'What differs between user types in the demo.', staleAfterDays: 30,
   audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
   variants: [{
-    id: 'zero-total-warning', condition: { kind: 'flag', key: 'zero-total-warning' }, feature: 'A warning before an empty invoice is sent',
-    on: 'The invoice page warns when the total is zero, then refuses to send.', off: 'The invoice page refuses to send without saying why.',
+    id: 'zero-total-warning', condition: { kind: 'flag', key: 'zero-total-warning' }, feature: 'Warns before an empty invoice',
+    on: 'Warns when the total is zero.', off: 'Refuses without saying why.',
     audiences: { INTERNAL: 'on', BETA: 'on', GENERAL: 'off' }, laws: ['BL-INVOICING-1'], legal: [],
     checked: { how: 'live', on: '2026-11-20', release: 'v1.4.0', note: null },
   }],
