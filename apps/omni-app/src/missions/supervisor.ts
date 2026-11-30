@@ -1517,10 +1517,17 @@ const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
   'review:2 ready': 'gate',
 };
 
-/** Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. */
-function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd): ReviewNext | null {
+/**
+ * Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. Bug #3427: a pass the head moved past since
+ * (`stale`, the fleet merged the mission branch in) sends round 2 after round 1, which reviews what changed; after round 2 a person.
+ */
+function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, stale: boolean): ReviewNext | null {
   const to = HANDED_OFF[`${step} ${end}`];
   if (to === undefined) return null;
+  if (to === 'gate' && stale) {
+    if (step === 'review:1') return { next: 'send', step: 'review:2', resume: 0 };
+    return { next: 'waits', why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
+  }
   if (to === 'gate') return { next: 'waits', why: null };
   if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
   return { next: 'send', step: to, resume: 0 };
@@ -1532,9 +1539,10 @@ function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd): Revi
  * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings, and there is no round
  * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why; one that
  * last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass
- * the gate still does not count leaves only the gate's words. No new build and no repair: the build's ready end stands.
+ * the gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427). No new
+ * build and no repair: the build's ready end stands.
  */
-export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[]): ReviewNext {
+export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[], stale = false): ReviewNext {
   const latest = steps
     .filter((one) => one.prd === prd && one.run === run)
     .reduce<ProductStepRun | null>((last, one) => (last === null || stepRank(one.step) > stepRank(last.step) || (one.step === last.step && one.resume > last.resume) ? one : last), null);
@@ -1542,7 +1550,7 @@ export function reviewNext(prd: ProductPrdId, run: number, steps: readonly Produ
   const last = latest.attempts.at(-1);
   const end = last === undefined ? null : endOf(last);
   if (end === null) return { next: 'running' };
-  const handed = reviewHandedOff(prd, latest.step, end);
+  const handed = reviewHandedOff(prd, latest.step, end, stale);
   if (handed !== null) return handed;
   // Bug #3410: a stop on the kit's refusal of an `omni` command is cured by a resend on the job's own kit: it goes once more.
   const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
