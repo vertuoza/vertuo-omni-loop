@@ -22,7 +22,6 @@
     "apps/galaxy/src/ask/theme-switch.tsx raw-component",
     "apps/galaxy/src/business/BusinessView.tsx inline-style",
     "apps/galaxy/src/business/BusinessView.tsx raw-component",
-    "apps/galaxy/src/business/ConstituentsPanel.tsx raw-component",
     "apps/galaxy/src/business/PersonasSection.tsx raw-component",
     "apps/galaxy/src/business/business.css declaration-property-value-allowed-list",
     "apps/galaxy/src/business/business.css function-disallowed-list",
