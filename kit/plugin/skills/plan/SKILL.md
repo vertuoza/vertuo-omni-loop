@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turns one PRD in the inbox into a plan of thin tracer-bullet slices, each with a territory, a blocker list and a wave, written as plan.md beside its spec and graded by omni plan check — then commits it on the PRD's feature branch and opens the draft feature PR. Writes no code, files no issues, merges nothing. /omni:yolo follows it when a PRD has no plan yet; a person may run it alone. Triggers on "plan PRD 7", "slice this PRD", "tracer bullets", "/omni:plan".
+description: Turns one PRD in the inbox into a plan of thin tracer-bullet slices, each with a territory, a blocker list and a wave, written as plan.md beside its spec and graded by omni plan check — then commits it on the PRD's feature branch and opens the draft feature PR. Writes no code, files no issues, merges nothing. /omni:yolo follows it when a PRD has no plan yet; a person may run it alone. With --only <owner/repo> --brief <file>, the line a planning sub-session of /omni:mega-brainstorm's lead gets, it plans one repository from its brief inside that repository's checkout, the ADRs and laws of each slice on its rules line, and writes a plan part for the lead, committing, branching and pushing nothing. Triggers on "plan PRD 7", "slice this PRD", "tracer bullets", "/omni:plan".
 ---
 
 <!-- Ported from nimbus-brain@c4a210122:.claude/skills/nimbus-plan/SKILL.md — adaptations in kit/porting/plugin--plan.md -->
@@ -47,6 +47,113 @@ rules bind every step below. Each `omni kb show <form>` prints one form of the r
 playbook, section by section: a section the repository left blank prints the kit default, and a
 `[hole]` is a question for a person, never a reason to stop. A form adds to the steps below; it
 never overrides this skill's rules.
+
+## One repository's part (`--only <owner/repo> --brief <file>`)
+
+A **planning sub-session** is a session of its own, not a sub-agent, that `/omni:mega-brainstorm`'s
+lead opens in one target's checkout when sub-sessions are on and the design touches two or more
+target repositories (`omni session plan`). It plans that repository's slices only, from the brief
+the lead wrote, and hands them back as a **plan part**: the lead merges the parts into one
+`plan.md`, checks it and hands it off. Step 0 and step 3 run as written, and the **Guardrails**
+that fit one part (search the knowledge first, never write code); the rest differs, as below.
+
+- **Its first message** is one line, before anything is read:
+  `Planning <owner/repo> for PRD <prd>: I commit, branch, install and push nothing; the lead waits for my part.`
+  A person who opens the sub-session reads from it what it does and that it touches nothing.
+- **Where it runs.** Its working folder is the lead's clone of `<owner/repo>`,
+  `<worktrees>/targets/<name>@<prd>`, detached at the target's default branch or at the branch
+  `--base-of` names for it: never a person's own checkout, never the plan repository nor a folder
+  above several repositories, so the instructions it reads are that repository's own (its
+  `AGENTS.md` or `CLAUDE.md`, its playbook, its `plan.slice` flow). Check it first:
+  `gh repo view --json nameWithOwner --jq .nameWithOwner`, run in the folder, must print
+  `<owner/repo>`; otherwise stop in one line, `<owner/repo>: not planned: <folder> is not inside
+  <owner/repo>'s checkout`, and write no part (the lead plans that repository itself).
+- **Its kit.** `omni` is `node "$OMNI_KIT"` when `OMNI_KIT` is set (the target's own installed kit,
+  else the lead's by its absolute path), otherwise the checkout's own
+  `node .omni-loop/bin/omni.mjs`. It runs in the checkout, never in the plan repository.
+- **The brief, `--brief <file>`,** replaces step 1: it holds the PRD id, the approved design, this
+  repository's part of it, the contracts it provides and needs from the other repositories, and the
+  folder its part goes to. Read it whole, then the code it points at. The spec is the lead's: no
+  `omni prd`, no issue, and no `needs clarification` comment. What the brief leaves unsettled is a
+  question in the part (below).
+- **Read the real code and the repository's rules.** Read `omni kb show architecture`, the
+  repository's conventions (`omni conventions --root .` when it has an index) and
+  `omni flow show` as step 1 item 4 says, then the files each slice will touch. For each slice, read
+  the ADRs under the config's `paths.adr` whose subject covers its paths, and run
+  `node .omni-loop/bin/omni.mjs kb laws --paths <files>` on the files it will change: every law and
+  rule it prints under **Applies here** binds that slice.
+- **The rules line.** Each slice names what it must keep, ids first, each with a few words:
+  `- rules: ADR-0012 tenant data in its schema · BR-GANTT-3 default color names`. In a repository
+  that has no ADR and no law, it is `- rules: none in this repository`. Name only ids this
+  repository holds: `omni plan check` refuses any other. A slice that would **depart** from an ADR
+  or a law is never planned that way silently: plan it to keep the rule, and put the departure as
+  a question in the part, naming the id.
+- **Cut the slices** as step 3 says, territory as real paths of this repository and blockers within
+  it only. A slice that waits on another repository says so under `needs`, never in `blockedBy`.
+  Waves are not this part's: `omni plan merge` computes them across every repository.
+- **Point `plan.slice`** runs once per slice, as in step 3, in this checkout.
+- **A contract question.** When a contract the brief names does not fit this repository's code
+  (its shape, its name, who provides it), plan against the brief as written and put the question in
+  the part, its `contract` the contract's name. The lead answers it, and may reopen this
+  sub-session with its proposal: plan again from it, and write the part again.
+- **The part** is one JSON object, at `<brief folder>/<owner>__<name>/part.json` (the folder the
+  brief names wins). Its fields are exactly these, and nothing else:
+  `prd` (the PRD, a number or `<key>-<n>`), `repo` (`<owner/repo>`), `role` (the repository's role
+  in the brief), `readAt` (the 40-character head the code was read at, `git rev-parse HEAD`),
+  `knowledge` (`own`, `imported` or `none`), `slices`, `conventions` (this repository's rows of the
+  spec's `## Conventions`, each `layer`, `name`, `source`), `provides` and `needs` (each a
+  `contract` and the `slice` of this part that provides or needs it), and `questions` (each a
+  `contract`, or `null` for a question about no contract, and the `question`). Each slice has an
+  `id` (`s1`, `s2`, … within the part), a `title`, a `territory` (one path per entry), its `tests`,
+  its `doneWhen` lines, its `tier` (`deep`, `build`, `light` or `null`), its `blockedBy` (ids of
+  this part) and its `rules`, the rules line's words after `rules: ` (`"none in this repository"`
+  where there is none):
+
+  ```json
+  {
+    "prd": "shop-12",
+    "repo": "example/api",
+    "role": "app",
+    "readAt": "0123456789abcdef0123456789abcdef01234567",
+    "knowledge": "own",
+    "slices": [
+      {
+        "id": "s1",
+        "title": "The order total endpoint returns the total with tax",
+        "territory": ["src/orders/total", "test/orders/total.test.ts"],
+        "tests": ["an order of two lines returns their total with tax"],
+        "doneWhen": ["GET /orders/:id/total answers the total with tax"],
+        "tier": "build",
+        "blockedBy": [],
+        "rules": "ADR-0012 tenant data in its schema · BR-ORDERS-3 totals in cents"
+      },
+      {
+        "id": "s2",
+        "title": "The total is cached for an hour",
+        "territory": ["src/cache/"],
+        "tests": ["a second read within the hour reads the cache"],
+        "doneWhen": ["the second read of a total hits the cache"],
+        "tier": "light",
+        "blockedBy": ["s1"],
+        "rules": "none in this repository"
+      }
+    ],
+    "conventions": [{ "layer": "api", "name": "GET /orders/:id/total", "source": "docs/api.md" }],
+    "provides": [{ "contract": "order total", "slice": "s1" }],
+    "needs": [],
+    "questions": [
+      { "contract": "order total", "question": "Cents or a decimal string? The brief says decimal; this repository stores cents." },
+      { "contract": null, "question": "ADR-0012 keeps tenant data in its schema; the cache is shared. Keep it per tenant?" }
+    ]
+  }
+  ```
+
+  Write it to a file beside it first, then move it in place, so the lead never reads half of it. A
+  sub-session that ends without it has failed: the lead plans that repository itself.
+- **It commits, branches, installs and pushes nothing.** It makes no worktree, no feature branch, no
+  `plan.md` in the repository, no commit, no install, no pull request, no `omni plan check` (the
+  lead checks the merged plan), no dossier push, no issue comment: steps 2, 4, 5, 6 and 7 do not
+  run. It changes no file of the checkout. Its last line names the part's path.
 
 ## 1. Read the PRD
 
