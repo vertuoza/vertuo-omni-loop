@@ -126,6 +126,14 @@ describe('the Ideas, Roadmap, Bug fixes, Visual fixes and Questions tabs, filled
     expect(html).toContain('href="/bugs/demo-bug-1"');
   });
 
+  it('lists a fix of the product itself with no repository chip (bug 3396)', () => {
+    const home: Home = { ...EMPTY, bugs: [{ dossier: 'd-p1', repo: null, title: 'Missions stall on QA', created: '2026-11-30T09:00:00Z' }] };
+    const html = render({ kind: 'home', home }, 'bugs');
+    expect(rowsOf(html)).toEqual(['bug Missions stall on QA 2026-11-30']);
+    expect(html).not.toContain('<span class="products-chip"></span>');
+    expect(html).toContain('href="/bugs/d-p1"');
+  });
+
   it('lists the product\'s visual fixes, each opening its page', () => {
     const home: Home = { ...EMPTY, visuals: [{ dossier: 'd-v1', repo: 'acme/web', title: 'Darker sidebar', created: '2026-10-04T00:00:00Z' }] };
     const html = render({ kind: 'home', home }, 'visual');

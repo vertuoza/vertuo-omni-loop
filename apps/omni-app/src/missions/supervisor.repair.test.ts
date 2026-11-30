@@ -203,6 +203,13 @@ describe('a fix\'s landing on the mission branch', () => {
     expect(judgeFix(pull({ runs: [{ id: 1, name: 'test', status: 'completed', conclusion: 'failure', title: null }] }), BRANCH)).toEqual({ state: 'refused', why: '#12 is red: test failed' });
     expect(judgeFix(pull({ state: 'closed' }), BRANCH)).toEqual({ state: 'refused', why: '#12 is closed' });
   });
+
+  it('leaves a skipped or neutral run out of a fix\'s checks, and waits when no check that decides has run (#3392)', () => {
+    const done = (id: number, name: string, conclusion: string) => ({ id, name, status: 'completed', conclusion, title: null });
+    expect(judgeFix(pull({ runs: [done(1, 'test', 'success'), done(2, 'deploy', 'skipped'), done(3, 'outbox', 'neutral')] }), BRANCH)).toEqual({ state: 'merge' });
+    expect(judgeFix(pull({ runs: [done(1, 'deploy', 'skipped')] }), BRANCH)).toEqual({ state: 'waits', lacks: ['no check that decides has run on its head'] });
+    expect(judgeFix(pull({ runs: [done(1, 'test', 'cancelled')] }), BRANCH)).toEqual({ state: 'waits', lacks: ['test not judged'] });
+  });
 });
 
 describe('the repair events: one sentence and one link each, recorded once', () => {

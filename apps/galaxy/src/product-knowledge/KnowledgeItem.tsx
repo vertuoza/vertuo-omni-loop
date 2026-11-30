@@ -4,8 +4,8 @@ import type { Query } from '../nav/query';
 import {
   NONE, SECTIONS, activeDomains, backHref, dayOf, domainOf, itemHref, legalEntryOf, retiredAmong, sectionHref, termOf, termsNaming, whoOf, type ListSection, type SectionKey,
 } from './knowledge-sections';
-import { DomainLaws } from './BusinessLawsSection';
-import type { LawsRead } from './business-laws-section';
+import { DomainLaws, VariantLine } from './BusinessLawsSection';
+import { variantsFor, type LawsRead } from './business-laws-section';
 import { DomainItemControls, LegalItemControls, TermItemControls, type TabSource } from './KnowledgeTabPage';
 import type { DomainEntry, GlossaryEntry, KnowledgeTab, LegalEntry, Person } from './product-knowledge.contract';
 
@@ -55,8 +55,10 @@ const Authored = ({ entry }: { entry: LegalEntry | GlossaryEntry | DomainEntry }
 const added = (by: Person, at: string) => <li className="links-row ask-muted">{`Added ${dayOf(at)} by ${by ? whoOf(by) : NONE}`}</li>;
 const changed = (created: string, updated: string) => (created === updated ? null : <li className="links-row ask-muted">{`Last changed ${dayOf(updated)}`}</li>);
 
-export function LegalItem({ tab, source, entry, query }: ItemProps<LegalEntry>) {
+/** A Legal entry's page, with a Differs for block when the law home's variants name it (PRD 3375 s5). */
+export function LegalItem({ tab, source, entry, query, laws }: ItemProps<LegalEntry> & { laws?: LawsRead }) {
   const retired = entry.retiredAt !== null;
+  const variants = laws?.state === 'read' ? variantsFor(laws, entry.id, tab.product.id) : [];
   return (
     <Frame
       tab={tab} section="legal" query={query} title={entry.id} status={retired ? `retired ${dayOf(entry.retiredAt)}` : null}
@@ -66,6 +68,7 @@ export function LegalItem({ tab, source, entry, query }: ItemProps<LegalEntry>) 
       <Field term="Statement">{entry.statement}</Field>
       <Field term="Source law">{entry.source}</Field>
       <Field term="Owner">{whoOf(entry.owner)}</Field>
+      {variants.length > 0 && <Field term="Differs for">{variants.map((variant) => <VariantLine key={variant.id} variant={variant} />)}</Field>}
       <Authored entry={entry} />
     </Frame>
   );
@@ -121,11 +124,11 @@ export function DomainItem({ tab, source, entry, query, laws }: ItemProps<Domain
   );
 }
 
-/** The page of a section's entry, by its code, id or key; a domain's page lists its business laws when they were read (PRD 2632 s6). */
+/** The page of a section's entry, by its code, id or key; a domain's page lists its business laws when they were read (PRD 2632 s6), a Legal entry's the variants naming it (PRD 3375 s5). */
 export function KnowledgeEntry({ section, item, tab, source, query, laws }: { section: ListSection; item: string; tab: KnowledgeTab; source: TabSource; query: Query; laws?: LawsRead }) {
   if (section === 'legal') {
     const legal = legalEntryOf(tab, item);
-    return legal ? <LegalItem tab={tab} source={source} entry={legal} query={query} /> : null;
+    return legal ? <LegalItem tab={tab} source={source} entry={legal} query={query} {...(laws === undefined ? {} : { laws })} /> : null;
   }
   if (section === 'domains') {
     const domain = domainOf(tab, item);

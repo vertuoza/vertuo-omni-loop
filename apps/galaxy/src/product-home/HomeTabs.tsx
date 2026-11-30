@@ -87,7 +87,7 @@ function Fix({ fix, kind }: { fix: HomeFix; kind: 'bug' | 'visual' }) {
       data={kind}
       mark={kind === 'bug' ? 'bug' : 'vis'}
       title={<Link className="product-home-title" href={workPath(kind, fix.dossier)}>{fix.title}</Link>}
-      meta={<span className="products-chip">{fix.repo}</span>}
+      meta={fix.repo !== null && <span className="products-chip">{fix.repo}</span>}
       end={day(fix.created)}
     />
   );

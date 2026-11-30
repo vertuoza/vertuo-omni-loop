@@ -174,3 +174,63 @@ describe('embedText', () => {
     expect(embedText({ title: 'T', body: 'a\nb' })).toBe('T\na\nb');
   });
 });
+
+describe('law variants in the entries', () => {
+  const VARIANTS = JSON.stringify({
+    version: 1,
+    audiences: [{ id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
+    variants: [{
+      id: 'remove-absences-sidebar-rh',
+      condition: { kind: 'flag', key: 'remove-absences-sidebar-rh' },
+      feature: 'Where Absences are recorded',
+      on: 'Time Entries only',
+      off: 'An Absences planning too',
+      audiences: { BETA: 'on', GENERAL: 'off' },
+      laws: ['BL-QUOTES-1'],
+      legal: ['L-GDPR-2'],
+      checked: { how: 'live', on: '2026-11-27', release: 'v3.15.9', note: null },
+    }],
+  });
+  const withVariants = [...widgets, { path: '.omni-loop/knowledge/product/law-variants.json', content: VARIANTS }];
+  const today = new Date('2026-12-01T00:00:00Z');
+  const LINE = 'Differs for: Beta — Where Absences are recorded (flag remove-absences-sidebar-rh) · checked live 2026-11-27 · v3.15.9';
+  const entries = (files: typeof widgets = withVariants, now = today) => knowledgeEntries({ ...sources({ lawHome: { repo: 'acme/widgets', files } }), today: now });
+
+  it('ends the body of a law a variant names with its Differs for paragraph', () => {
+    expect(byId('BL-QUOTES-1', entries())?.body.endsWith(`\n${LINE}`)).toBe(true);
+  });
+
+  it('gives a Legal entry a variant names the same paragraph', () => {
+    expect(byId('L-GDPR-2', entries())?.body.endsWith(`\n${LINE}`)).toBe(true);
+  });
+
+  it('leaves an entry no variant names unchanged', () => {
+    expect(byId('BL-PRODUCT-1', entries())?.body).toBe(byId('BL-PRODUCT-1')?.body);
+    expect(byId('L-GDPR-2')?.body).not.toContain('Differs for');
+  });
+
+  it('puts the condition key and the feature in the search text of the law', () => {
+    const text = embedText(byId('BL-QUOTES-1', entries()) ?? { title: '', body: '' });
+    expect(text).toContain('remove-absences-sidebar-rh');
+    expect(text).toContain('Where Absences are recorded');
+  });
+
+  it('marks a check older than the limit stale, on the caller\'s clock', () => {
+    expect(byId('BL-QUOTES-1', entries(withVariants, new Date('2027-02-01T00:00:00Z')))?.body.endsWith('· stale')).toBe(true);
+  });
+
+  it('gives the laws as today, with no paragraph, when the file does not read', () => {
+    const broken = [...widgets, { path: '.omni-loop/knowledge/product/law-variants.json', content: '{ nope' }];
+    expect(byId('BL-QUOTES-1', entries(broken))?.body).toBe(byId('BL-QUOTES-1')?.body);
+    expect(byId('L-GDPR-2', entries(broken))?.body).toBe(byId('L-GDPR-2')?.body);
+  });
+
+  it('reads the file from the folder the pack\'s config names', () => {
+    const moved = [
+      { path: '.omni-loop/config.yml', content: 'kit: 1\npaths:\n  knowledge: docs/knowledge' },
+      { path: 'docs/knowledge/domains/quotes/business-laws.md', content: QUOTES_LAWS },
+      { path: 'docs/knowledge/product/law-variants.json', content: VARIANTS },
+    ];
+    expect(byId('BL-QUOTES-1', entries(moved))?.body).toContain('Differs for:');
+  });
+});
