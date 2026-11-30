@@ -138,6 +138,11 @@ describe('endedOf: a build that ended ready on its hand-off', () => {
     expect(endedOf(done, ended('`/omni:mega-pr-care omni-loop-28`'), P28)).toMatchObject({ outcome: 'ready' });
   });
 
+  it("reads the hand-off before the runner's stamped PR lines (bug #3430)", () => {
+    expect(endedOf(done, ended('/omni:mega-pr-care omni-loop-28\n20:31:02 PR: https://github.com/acme/widgets/pull/11'), P28)).toMatchObject({ outcome: 'ready' });
+    expect(endedOf(done, ended('/omni:ultra-yolo-fix omni-loop-28\n20:31:02 PR: https://github.com/acme/widgets/pull/11'), P28)).toMatchObject({ outcome: null, gateRed: true });
+  });
+
   it('reads no result word for another PRD, another last line, or an earlier hand-off', () => {
     expect(endedOf(done, ended('/omni:mega-pr-care omni-loop-30'), P28).outcome).toBeNull();
     expect(endedOf(done, ended('/omni:ultra-yolo omni-loop-28'), P28).outcome).toBeNull();
@@ -172,5 +177,21 @@ describe("stepEndedOf: a product PRD's Reviewer step or fix, by its hand-off", (
     expect(stepEndedOf(done, ended('review: `omni review post` refused the product id omni-loop-28 on this kit; update the kit and send the Reviewer again'), P28).outcome).toBe('kit-refused');
     expect(stepEndedOf(done, ended('review: omni review post refused product PRD id omni-loop-28 (kit too old)'), P28).outcome).toBe('kit-refused');
     expect(stepEndedOf(done, ended('review: GitHub refused the review: HTTP 422'), P28).outcome).toBeNull();
+  });
+
+  // Bug #3430: the runner stamps its `PR: <link>` line as it stamps the hand-off before it, so the Reviewer's findings on a mission's
+  // product PRD read as a stop: the mission sent the Reviewer again, then waited on a person instead of sending the fix.
+  it("reads the hand-off before the runner's stamped PR line and a failed hook's line, as a real Reviewer job ends", () => {
+    const log = (lines: readonly string[]) => [...lines, 'SessionEnd hook [node "$CLAUDE_PROJECT_DIR/.omni-loop/bin/omni.mjs" heartbeat --end || true] failed: Hook cancelled'].join('\n');
+    const changes = log(['19:05:26 The PR was already ready, so I left it alone.', '19:05:26 ', `19:05:26 /omni:ultra-yolo-fix ${P30} --for-review`, '19:05:26 PR: https://github.com/acme/widgets/pull/13']);
+    expect(stepEndedOf(done, changes, P30).outcome).toBe('changes');
+    const waits = log(['19:05:54 waits on a person: decide the Reviewer\'s findings on acme/widgets #12', '19:05:54 ', `19:05:54 /omni:ultra-yolo-fix ${P31} --for-review`, '19:05:54 PR: https://github.com/acme/widgets/pull/12']);
+    expect(stepEndedOf(done, waits, P31).outcome).toBe('changes');
+    expect(stepEndedOf(done, log([`16:54:14 /omni:mega-pr-care ${P28}`, '16:54:14 PR: https://github.com/acme/widgets/pull/11']), P28).outcome).toBe('ready');
+    expect(stepEndedOf(done, log([`16:54:14 /omni:review ${P28}`, '16:54:14 PR: https://github.com/acme/widgets/pull/11', '16:54:14 PR: https://github.com/acme/gadgets/pull/4']), P28).outcome).toBe('review');
+  });
+
+  it('still reads a line that only starts like the PR line as the last line', () => {
+    expect(stepEndedOf(done, `19:05:26 /omni:ultra-yolo-fix ${P30} --for-review\n19:05:26 PR: https://github.com/acme/widgets/pull/13 was left ready`, P30).outcome).toBeNull();
   });
 });
