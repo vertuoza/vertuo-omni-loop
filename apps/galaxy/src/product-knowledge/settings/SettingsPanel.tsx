@@ -1,4 +1,6 @@
 import { memberSession } from '../../data/member-session';
+import { ProductSubSessionsSwitch } from '../../products/sub-sessions-switch';
+import { loadProductSubSessions } from '../../products/sub-sessions-switch.load';
 import { BusinessPage } from '../../business/BusinessPage';
 import { DEMO_CLAIMS, DEMO_PRODUCTS } from '../../business/BusinessScreen';
 import { loadBusinessPage } from '../../business/load';
@@ -12,7 +14,8 @@ import { loadMcpCard } from './mcp-server-load';
 // moved whole (BusinessPage.tsx, part `settings`): Region, marked shared by every product, the picks, the
 // claim lists, To check and the draft from repos. Read as the signed-in person, so row-level security
 // decides what the read returns; the writes are the claim functions as the same person. In the demo, its
-// in-memory business.
+// in-memory business. Last, the product's Sub-sessions switch (PRD omni-loop-36 s9): every member sees it,
+// only the workspace's owner switches it.
 
 const SETTINGS_LEDE = 'Region is shared by every product: a change here changes it for all. The rest is this product’s.';
 
@@ -22,6 +25,7 @@ export function SettingsPanel({ id }: { id: string }) {
       <p className="ask-muted">{SETTINGS_LEDE}</p>
       <Settings id={id} />
       <ProductKeyAndMcp id={id} />
+      <SubSessions id={id} />
     </>
   );
 }
@@ -51,6 +55,11 @@ async function ProductKeyAndMcp({ id }: { id: string }) {
       <McpServerCard card={card} product={id} source={source} />
     </>
   );
+}
+
+async function SubSessions({ id }: { id: string }) {
+  const view = await loadProductSubSessions(await memberSession(), id);
+  return view === null ? null : <ProductSubSessionsSwitch view={view} />;
 }
 
 function Unavailable() {
