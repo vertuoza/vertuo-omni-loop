@@ -8,7 +8,7 @@
 
 ## Reproduction
 
-- **File:** `kit/test/review-skill.test.ts`, `apps/omni-app/src/missions/held.test.ts`, `apps/omni-app/src/missions/supervisor.product.test.ts`
+- **File:** `apps/omni-app/src/missions/supervisor.product.test.ts`
 - **Level:** unit
 - **Red:** AssertionError: expected { next: 'waits', …(1) } to deeply equal { Object (next, step, ...) }
 
