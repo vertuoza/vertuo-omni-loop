@@ -164,4 +164,13 @@ describe("stepEndedOf: a product PRD's Reviewer step or fix, by its hand-off", (
     expect(stepEndedOf(done, ended('review: PRD omni-loop-28 has no open target PR'), P28).outcome).toBeNull();
     expect(stepEndedOf(done, '/omni:review omni-loop-28\nthen I stopped', P28).outcome).toBeNull();
   });
+
+  // Bug #3410: the runner writes `PR: <link>` after a hand-off that names a pull request, and a Reviewer that ran an older kit ended
+  // on that kit's refusal, which a resend on the job's own kit cures.
+  it("reads the hand-off before the runner's own PR line, and a stop on an omni command's refusal as the kit's", () => {
+    expect(stepEndedOf(done, `${ended('/omni:mega-pr-care omni-loop-28')}\nPR: https://github.com/acme/widgets/pull/12`, P28).outcome).toBe('ready');
+    expect(stepEndedOf(done, ended('review: `omni review post` refused the product id omni-loop-28 on this kit; update the kit and send the Reviewer again'), P28).outcome).toBe('kit-refused');
+    expect(stepEndedOf(done, ended('review: omni review post refused product PRD id omni-loop-28 (kit too old)'), P28).outcome).toBe('kit-refused');
+    expect(stepEndedOf(done, ended('review: GitHub refused the review: HTTP 422'), P28).outcome).toBeNull();
+  });
 });

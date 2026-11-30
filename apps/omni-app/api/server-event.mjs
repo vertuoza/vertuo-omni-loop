@@ -23537,9 +23537,11 @@ function endedOf(attempt3, log2, prd) {
   const red = gateRedOf(log2, prd);
   return { ...attempt3, ...heldOn.length === 0 ? {} : { heldOn }, ...red ? { gateRed: true } : {} };
 }
+var KIT_REFUSED = "kit-refused";
 var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
+var RUNNER_PR = /^PR: https?:\/\/\S+$/;
 function lastWords(log2) {
-  const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3)).at(-1) ?? "";
+  const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
   return last.replace(STAMP4, "").replaceAll("`", "").trim().split(/\s+/);
 }
 function endsOn(log2, command, prd) {
@@ -23548,6 +23550,7 @@ function endsOn(log2, command, prd) {
 }
 function stepEndedOf(attempt3, log2, prd) {
   const words = lastWords(log2);
+  if (words[0] === "review:" && words[1] === "omni") return { ...attempt3, outcome: KIT_REFUSED };
   if (words[1] !== prd) return attempt3;
   if (words[0] === "/omni:mega-pr-care") return { ...attempt3, outcome: "ready" };
   if (words[0] === "/omni:review") return { ...attempt3, outcome: "review" };
@@ -24307,7 +24310,8 @@ function reviewNext(prd, run, steps) {
   if (end === null) return { next: "running" };
   const handed = reviewHandedOff(prd, latest.step, end);
   if (handed !== null) return handed;
-  if (end !== "cancelled" && latest.resume + 1 < LAST_RUN) return { next: "send", step: latest.step, resume: latest.resume + 1 };
+  const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
+  if (end !== "cancelled" && latest.resume + 1 < sends) return { next: "send", step: latest.step, resume: latest.resume + 1 };
   return { next: "waits", why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 function withProducts(next, products, now) {

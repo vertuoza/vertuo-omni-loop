@@ -110,4 +110,12 @@ describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
     expect(reviewNext(P, 2, [step('review:2', { outcome: null }, 1), step('review:2')])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: round 2 of the Reviewer ended stopped; take it to the mission branch by hand' });
     expect(reviewNext(P, 2, [step('fix:1', { status: 'cancelled' })])).toEqual({ next: 'waits', why: "PRD omni-loop-27: the fix of the Reviewer's findings ended cancelled; take it to the mission branch by hand" });
   });
+
+  // Bug #3410: round 1 of omni-loop-28 stopped twice on an older kit's refusal of its id; a resend on the job's own kit cures it.
+  it("a step that stopped on the kit's refusal goes once more than any other stop, then to a person", () => {
+    const refused = { outcome: 'kit-refused' };
+    expect(reviewNext(P, 2, [step('review:1', refused), step('review:1', refused, 1)])).toEqual({ next: 'send', step: 'review:1', resume: 2 });
+    expect(reviewNext(P, 2, [step('review:1', {}), step('review:1', refused, 1)])).toEqual({ next: 'send', step: 'review:1', resume: 2 });
+    expect(reviewNext(P, 2, [step('review:1', refused, 1), step('review:1', refused, 2)])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: round 1 of the Reviewer ended stopped; take it to the mission branch by hand' });
+  });
 });
