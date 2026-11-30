@@ -299,7 +299,7 @@ checkout`.
 `tmux`, `headless`) makes it yours: it is kept on your machine, never committed, and
 `omni session opener --clear` forgets it. The lead's own session prints one line per event:
 
-```text
+```text terminal
 wave 2 · acme/api: sub-session opened in warp
 acme/api: s3 merged, s4 left open (gate)
 acme/web: taken over by mona

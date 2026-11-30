@@ -198,7 +198,7 @@ adopts nothing and ticks nothing. Every step runs as written, with these differe
   reply then ends with the result as record lines, one per line, each exactly as this prints it:
 
   ```bash
-  node -e 'const t=Buffer.from(JSON.stringify(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))),"utf8").toString("base64url");const p=t.match(/.{1,400}/g)??[];p.forEach((s,i)=>console.log(`omni sub-session ${i+1}/${p.length} ${s}`))' <result file>
+  node -e 'const t=Buffer.from(JSON.stringify(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))),"utf8").toString("base64url");const p=t.match(/.{1,400}/g)??[];p.forEach((s,i)=>console.log("omni sub-session "+(i+1)+"/"+p.length+" "+s))' <result file>
   ```
 
   A runner job whose reply carries no record line ends with no result, and fails.
