@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { parseIssue, parsePr, parseProductPrdId } from 'omni-loop/kit/lib/ids.ts';
+import { reviewMarker } from 'omni-loop/kit/lib/review/verdict.ts';
+import type { ClaimedJob } from '../jobs/ledger.ts';
+import type { MissionBranches } from './branch.ts';
+import type { PullRead } from './gate.ts';
+import { MISSION_KIND, missionHandler } from './job.ts';
+import type { MissionJoins } from './join.ts';
+import { fakeMissionStore } from './store.fake.ts';
+import type { MissionRecord } from './store.ts';
+
+// Bug #3427: at `alone`, a product PRD whose target pull request conflicts with the mission branch, once another PRD joined it, waited
+// on a person. Mission #3319 read "Waits on a person: PRD omni-loop-32 waits to join mission/3319-…: … #3351: GitHub refused the
+// merge: Pull Request has merge conflicts" on a green pull request the Reviewer had passed, and sent nothing for two hours. A conflict
+// with the mission branch is no product decision: the fleet sends the PRD's build again (`/omni:ultra-yolo <key>-<n> --base-of …`),
+// whose finish merges the mission branch into each target and resolves it, once per head of that branch. Its merge moves the head, so
+// the Reviewer's round 1 pass no longer counts (BL-GATE-1): round 2 reviews what changed since.
+
+const ID = '0b7c1f6e-3a52-4d8e-9f10-2c4b6a8d0e32';
+const NOW = Date.parse('2027-01-31T09:00:00Z');
+const P32 = parseProductPrdId('omni-loop-32');
+const BRANCH = 'mission/12-faster-quotes';
+const HEAD = 'd'.repeat(40);
+const MERGED_IN = 'e'.repeat(40);
+const BUILD = `/omni:ultra-yolo ${P32} --base-of acme/widgets=${BRANCH}`;
+const CONFLICT = 'GitHub refused the merge: Pull Request has merge conflicts';
+
+const record = (): MissionRecord => ({
+  id: ID,
+  workspace: 'ws-1',
+  repo: 'acme/widgets',
+  fleet: 'night-shift',
+  number: parseIssue(12),
+  title: 'Faster quotes',
+  level: 'alone',
+  status: 'running',
+  waitingOn: null,
+  parallel: 1,
+  scope: { prds: [], roadmaps: [] },
+  products: { prds: [P32], roadmaps: [] },
+});
+
+const claimed: ClaimedJob = {
+  id: 'bg-1',
+  kind: MISSION_KIND,
+  key: `mission:${ID}`,
+  subject: 'acme/widgets',
+  payload: { mission: ID },
+  tries: 1,
+  claim: 'claim-1',
+  claimedUntil: new Date(NOW + 300_000).toISOString(),
+  progress: {},
+  lane: `mission:${ID}`,
+};
+
+const branches: MissionBranches = { prepare: () => Promise.resolve({ ok: true, cut: false }) };
+
+/** The mission branch's head moved at `at`: another PRD joined it. */
+const moved = (minutes: number): string => new Date(NOW - 60_000 * (60 - minutes)).toISOString();
+
+/** A mission whose product PRD's build ended ready, its target pull request green and passed by the Reviewer's round 1 on its head. */
+async function conflicting() {
+  const pull = { head: HEAD, conflicts: true, movedAt: moved(0) };
+  const reviews: { body: string; commit: string }[] = [];
+  const merged: number[] = [];
+  const read = (): PullRead => ({
+    number: 51,
+    url: 'https://github.com/acme/widgets/pull/51',
+    title: 'Part of omni-loop-32',
+    state: 'open',
+    draft: false,
+    merged: false,
+    base: BRANCH,
+    defaultBranch: 'main',
+    head: pull.head,
+    runs: [{ id: 1, name: 'test', status: 'completed', conclusion: 'success', title: null }],
+    statuses: [],
+    reviews: [...reviews],
+    items: { ranks: [], open: [] },
+  });
+  // GitHub as the mission reads it: a refused merge says it is a conflict, and the mission branch says when its head last moved.
+  const github = {
+    read: () => Promise.resolve(read()),
+    merge: ({ pr }: { pr: number }) => {
+      if (pull.conflicts) return Promise.resolve({ ok: false as const, why: CONFLICT, conflict: true as const });
+      merged.push(pr);
+      return Promise.resolve({ ok: true as const });
+    },
+    targets: () => Promise.resolve([{ repo: 'acme/widgets', pr: parsePr(51) }]),
+    movedAt: () => Promise.resolve(pull.movedAt),
+  };
+  const joins: MissionJoins = github;
+  const fake = fakeMissionStore({ mission: record(), facts: [], products: [{ prd: P32, approval: 'standing', blockers: [], targets: ['acme/widgets'], items: { ranks: [], open: [] } }] });
+  const run = () => missionHandler({ store: fake.store, branches, refresh: () => Promise.resolve('again'), now: () => NOW, log: () => undefined, joins })(claimed);
+  await run();
+  fake.endProduct(P32, { status: 'done', outcome: 'ready' });
+  await run();
+  reviews.push({ body: `${reviewMarker(1, 'pass')}\n**Round 1 of 2**`, commit: HEAD });
+  fake.endProductStep(P32, { status: 'done', outcome: null }, `12:30:00 Done: ok\n12:30:01 /omni:mega-pr-care ${P32}`);
+  await run();
+  const cares = () => fake.cares().map(({ line }) => line);
+  const steps = () => fake.productSteps().map(({ key }) => key);
+  return { fake, run, pull, reviews, merged, cares, steps };
+}
+
+describe('a product PRD whose target pull request conflicts with the mission branch, at alone (bug #3427)', () => {
+  it('omni-loop-32: the fleet sends its build again to merge the branch in, and no person is asked', async () => {
+    const { fake, merged, cares } = await conflicting();
+    expect(merged).toEqual([]);
+    expect(cares()).toEqual([BUILD]);
+    expect(fake.mission().status).toBe('running');
+    expect(fake.events().filter((one) => one.kind === 'dispatched').map((one) => one.sentence)).toContainEqual(expect.stringContaining(`sent ${BUILD}`));
+  });
+
+  it('sends it once per head of the mission branch, and names the fleet’s job while it still conflicts', async () => {
+    const { fake, run, pull, cares } = await conflicting();
+    await run();
+    expect(cares()).toEqual([BUILD]);
+    expect(fake.mission().waitingOn).toContain(`the fleet sent ${BUILD} to merge ${BRANCH} into it`);
+    pull.movedAt = moved(30);
+    await run();
+    expect(cares()).toEqual([BUILD, BUILD]);
+  });
+
+  it("once the fleet's merge moved its head, the Reviewer's round 2 reviews it, and its pass joins", async () => {
+    const { fake, run, pull, reviews, merged, steps } = await conflicting();
+    pull.head = MERGED_IN;
+    pull.conflicts = false;
+    await run();
+    expect(steps()).toEqual([`mission:${ID}:prd:${P32}:run:1:review:1`, `mission:${ID}:prd:${P32}:run:1:review:2`]);
+    expect(merged).toEqual([]);
+    reviews.push({ body: `${reviewMarker(2, 'pass')}\n**Round 2 of 2**`, commit: MERGED_IN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, `12:50:00 Done: ok\n12:50:01 /omni:mega-pr-care ${P32}`);
+    await run();
+    expect(merged).toEqual([51]);
+  });
+});
