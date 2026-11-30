@@ -40,6 +40,5 @@
 .terminal-children ul { margin: 0; padding: 0; list-style: none; }
 .terminal-children li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--ask-line); min-width: 0; }
 .terminal-children li:first-child { border-top: 0; }
-.terminal-child-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-child-name, .terminal-lead > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-lead { display: flex; align-items: center; gap: 12px; color: var(--ask-muted); }
-.terminal-lead > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
