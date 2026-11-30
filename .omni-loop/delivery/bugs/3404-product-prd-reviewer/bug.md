@@ -22,4 +22,4 @@ The reproduction and its rounds (`job.product-reviewer.test.ts`) drive a product
 
 ## Mutation
 
-not run yet
+mutation: no changed core file against origin/main (e9e89976): nothing to mutate
