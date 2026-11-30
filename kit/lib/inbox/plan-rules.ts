@@ -47,19 +47,19 @@ export function plannedWithSubSessions(markdown: string): boolean {
 /** Each slice's rules line, its text after `rules:`, by slice id; a slice with none is absent. */
 export function rulesLines(markdown: string): Map<string, string> {
   const lines = new Map<string, string>();
-  let slice: string | null = null;
+  let section: string | null = null;
   for (const line of markdown.split('\n')) {
     const heading = SLICE_HEADING.exec(line);
     if (heading) {
-      slice = heading[1] ?? null;
+      section = heading[1] ?? null;
       continue;
     }
     if (/^#{1,3}[ \t]/.test(line)) {
-      slice = null;
+      section = null;
       continue;
     }
     const rules = RULES_LINE.exec(line);
-    if (slice !== null && rules && !lines.has(slice)) lines.set(slice, (rules[1] ?? '').trim());
+    if (section !== null && rules && !lines.has(section)) lines.set(section, (rules[1] ?? '').trim());
   }
   return lines;
 }

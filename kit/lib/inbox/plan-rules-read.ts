@@ -18,6 +18,7 @@ import { readBusinessLaws } from '../knowledge/business-laws.ts';
 import { newestPack } from '../knowledge/packs/store.ts';
 import { isLaw, readKnowledge } from '../knowledge/registers.ts';
 import { copyFolder } from '../plan-repo/copy-flow.ts';
+import { targetsOf } from '../plan-repo/target-list.ts';
 import { readDecisions } from '../playbook/decisions.ts';
 import type { Config } from '../types.ts';
 import type { RuleBook } from './plan-rules.ts';
@@ -85,14 +86,14 @@ function packRuleBook(repo: string, root: string): RuleBook | null {
  * this repository's under `null` and its own short name, then each target's that a pack or a copy
  * holds. A repository whose knowledge cannot be found is absent.
  */
-export function ruleBooks({ root, config }: { root: string; config: Pick<Config, 'paths' | 'plan' | 'repo'> }): Map<string | null, RuleBook> {
+export function ruleBooks({ root, config }: { root: string; config: Config }): Map<string | null, RuleBook> {
   const books = new Map<string | null, RuleBook>();
   const own = ruleBookAt({ root, knowledge: config.paths.knowledge, adr: config.paths.adr });
   if (own !== null) {
     books.set(null, own);
     if (config.repo.slug !== null) books.set(shortName(config.repo.slug), own);
   }
-  for (const { repo } of config.plan?.targets ?? []) {
+  for (const { repo } of targetsOf({ config }) ?? []) {
     const folder = copyFolder(repo, { ctx: { config } });
     const book = packRuleBook(repo, root) ?? ruleBookAt({ root, knowledge: folder, adr: join(folder, 'adr') });
     if (book !== null) books.set(shortName(repo), book);
