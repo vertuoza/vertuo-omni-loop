@@ -1,6 +1,6 @@
 import { memberSession } from '../../data/member-session';
 import { ProductSubSessionsSwitch } from '../../products/sub-sessions-switch';
-import { loadProductSubSessions } from '../../products/sub-sessions-switch.load';
+import { loadProductSubSessions } from './sub-sessions-load';
 import { BusinessPage } from '../../business/BusinessPage';
 import { DEMO_CLAIMS, DEMO_PRODUCTS } from '../../business/BusinessScreen';
 import { loadBusinessPage } from '../../business/load';

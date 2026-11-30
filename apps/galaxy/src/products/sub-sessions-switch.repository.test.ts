@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  productsSubSessionsOf, productSubSessionsOf, roleIn, setProductSubSessions, setWorkspaceSubSessions, workspaceSubSessionsOf,
+  productsSubSessionsOf, productSubSessionsOf, setProductSubSessions, setWorkspaceSubSessions, workspaceSubSessionsOf,
 } from './sub-sessions-switch.repository';
 
 // The sub-sessions switches' storage on a stubbed client (PRD omni-loop-36 s9): the columns it reads, the
@@ -42,12 +42,6 @@ describe('the sub-sessions reads', () => {
     expect(await productSubSessionsOf(reads({ data: null, error: null }).db, 'p-1')).toBeNull();
   });
 
-  it('reads the caller\'s role in the workspace, and null when it cannot', async () => {
-    const ok = reads({ data: { role: 'owner' }, error: null });
-    expect(await roleIn(ok.db, 'w-1', 'u-1')).toBe('owner');
-    expect(ok.seen).toEqual([['from', 'workspace_members'], ['select', 'role'], ['eq', 'workspace_id', 'w-1'], ['eq', 'user_id', 'u-1']]);
-    expect(await roleIn(reads({ data: null, error: { message: 'down' } }).db, 'w-1', 'u-1')).toBeNull();
-  });
 });
 
 describe('the sub-sessions setters', () => {

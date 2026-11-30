@@ -31,13 +31,6 @@ export async function productSubSessionsOf(db: Db, product: string): Promise<{ w
   return error || row === null ? null : { workspace: row.workspace_id, product: productValueOf(row.sub_sessions) };
 }
 
-/** The caller's role in the workspace; null when it cannot be read. */
-export async function roleIn(db: Db, workspace: string, user: string): Promise<unknown> {
-  const { data, error } = await db.from('workspace_members').select('role').eq('workspace_id', workspace).eq('user_id', user).maybeSingle();
-  const row: { role?: unknown } | null = data;
-  return error ? null : row?.role;
-}
-
 /** Switches the workspace's default as the caller; whether the database accepted it. */
 export async function setWorkspaceSubSessions(db: Pick<SupabaseClient, 'rpc'>, workspace: string, value: WorkspaceSubSessions): Promise<boolean> {
   const { error } = await db.rpc('set_workspace_sub_sessions', { p_workspace: workspace, p_value: value });
