@@ -2,7 +2,7 @@ import 'server-only';
 import type { MemberSession } from '../data/member-session';
 import { memberWorkspace } from '../data/workspace';
 import type { ProductSubSessions } from './sub-sessions-switch.model';
-import { productsSubSessionsOf, productSubSessionsOf, workspaceSubSessionsOf } from './sub-sessions-switch.repository';
+import { productsSubSessionsOf, productSubSessionsOf, roleIn, workspaceSubSessionsOf } from './sub-sessions-switch.repository';
 import type { ProductSwitchView, WorkspaceSwitchView } from './sub-sessions-switch';
 
 // The sub-sessions switches' reads (PRD omni-loop-36 s9), as the signed-in person, so row-level security
@@ -34,12 +34,8 @@ export async function loadProductSubSessions(session: MemberSession, product: st
   if (session.kind !== 'signed-in') return null;
   const own = await productSubSessionsOf(session.db, product);
   if (own === null) return null;
-  const [workspaceValue, role] = await Promise.all([workspaceSubSessionsOf(session.db, own.workspace), roleOf(session, own.workspace)]);
+  const [workspaceValue, role] = await Promise.all([workspaceSubSessionsOf(session.db, own.workspace), roleIn(session.db, own.workspace, session.user.id)]);
   if (workspaceValue === null) return null;
   return { product, value: own.product, workspaceValue, owner: role === 'owner', source: { kind: 'database', ...session.env } };
 }
 
-async function roleOf(session: Extract<MemberSession, { kind: 'signed-in' }>, workspace: string): Promise<unknown> {
-  const { data, error } = await session.db.from('workspace_members').select('role').eq('workspace_id', workspace).eq('user_id', session.user.id).maybeSingle();
-  return error ? null : data?.role;
-}
