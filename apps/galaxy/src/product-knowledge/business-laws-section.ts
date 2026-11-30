@@ -1,6 +1,8 @@
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
+import { freshnessOf, type LawVariantCheck, type LawVariants, type LawVariantsFound } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import type { Query } from '../nav/query';
 import { domainFilterOf } from './knowledge-sections';
+import { knowledgeTabHref } from './product-knowledge.contract';
 
 // The Business laws section of the Knowledge home (PRD 2632 s6), read-only. Pure: what the page says when
 // there is nothing to list, which laws a `?domain=<key>` keeps, who owns them and where each one's file is
@@ -23,9 +25,14 @@ export function lawHomeOfRepositories({ plan, repositories }: HomeRepositories):
 /** Why a product has no law to list. */
 export type LawsNoneWhy = 'no-repository' | 'set-plan' | 'no-pack' | 'unreadable';
 
-/** A product's laws as the section draws them: read from its law home's pack, or why there are none to read. */
+/**
+ * A product's laws as the section draws them: read from its law home's pack, or why there are none to read.
+ * `variants` are the law variants of the same pack (PRD 3375): none, read, or a file that does not read with
+ * its note, never a reason for the laws to be unreadable. `today` is the clock the read was made on, so what
+ * is drawn from it (a check's age) is pure.
+ */
 export type LawsRead =
-  | { state: 'read'; home: string; sha: string; laws: BusinessLaw[]; owners: string[] }
+  | { state: 'read'; home: string; sha: string; laws: BusinessLaw[]; owners: string[]; variants: LawVariantsFound; today: Date }
   | { state: 'none'; why: LawsNoneWhy };
 
 /** The reason a product has no law home: several repositories and no plan repository, or no repository at all. */
@@ -62,3 +69,52 @@ export const lawFileHref = (home: string, sha: string, file: string): string =>
 
 /** A law's owner as the section writes it: `@login`, several joined; none named says so. */
 export const ownersLine = (owners: readonly string[]): string => (owners.length === 0 ? 'not named (laws.owners is empty)' : owners.map((o) => `@${o}`).join(', '));
+
+/** How a variant's check reads on the page: `live · 12d`, `code · 40d · stale`, `not checked`. */
+export interface VariantCheckView {
+  text: string;
+  tone: 'fresh' | 'stale' | 'unchecked';
+}
+
+/** A variant's check as the Differs for column writes it, on the caller's clock. */
+export function variantCheckView(checked: LawVariantCheck, staleAfterDays: number, today: Date): VariantCheckView {
+  const freshness = freshnessOf(checked, staleAfterDays, today);
+  if (freshness.state === 'unchecked') return { text: 'not checked', tone: 'unchecked' };
+  const age = `${checked.how} · ${String(freshness.days)}d`;
+  return freshness.state === 'stale' ? { text: `${age} · stale`, tone: 'stale' } : { text: age, tone: 'fresh' };
+}
+
+/** A variant's row in the Law variants section: its anchor is the variant's id. */
+export const variantHref = (product: string, id: string): string => `${knowledgeTabHref(product)}/law-variants#${encodeURIComponent(id)}`;
+
+/** One variant naming a law, as the Differs for column draws it. */
+export interface VariantView {
+  id: string;
+  /** The labels of the audiences it is `on` for, in the file's order. */
+  audiences: string[];
+  feature: string;
+  condition: string;
+  check: VariantCheckView;
+  href: string;
+}
+
+/** The variants of a file that name `lawId`, in the file's order. */
+function variantsOfLaw(variants: LawVariants, lawId: string, { product, today }: { product: string; today: Date }): VariantView[] {
+  return variants.variants
+    .filter((variant) => variant.laws.includes(lawId))
+    .map((variant) => ({
+      id: variant.id,
+      audiences: variants.audiences.filter(({ id }) => variant.audiences[id] === 'on').map(({ label }) => label),
+      feature: variant.feature,
+      condition: variant.condition.key,
+      check: variantCheckView(variant.checked, variants.staleAfterDays, today),
+      href: variantHref(product, variant.id),
+    }));
+}
+
+/** Whether the table draws its Differs for column: always, but when the variants file does not read. */
+export const hasDiffersColumn = (read: Extract<LawsRead, { state: 'read' }>): boolean => read.variants.state !== 'unreadable';
+
+/** The variants of the read's file naming `lawId`; none when there is no file or it does not read. */
+export const variantsFor = (read: Extract<LawsRead, { state: 'read' }>, lawId: string, product: string): VariantView[] =>
+  read.variants.state === 'read' ? variantsOfLaw(read.variants.variants, lawId, { product, today: read.today }) : [];

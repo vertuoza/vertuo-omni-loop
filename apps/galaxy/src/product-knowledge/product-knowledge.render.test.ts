@@ -7,8 +7,12 @@ import { DomainList, GlossaryList, LegalList } from './KnowledgeLists';
 import { DomainItem, LegalItem, TermItem } from './KnowledgeItem';
 import { NO_DOMAINS, NO_LEGAL, NO_TERMS, type SectionKey } from './knowledge-sections';
 import { OWNERS_DECIDE, proposalLine } from './KnowledgeTabPage';
+import { BusinessLawsSection } from './BusinessLawsSection';
+import { loadBusinessLaws } from './business-laws-load';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock('server-only', () => ({}));
+vi.mock('./constituents/knowledge-reader', () => ({ knowledgeReader: () => Promise.resolve({ kind: 'demo' }) }));
 
 // The Knowledge home as the server renders it (PRD 1795 s2, PRD 2240 s3): the sub-menu, the Legal and
 // Glossary lists with their owner and delegate, their filters and the controls of a kind's owner, a
@@ -419,5 +423,17 @@ describe('the situations', () => {
     expect(text(screen({ kind: 'not-found' }, null, body))).toContain('No such product');
     expect(text(screen({ kind: 'sign-in' }, null, body))).toContain('Sign in to see your products');
     expect(text(screen({ kind: 'unreadable' }, null, body))).toContain('Couldn’t load your products');
+  });
+});
+
+describe('the Business laws table in demo mode (PRD 3375 s4)', () => {
+  it('shows the Differs for column with one fictional variant on the fictional law, with no database', async () => {
+    const read = await loadBusinessLaws(PRODUCT);
+    const html = screen(live(BASE), 'business-laws', (tab) => createElement(BusinessLawsSection, { tab, read, query: {} }));
+    expect(text(html)).toContain('Read from demo/widgets · newest merge');
+    expect(text(html)).toContain('Domains Differs for Owner');
+    expect(text(html)).toContain('Internal Beta A warning before an empty invoice is sent zero-total-warning live · 10d');
+    expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#zero-total-warning"`);
+    expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
   });
 });

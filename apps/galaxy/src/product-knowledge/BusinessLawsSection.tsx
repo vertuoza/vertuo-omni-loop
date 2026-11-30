@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
 import type { Query } from '../nav/query';
 import {
-  LAWS_NONE_TEXT, NO_BUSINESS_LAWS, domainsOfLaw, lawDomainFilterOf, lawFileHref, lawsOfDomain, ownersLine, type LawsRead,
+  LAWS_NONE_TEXT, NO_BUSINESS_LAWS, domainsOfLaw, hasDiffersColumn, lawDomainFilterOf, lawFileHref, lawsOfDomain, ownersLine, variantsFor, type LawsRead, type VariantView,
 } from './business-laws-section';
 import { itemHref, sectionHref } from './knowledge-sections';
 import { Section } from './KnowledgeLists';
@@ -14,17 +14,31 @@ import type { KnowledgeTab } from './product-knowledge.contract';
 
 type ReadLaws = Extract<LawsRead, { state: 'read' }>;
 
-/** The laws as a table: statement, Why, domains, owner and a link to the file. */
+/** A line of the Differs for column: who it is on for, the feature linking to its row, the condition key and the check. */
+function VariantLine({ variant }: { variant: VariantView }) {
+  return (
+    <div className="kn-differs" data-variant={variant.id}>
+      {variant.audiences.map((label) => <span key={label} className="kn-level" data-audience>{label}</span>)}
+      <Link href={variant.href}>{variant.feature}</Link>
+      <code>{variant.condition}</code>
+      <span className="kn-check" data-check={variant.check.tone}>{variant.check.text}</span>
+    </div>
+  );
+}
+
+/** The laws as a table: statement, Why, domains, owner, what differs for whom and a link to the file. */
 function LawsTable({ product, read, laws }: { product: string; read: ReadLaws; laws: readonly BusinessLaw[] }) {
+  const differs = hasDiffersColumn(read);
   return (
     <div className="kn-scroll">
       <table className="kn-table">
         <thead>
-          <tr><th scope="col">Law</th><th scope="col">Statement</th><th scope="col">Why</th><th scope="col">Domains</th><th scope="col">Owner</th></tr>
+          <tr><th scope="col">Law</th><th scope="col">Statement</th><th scope="col">Why</th><th scope="col">Domains</th>{differs && <th scope="col">Differs for</th>}<th scope="col">Owner</th></tr>
         </thead>
         <tbody>
           {laws.map((law) => {
             const domains = domainsOfLaw(law);
+            const variants = variantsFor(read, law.id, product);
             return (
               <tr key={`${law.file}#${law.id}`} data-law={law.id}>
                 <th scope="row"><a href={lawFileHref(read.home, read.sha, law.file)} rel="noreferrer">{law.id}</a></th>
@@ -38,6 +52,7 @@ function LawsTable({ product, read, laws }: { product: string; read: ReadLaws; l
                     </span>
                   ))}
                 </td>
+                {differs && <td data-differs>{variants.length === 0 ? '—' : variants.map((variant) => <VariantLine key={variant.id} variant={variant} />)}</td>}
                 <td>{ownersLine(read.owners)}</td>
               </tr>
             );
@@ -53,7 +68,7 @@ function Laws({ product, read, domain, path }: { product: string; read: ReadLaws
   return (
     <>
       <p className="ask-muted">
-        Read from <a href={`https://github.com/${read.home}`} rel="noreferrer">{read.home}</a>, at its newest merged commit.
+        Read from <a href={`https://github.com/${read.home}`} rel="noreferrer">{read.home}</a> · newest merge
         {domain !== null && <span data-domain-filter={domain}> Laws of {domain} · <Link href={path}>All domains</Link></span>}
       </p>
       {laws.length === 0

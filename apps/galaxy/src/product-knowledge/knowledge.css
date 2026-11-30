@@ -9,6 +9,14 @@
 .kn-sort-mark { margin-left: 4px; font-size: 10px; }
 /* A text cell is one line, cut with an ellipsis. */
 .kn-text { max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The Business laws table's Differs for column (PRD 3375 s4): a line per variant, its audiences as quiet pills,
+   its check muted, and in the warning tone once stale. */
+.kn-differs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.kn-differs + .kn-differs { margin-top: 6px; }
+.kn-differs code { font-family: var(--ask-mono); font-size: 12px; overflow-wrap: anywhere; }
+.kn-check { font-size: 12px; color: var(--ask-ink); white-space: nowrap; }
+.kn-check[data-check='unchecked'] { color: var(--ask-muted); }
+.kn-check[data-check='stale'] { color: var(--ask-on-yellow); background: var(--ask-yellow); padding: 1px 6px; border-radius: 4px; font-weight: 700; }
 .kn-filters { display: flex; gap: 14px; margin: 4px 0; }
 .kn-filters a { color: var(--ask-muted); text-decoration: none; }
 .kn-filters a[aria-current='true'] { color: var(--ask-ink); font-weight: 600; text-decoration: underline; }
