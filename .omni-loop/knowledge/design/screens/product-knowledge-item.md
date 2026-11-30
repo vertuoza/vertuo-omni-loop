@@ -48,4 +48,4 @@ Created by · Created · Updated · History · retired · removed.
 ## Source
 
 - /omni:brainstorm, PRD 2240: .omni-loop/delivery/shipped/2240-product-knowledge-home/before-after.html
-- /omni:brainstorm, PRD 3375: .omni-loop/delivery/inbox/3375-law-variants/before-after.html
+- /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html

@@ -47,4 +47,4 @@ Law variants · Variant · Differs for · on · off · Laws · Legal · Checked 
 
 ## Source
 
-- /omni:brainstorm, PRD 3375: .omni-loop/delivery/inbox/3375-law-variants/before-after.html
+- /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html
