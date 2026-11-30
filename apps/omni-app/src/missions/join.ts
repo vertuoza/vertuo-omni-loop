@@ -28,7 +28,7 @@ import { readBaseConfig } from '../outbox-check/github.ts';
 import { paginate, PER_PAGE } from '../retro/github.ts';
 import { snapshot } from '../snapshot/snapshot.ts';
 import { landedIn, saysPartOf, type LandedReads, type MergedPull } from 'omni-loop/kit/lib/ultra/landed.ts';
-import { judge, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
+import { judge, reviewLacks, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
 
 /**
  * Where a pull request is: the installation, the repository (`owner/name`), the PRD and its pull request. A stuck repair's fix whose
@@ -171,7 +171,7 @@ export type TargetJoined = TargetPull & { url: string };
  * What a product PRD's join did: every target pull request on its repository's mission branch, or what the gate or GitHub lacks
  * for the rest, the ones on it already named.
  */
-export type ProductJoin = { joined: true; pulls: TargetJoined[] } | { joined: false; pulls: TargetJoined[]; lacks: string[] };
+export type ProductJoin = { joined: true; pulls: TargetJoined[] } | { joined: false; pulls: TargetJoined[]; lacks: string[]; unreviewed?: true };
 
 /** A target pull request read and judged: its read, and the gate's answer on it. */
 type Judged = { target: TargetPull; pull: PullRead; gate: Gate };
@@ -211,7 +211,8 @@ export async function joinProduct(
     judged.push({ target, pull, gate: judge(pull, branch, answered) });
   }
   const lacks = judged.flatMap(({ target, gate }) => (gate.decision === 'waits' ? gate.lacks.map((lack) => lackOf(target, lack)) : []));
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks };
+  // Bug #3404: whether a target lacks the Reviewer's pass on its head, which sends the Reviewer to a product PRD.
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...(judged.some(({ pull, gate }) => gate.decision === 'waits' && reviewLacks(pull.reviews, pull.head).length > 0) ? { unreviewed: true as const } : {}) };
   return mergeAll(joins, installation, judged);
 }
 

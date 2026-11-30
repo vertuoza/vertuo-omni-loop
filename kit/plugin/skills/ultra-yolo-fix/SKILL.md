@@ -84,6 +84,16 @@ report names each rework as `<slug>#<sub-PR>` beside its item.
 `omni ship` and no plan PR. **Step 8** hands off as its step 6 does, the held ending's command being
 `/omni:ultra-yolo-fix <key>-<n>`.
 
+**Under `--for-review`** (bug #3404), a mission sends this run after the Reviewer's round 1 posted
+findings on the target PRs (`/omni:review <key>-<n>`'s **From a product**). Step 3's **The
+Reviewer's threads** reads each target PR in turn instead of a plan PR: `node .omni-loop/bin/omni.mjs
+review read <key>-<n> --pr <pr> --repo <slug>`, then its open threads under the
+`<!-- omni-review: ` marker, each judged and answered there, in that target's clone and against its
+own review form, with `omni care reply --thread`; a **fixed** one is a commit on that target's
+feature branch, pushed. Those findings are the run's work even when no answer drifted. Step 7 never
+moves a target PR back to draft, and the run ends on `/omni:review <key>-<n>`, its last line, for
+the Reviewer's round 2.
+
 ## 1. Find the plan PR
 
 As `/omni:yolo-fix` step 1, on the plan repository's feature PR (the plan PR). Fetch each target's

@@ -129,7 +129,7 @@ export function latestVerdict(reviews: readonly ListedReview[]): { round: number
 }
 
 /** What the Reviewer's verdict lacks, in words; none when it passed the head. */
-function reviewLacks(reviews: readonly ListedReview[], head: string): string[] {
+export function reviewLacks(reviews: readonly ListedReview[], head: string): string[] {
   const latest = latestVerdict(reviews);
   if (latest === null) return ['the Reviewer has not reviewed it'];
   if (latest.verdict !== 'pass') return [`the Reviewer asked for changes in round ${String(latest.round)}`];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePrd, parseProductPrdId } from 'omni-loop/kit/lib/ids.ts';
 import { MISSION_REPAIRS, NO_REPAIRS, type RepairRow, type RepairView } from './repair.ts';
-import { productStateOf, type Attempt, type ProductFact, type ProductRun } from './supervisor.ts';
+import { productStateOf, reviewNext, type Attempt, type ProductFact, type ProductRun, type ProductStepRun } from './supervisor.ts';
 
 // Bug #3287, the supervisor's reading alone: a product PRD's build that ended halfway or held is sent again as its next run, within
 // the resume step's cap at `alone` (a spend or rate limit counts none) and once below it, and any other end waits for a person when
@@ -84,5 +84,30 @@ describe('productStateOf, with the mission\'s repairs (bug #3302, BR-PRODUCT-139
       state: 'waits',
       why: 'PRD omni-loop-27: its job failed: exit 1, and the mission spent its 9 repairs; take it to ready by hand and the mission joins it',
     });
+  });
+});
+
+// Bug #3404: a product PRD whose build ended ready, held by the merge gate for the Reviewer's pass.
+describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
+  const step = (name: ProductStepRun['step'], over: Partial<Attempt> = {}, resume = 0, run = 2, prd = P): ProductStepRun => ({ prd, run, step: name, resume, job: `${name}-${String(resume)}`, attempts: [attempt({ id: `${name}-${String(resume)}`, ...over })] });
+
+  it("sends round 1 first, under the ready build's run only, and holds while a step is at work", () => {
+    expect(reviewNext(P, 2, [])).toEqual({ next: 'send', step: 'review:1', resume: 0 });
+    expect(reviewNext(P, 2, [step('review:1', {}, 0, 1), step('review:1', {}, 0, 2, OTHER)])).toEqual({ next: 'send', step: 'review:1', resume: 0 });
+    expect(reviewNext(P, 2, [step('review:1', { status: 'running' })])).toEqual({ next: 'running' });
+  });
+
+  it('round 1 changes sends the fix, the fix sends round 2, and round 2 changes waits for a person', () => {
+    expect(reviewNext(P, 2, [step('review:1', { outcome: 'changes' })])).toEqual({ next: 'send', step: 'fix:1', resume: 0 });
+    expect(reviewNext(P, 2, [step('review:1', { outcome: 'changes' }), step('fix:1', { outcome: 'review' })])).toEqual({ next: 'send', step: 'review:2', resume: 0 });
+    expect(reviewNext(P, 2, [step('fix:1', { outcome: 'ready' })])).toEqual({ next: 'send', step: 'review:2', resume: 0 });
+    expect(reviewNext(P, 2, [step('fix:1', { outcome: 'review' }), step('review:2', { outcome: 'changes' })])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests' });
+  });
+
+  it("a pass leaves the gate's words; any other end goes once more, then to a person; a cancel at once", () => {
+    expect(reviewNext(P, 2, [step('review:2', { outcome: 'ready' })])).toEqual({ next: 'waits', why: null });
+    expect(reviewNext(P, 2, [step('fix:1', { outcome: 'changes' })])).toEqual({ next: 'send', step: 'fix:1', resume: 1 });
+    expect(reviewNext(P, 2, [step('review:2', { outcome: null }, 1), step('review:2')])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: round 2 of the Reviewer ended stopped; take it to the mission branch by hand' });
+    expect(reviewNext(P, 2, [step('fix:1', { status: 'cancelled' })])).toEqual({ next: 'waits', why: "PRD omni-loop-27: the fix of the Reviewer's findings ended cancelled; take it to the mission branch by hand" });
   });
 });
