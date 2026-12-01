@@ -24,7 +24,7 @@ const page = (key: JevKeyStatus, { owner = true, actions = [] as JevAction[], de
 /** The head and the key card: the page before its decision rows (PRD 812 s2). */
 const render = (key: JevKeyStatus, options: { owner?: boolean; actions?: JevAction[] } = {}) => {
   const html = page(key, options);
-  return html.slice(0, html.indexOf('<section class="ask-card jev-decisions"'));
+  return html.slice(0, html.indexOf('>Decisions</h2>'));
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\'').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const buttons = (html: string) => [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => ({ attrs: m[1], text: text(sure(m[2], 'm[2]')) }));
@@ -196,7 +196,7 @@ describe('the decision rows (PRD 812 s2)', () => {
 
 describe('each decision\'s record (PRD 812 s4)', () => {
   const NOW = new Date('2026-09-30T12:00:00Z');
-  const rows = (html: string) => [...html.matchAll(/<li class="jev-decision" data-decision="([^"]+)">([\s\S]*?)<\/li>(?=<li class="jev-decision"|<\/ul><\/section>)/g)].map((m) => ({ name: m[1], html: m[2] }));
+  const rows = (html: string) => [...html.matchAll(/<li class="jev-decision" data-decision="([^"]+)">([\s\S]*?)<\/li>(?=<li class="jev-decision"|<\/ul>)/g)].map((m) => ({ name: m[1], html: m[2] }));
   const row = (html: string, name: string) => sure(rows(html).find((r) => r.name === name), 'rows(html).find((r) => r.name === name)').html;
   const record = (html: string) => /<div class="jev-record">([\s\S]*)<\/div>$/.exec(html)?.[1] ?? '';
   let id = 0;
@@ -305,5 +305,22 @@ describe('the page\'s look', () => {
   it('is imported by the route', () => {
     const page = readFileSync(fileURLToPath(new URL('../../../app/app/settings/jev/page.tsx', import.meta.url)), 'utf8');
     expect(page).toContain('src/jev/settings/jev.css');
+  });
+});
+
+describe('the settings parts (omni-loop-31 s3)', () => {
+  it('AC-1: draws the header and two sections, the key and the decisions, with the parts', () => {
+    const html = page(STORED);
+    expect(html).toContain('omni-settings-header');
+    expect([...html.matchAll(/class="omni-settings-section"/g)]).toHaveLength(2);
+    expect([...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => m[1])).toEqual(['Jev by TypeSafe AI', 'Decisions']);
+    expect(html).toContain('omni-settings-row');
+  });
+
+  it('AC-2: a member never gets the key, its last four or a field, with the parts too (BR-PRODUCT-59)', () => {
+    const html = page(STORED, { owner: false });
+    expect(html).not.toContain('1a2b');
+    expect(html).not.toContain('••••');
+    expect(html).not.toContain('type="password"');
   });
 });

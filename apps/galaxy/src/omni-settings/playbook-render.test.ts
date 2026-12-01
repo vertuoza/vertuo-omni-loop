@@ -128,10 +128,19 @@ describe('the Settings repository line (PRD 2543, s3)', () => {
     kind: 'playbook', repository: choice.chosen ?? choice.plan, commit: null, reason: null, pages: [], editing,
     choice: { chosen: choice.chosen, plan: choice.plan, listed: choice.listed ?? LISTED },
   });
-  const head = (html: string) => html.slice(html.indexOf('omni-settings-head'), html.indexOf('</section>', html.indexOf('omni-settings-head')));
+  // The Settings repository section: from its title to the next section (or the end).
+  const head = (html: string) => {
+    const from = html.indexOf('Settings repository</h2>');
+    const next = html.indexOf('omni-settings-section"', from);
+    return html.slice(from, next < 0 ? undefined : next);
+  };
 
-  it('shortens the head card\'s sentence', () => {
-    expect(text(head(render(view({ chosen: 'acme/plans', plan: null }))))).toContain('Playbook The pages every repository’s agents read.');
+  it('is two sections, the Settings repository and the pages, under one header with the short sentence', () => {
+    const html = render({ ...FILLED });
+    expect(text(html)).toContain('Playbook The pages every repository’s agents read.');
+    expect(html).toContain('omni-settings-header');
+    expect(html.match(/omni-settings-section"/g)).toHaveLength(2);
+    expect(html.indexOf('Settings repository</h2>')).toBeLessThan(html.indexOf('Pages</h2>'));
   });
 
   it('chosen: names the repository, with Change for the owner and nothing for a member', () => {
@@ -198,8 +207,10 @@ describe('the Settings repository line (PRD 2543, s3)', () => {
     expect(html).not.toContain('<button');
   });
 
-  it('says nothing of a settings repository line where there is no repository to name', () => {
-    expect(head(render(view({ chosen: null, plan: null }, OWNER)))).not.toContain('Settings repository');
+  it('names no repository where there is none: the section says there is no settings repository yet', () => {
+    const html = head(render(view({ chosen: null, plan: null }, OWNER)));
+    expect(text(html)).toContain('No settings repository yet');
+    expect(text(html)).not.toContain('Settings repository:');
   });
 });
 
