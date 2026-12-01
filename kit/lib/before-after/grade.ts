@@ -65,8 +65,19 @@ type Screen = {
   readonly section: number | null;
 };
 
+/** A marked unit (`data-unit`) read: its name and the section (an index) it sits in, null when it sits in none. */
+type Unit = { readonly name: string; readonly section: number | null };
+
 /** What the page holds, read once: its meta, its tabs, its sections and screens, its unrendered diagrams, the resources it loads. */
-type Read = { version: Version | null; tabs: Set<string>; sections: Section[]; screens: Screen[]; diagrams: number; loads: string[] };
+type Read = {
+  version: Version | null;
+  tabs: Set<string>;
+  sections: Section[];
+  screens: Screen[];
+  units: Unit[];
+  diagrams: number;
+  loads: string[];
+};
 
 /** Whether a URL loads nothing: blank, a `data:` URL, or a fragment of the page itself. */
 function loadsNothing(url: string): boolean {
@@ -145,6 +156,8 @@ function noteParts(element: Element, here: Around, read: Read): number | null {
   const tab = element.attributes.get('data-tab');
   if (tab !== undefined) read.tabs.add(tab);
   noteScreen(element, here, read);
+  const unit = element.attributes.get('data-unit');
+  if (unit !== undefined) read.units.push({ name: unit, section: here.section });
   const name = element.attributes.get('data-section');
   if (name === undefined) return null;
   read.sections.push({ name, state: element.attributes.get('data-state') ?? null, service: here.service, tab: here.tab, text: textOf(element) });
@@ -263,6 +276,21 @@ function sectionViolations(read: Read): string[] {
   return found;
 }
 
+/** The section of a unit sketch (PRD 3447): a service's first section of the Technical tab. */
+const STRUCTURE = 'structure';
+
+/** PRD 3447: a filled `structure` section holds a `data-unit`, and a `data-unit` sits only inside a `structure` section. */
+function structureViolations(read: Read): string[] {
+  const empty = read.sections.flatMap((section, index) =>
+    section.name === STRUCTURE && section.state === 'filled' && !read.units.some((unit) => unit.section === index)
+      ? [`${placeOf(section)} is filled but holds no data-unit`]
+      : []);
+  const outside = read.units
+    .filter(({ section }) => section === null || read.sections[section]?.name !== STRUCTURE)
+    .map(({ name }) => `data-unit ${quote(name)} sits outside a ${quote(STRUCTURE)} section`);
+  return [...empty, ...outside];
+}
+
 /** Rules 3 and 5 to 8, on the screens of a version 3 page: outside its tab, its marks, its pairs, its numbers. */
 function screenViolations(read: Read): string[] {
   const outside = read.screens
@@ -279,7 +307,7 @@ function screenViolations(read: Read): string[] {
  * `prd` names the render command; null (a folder whose name gives none) writes `<n>` in its place.
  */
 export function gradeBeforeAfter({ file, html, prd }: { file: string; html: string; prd: PrdNumber | null }): string[] {
-  const read: Read = { version: null, tabs: new Set(), sections: [], screens: [], diagrams: 0, loads: [] };
+  const read: Read = { version: null, tabs: new Set(), sections: [], screens: [], units: [], diagrams: 0, loads: [] };
   walk(parseHtml(html), { service: null, tab: null, section: null }, read);
   if (read.version === null) return [];
 
@@ -292,7 +320,7 @@ export function gradeBeforeAfter({ file, html, prd }: { file: string; html: stri
     const violation = stateViolation(section);
     if (violation !== null) violations.push(violation);
   }
-  if (read.version === '3') violations.push(...screenViolations(read));
+  if (read.version === '3') violations.push(...structureViolations(read), ...screenViolations(read));
   const fills = html.match(FILL)?.length ?? 0;
   if (fills > 0) violations.push(`${plural(fills, '<!-- FILL --> marker', '<!-- FILL --> markers')} left`);
   if (read.diagrams > 0) {
