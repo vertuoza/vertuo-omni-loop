@@ -22,4 +22,4 @@ The reproduction is the guard: it reads the mission Architect's section of the s
 
 ## Mutation
 
-Mutation: not set here — the change is a skill's text, outside the delivery-core files `pnpm mutation:changed` mutates
+mutation: no changed core file against origin/main (891fb594): nothing to mutate
