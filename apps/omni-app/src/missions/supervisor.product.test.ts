@@ -89,7 +89,8 @@ describe('productStateOf, with the mission\'s repairs (bug #3302, BR-PRODUCT-139
 
 // Bug #3404: a product PRD whose build ended ready, held by the merge gate for the Reviewer's pass.
 describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
-  const step = (name: ProductStepRun['step'], over: Partial<Attempt> = {}, resume = 0, run = 2, prd = P): ProductStepRun => ({ prd, run, step: name, resume, job: `${name}-${String(resume)}`, attempts: [attempt({ id: `${name}-${String(resume)}`, ...over })] });
+  // A step by its key's name, `review:3` included (bug #3439), as the store reads it back.
+  const step = (name: string, over: Partial<Attempt> = {}, resume = 0, run = 2, prd = P): ProductStepRun => ({ prd, run, step: name as ProductStepRun['step'], resume, job: `${name}-${String(resume)}`, attempts: [attempt({ id: `${name}-${String(resume)}`, ...over })] });
 
   it("sends round 1 first, under the ready build's run only, and holds while a step is at work", () => {
     expect(reviewNext(P, 2, [])).toEqual({ next: 'send', step: 'review:1', resume: 0 });
@@ -112,16 +113,28 @@ describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
   });
 
   // Bug #3434: round 1 passed, the head moved past it, and round 2 asked for changes before any fix had run.
-  it('after a passed round 1, round 2 changes send the fix, and a person decides once it ran', () => {
+  // Bug #3439, decided by pierrederval: the fix of round 2's findings goes to round 3, and a person decides round 3's changes.
+  it('after a passed round 1, round 2 changes send the fix, the fix sends round 3, and round 3 changes wait for a person', () => {
     const passed = step('review:1', { outcome: 'ready' });
     const changes = step('review:2', { outcome: 'changes' });
     expect(reviewNext(P, 2, [passed, changes])).toEqual({ next: 'send', step: 'fix:1', resume: 0 });
     expect(reviewNext(P, 2, [passed, changes], true)).toEqual({ next: 'send', step: 'fix:1', resume: 0 });
     expect(reviewNext(P, 2, [passed, changes, step('fix:1', { status: 'running' })])).toEqual({ next: 'running' });
-    const decide = { next: 'waits', why: "PRD omni-loop-27: the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most: decide its findings on its target pull requests" };
-    expect(reviewNext(P, 2, [passed, changes, step('fix:1', { outcome: 'review' })])).toEqual(decide);
-    expect(reviewNext(P, 2, [passed, changes, step('fix:1', { outcome: 'ready' })])).toEqual(decide);
+    expect(reviewNext(P, 2, [passed, changes, step('fix:1', { outcome: 'review' })])).toEqual({ next: 'send', step: 'review:3', resume: 0 });
+    expect(reviewNext(P, 2, [passed, changes, step('fix:1', { outcome: 'ready' })])).toEqual({ next: 'send', step: 'review:3', resume: 0 });
     expect(reviewNext(P, 2, [passed, changes, step('fix:1', { outcome: null })])).toEqual({ next: 'send', step: 'fix:1', resume: 1 });
+    const fixed = [passed, changes, step('fix:1', { outcome: 'review' })];
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { status: 'running' })])).toEqual({ next: 'running' });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'changes' })])).toEqual({
+      next: 'waits',
+      why: 'PRD omni-loop-27: the Reviewer still asks for changes in round 3, after its fix: decide its findings on its target pull requests',
+    });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'ready' })])).toEqual({ next: 'waits', why: null });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'ready' })], true)).toEqual({
+      next: 'waits',
+      why: 'PRD omni-loop-27: the Reviewer passed round 3 on a commit before its head, and there is no round 4: review what changed since by hand',
+    });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: null })])).toEqual({ next: 'send', step: 'review:3', resume: 1 });
     expect(reviewNext(P, 2, [passed, step('review:2', { outcome: 'ready' })])).toEqual({ next: 'waits', why: null });
   });
 

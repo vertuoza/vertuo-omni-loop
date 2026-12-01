@@ -91,6 +91,8 @@ describe('the review skill', () => {
     expect(round).toContain('only on a line changed since round 1');
     expect(round).toContain('no third argument');
     expect(FLAT).toContain('never sends round 3');
+    expect(FLAT).toContain('round 3 only after a round-1 pass, and never round 4');
+    expect(FLAT).toContain('never sends round 4');
   });
 
   it('never approves, requests changes or merges, and writes no code', () => {

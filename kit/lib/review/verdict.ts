@@ -8,9 +8,10 @@
  *                  "rule": "default › Correctness", "problem": "…", "fix": "…" }] }
  * ```
  *
- * A verdict is `pass` (no finding) or `changes` (1 to 5 findings), in round 1 or 2: the Reviewer
- * blocks a pull request, so it keeps only the findings worth fixing, and argues two rounds at most
- * before a person decides. A finding names its file and line, a severity, the rule it breaks (a law
+ * A verdict is `pass` (no finding) or `changes` (1 to 5 findings), in round 1, 2 or 3: the Reviewer
+ * blocks a pull request, so it keeps only the findings worth fixing, and asks for changes two rounds
+ * at most before a person decides. Round 3 follows a round-1 pass only (bug #3439): round 2 reviews a
+ * head moved past that pass, and round 3 the fix of round 2's findings (`omni review post` checks it). A finding names its file and line, a severity, the rule it breaks (a law
  * or rule id, a playbook form and section, or `default › <item>`), what is wrong and what would fix
  * it, each in one line.
  *
@@ -24,8 +25,11 @@
  */
 import { z } from 'zod';
 
-/** The rounds a PRD's review may take: the Reviewer argues twice at most, then a person decides. */
+/** The rounds a PRD's review takes when round 1 asks for changes: the Reviewer argues twice at most, then a person decides. */
 const REVIEW_ROUNDS = 2;
+
+/** The last round there is (bug #3439): round 3, after a round-1 pass, which reviews the fix of round 2's findings. */
+const LAST_ROUND = 3;
 
 /** At most this many findings in one verdict: precision over recall. */
 const MAX_FINDINGS = 5;
@@ -72,7 +76,7 @@ type Finding = z.infer<typeof FindingSchema>;
 
 const VerdictSchema = z
   .strictObject({
-    round: z.union([z.literal(1), z.literal(2)], { error: `the round, 1 to ${String(REVIEW_ROUNDS)}` }),
+    round: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: `the round, 1 to ${String(LAST_ROUND)}` }),
     verdict: z.enum(VERDICTS, { error: `one of ${VERDICTS.join(', ')}` }),
     summary: line('the summary').optional(),
     findings: z.array(FindingSchema).default([]),
@@ -117,7 +121,7 @@ export function readReviewMarker(body: string | null | undefined): { round: numb
   const match = MARKER_RE.exec(body ?? '');
   const round = Number(match?.[1]);
   const verdict = match?.[2] ?? '';
-  if (!Number.isInteger(round) || round < 1 || round > REVIEW_ROUNDS || !isVerdictName(verdict)) return null;
+  if (!Number.isInteger(round) || round < 1 || round > LAST_ROUND || !isVerdictName(verdict)) return null;
   return { round, verdict };
 }
 
@@ -130,10 +134,13 @@ export type RenderedReview = { body: string; comments: ReviewComment[] };
 /** Who wrote it, on every part of the review: an agent, never passing as a person (L-AIACT-1). */
 const BYLINE = 'Reviewer · agent';
 
-/** `Round 1 of 2: 2 findings`, or `Round 2 of 2: pass`. */
+/** `round 1 of 2`, `round 2 of 2`, or `round 3 of 3` (bug #3439). */
+const roundOfWords = (round: number): string => `${String(round)} of ${String(Math.max(round, REVIEW_ROUNDS))}`;
+
+/** `Round 1 of 2: 2 findings`, `Round 2 of 2: pass`, or `Round 3 of 3: pass`. */
 function summaryLine({ round, verdict, findings }: Verdict): string {
   const what = verdict === 'pass' ? 'pass' : `${String(findings.length)} finding${findings.length === 1 ? '' : 's'}`;
-  return `Round ${String(round)} of ${String(REVIEW_ROUNDS)}: ${what}`;
+  return `Round ${roundOfWords(round)}: ${what}`;
 }
 
 const compare = (a: string | number, b: string | number): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -160,7 +167,7 @@ function threadBody(finding: Finding, round: number): string {
     '',
     `**Fix:** ${finding.fix}`,
     '',
-    `_${BYLINE} · round ${String(round)} of ${String(REVIEW_ROUNDS)}_`,
+    `_${BYLINE} · round ${roundOfWords(round)}_`,
   ].join('\n');
 }
 

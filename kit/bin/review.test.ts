@@ -109,6 +109,19 @@ describe('omni review post', () => {
     expect(gh.bodies).toHaveLength(1);
   });
 
+  // Bug #3439: round 3 reviews the fix of round 2's findings, and only after round 1 passed.
+  it('posts round 3 only on a pull request whose round 1 passed, and refuses it otherwise', async () => {
+    const r = repo();
+    const passed = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 pass -->'), posted(401, '<!-- omni-review: 2 changes -->')] });
+    expect((await omni(r, ['post', '42', '--file', verdictFile(r, { round: 3, verdict: 'pass' })], passed)).code).toBe(0);
+    expect(passed.bodies).toHaveLength(1);
+    const argued = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 changes -->'), posted(401, '<!-- omni-review: 2 changes -->')] });
+    const { code, err } = await omni(r, ['post', '42', '--file', verdictFile(r, { round: 3, verdict: 'pass' })], argued);
+    expect(code).toBe(1);
+    expect(err).toBe('omni review: round 3 follows a round-1 pass only, and PR #9\'s round 1 is changes. Nothing posted.\n');
+    expect(argued.bodies).toEqual([]);
+  });
+
   it('refuses a verdict the schema refuses, naming each field, and calls GitHub not at all', async () => {
     const r = repo();
     const gh = fakeGh();

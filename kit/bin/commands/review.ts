@@ -178,7 +178,7 @@ function postVerdict(args: string[], io: CommandIo): number {
   }
   return onGitHub(stderr, () => {
     const pull = pullRequest(which, { ctx, gh });
-    return post(verdict.verdict, { pull, reviews: reviewsOf(pull.number, gh), gh, ctx, stdout: io.stdout, json });
+    return post(verdict.verdict, { pull, reviews: reviewsOf(pull.number, gh), gh, ctx, stdout: io.stdout, stderr, json });
   });
 }
 
@@ -189,12 +189,24 @@ function printPost(stdout: CommandIo['stdout'], json: boolean, { line, ...outcom
   println(stdout, json ? JSON.stringify(outcome) : line);
 }
 
+/** Bug #3439: why round 3 is refused on `pr` (it reviews the fix of round 2's findings, and only after round 1 passed); null otherwise. */
+function roundThreeRefused(verdict: Verdict, reviews: readonly ListedReview[], pr: PrNumber): string | null {
+  if (verdict.round !== 3) return null;
+  const first = postedRound(reviews, 1);
+  return first?.verdict === 'pass' ? null : `omni review: round 3 follows a round-1 pass only, and PR #${String(pr)}'s round 1 is ${first?.verdict ?? 'not posted'}. Nothing posted.`;
+}
+
 /** Posts `verdict` on `pull`, unless one of `reviews` already carries its round. */
 function post(
   verdict: Verdict,
-  { pull, reviews, gh, ctx, stdout, json }: { pull: Pull; reviews: ListedReview[]; gh: Gh; ctx: Context; stdout: CommandIo['stdout']; json: boolean },
+  { pull, reviews, gh, ctx, stdout, stderr, json }: { pull: Pull; reviews: ListedReview[]; gh: Gh; ctx: Context; stdout: CommandIo['stdout']; stderr: CommandIo['stderr']; json: boolean },
 ): number {
   const pr = pull.number;
+  const refused = roundThreeRefused(verdict, reviews, pr);
+  if (refused !== null) {
+    println(stderr, refused);
+    return 1;
+  }
   const already = postedRound(reviews, verdict.round);
   if (already) {
     const url = already.url ?? pull.html_url;
