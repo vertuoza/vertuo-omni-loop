@@ -363,6 +363,10 @@ kind its `Contract:` line of step 5 names, today beside after, headed `Contract:
 and marked `data-contract="<kind>"`, in that repository's block of the Technical tab, never below the screens. A
 repository whose line reads `Contract: none` has no block. `omni plan check` (step 8) refuses a slice
 declaring a kind the page has no block for.
+**More than four units.** The count of `/omni:brainstorm` step 5 is taken per repository, never per
+page: the distinct `data-unit` names on that repository's blocks of the page, `removed` units left
+out. Each repository is counted alone, so five units spread over two repositories make no count past
+four. Step 10 prints what a count past four adds.
 Acceptance scenarios, when `acceptance.enabled`, as `/omni:brainstorm` step 6.
 
 ## 7. Commit, check, push
@@ -491,6 +495,12 @@ As `/omni:brainstorm` step 10: report the PRD issue, the feature PR, the phase-0
 `omni plan check` printed and every check that ran or did not, then the same three blocks. Step 1 of
 **What is next?** gives the PRD's page from `node .omni-loop/bin/omni.mjs dossier link <n>`, or,
 when it prints no page, `(PRD <n> has no page yet: https://github.com/<owner>/<repo>/issues/<n>)`.
+
+**More than four units** (step 6's count, per repository). Where no Tech Approval question was asked
+(a PRD approved by pull request, a product PRD, or `OMNI_UNATTENDED` set), the hand-off gains, just
+before **What is next?**, one line per repository past four:
+`<repository>: <k> <units> change. A tech review is worth it: /omni:tech-review <id>`, `<units>`
+being that repository's own word in the plural. Four or fewer adds nothing.
 
 Two differences, in the third block only:
 
