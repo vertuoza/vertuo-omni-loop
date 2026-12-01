@@ -85,7 +85,7 @@ describe('the owner\'s fleets page', () => {
     const mascot = field(html, 'mascot');
     expect(mascot.match(/<input[^>]*type="radio"[^>]*name="mascot"/g)).toHaveLength(MASCOTS.length + 1);
     expect(text(mascot)).toContain('None');
-    expect(buttons(html)).toEqual(expect.arrayContaining(['Create fleet', 'Cancel']));
+    expect(buttons(html)).toEqual(expect.arrayContaining(['Save', 'Cancel']));
     expect(buttons(html)).not.toContain('New fleet');
   });
 
@@ -106,11 +106,11 @@ describe('the owner\'s fleets page', () => {
     expect(svg('#2fc6a4')).not.toBe(svg('#ff6b8a'));
   });
 
-  it('Edit opens the form on the fleet\'s look, saved as Save changes', () => {
+  it('Edit opens the form on the fleet\'s look, saved with the Save bar', () => {
     const html = render(state({ type: 'edit', name: 'beaver' }));
     expect(field(html, 'label')).toMatch(/value="BEAVER"/);
     expect(field(html, 'mascot')).toMatch(/value="beaver"[^>]*checked=""|checked=""[^>]*value="beaver"/);
-    expect(buttons(html)).toContain('Save changes');
+    expect(buttons(html)).toContain('Save');
   });
 
   it('Retire asks on the page before it retires', () => {
@@ -221,6 +221,21 @@ describe('a fleet\'s GitHub project board (PRD 2530)', () => {
     const s = state({ type: 'new' }, { type: 'refused', refusal: { field: 'project', message: 'GitHub project: no.' } }, { type: 'change', field: 'project', value: BOARD });
     expect(s.refusal).toBeNull();
     expect(s.draft?.project).toBe(BOARD);
+  });
+});
+
+describe('the settings parts (omni-loop-31 s1)', () => {
+  it('AC-1: draws its header, sections, fields and save bar from the settings parts, owner and member alike', () => {
+    const html = render(state({ type: 'new' }));
+    expect(html).toContain('omni-settings-header');
+    expect(html).toContain('omni-settings-section');
+    expect(html).toContain('omni-settings-field');
+    expect(html).toContain('omni-settings-save-bar--idle');
+    expect(render(state({ type: 'new' }, { type: 'busy' }))).toContain('omni-settings-save-bar--saving');
+    expect(render(state({ type: 'new' }, { type: 'refused', refusal: { field: 'label', message: 'no' } }))).toContain('omni-settings-save-bar--failed');
+    const member = render(state(), false);
+    expect(member).toContain('omni-settings-header');
+    expect(member).not.toContain('omni-settings-save-bar');
   });
 });
 
