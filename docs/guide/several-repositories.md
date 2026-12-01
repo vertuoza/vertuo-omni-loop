@@ -211,6 +211,62 @@ copies when no page settles it. When two conventions coexist and no page says wh
 agent asks you during the design; it never picks one silently. Read that table when you review the
 phase-0 pull request: a name without a source is the one to question.
 
+### Planning sub-sessions: one planner per repository
+
+With [sub-sessions](#sub-sessions-one-session-per-repository) on and a design that touches **two or
+more target repositories**, `/omni:mega-brainstorm` stays the **lead** and hands each target's
+planning to a **planning sub-session**, opened inside that target's own checkout. With the flag off,
+or a design that touches one target, it plans as before. `--plan-only`, the run a mission's PM is
+sent, plans the same way.
+
+**What the lead keeps.** The design conversation with you, which repository does what, the contracts
+between them, the spec, the before/after page, merging the plans, the waves and the check.
+
+**Where a planner opens.** In the lead's own clone of the target, `<worktrees>/targets/<name>@<prd>`,
+detached at the target's default branch (or at the branch a mission names for it): never your own
+checkout, never the plan repository. So it reads that repository's own instructions, conventions and
+code as a session there would. It commits, branches, installs and pushes nothing, and its first
+message says so.
+
+**How it runs.** Once the design is approved, the lead writes one brief per target: the design, that
+repository's part, the contracts it provides and needs. `omni session plan` opens the planners, with
+the same openers and agent cap as a wave, and prints one line per event:
+
+```text terminal
+planning · acme/api: planner opened in warp
+acme/api: part in
+acme/web: taken over by mona
+parts: /tmp/omni-x/briefs
+lead plans: none
+```
+
+Each planner writes a **plan part**: its slices, with territories as real paths, tests, done-when
+and tier, what it provides and needs from the other repositories, and its questions. Type into a
+planner and it is yours: it has no time limit, and the lead waits for its part. A planner that ends
+without a part, or stays silent past `limits.claimStaleMinutes`, falls back: the lead plans that
+repository itself, as before, and says so in one line.
+
+**The exchange.** A question about a contract goes to the lead, which answers and reopens only that
+repository's planner, until they agree. Past `limits.attempts` rounds the lead has the final word,
+and it records it as a high outbox item for you to answer.
+
+**The plan.** `omni plan merge` writes one `plan.md` from the parts: the `## Repositories` table,
+every slice, a consumer blocked by its provider, the waves within the agent cap, and the line
+`planned: sub-sessions`. Then `omni plan check` grades it as before.
+
+**The rules on every slice.** Each planner names, on each slice, the ADRs and laws of its repository
+that the slice must keep, in one line:
+
+```markdown file=plan.md
+- rules: ADR-0012 tenant data in its schema · BR-GANTT-3 default color names
+```
+
+A repository with neither writes `- rules: none in this repository`. For a plan that says
+`planned: sub-sessions`, `omni plan check` refuses a slice with no rules line in a repository that
+has ADRs or laws, and an id that repository does not hold. When a slice is built, `/omni:do-work`
+reads its rules first, and its sub-pull request lists them under **Rules kept**, each with the test
+or the line that keeps it. A rule it cannot keep becomes a high outbox item.
+
 ## The pull requests over time
 
 ![The pull requests of PRD 600 over time: the one phase-0 pull request and the plan pull request with the one outbox in the plan repository, a feature pull request and its sub-pull requests wave by wave in each target, each slice's decisions carried into the outbox, and the merge order with the plan pull request last](diagrams/pull-requests-repositories.svg)
@@ -267,7 +323,9 @@ Every member sees both switches. The kit reads the flag with `omni session flag`
 when the repository is in several products): `sub-sessions: on (product)`,
 `sub-sessions: off (workspace)` and so on. A page it cannot read prints
 `sub-sessions: off · <why>`, and the build runs as before. The lead reads the flag once, when it
-starts, and keeps it for the whole run. Off, nothing changes.
+starts, and keeps it for the whole run. Off, nothing changes. The same flag also decides how
+`/omni:mega-brainstorm` plans: on, it plans each target in a
+[planning sub-session](#planning-sub-sessions-one-planner-per-repository).
 
 **What the lead keeps.** The plan, the target pull requests, the order of the waves, relaying every
 decision into the one outbox, adopting the medium ones, ticking the slices, finishing each target

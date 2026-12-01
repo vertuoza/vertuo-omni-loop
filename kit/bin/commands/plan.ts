@@ -18,24 +18,34 @@
 // (`kit/lib/landings/landing-plan.ts`): each landing's branch, its base, its title suffix, the landing
 // it is merged after and its slices. `--repo` narrows a plan repository's plan to one target's short
 // name. A plan the check refuses is refused here too, with its first violation.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+//
+// `omni plan merge <prd> --parts <dir> [--out <file>] [--title <text>]` (PRD omni-loop-37) merges the
+// plan parts the planning sub-sessions wrote under `<dir>` (`kit/lib/sub-session/plan-part.ts`) into
+// one `plan.md` (`kit/lib/sub-session/plan-merge.ts`), its waves within `limits.parallelSteps`, and
+// writes it to `--out`, or to a repository PRD's own plan path. A product PRD has no folder: `--out`
+// is required. A missing or invalid part, or parts that cannot merge, write nothing and exit 1.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
 import { gradePlan } from '../../lib/inbox/plan-grade.ts';
+import { ruleBooks } from '../../lib/inbox/plan-rules-read.ts';
 import { parsePlanRepositories, parsePlanSlices } from '../../lib/inbox/territory.ts';
 import { landingPlan, mergeAfterLine } from '../../lib/landings/landing-plan.ts';
 import { parseFolderName } from '../../lib/layout.ts';
 import { defined } from '../../lib/narrow.ts';
 import { targetFlows } from '../../lib/plan-repo/copy-flow.ts';
 import { movedTable, planMoved } from '../../lib/plan-repo/moved.ts';
-import { errorCode, errorMessage, parseArgs, prdArg, println, usageError } from '../args.ts';
+import { mergeParts } from '../../lib/sub-session/plan-merge.ts';
+import { readParts } from '../../lib/sub-session/plan-part.ts';
+import { errorCode, errorMessage, parseArgs, prdArg, prdIdArg, println, usageError } from '../args.ts';
 import type { Context } from '../../lib/context.ts';
 import { githubEnv } from '../github.ts';
 import type { Command, CommandIo, Out } from '../io.ts';
 import { synchronous } from '../synchronous.ts';
 import type { PrdNumber } from '../../lib/ids.ts';
 
-const USAGE = 'usage: omni plan check <prd> | omni plan moved <prd> [--json] | omni plan landings <prd> [--json] [--repo <name>]';
+const USAGE =
+  'usage: omni plan check <prd> | omni plan moved <prd> [--json] | omni plan landings <prd> [--json] [--repo <name>] | omni plan merge <prd> --parts <dir> [--out <file>] [--title <text>]';
 
 /** `count` and its noun, singular for one. */
 function counted(count: number, singular: string, pluralForm: string): string {
@@ -83,7 +93,7 @@ function readBeforeAfter(prd: PrdNumber, { ctx }: { ctx: Context }): string | nu
  * error, as it always was. */
 function checkPlan(prd: PrdNumber, { ctx }: { ctx: Context }) {
   const { planPath, markdown } = readPlanText(prd, { ctx, verb: 'check' });
-  const graded = gradePlan(markdown, { config: ctx.config, targets: targetFlows(ctx), beforeAfter: readBeforeAfter(prd, { ctx }) });
+  const graded = gradePlan(markdown, { config: ctx.config, targets: targetFlows(ctx), beforeAfter: readBeforeAfter(prd, { ctx }), rules: ruleBooks(ctx) });
   if (graded.parseError !== null) throw usageError(`omni plan check: ${planPath}: ${graded.parseError}`);
   return { planPath, ...graded };
 }
@@ -139,6 +149,39 @@ function landingsCommand(rest: string[], { ctx, stdout }: Pick<CommandIo, 'ctx' 
     const ids = step.slices.map((slice) => slice.id).join(', ');
     println(stdout, `  ${step.landing}/${step.count} ${step.name}: ${step.branch} ← ${step.base} — ${ids}`);
   }
+  return 0;
+}
+
+/** `omni plan merge <prd> --parts <dir>`: the parts merged into one plan, exit 0; a fault writes nothing and exits 1. */
+function mergeCommand(rest: string[], { ctx, stdout }: Pick<CommandIo, 'ctx' | 'stdout'>): number {
+  const { positional, flags } = parseArgs('plan merge', rest, { values: ['parts', 'out', 'title'] });
+  if (positional.length !== 1 || flags.parts === undefined) throw usageError(USAGE);
+  const prd = prdIdArg('plan merge', '<prd>', positional[0]);
+  const product = typeof prd === 'string';
+  const own = product ? null : ctx.layout.planPath(prd);
+  if (flags.out === undefined && own === null) throw usageError(`omni plan merge: PRD ${String(prd)} has no folder; name the plan's file with --out.`);
+  const out = flags.out === undefined ? join(ctx.root, defined(own, 'the plan path')) : resolve(flags.out);
+
+  const head = `omni plan merge — PRD ${String(prd)}`;
+  const { parts, faults } = readParts(resolve(flags.parts));
+  let merged;
+  try {
+    if (faults.length > 0) throw new Error(faults.join('\n  '));
+    merged = mergeParts(parts, {
+      prd,
+      title: flags.title ?? `PRD ${String(prd)}`,
+      cap: ctx.config.limits.parallelSteps,
+      names: product ? 'slug' : 'short',
+      planSlug: product ? null : ctx.config.repo.slug,
+    });
+  } catch (error) {
+    println(stdout, `${head}: wrote nothing:\n  ${errorMessage(error)}`);
+    return 1;
+  }
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, merged.markdown);
+  println(stdout, `${head}: ${String(merged.slices)} slice(s) from ${String(parts.length)} part(s) across wave(s) ${merged.waves.join(', ')} → ${out}.`);
+  for (const { repo, contract, question } of merged.questions) println(stdout, `  question ${repo}${contract === null ? '' : ` (${contract})`}: ${question}`);
   return 0;
 }
 
@@ -220,6 +263,7 @@ export const plan: Command = {
     const [sub, ...rest] = args;
     if (sub === 'moved') return moved(rest, { ctx, stdout, exec, env });
     if (sub === 'landings') return landingsCommand(rest, { ctx, stdout });
+    if (sub === 'merge') return mergeCommand(rest, { ctx, stdout });
     if (sub !== 'check') throw usageError(USAGE);
     return checkCommand(rest, { ctx, stdout });
   }),
