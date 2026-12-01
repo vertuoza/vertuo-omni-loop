@@ -11,7 +11,7 @@
 -- signed in writes the tables directly. The service role writes them; an event is never updated or
 -- deleted, but goes with its mission. A runner job's mission_key is unique and keeps its shape; the
 -- general dossier push takes no mission. The Reviewer (PRD 2871): an event may be `reviewed`, a job may end
--- `review` or `changes`, under a key of a review round (1 or 2, never 3) or of the fix after round 1; a
+-- `review` or `changes`, under a key of a review round (1 to 3, round 3 after a round-1 pass, bug #3439; never 4) or of the fix after round 1; a
 -- member reads them and writes none. A PRD joining its mission's branch (PRD 2896 s4): an event may be `prd-joined`, written by
 -- the service role, signed `supervisor` and `agent`, linking the pull request; a member reads it and writes none. A drop (PRD 2896 s7): an event may be `drop-asked`,
 -- `drop-asked-keep` or `prd-dropped`, read by a member who writes none. One
@@ -347,8 +347,8 @@ begin
   exception when unique_violation then null; end;
   begin
     insert into public.runner_jobs (workspace_id, line, repo, sent_by_app, mission_id, mission_key)
-    values (ws, '/omni:review 2803', 'initech/nimbus-plan', 'omni-app', mission, key || ':review:3');
-    raise exception 'FAIL: a job took the key of a third review round';
+    values (ws, '/omni:review 2803', 'initech/nimbus-plan', 'omni-app', mission, key || ':review:4');
+    raise exception 'FAIL: a job took the key of a fourth review round';
   exception when check_violation then null; end;
   begin
     insert into public.runner_jobs (workspace_id, line, repo, sent_by_app, mission_id, mission_key)

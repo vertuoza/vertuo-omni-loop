@@ -30,7 +30,7 @@ import { readBaseConfig } from '../outbox-check/github.ts';
 import { paginate, PER_PAGE } from '../retro/github.ts';
 import { snapshot } from '../snapshot/snapshot.ts';
 import { landedIn, saysPartOf, type LandedReads, type MergedPull } from 'omni-loop/kit/lib/ultra/landed.ts';
-import { judge, passedOlder, reviewLacks, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
+import { judge, latestVerdict, passedOlder, reviewLacks, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
 
 /**
  * Where a pull request is: the installation, the repository (`owner/name`), the PRD and its pull request. A stuck repair's fix whose
@@ -57,8 +57,9 @@ export type MissionJoins = {
   targets?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<TargetPull[]>;
   /**
    * Whether product PRD `prd`'s merged work is on `branch` in one of `repos` (bug #3371, omni-loop/kit/lib/ultra/landed.ts): a
-   * merged pull request saying `Part of <prd>`, or the pull request that merged its base onward, has its merge commit on the branch. A
-   * GitHub that cannot say leaves it out: the PRD is read as not on the branch.
+   * merged pull request saying `Part of <prd>`, or the pull request that merged its base onward, merged into the branch (bug #3437:
+   * the branch replays its commits) or has its merge commit on it. A GitHub that cannot say leaves it out: the PRD is read as not on
+   * the branch.
    */
   landed?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<boolean>;
   /**
@@ -193,6 +194,8 @@ export type ProductJoin =
       unreviewed?: true;
       /** Bug #3427: the Reviewer's latest pass on a target pull request is on a commit before its head. */
       stale?: true;
+      /** Bug #3445: a target pull request whose head carries no review of the Reviewer: a review job that ended posted none there. */
+      unposted?: true;
       /** Bug #3427: the target pull request whose merge GitHub refused for its conflicts with the mission branch. */
       conflict?: TargetPull;
     };
@@ -240,7 +243,10 @@ export async function joinProduct(
   const waiting = judged.filter(({ gate }) => gate.decision === 'waits');
   const unreviewed = waiting.some(({ pull }) => reviewLacks(pull.reviews, pull.head).length > 0);
   const stale = waiting.some(({ pull }) => passedOlder(pull.reviews, pull.head));
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...(unreviewed ? { unreviewed: true as const } : {}), ...(stale ? { stale: true as const } : {}) };
+  // Bug #3445: whether a target's head carries no review of the Reviewer, so a review job that ended without posting one read no verdict.
+  const unposted = waiting.some(({ pull }) => latestVerdict(pull.reviews)?.commit !== pull.head);
+  const flags = { ...(unreviewed ? { unreviewed: true as const } : {}), ...(stale ? { stale: true as const } : {}), ...(unposted ? { unposted: true as const } : {}) };
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...flags };
   return mergeAll(joins, installation, judged);
 }
 
@@ -261,6 +267,7 @@ function landedReads(octokit: GitHubClient, { owner, repo, branch }: { owner: st
   const pull = async (number: number): Promise<MergedPull | null> =>
     mergedOf(MergedSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', { owner, repo, pull_number: number })).data));
   return {
+    branch,
     async partOf(prd) {
       const q = `repo:${owner}/${repo} is:pr is:merged in:body "Part of ${prd}"`;
       const found = FoundSchema.parse((await octokit.request('GET /search/issues', { q, per_page: PER_PAGE })).data).items;

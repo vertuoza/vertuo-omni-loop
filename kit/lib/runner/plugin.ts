@@ -11,6 +11,9 @@
 //   even when no repository needs it.
 // - One update runs at a time, across every slot and the sweep, and a slot that waited for its turn
 //   reads the version again before it updates: two jobs starting together update the plugin once.
+// - A checkout that carries the Omni plugin itself (`kit/plugin`, the kit's own repository) needs
+//   none of this: its job runs that plugin through `--plugin-dir` (`agents/claude.ts`, bug #3443), and
+//   its log's first line names the version.
 //
 // The runner prints a line only when the version changed (`omni plugin v<x> → v<y>`) or an update
 // failed (`omni plugin update failed: <its last line>`). Nothing here throws.
@@ -43,6 +46,25 @@ export type PluginRead =
   | { readonly kind: 'version'; readonly version: string }
   | { readonly kind: 'missing' }
   | { readonly kind: 'unread'; readonly why: string };
+
+/** Where the kit's repository keeps the Omni plugin, from its root. */
+const CHECKOUT_PLUGIN = join('kit', 'plugin');
+
+/**
+ * The Omni plugin a checkout carries (bug #3443): `<root>/kit/plugin` with its version when its
+ * manifest names the Omni plugin, as the kit's own repository does; `null` for any other repository.
+ * A job of such a checkout runs that plugin, never the one installed for the runner's user, which
+ * moves only when the runner's own kit does.
+ */
+export function checkoutPlugin(root: string): { dir: string; version: string | null } | null {
+  const dir = join(root, CHECKOUT_PLUGIN);
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(join(dir, '.claude-plugin', 'plugin.json'), 'utf8'));
+    return propertyOf(manifest, 'name') === PLUGIN ? { dir, version: parseVersion(propertyOf(manifest, 'version')) } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The omni a repository pins: what its bin carries, the running kit's for a shim bin; `null` with no bin. */
 export function pinnedOmni({ root, running, bundle }: { root: string; running: { version: string | null }; bundle: string | null }): string | null {
@@ -239,6 +261,8 @@ export function pluginKeeper({ exec, running, bundle, print }: { exec: ExecText;
 
   return {
     forJob(worktree, repo) {
+      const own = checkoutPlugin(worktree);
+      if (own !== null) return Promise.resolve({ note: `omni plugin v${own.version ?? '(unversioned)'} from this checkout's ${CHECKOUT_PLUGIN}` });
       const pinned = pinnedOmni({ root: worktree, running, bundle });
       if (pinned === null) return Promise.resolve({ note: null });
       const first = standing(readPlugin(exec), pinned);

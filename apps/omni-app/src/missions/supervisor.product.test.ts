@@ -89,7 +89,8 @@ describe('productStateOf, with the mission\'s repairs (bug #3302, BR-PRODUCT-139
 
 // Bug #3404: a product PRD whose build ended ready, held by the merge gate for the Reviewer's pass.
 describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
-  const step = (name: ProductStepRun['step'], over: Partial<Attempt> = {}, resume = 0, run = 2, prd = P): ProductStepRun => ({ prd, run, step: name, resume, job: `${name}-${String(resume)}`, attempts: [attempt({ id: `${name}-${String(resume)}`, ...over })] });
+  // A step by its key's name, `review:3` and merge reviews included (bugs #3439, #3445), as the store reads it back, in the order sent.
+  const step = (name: string, over: Partial<Attempt> = {}, resume = 0, run = 2, prd = P): ProductStepRun => ({ prd, run, step: name as ProductStepRun['step'], resume, job: `${name}-${String(resume)}`, attempts: [attempt({ id: `${name}-${String(resume)}`, ...over })] });
 
   it("sends round 1 first, under the ready build's run only, and holds while a step is at work", () => {
     expect(reviewNext(P, 2, [])).toEqual({ next: 'send', step: 'review:1', resume: 0 });
@@ -107,8 +108,75 @@ describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
   it("a pass leaves the gate's words; any other end goes once more, then to a person; a cancel at once", () => {
     expect(reviewNext(P, 2, [step('review:2', { outcome: 'ready' })])).toEqual({ next: 'waits', why: null });
     expect(reviewNext(P, 2, [step('fix:1', { outcome: 'changes' })])).toEqual({ next: 'send', step: 'fix:1', resume: 1 });
-    expect(reviewNext(P, 2, [step('review:2', { outcome: null }, 1), step('review:2')])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: round 2 of the Reviewer ended stopped; take it to the mission branch by hand' });
+    expect(reviewNext(P, 2, [step('review:2'), step('review:2', { outcome: null }, 1)])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: round 2 of the Reviewer ended stopped; take it to the mission branch by hand' });
     expect(reviewNext(P, 2, [step('fix:1', { status: 'cancelled' })])).toEqual({ next: 'waits', why: "PRD omni-loop-27: the fix of the Reviewer's findings ended cancelled; take it to the mission branch by hand" });
+  });
+
+  // Bug #3445, decided by pierrederval: "conflict merge and review from it should not count as 'round' otherwise we will quickly run
+  // out of it". A pass the fleet's conflict merge moved the head past sends a merge review in that pass's round, which counts none.
+  it('a pass moved past sends a merge review of its round; its changes send the fix once, then a person; its pass joins', () => {
+    const passed = step('review:1', { outcome: 'ready' });
+    expect(reviewNext(P, 2, [passed], { stale: true })).toEqual({ next: 'send', step: 'review:1:merge:1', resume: 0 });
+    const merge = step('review:1:merge:1', { outcome: 'changes' });
+    expect(reviewNext(P, 2, [passed, merge], { stale: true })).toEqual({ next: 'send', step: 'fix:1', resume: 0 });
+    expect(reviewNext(P, 2, [passed, merge, step('fix:1', { outcome: 'review' })])).toEqual({ next: 'send', step: 'review:2', resume: 0 });
+    expect(reviewNext(P, 2, [passed, step('review:1:merge:1', { outcome: 'ready' })])).toEqual({ next: 'waits', why: null });
+    expect(reviewNext(P, 2, [passed, step('review:1:merge:1', { outcome: 'ready' })], { stale: true })).toEqual({ next: 'send', step: 'review:1:merge:2', resume: 0 });
+    const spent = [step('review:1', { outcome: 'changes' }), step('fix:1', { outcome: 'review' }), step('review:2', { outcome: 'ready' })];
+    expect(reviewNext(P, 2, spent, { stale: true })).toEqual({ next: 'send', step: 'review:2:merge:1', resume: 0 });
+    expect(reviewNext(P, 2, [...spent, step('review:2:merge:1', { outcome: 'changes' })])).toEqual({
+      next: 'waits',
+      why: 'PRD omni-loop-27: the Reviewer still asks for changes in its merge review after round 2: decide its findings on its target pull requests',
+    });
+    expect(reviewNext(P, 2, [...spent, step('review:2:merge:1', { status: 'running' })])).toEqual({ next: 'running' });
+  });
+
+  // Bug #3445: a review job that posted no review, while no review is on a target's head, ended on no verdict.
+  it('a review job that posted no review on the head goes once more, then to a person', () => {
+    const none = { outcome: 'changes', posted: null };
+    const fixed = [step('review:1', { outcome: 'changes' }), step('fix:1', { outcome: 'review' })];
+    expect(reviewNext(P, 2, [...fixed, step('review:2', none)], { unposted: true })).toEqual({ next: 'send', step: 'review:2', resume: 1 });
+    expect(reviewNext(P, 2, [...fixed, step('review:2', none), step('review:2', none, 1)], { unposted: true })).toEqual({
+      next: 'waits',
+      why: 'PRD omni-loop-27: round 2 of the Reviewer posted no review on its head; review it by hand',
+    });
+    expect(reviewNext(P, 2, [...fixed, step('review:2', none)])).toMatchObject({ next: 'waits', why: expect.stringContaining('still asks for changes in round 2') as string });
+    expect(reviewNext(P, 2, [...fixed, step('review:2', { ...none, posted: { findings: 1, url: null } })], { unposted: true })).toMatchObject({ next: 'waits' });
+    // A pass moved past was posted, by this job or a send before it: a merge review, unless the job was that merge review.
+    expect(reviewNext(P, 2, [step('review:1', { outcome: 'ready', posted: null })], { stale: true, unposted: true })).toEqual({ next: 'send', step: 'review:1:merge:1', resume: 0 });
+    expect(reviewNext(P, 2, [step('review:1', { outcome: 'ready' }), step('review:1:merge:1', { outcome: 'ready', posted: null })], { stale: true, unposted: true })).toEqual({
+      next: 'send',
+      step: 'review:1:merge:1',
+      resume: 1,
+    });
+  });
+
+  // Bug #3439, as mission #3319 left omni-loop-32: round 2 was posted on a head moved past a round-1 pass before merge reviews
+  // existed, so the fix of its findings goes to round 3 (bug #3445 keeps it: the fix sends the round after the last sent).
+  it('a round 2 sent after a passed round 1 sends the fix, then round 3, whose changes wait for a person', () => {
+    const passed = step('review:1', { outcome: 'ready' });
+    const changes = step('review:2', { outcome: 'changes' });
+    expect(reviewNext(P, 2, [passed, changes])).toEqual({ next: 'send', step: 'fix:1', resume: 0 });
+    expect(reviewNext(P, 2, [passed, changes, step('fix:1', { status: 'running' })])).toEqual({ next: 'running' });
+    expect(reviewNext(P, 2, [passed, changes, step('fix:1', { outcome: 'ready' })])).toEqual({ next: 'send', step: 'review:3', resume: 0 });
+    const fixed = [passed, changes, step('fix:1', { outcome: 'review' })];
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'changes', posted: null })], { unposted: true })).toEqual({ next: 'send', step: 'review:3', resume: 1 });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'changes' })])).toEqual({
+      next: 'waits',
+      why: 'PRD omni-loop-27: the Reviewer still asks for changes in round 3: decide its findings on its target pull requests',
+    });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'ready' })])).toEqual({ next: 'waits', why: null });
+    expect(reviewNext(P, 2, [...fixed, step('review:3', { outcome: 'ready' })], { stale: true })).toEqual({ next: 'send', step: 'review:3:merge:1', resume: 0 });
+  });
+
+  it('a round 1 that asked for changes keeps its order: the fix, round 2, then a person', () => {
+    const changes = step('review:1', { outcome: 'changes' });
+    expect(reviewNext(P, 2, [changes, step('fix:1', { outcome: 'review' }), step('review:2', { outcome: 'changes' })])).toEqual({
+      next: 'waits',
+      why: 'PRD omni-loop-27: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests',
+    });
+    expect(reviewNext(P, 2, [changes, step('fix:1', { outcome: 'review' }), step('review:2', { status: 'running' })])).toEqual({ next: 'running' });
+    expect(reviewNext(P, 2, [step('review:1', { outcome: 'ready' }, 0, 2, OTHER), changes, step('fix:1', { outcome: 'review' })])).toEqual({ next: 'send', step: 'review:2', resume: 0 });
   });
 
   // Bug #3410: round 1 of omni-loop-28 stopped twice on an older kit's refusal of its id; a resend on the job's own kit cures it.

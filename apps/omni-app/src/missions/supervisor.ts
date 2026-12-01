@@ -47,7 +47,9 @@
 //
 // The steps of a run (PRD 2871): the build `/omni:yolo <n> --for-review` under the run's key, then the Reviewer
 // `/omni:review <n>` under `…:review:1`, the fix `/omni:yolo-fix <n> --for-review` under `…:fix:1`, and the
-// Reviewer again under `…:review:2`. Each key is unique, so a replay sends each once; there is no third round.
+// Reviewer again under `…:review:2`. Each key is unique, so a replay sends each once; a repository PRD has no third round. A product
+// PRD's review of a head the fleet's conflict merge moved past a pass is a merge review, `…:review:<r>:merge:<j>`, which counts no
+// round (bug #3445); `…:review:3` stays for a product PRD whose round 2 was posted on such a head before (bug #3439).
 //
 // The QA pair (PRD 3001, ./qa.ts): between the build and the Reviewer, QA `/omni:qa <n>` under `…:qa:1`, one Engineer's
 // `/omni:bug-fix #<issue> --base <feature branch>` per bug of its round 1 under `…:qa-fix:1:<k>`, one at a time, then QA's round 2
@@ -163,8 +165,9 @@ export function roomOn(runners: readonly RoomRunner[], repo: string, now: number
  * A step of a run, in order: the build, QA's round 1, the Engineer's fix of each of its bugs, QA's round 2 (PRD 3001), the
  * Reviewer's round 1, the fix after it, the Reviewer's round 2 (PRD 2871).
  */
-export type Step = 'build' | 'qa:1' | QaFixStep | 'qa:2' | 'review:1' | 'fix:1' | 'review:2';
-const STEPS: readonly Step[] = ['build', 'qa:1', ...FIX_STEPS, 'qa:2', 'review:1', 'fix:1', 'review:2'];
+export type Step = 'build' | 'qa:1' | QaFixStep | 'qa:2' | 'review:1' | 'fix:1' | 'review:2' | 'review:3';
+/** A run's steps in order; `review:3` is a product PRD's alone, after a round-1 pass (bug #3439): a repository PRD's key never takes it. */
+const STEPS: readonly Step[] = ['build', 'qa:1', ...FIX_STEPS, 'qa:2', 'review:1', 'fix:1', 'review:2', 'review:3'];
 
 /**
  * One job the mission sent for a PRD: its key's run number and step, its job, and its attempts in order, the job's first; `resume`, which
@@ -310,7 +313,7 @@ const KEY = /^mission:([0-9a-f-]{36}):prd:([1-9][0-9]*):run:([1-9][0-9]*)(?::(re
  * The key a mission's job is sent under: never twice for one PRD, run and step. The build's is the run's own. A product PRD is keyed
  * by its id (PRD omni-loop-21 s7, ./store.prd.ts): `mission:<id>:prd:omni-loop-15:run:1`.
  */
-export const missionKey = (mission: string, prd: MissionPrd, run: number, step: Step = 'build'): string =>
+export const missionKey = (mission: string, prd: MissionPrd, run: number, step: Step | MergeStep = 'build'): string =>
   `mission:${mission}:${prdKeyPart(prd)}:run:${String(run)}${step === 'build' ? '' : `:${step}`}`;
 
 const isStep = (text: string): text is Step => STEPS.some((step) => step === text);
@@ -403,13 +406,13 @@ export function baseOf(mission: { level: Level; number: number; title: string },
 }
 
 /** The Reviewer's round a step is; null for the build and the fix. */
-const roundOf = (step: Step): number | null => (step === 'review:1' ? 1 : step === 'review:2' ? 2 : null);
+const roundOf = (step: Step): number | null => (step === 'review:1' ? 1 : step === 'review:2' ? 2 : step === 'review:3' ? 3 : null);
 
 /** A review's link as GitHub gives it: a pull request of a repository, or one review on it. */
 const REVIEW_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+(?:#pullrequestreview-\d+)?$/;
 /** `omni review post`'s line (kit/bin/commands/review.ts): posted, with its verdict and count, or a round already posted. */
-const POSTED = /omni review: posted round [12] \((pass|changes, (\d+) findings?)\) on PR #\d+: (\S+)$/;
-const ALREADY = /omni review: round [12] is already posted on PR #\d+: (\S+?)\. Nothing posted\.$/;
+const POSTED = /omni review: posted round [123](?: merge review)? \((pass|changes, (\d+) findings?)\) on PR #\d+: (\S+)$/;
+const ALREADY = /omni review: round [123](?: merge review)? is already posted on PR #\d+: (\S+?)\. Nothing posted\.$/;
 
 /**
  * What a Reviewer job's log says it posted: its last `omni review post` line, read for its count of findings (none
@@ -1495,8 +1498,14 @@ export function productStateOf(fact: ProductFact, runs: readonly ProductRun[], {
   return { state: 'startable', run: 1 };
 }
 
-/** A product PRD's steps after its build (bug #3404): the Reviewer's round 1, the fix of its findings, and its round 2. */
-export type ReviewStep = Extract<Step, 'review:1' | 'fix:1' | 'review:2'>;
+/**
+ * A product PRD's merge review (bug #3445, decided by pierrederval): the Reviewer's review of a head the fleet's conflict merge moved
+ * past its pass in round `r`, the `j`-th of that round. It counts no round.
+ */
+export type MergeStep = `review:${1 | 2 | 3}:merge:${number}`;
+
+/** A product PRD's steps after its build (bug #3404): the Reviewer's rounds, the fix of their findings, and its merge reviews (bug #3445). */
+export type ReviewStep = Extract<Step, 'review:1' | 'fix:1' | 'review:2' | 'review:3'> | MergeStep;
 
 /** A Reviewer step or fix the mission sent for a product PRD, under the run of its build that ended ready: its fresh job's number, its job and attempts. */
 export type ProductStepRun = { prd: ProductPrdId; run: number; step: ReviewStep; resume: number; job: string; attempts: Attempt[] };
@@ -1504,57 +1513,96 @@ export type ProductStepRun = { prd: ProductPrdId; run: number; step: ReviewStep;
 /** What a product PRD the merge gate holds for the Reviewer does next: a step to send, one at work, or what it waits on (null: only the gate's words). */
 export type ReviewNext = { next: 'send'; step: ReviewStep; resume: number } | { next: 'running' } | { next: 'waits'; why: string | null };
 
-/** `round 1 of the Reviewer`, `the fix of the Reviewer's findings`, `round 2 of the Reviewer`. */
-const reviewStepWords = (step: ReviewStep): string => (step === 'fix:1' ? "the fix of the Reviewer's findings" : `round ${step === 'review:1' ? '1' : '2'} of the Reviewer`);
+/** What the target pull requests said at the merge gate: a pass on a commit before a head (`stale`), and a head no review is on (`unposted`). */
+type ReviewAt = { stale?: boolean; unposted?: boolean };
 
-/** Where each Reviewer step goes on each end it hands off on, as a repository PRD's (PRD 2871): the step to send, a person, or the gate's words. */
-const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
-  'review:1 changes': 'fix:1',
-  'review:1 ready': 'gate',
-  'fix:1 review': 'review:2',
-  'fix:1 ready': 'review:2',
-  'review:2 changes': 'decide',
-  'review:2 ready': 'gate',
-};
+/** The Reviewer's rounds a product PRD's key may take (round 3: bug #3439). */
+const REVIEW_ROUNDS = [1, 2, 3] as const;
+type Round = (typeof REVIEW_ROUNDS)[number];
+
+/** The round a Reviewer step is in, a merge review its pass's; null for the fix. */
+const roundIn = (step: ReviewStep): Round | null => (step === 'fix:1' ? null : (REVIEW_ROUNDS.find((one) => step.startsWith(`review:${String(one)}`)) ?? null));
+
+/** Whether a Reviewer step is a merge review (bug #3445). */
+const isMerge = (step: ReviewStep): boolean => step.includes(':merge:');
+
+/** The step a Reviewer step is sent as: a merge review as its round, since the Reviewer reads which review it owes from the pull request. */
+export const sentAs = (step: ReviewStep): Step => (step === 'fix:1' ? step : `review:${roundIn(step) ?? 1}`);
+
+/** `round 1 of the Reviewer`, `the fix of the Reviewer's findings`, `the Reviewer's merge review after round 2`. */
+function reviewStepWords(step: ReviewStep): string {
+  if (step === 'fix:1') return "the fix of the Reviewer's findings";
+  return isMerge(step) ? `the Reviewer's merge review after round ${String(roundIn(step))}` : `round ${String(roundIn(step))} of the Reviewer`;
+}
 
 /**
- * Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. Bug #3427: a pass the head moved past since
- * (`stale`, the fleet merged the mission branch in) sends round 2 after round 1, which reviews what changed; after round 2 a person.
+ * Whether a Reviewer job's end is no verdict (bug #3445): its log says it posted no review, and no review is on a target's head. A pass
+ * the head moved past since (`stale`) was posted, by this job or a send before it, unless the job was the merge review that pass owed.
  */
-function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, stale: boolean): ReviewNext | null {
-  const to = HANDED_OFF[`${step} ${end}`];
-  if (to === undefined) return null;
-  if (to === 'gate' && stale) {
-    if (step === 'review:1') return { next: 'send', step: 'review:2', resume: 0 };
-    return { next: 'waits', why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
-  }
-  if (to === 'gate') return { next: 'waits', why: null };
-  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
-  return { next: 'send', step: to, resume: 0 };
+const unpostedEnd = (step: ReviewStep, last: Attempt, { unposted, stale }: { unposted: boolean; stale: boolean }): boolean =>
+  step !== 'fix:1' && unposted && last.posted === null && (!stale || isMerge(step));
+
+/** The step after the fix: the round after the last round sent, round 2 at least (a fix follows findings), a merge review counting none (bug #3445). */
+function roundAfterFix(fresh: readonly ProductStepRun[]): ReviewStep {
+  const last = Math.max(1, ...fresh.map((one) => (isMerge(one.step) ? 0 : (roundIn(one.step) ?? 0))));
+  return `review:${REVIEW_ROUNDS.find((one) => one === last + 1) ?? 3}`;
+}
+
+/**
+ * Where a Reviewer step that ended `end` goes, the run's `own` steps in the order sent; null for an end its step never hands off on.
+ * Bug #3445 (decided by pierrederval: "conflict merge and review from it should not count as 'round' otherwise we will quickly run out
+ * of it"): a pass the head moved past since (`stale`, the fleet's conflict merge) sends a merge review in that pass's round, which counts
+ * none. Changes send the fix while it was not sent, else a person decides; the fix sends the round after the last round sent.
+ */
+function reviewHandedOff(prd: ProductPrdId, latest: ProductStepRun, end: JobEnd, { own, stale }: { own: readonly ProductStepRun[]; stale: boolean }): ReviewNext | null {
+  const { step } = latest;
+  const fresh = own.filter((one) => one.resume === 0);
+  if (step === 'fix:1') return end === 'review' || end === 'ready' ? { next: 'send', step: roundAfterFix(fresh), resume: 0 } : null;
+  if (end === 'changes') return changesNext(prd, step, own);
+  return end === 'ready' ? passNext(step, fresh, stale) : null;
+}
+
+/** Where a review's changes go (bug #3445): the fix while it was not sent, else a person decides. */
+function changesNext(prd: ProductPrdId, step: ReviewStep, own: readonly ProductStepRun[]): ReviewNext {
+  if (!own.some((one) => one.step === 'fix:1')) return { next: 'send', step: 'fix:1', resume: 0 };
+  const round = String(roundIn(step) ?? 1);
+  const words = isMerge(step) ? `its merge review after round ${round}` : `round ${round}`;
+  return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in ${words}: decide its findings on its target pull requests` };
+}
+
+/** Where a review's pass goes: the gate's words, or, on a commit before the head (`stale`), the next merge review of its round (bug #3445). */
+function passNext(step: ReviewStep, fresh: readonly ProductStepRun[], stale: boolean): ReviewNext {
+  if (!stale) return { next: 'waits', why: null };
+  const round = roundIn(step) ?? 1;
+  const merges = fresh.filter((one) => one.step.startsWith(`review:${String(round)}:merge:`)).length;
+  return { next: 'send', step: `review:${round}:merge:${merges + 1}`, resume: 0 };
 }
 
 /**
  * What product PRD `prd`, its build of run `run` ended ready, does while the merge gate lacks the Reviewer's pass on a target pull
  * request (bug #3404): the Reviewer's round 1 (`/omni:review <key>-<n>`) once none was sent, the fix of its findings after it, then
- * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings, and there is no round
- * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why; one that
- * last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass
- * the gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427). No new
- * build and no repair: the build's ready end stands.
+ * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings. `steps` come in the
+ * order sent, the latest last. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a
+ * person, saying why; one that last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass the
+ * gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427): then a merge
+ * review, which counts no round (bug #3445). A review job that posted no review, while no review is on a target's head (`unposted`),
+ * ended on no verdict: it is sent once more, then a person reviews by hand (bug #3445). No new build and no repair: the build's ready
+ * end stands.
  */
-export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[], stale = false): ReviewNext {
-  const latest = steps
-    .filter((one) => one.prd === prd && one.run === run)
-    .reduce<ProductStepRun | null>((last, one) => (last === null || stepRank(one.step) > stepRank(last.step) || (one.step === last.step && one.resume > last.resume) ? one : last), null);
-  if (latest === null) return { next: 'send', step: 'review:1', resume: 0 };
+export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[], { stale = false, unposted = false }: ReviewAt = {}): ReviewNext {
+  const own = steps.filter((one) => one.prd === prd && one.run === run);
+  const latest = own.at(-1);
+  if (latest === undefined) return { next: 'send', step: 'review:1', resume: 0 };
   const last = latest.attempts.at(-1);
   const end = last === undefined ? null : endOf(last);
-  if (end === null) return { next: 'running' };
-  const handed = reviewHandedOff(prd, latest.step, end, stale);
+  if (end === null || last === undefined) return { next: 'running' };
+  const none = unpostedEnd(latest.step, last, { unposted, stale });
+  const handed = none ? null : reviewHandedOff(prd, latest, end, { own, stale });
   if (handed !== null) return handed;
   // Bug #3410: a stop on the kit's refusal of an `omni` command is cured by a resend on the job's own kit: it goes once more.
-  const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
+  const sends = last.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
   if (end !== 'cancelled' && latest.resume + 1 < sends) return { next: 'send', step: latest.step, resume: latest.resume + 1 };
+  if (none) return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} posted no review on its head; review it by hand` };
   return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 

@@ -53,6 +53,12 @@ const PM_APPROVES = 'It never approves a PRD it wrote, nor one outside a mission
  */
 const QA_NEVER: readonly string[] = ['It never writes the branch.', 'It reports bugs to the Engineer.', 'It reports five bugs at most.', 'It checks two rounds at most.'];
 
+/**
+ * How often the Reviewer asks for changes (bug #3439): in two rounds at most, then a person decides. A third round reviews the fix
+ * of round 2's findings only after a round-1 pass. It said `It reviews two rounds at most.` before.
+ */
+const REVIEWER_ROUNDS = 'It asks for changes in two rounds at most.';
+
 /** What every hero never does, whatever its role (the mission's mandate). */
 const EVERY_HERO: readonly string[] = ['It never merges into the default branch.', 'It never answers for a person.'];
 
@@ -69,7 +75,7 @@ export const ROLES: readonly RoleDefaults[] = [
   {
     role: 'reviewer', name: 'Reviewer', skills: ['review', 'tech-review'],
     agent: 'claude', model: 'opus', limits: [
-      ...EVERY_HERO, 'It never approves on GitHub.', 'It marks ready on its pass only.', 'It raises five findings at most.', 'It reviews two rounds at most.',
+      ...EVERY_HERO, 'It never approves on GitHub.', 'It marks ready on its pass only.', 'It raises five findings at most.', REVIEWER_ROUNDS,
     ],
   },
   {

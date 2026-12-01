@@ -1,6 +1,6 @@
 ---
 name: mega-brainstorm
-description: The brainstorm of a plan repository — turns one idea into one PRD whose plan says which slice lands in which target repository. Surveys the targets through omni targets, designs with the person (which repository does what is asked, never assumed), reads each repository the design touches from a shallow read-only clone in the scratch folder (nothing runs in it), then writes the PRD issue, the spec with its Repositories section, a before/after page grouped by repository, a multi-repository plan graded by omni plan check, the draft feature PR and one phase-0 PR with a What lands where table, all in the plan repository. Writes nothing in any target, merges nothing. With --product <key>, runs instead from any kitted checkout of a product's repository, remembers the product, and ends with a product PRD on its page, no issue and no PR. With --product <key> --plan-only <key>-<n>, writes only the plan of an existing product PRD from its spec and pushes it to its page, and, sent by a mission with --mission <m>, ends on the omni plan record naming the pushed plan's sha256. Ends with the /omni:ultra-yolo line. Triggers on "mega-brainstorm", "brainstorm across repositories", "one PRD for the back-end and the front-end", "plan this across the targets", "/omni:mega-brainstorm".
+description: The brainstorm of a plan repository — turns one idea into one PRD whose plan says which slice lands in which target repository. Surveys the targets through omni targets, designs with the person (which repository does what is asked, never assumed), reads each repository the design touches from a shallow read-only clone in the scratch folder (nothing runs in it), then writes the PRD issue, the spec with its Repositories section, a before/after page grouped by repository, a multi-repository plan graded by omni plan check, the draft feature PR and one phase-0 PR with a What lands where table, all in the plan repository. Writes nothing in any target, merges nothing. With --product <key>, runs instead from any kitted checkout of a product's repository, remembers the product, and ends with a product PRD on its page, no issue and no PR. With --product <key> --plan-only <key>-<n>, writes only the plan of an existing product PRD from its spec and pushes it to its page, and, sent by a mission with --mission <m>, ends on the omni plan record naming the pushed plan's sha256. With sub-sessions on (omni session flag) and two or more targets, it stays the lead and plans each target in a planning sub-session opened in its clone (omni session plan), settles their questions, then merges the parts (omni plan merge) and checks the plan; off, it plans as before. Ends with the /omni:ultra-yolo line. Triggers on "mega-brainstorm", "brainstorm across repositories", "one PRD for the back-end and the front-end", "plan this across the targets", "/omni:mega-brainstorm".
 ---
 
 # Mega-brainstorm: one idea into one PRD across repositories
@@ -32,7 +32,9 @@ no commit, no pull request, no issue, no comment. Those come later, from `/omni:
 
 **Nothing runs in a clone.** A target's clone is read, never executed: no install, no build, no
 test, no script, no hook, no command from its README or its package manifest. Only `git` reads it
-(`ls-files`, `rev-parse`, `log`, `show`) and the file tools, as in `/omni:mega-invade`.
+(`ls-files`, `rev-parse`, `log`, `show`) and the file tools, as in `/omni:mega-invade`. A planning
+sub-session (step 8, **With planning sub-sessions**) reads its own clone the same way: it runs the
+kit's commands there, and nothing of the target's.
 
 ## Step 0
 
@@ -178,6 +180,12 @@ Architect's open points on a PRD the mission's PM wrote (**The Architect's open 
    | --- | --- | --- | --- |
    | <owner>/<name> | <the role> | <40-character commit> | <knowledge> |
    ```
+
+   **With planning sub-sessions** (PRD omni-loop-37): read the flag as step 3's **Planning
+   sub-sessions, read once** says, with `--product <key>`. On, and the spec naming two or more target
+   repositories, the slices are planned as step 8's **With planning sub-sessions** says, items 1 to 7,
+   the briefs written from the spec, and the merged plan written with `--out <prd folder>/plan.md`;
+   its `## Repositories` table comes from the parts. Off, or one target, plan as written here.
 4. **Push it:** `node .omni-loop/bin/omni.mjs dossier push <key>-<n> --from <prd folder>` adds `plan.md`
    as a new plan version on the PRD's page, and a file that did not change adds none. A new plan
    version voids the PRD's approval (BL-APPROVALS-1): it is approved again on its page; in a mission,
@@ -296,6 +304,16 @@ A clone that fails leaves that repository out of the design: tell the person in 
 the design back to step 2 for what it held. The clones stay until step 8 has written the plan, then
 the scratch folder is deleted.
 
+**Planning sub-sessions, read once** (PRD omni-loop-37). Once the clones are read, run
+`node .omni-loop/bin/omni.mjs session flag` (for a product run,
+`node .omni-loop/bin/omni.mjs session flag --product <key>`), print its line as is, and keep what it
+said for the rest of the run, never reading it again. With `sub-sessions: on (…)` and two or more
+target repositories in the approved design (the plan repository's own slices do not count), the run
+is the **lead**: step 8 plans **With planning sub-sessions**, and
+`node .omni-loop/bin/omni.mjs session opener` once prints where each planner opens. Anything else,
+`sub-sessions: off (…)`, `sub-sessions: off · <why>` or one target, and the run is as written, with no
+planning sub-session anywhere: these clones and step 8 plan exactly as today.
+
 ## 4. The PRD issue and the feature branch
 
 As `/omni:brainstorm` steps 2 and 3, in the plan repository: the issue first (its number is the
@@ -378,6 +396,72 @@ copied flow (`--repo` says so, exit 2) meets the kit's defaults: no hook.
 
 `/omni:plan` may return `needs clarification`: stop there, as `/omni:brainstorm` step 8 does.
 
+### With planning sub-sessions
+
+Only when step 3 read the flag on and the design touches two or more target repositories. The lead
+keeps the design, the spec, which repository does what, the contracts between them, the merge, the
+waves, the check and the hand-off; each target's slices are planned by a **planning sub-session**, a
+session of its own opened inside that target's checkout, which reads its own instructions and real
+code, and commits, branches, installs and pushes nothing. In place of following `/omni:plan <n>` for
+the slices:
+
+1. **The clones.** For each target, the lead's clone `<worktrees>/targets/<name>@<prd>`, made as
+   `/omni:ultra-yolo`'s **The clone** makes it (`gh repo clone <slug> <path>` when it is missing,
+   `git -C <path> fetch --prune` every run, the path kept out of git). Then detach it at its base:
+   `git -C <clone> switch --detach origin/<base>`, `<base>` being the branch `--base-of
+   <owner/repo>=<branch>,…` names for it when the line carries one (a mission's), else its default
+   branch (`gh repo view <slug> --json defaultBranchRef --jq .defaultBranchRef.name`). A planner
+   opens there only: never a person's own checkout, never the plan repository nor a folder above
+   several repositories. Nothing of the target runs in it, as **Nothing runs in a clone** says.
+2. **The briefs.** One folder, `<briefs>`, in the scratch folder, and for each target one brief,
+   `<briefs>/<owner>__<name>/brief.md`: the PRD's id, the approved design, that repository's role
+   and its part of the design, the contracts it provides and needs (named as the spec names them,
+   with the repository on the other side), and the spec's path. The plan repository gets no brief.
+3. **Open the planners.** From the plan repository's root (for a product run, this checkout), run
+   `node .omni-loop/bin/omni.mjs session plan <n> --briefs <briefs>`, adding `--product <key>` for a
+   product run and `--base-of …` as the line gave it. Run it in the foreground and print each line as
+   it comes: `planning · <repo>: planner opened in <opener>`, `<repo>: part in`,
+   `<repo>: taken over by <login>`, `<repo>: the lead plans it · <why>`. A planner a person types
+   into is taken over: it has no time limit, and the lead waits for its part. Never type into one,
+   and never close a thread, tab or window a planner opened. It ends on `parts: <dir>`, then
+   `lead plans: <repos | none>`. A first line `planners: none · <why>` (the flag off on the page, one
+   brief, a runner lead) opened none: plan every repository as the steps above say, as today, and
+   skip the rest of this block.
+4. **The repositories the lead keeps.** Each one `lead plans:` names (its planner wrote no part, was
+   silent past `limits.claimStaleMinutes`, or its clone was not ready), and the plan repository's own
+   slices when the design has some, the lead plans itself, from step 3's shallow read, as today, and
+   writes its part at `<briefs>/<owner>__<name>/part.json` in the shape `/omni:plan`'s
+   **One repository's part** gives, the rules line included (its ADRs and the laws
+   `omni kb laws --paths <files>` prints, or `none in this repository`), `readAt` the head it read.
+5. **The exchange.** Read each part's `questions` (a contract it cannot keep as briefed, a
+   departure from an ADR or a law). For each repository that asks one, answer from the design and the spec in `<briefs>/<owner>__<name>/answer.md`, then
+   reopen only that repository's planner:
+   `node .omni-loop/bin/omni.mjs session plan <n> --briefs <briefs> --reopen <owner/repo>`. It plans
+   again from the answer and writes its part again. They agree when its part asks nothing more. An
+   answer that changes a contract another repository's part provides or needs is that repository's
+   question too: answer it the same way. When the command prints `lead decides: <repo>` (past
+   `limits.attempts` rounds), the lead has the final word: it writes that repository's part to its
+   decision and records it as a high outbox item, its question and the answer taken, with
+   `hardToRevert: true`, through
+   `node .omni-loop/bin/omni.mjs item new --prd <n> --slice <the slice it bears on> --file <file> --json`
+   (for a product PRD, with `--out <scratch>/items`, then
+   `node .omni-loop/bin/omni.mjs item relay <scratch>/items --prd <key>-<n>`). A person answers it.
+6. **Merge,** only once every repository has its part and no question is left:
+   `node .omni-loop/bin/omni.mjs plan merge <n> --parts <briefs> --title "<the PRD's title>"` (for a
+   product PRD, `--out <prd folder>/plan.md`). It writes one `plan.md`: the `## Repositories` table,
+   each target's `read at` its part's `readAt`, every slice numbered across the plan, a consumer
+   blocked by its provider, the waves within `limits.parallelSteps`, and the line
+   `planned: sub-sessions`. A part it refuses (missing or invalid, with why) writes nothing: send it
+   back to its planner once with the refusal in `answer.md` and `--reopen`, then plan it yourself.
+7. **Check.** `node .omni-loop/bin/omni.mjs plan check <n>` must be green: for a plan that says
+   `planned: sub-sessions`, it refuses a slice with no `- rules:` line in a repository with ADRs or
+   laws, and an id that repository does not hold. A part naming such an id goes back to its planner
+   once, as item 6 says, then the lead fixes the rules line itself. A product PRD is not checked
+   here: `omni plan check` reads a repository's PRD only, and the hand-off names it as not run.
+8. **Then as today:** `/omni:plan` steps 6 and 7 on the merged plan (commit it, open the draft
+   feature PR, hand off), its **Slices** checklist grouped by repository as above; for a product run,
+   **From a product** item 3 pushes it. The planners commit nothing; the plan is the lead's.
+
 ## 9. One mega phase-0
 
 As `/omni:brainstorm` step 9: one ordinary phase-0 PR in the plan repository, from its phase-0
@@ -456,7 +540,9 @@ A runner refuses it on any other job, and nobody sends it by hand. It runs as `/
 
 - Runs only in a plan repository, and writes only there: never a branch, a commit, a pull request,
   an issue or a comment in a target.
-- Nothing runs in a clone; every clone lives in the scratch folder and is deleted.
+- Nothing runs in a clone; every clone of step 3 lives in the scratch folder and is deleted. A
+  planner's clone is the lead's, `<worktrees>/targets/<name>@<prd>`, kept for `/omni:ultra-yolo`.
+- A planning sub-session commits, branches, installs and pushes nothing: the plan is the lead's.
 - Which repository does what is asked and confirmed, never assumed.
 - A stale or drifted target warns and goes into Risks; an unreachable one holds no slice.
 - One idea, one PRD, one feature PR and one phase-0 PR, all in the plan repository.

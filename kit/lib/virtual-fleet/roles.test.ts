@@ -30,7 +30,7 @@ describe('the roles of a Virtual Hero', () => {
       'It never approves on GitHub.',
       'It marks ready on its pass only.',
       'It raises five findings at most.',
-      'It reviews two rounds at most.',
+      'It asks for changes in two rounds at most.',
     ]);
     expect(roleOf('reviewer').model).toBe('opus');
   });

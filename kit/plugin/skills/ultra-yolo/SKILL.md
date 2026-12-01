@@ -268,7 +268,9 @@ node .omni-loop/bin/omni.mjs prd <key>-<m> --landed-in <remote>/<target base> --
 ```
 
 It reads the blocker's merged pull requests (those saying `Part of <key>-<m>`, and the mission pull
-request that merged their base onward) and whether one's merge commit is in that base. Exit 0
+request that merged their base onward) and whether one merged into that base's branch, or its merge
+commit is in that base: a mission replays its branch, so a target PR merged into it counts though its
+merge commit is gone (bug #3437). Exit 0
 (`landed: yes · …`) is landed; so is the blocker's own page state reading `state: shipped`. A blocker
 whose work merged into an earlier mission's branch, that mission's pull request then merged into the
 default branch the base was cut from, is landed. Its page state reading `inbox` never makes it not

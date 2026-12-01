@@ -132,7 +132,7 @@ import {
   type Proof,
   type Retest,
 } from './landing.ts';
-import type { MissionDecision as StoredDecision, MissionProducts, MissionRecord, MissionRetros, MissionStore, NewStoredEvent, StoredEvent, StoredProduct } from './store.ts';
+import type { CareSent, MissionDecision as StoredDecision, MissionProducts, MissionRecord, MissionRetros, MissionStore, NewStoredEvent, StoredEvent, StoredProduct } from './store.ts';
 import { readOutsideBugs, readRepairs, sendOutsideBugs, type RepairRunAt } from './repair-run.ts';
 import { outsideEvents, type Outside } from './outside-bug.ts';
 import { readQa } from './qa-run.ts';
@@ -140,7 +140,7 @@ import { overCap, runBudget } from './budget-run.ts';
 import { withVerdicts } from './qa.ts';
 import { isStuckRow, leftOf, MISSION_REPAIRS, ofRepository, repairEvents, repairingWords, repairNext, type RepairJob, type RepairView } from './repair.ts';
 import { readStuck, stuckStep } from './stuck-run.ts';
-import { heldBuildsOf, withoutHeld } from './held.ts';
+import { heldBuildsOf, heldOnOf, withoutHeld } from './held.ts';
 import { NO_STUCK, type StuckView } from './stuck.ts';
 import { milestoneStep } from './milestone-run.ts';
 import { bugTeamRun } from './bug-team-run.ts';
@@ -150,10 +150,12 @@ import {
   baseOf,
   basesOf,
   conclude,
+  endOf,
   cut,
   lineOf,
   productStateOf,
   reviewNext,
+  sentAs,
   withProducts,
   type ProductRun,
   type ProductState,
@@ -1576,7 +1578,7 @@ async function askProduct(at: ProductSteps, prd: ProductPrdId, state: Extract<Pr
  * A product PRD whose build of run `run` ended Ready: joined, or what it lacks. Bug #3404: while the merge gate lacks the Reviewer's
  * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join. Bug #3427: a merge
  * GitHub refused for the conflicts with the mission branch goes to the fleet (`conflictStep`), and a pass the fleet's merge moved the
- * head past sends the Reviewer's round 2.
+ * head past sends the Reviewer's merge review, which counts no round (bug #3445).
  */
 async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
   if (reviewNext(fact.prd, run, at.steps).next === 'running') {
@@ -1585,9 +1587,9 @@ async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step
   }
   const joined = await joinOneProduct(at, fact);
   if ('lacks' in joined) {
-    const { unreviewed, stale, conflict } = joined.waiting ?? {};
+    const { unreviewed, stale, unposted, conflict } = joined.waiting ?? {};
     if (conflict !== undefined) await conflictStep(at, fact, conflict, joined.lacks, step);
-    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, stale === true), step)))) step.waits.push(joined.lacks);
+    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, { stale: stale === true, unposted: unposted === true }), step)))) step.waits.push(joined.lacks);
     return;
   }
   step.events.push(joined.event);
@@ -1601,18 +1603,49 @@ async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step
  * mission branch into each target and resolves the conflict, then follows its CI; sent as a care job, outside `mandate.parallel` and
  * its runs, its ready build standing, once per head of the mission branch in that repository. Already sent for this head, it waits,
  * naming the fleet's job: a person is needed only once that job ended and it still conflicts.
+ *
+ * Bug #3441: a job that ended held only on PRDs now on the mission branch resolved nothing, and no person is needed for it: it goes
+ * once more for that head (`conflictAgain`). Held on a PRD off the branch, it waits for that PRD to join.
  */
 async function conflictStep(at: ProductSteps, fact: StoredProduct, target: TargetPull, lacks: string, step: ProductStep): Promise<void> {
   const line = lineOf(fact.prd, 'build', 'ultra-yolo', basesOf(fact.targets, at.branch));
-  const since = (await at.github.joins?.movedAt?.({ installation: at.installation, repo: target.repo, branch: at.branch })) ?? SINCE_EVER;
-  const job = await at.store.care({ mission: at.mission, line, since, toFleet: at.toFleet });
+  const head = (await at.github.joins?.movedAt?.({ installation: at.installation, repo: target.repo, branch: at.branch })) ?? SINCE_EVER;
+  const pull = `${target.repo} #${String(target.pr)}`;
+  const sent = await at.store.cared(at.mission.id, line, head);
+  const again = conflictAgain(sent, fact.prd, at.joined);
+  const job = sent.length > 0 && !('since' in again) ? null : await at.store.care({ mission: at.mission, line, since: 'since' in again ? again.since : head, toFleet: at.toFleet });
   if (job === null) {
-    step.waits.push(cut(`${lacks}; the fleet sent ${line} to merge ${at.branch} into it: if it still conflicts once that job ended, resolve it by hand`));
+    step.waits.push(cut(conflictWaits('since' in again ? { at: 'work' } : again, { pull, line, branch: at.branch, lacks })));
     return;
   }
   step.moving = true;
-  const pr = `${target.repo} #${String(target.pr)}`;
-  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pr} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}, which merges the branch in and resolves it.`) });
+  const held = 'since' in again ? ` again: its job before ended held on PRDs now on ${at.branch}` : '';
+  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pull} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}${held}, which merges the branch in and resolves it.`) });
+}
+
+/** Where a conflict job sent for this head of the mission branch leaves it (bug #3441): at work, held on PRDs off the branch, ended, or to send again since `since`. */
+type ConflictAgain = { since: string } | { at: 'work' } | { at: 'held'; off: readonly MissionPrd[] } | { at: 'ended' };
+
+/**
+ * The conflict jobs `sent` of product PRD `prd` for one head of the mission branch (bug #3441): the only one ended held on PRDs all on the
+ * branch (`joined`) goes once more, counted sent since just after it was queued; a second held end, or any other, ends the fleet's turn.
+ */
+function conflictAgain(sent: readonly CareSent[], prd: ProductPrdId, joined: ReadonlySet<MissionPrd>): ConflictAgain {
+  const last = sent.at(-1);
+  if (last === undefined) return { at: 'ended' };
+  if (endOf(last.attempt) === null) return { at: 'work' };
+  const heldOn = last.attempt.status === 'done' && last.log !== null ? heldOnOf(last.log, prd) : [];
+  const off = heldOn.filter((one) => !joined.has(one));
+  if (heldOn.length === 0 || sent.length > 1) return { at: 'ended' };
+  if (off.length > 0) return { at: 'held', off };
+  return { since: new Date(Date.parse(last.queuedAt) + 1).toISOString() };
+}
+
+/** What a product PRD whose conflict job was sent for this head of the mission branch waits on (bug #3427, #3441). */
+function conflictWaits(again: Exclude<ConflictAgain, { since: string }>, { pull, line, branch, lacks }: { pull: string; line: string; branch: string; lacks: string }): string {
+  if (again.at === 'work') return `${lacks}; the fleet sent ${line} to merge ${branch} into it: if it still conflicts once that job ended, resolve it by hand`;
+  if (again.at === 'held') return `${pull} conflicts with ${branch}: the fleet's ${line} was held on ${again.off.map((one) => `PRD ${one}`).join(', ')}, and goes again once they joined`;
+  return `${pull} still conflicts with ${branch} once the fleet's ${line} ended: resolve it by hand`;
 }
 
 /**
@@ -1627,7 +1660,7 @@ async function reviewerStep(at: ProductSteps, fact: StoredProduct, run: number, 
     return next.why !== null;
   }
   step.moving = true;
-  const line = lineOf(fact.prd, next.step, 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const line = lineOf(fact.prd, sentAs(next.step), 'ultra-yolo', basesOf(fact.targets, at.branch));
   const job = await at.products.send({ mission: at.mission, prd: fact.prd, run, line, toFleet: at.toFleet, step: next.step, resume: next.resume });
   const resumed = next.resume === 0 ? '' : `, resume ${String(next.resume)}`;
   if (job !== null) step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}, ${next.step}${resumed}).`) });
@@ -1683,7 +1716,7 @@ async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): 
 }
 
 /** What a product PRD's join that did not happen read (bug #3404, #3427): whether the Reviewer's pass lacks, is stale, or a conflict refused it. */
-type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'conflict'>;
+type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'unposted' | 'conflict'>;
 
 /** A product PRD whose build ended Ready, at the merge gate of every repository's mission branch: its `prd-joined`, or what it lacks. */
 async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; waiting?: Waiting }> {

@@ -286,6 +286,9 @@ export type Dispatch = { mission: MissionRecord; prd: PrdNumber; run: number; st
  */
 export type Care = { mission: MissionRecord; line: string; since: string; toFleet: boolean };
 
+/** A care job sent (bug #3441): its id, when it was queued, how its job stands and its log's tail, null while it has none. */
+export type CareSent = { id: string; queuedAt: string; attempt: Attempt; log: string | null };
+
 /** A repair to send (PRD 2980): the mission, the PRD, its number among the PRD's repairs, the job that failed, and where it goes. */
 export type RepairSend = { mission: MissionRecord; prd: MissionPrd; k: number; failedJob: string; toFleet: boolean };
 
@@ -327,6 +330,8 @@ export type MissionStore = {
   send: (job: Dispatch) => Promise<string | null>;
   /** A feature branch's care job (PRD 2896 s5): its id, or null when a job of `line` was queued for the mission since `since`. */
   care: (job: Care) => Promise<string | null>;
+  /** Bug #3441: the care jobs of `line` queued for the mission since `since`, in the order queued. */
+  cared: (id: string, line: string, since: string) => Promise<CareSent[]>;
   /** The committees the mission sent (PRD 2896 s9), each with its decision once recorded. */
   committees: (id: string) => Promise<(Committee & Resumed)[]>;
   /** The log tail of a committee's job; null when it has none. */
@@ -412,7 +417,7 @@ export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: numb
 export type MissionProducts = {
   facts: (mission: MissionRecord) => Promise<StoredProduct[]>;
   runs: (id: string) => Promise<ProductRun[]>;
-  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`), each its end read. */
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`, `…:review:3`, and the merge reviews `…:review:<r>:merge:<j>`, bug #3445), in the order sent, each its end and what it posted read. */
   steps: (id: string) => Promise<ProductStepRun[]>;
   send: (job: ProductSend) => Promise<string | null>;
   /** PRD omni-loop-26: the Architect's reviews the mission sent, and its `plan` and `tech` decisions, in the order recorded. */
@@ -541,6 +546,9 @@ export const ASK = `${JOB}, line, queued_at`;
 /** Bug #3369: with when it was queued, which a product PRD's build and its item committees are ordered by. */
 export const AskRowSchema = JobRowSchema.extend({ line: z.string(), queued_at: z.string().nullable().default(null) });
 export const CareRowSchema = z.object({ id: text });
+/** Bug #3441: a care job sent, with when it was queued and its log's tail. */
+const CARED = `${JOB}, queued_at, log_tail`;
+const CaredRowSchema = JobRowSchema.extend({ queued_at: text, log_tail: z.string().nullable().default(null) });
 export const EventRowSchema = z.object({ kind: text, prd_id: PrdIdSchema.nullable(), job_id: z.string().nullable() });
 export const DecisionRowSchema = z.object({ job_id: text, outcome: z.enum(['carried', 'escalated']), why: z.array(z.string()) });
 const DecidedSchema = z.object({ outcome: z.enum(['carried', 'escalated']), why: z.array(z.string()) });
@@ -1061,7 +1069,8 @@ export function missionStore(connection: Connection): MissionStore {
         const key = row.mission_key === null ? null : productStepOfKey(row.mission_key);
         return key === null ? [] : [{ ...key, job: row.id, attempts }];
       });
-      return withLogs(steps, (_one, attempt) => attempt.status === 'done' && attempt.outcome === null, (one, attempt, log) => (log === undefined ? attempt : stepEndedOf(attempt, log, one.prd)));
+      // Bug #3445: each carries what its log says it posted, so a Reviewer job that posted no review reads no verdict.
+      return withLogs(steps, (_one, attempt) => attempt.status === 'done' && attempt.outcome === null, (one, attempt, log) => (log === undefined ? attempt : { ...stepEndedOf(attempt, log, one.prd), posted: postedOf(log) }));
     },
 
     send: ({ mission, prd, run, line, toFleet, step, resume = 0 }) => queue({ mission, toFleet, line, key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),
@@ -1188,6 +1197,11 @@ export function missionStore(connection: Connection): MissionStore {
       // The mission's runs happen one at a time (its lane): a read, then the insert, sends one.
       const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq('line', line).gte('queued_at', since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line, key: null });
+    },
+
+    async cared(id, line, since) {
+      const rows = rowsOf(CaredRowSchema, await missionJobs(CARED, id).eq('line', line).gte('queued_at', since).order('queued_at'));
+      return rows.map((row) => ({ id: row.id, queuedAt: row.queued_at, attempt: attemptOf(row), log: row.log_tail }));
     },
 
     async committees(id) {

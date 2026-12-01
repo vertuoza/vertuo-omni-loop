@@ -11,6 +11,8 @@ describe('missionJobRole', () => {
   it.each([
     ['mission:m:prd:3:review:1', 'reviewer'],
     ['mission:m:prd:3:review:2', 'reviewer'],
+    ['mission:m:prd:omni-loop-3:run:1:review:1:merge:2', 'reviewer'],
+    ['mission:m:prd:omni-loop-3:run:1:review:2:merge:1:resume:1', 'reviewer'],
     ['mission:m:prd:3:qa:1', 'qa'],
     ['mission:m:prd:3:qa:2', 'qa'],
     ['mission:m:prd:3:approve:1', 'architect'],

@@ -90,7 +90,18 @@ describe('the review skill', () => {
     expect(round).toContain('its reason once');
     expect(round).toContain('only on a line changed since round 1');
     expect(round).toContain('no third argument');
-    expect(FLAT).toContain('never sends round 3');
+    expect(FLAT).toContain('there is never a round 4');
+    expect(FLAT).toContain('sends no further round');
+  });
+
+  // Bug #3445, decided by pierrederval: the review of a head a conflict merge moved past a pass is a merge review, which counts no round.
+  it('reviews a pass the head moved past as a merge review, which counts no round, and leaves the second ask for changes to a person', () => {
+    const table = section('1. Find the feature PR and the round');
+    expect(table).toContain('a `pass` on a commit before the head (a conflict merge moved it) | reviews a **merge review**');
+    expect(table).toContain('`"merge": true`: it counts no round');
+    expect(table).toContain('`changes`, pushed since, `asked` 1 (the fix ran) | reviews the next round');
+    expect(table).toContain('`changes`, pushed since, `asked` 2 or more | posts nothing new');
+    expect(FLAT).toContain('conflict merge and review from it should not count as \'round\'');
   });
 
   it('never approves, requests changes or merges, and writes no code', () => {

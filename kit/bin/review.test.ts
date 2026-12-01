@@ -13,10 +13,10 @@ const CONFIG = 'kit: 1\nrepo:\n  slug: acme/widgets\n';
 const PR_URL = 'https://github.com/acme/widgets/pull/9';
 const PULL = { number: 9, html_url: PR_URL, head: { sha: 'abc1234', ref: 'feat/widgets' } };
 
-type Review = { id: number; body: string; html_url: string; state?: string };
+type Review = { id: number; body: string; html_url: string; state?: string; commit_id?: string };
 
-/** A posted review, as GitHub lists it. */
-const posted = (id: number, body: string): Review => ({ id, body, html_url: `${PR_URL}#pullrequestreview-${String(id)}`, state: 'COMMENTED' });
+/** A posted review, as GitHub lists it, on the commit it reviewed. */
+const posted = (id: number, body: string, commit = 'abc1234'): Review => ({ id, body, html_url: `${PR_URL}#pullrequestreview-${String(id)}`, state: 'COMMENTED', commit_id: commit });
 
 /** A fake `gh`: the feature branch's open pull requests, its reviews, and every review posted. */
 function fakeGh({ pulls = [PULL], reviews = [] as Review[], refusePost = false } = {}) {
@@ -109,6 +109,50 @@ describe('omni review post', () => {
     expect(gh.bodies).toHaveLength(1);
   });
 
+  // Bug #3439: round 3 reviews the fix of round 2's findings, and only after round 1 passed.
+  it('posts round 3 only on a pull request whose round 1 passed, and refuses it otherwise', async () => {
+    const r = repo();
+    const passed = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 pass -->'), posted(401, '<!-- omni-review: 2 changes -->')] });
+    expect((await omni(r, ['post', '42', '--file', verdictFile(r, { round: 3, verdict: 'pass' })], passed)).code).toBe(0);
+    expect(passed.bodies).toHaveLength(1);
+    const argued = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 changes -->'), posted(401, '<!-- omni-review: 2 changes -->')] });
+    const { code, err } = await omni(r, ['post', '42', '--file', verdictFile(r, { round: 3, verdict: 'pass' })], argued);
+    expect(code).toBe(1);
+    expect(err).toBe('omni review: round 3 follows a round-1 pass only, and PR #9\'s round 1 is changes. Nothing posted.\n');
+    expect(argued.bodies).toEqual([]);
+  });
+
+  // Bug #3445, decided by pierrederval: the review of a head a conflict merge moved past a pass is a merge review, which counts no round.
+  it("posts a merge review in its pass's round once the head moved past that pass, and once per head", async () => {
+    const r = repo();
+    const moved = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 pass -->', 'old0000')] });
+    const file = verdictFile(r, { round: 1, verdict: 'changes', merge: true, findings: [FINDING] });
+    const { code, out } = await omni(r, ['post', '42', '--file', file], moved);
+    expect(code).toBe(0);
+    const [review] = moved.bodies as { body: string; comments: { body: string }[] }[];
+    expect(review?.body).toMatch(/^<!-- omni-review: 1 changes merge -->\n\*\*Round 1 of 2, merge review: 1 finding\*\*/);
+    expect(out).toBe(`omni review: posted round 1 merge review (changes, 1 finding) on PR #9: ${PR_URL}#pullrequestreview-501\n`);
+    const again = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 pass -->', 'old0000'), posted(401, '<!-- omni-review: 1 changes merge -->')] });
+    const twice = await omni(r, ['post', '42', '--file', file], again);
+    expect(twice.code).toBe(0);
+    expect(again.bodies).toEqual([]);
+    expect(twice.out).toBe(`omni review: round 1 merge review is already posted on PR #9: ${PR_URL}#pullrequestreview-401. Nothing posted.\n`);
+  });
+
+  it('refuses a merge review with no pass of its round on a commit before the head', async () => {
+    const r = repo();
+    const file = verdictFile(r, { round: 1, verdict: 'pass', merge: true });
+    const onHead = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 pass -->')] });
+    const refusedOnHead = await omni(r, ['post', '42', '--file', file], onHead);
+    expect(refusedOnHead.code).toBe(1);
+    expect(refusedOnHead.err).toBe("omni review: a merge review of round 1 follows that round's pass on a commit before the head only, and PR #9's latest review is round 1 pass on its head. Nothing posted.\n");
+    const changed = fakeGh({ reviews: [posted(400, '<!-- omni-review: 1 changes -->', 'old0000')] });
+    expect((await omni(r, ['post', '42', '--file', file], changed)).err).toContain("PR #9's latest review is round 1 changes. Nothing posted.");
+    const none = fakeGh();
+    expect((await omni(r, ['post', '42', '--file', file], none)).err).toContain("PR #9's latest review is none. Nothing posted.");
+    expect([...onHead.bodies, ...changed.bodies, ...none.bodies]).toEqual([]);
+  });
+
   it('refuses a verdict the schema refuses, naming each field, and calls GitHub not at all', async () => {
     const r = repo();
     const gh = fakeGh();
@@ -172,14 +216,22 @@ describe('omni review read', () => {
     const r = repo();
     const reviews = [posted(402, '<!-- omni-review: 2 changes -->'), posted(400, '<!-- omni-review: 1 changes -->')];
     const { out } = await omni(r, ['read', '42', '--json'], fakeGh({ reviews }));
-    expect(JSON.parse(out)).toEqual({ pr: 9, round: 2, verdict: 'changes', url: `${PR_URL}#pullrequestreview-402` });
+    expect(JSON.parse(out)).toEqual({ pr: 9, round: 2, verdict: 'changes', merge: false, url: `${PR_URL}#pullrequestreview-402`, commit: 'abc1234', asked: 2 });
   });
 
   it('prints none when no review carries the marker', async () => {
     const r = repo();
     const reviews = [posted(401, 'LGTM')];
     expect((await omni(r, ['read', '42'], fakeGh({ reviews }))).out).toBe('none · PR #9 has no Reviewer review yet\n');
-    expect(JSON.parse((await omni(r, ['read', '42', '--json'], fakeGh({ reviews }))).out)).toEqual({ pr: 9, round: null, verdict: null, url: null });
+    expect(JSON.parse((await omni(r, ['read', '42', '--json'], fakeGh({ reviews }))).out)).toEqual({ pr: 9, round: null, verdict: null, merge: false, url: null, commit: null, asked: 0 });
+  });
+
+  // Bug #3445: the Reviewer reads which review it owes from the latest, and from how many asked for changes.
+  it('prints a merge review as the latest of its round, with the commit it is on', async () => {
+    const r = repo();
+    const reviews = [posted(400, '<!-- omni-review: 1 pass -->', 'old0000'), posted(401, '<!-- omni-review: 1 changes merge -->')];
+    expect((await omni(r, ['read', '42'], fakeGh({ reviews }))).out).toBe(`round 1 changes merge review · PR #9 · ${PR_URL}#pullrequestreview-401\n`);
+    expect(JSON.parse((await omni(r, ['read', '42', '--json'], fakeGh({ reviews }))).out)).toEqual({ pr: 9, round: 1, verdict: 'changes', merge: true, url: `${PR_URL}#pullrequestreview-401`, commit: 'abc1234', asked: 1 });
   });
 });
 
