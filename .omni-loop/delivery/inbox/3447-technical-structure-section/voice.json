@@ -1,0 +1,117 @@
+{
+  "rounds": [
+    {
+      "stage": "design",
+      "date": "2026-12-01",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "My React screens have no use case, so I want the section to say N/A for my service and not invent one. For the back-end, reading the main method first is how I review anyway.",
+          "citations": [
+            "persona:F-E Developer"
+          ]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 2,
+          "reaction": "A sketch of handle() written before the code is fluff. If the built code differs, the page lies and nobody corrects it.",
+          "citations": [
+            "persona:B-E DEv"
+          ]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 4,
+          "reaction": "I build across repositories from one idea, and a line telling me which repository needs a technical eye saves me a late rework. I will not read the sketches myself.",
+          "citations": [
+            "persona:Paul - Product Manager"
+          ]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Seeing which classes each team creates before the code is the cohesion I try to keep by hand. Counting per repository puts the review in front of the right team.",
+          "citations": [
+            "persona:Lead Engineer"
+          ]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "It sits in the Technical tab, so it does not slow my quick wins. I only need to know when to ask an engineer, and the hand-off line tells me.",
+          "citations": [
+            "persona:Irisa"
+          ]
+        }
+      ],
+      "objection": {
+        "persona": "B-E DEv",
+        "text": "A sketch of handle() written before the code is fluff. If the built code differs, the page lies and nobody corrects it.",
+        "citations": [
+          "persona:B-E DEv"
+        ],
+        "settled": "accepted"
+      },
+      "fit": "fits persona:Lead Engineer ✓ · persona:Paul - Product Manager ✓ · persona:B-E DEv ✗ (accepted: the slice reads the sketch and records a departure)"
+    },
+    {
+      "stage": "spec",
+      "date": "2026-12-01",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "The spec says a service with no such layer is N/A with its reason, and a name that differs records nothing. That keeps it out of my way.",
+          "citations": [
+            "persona:F-E Developer"
+          ]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "A changed use case shows my real method with the lines added and removed, and the slice has to say where it left the sketch. I will judge it on the first page it writes for my code.",
+          "citations": [
+            "persona:B-E DEv"
+          ]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 4,
+          "reaction": "One line per repository past four use cases, with the command to run, is all I need from it.",
+          "citations": [
+            "persona:Paul - Product Manager"
+          ]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "The classes table uses each repository's own role words, so it reads like our code review. Departures landing in the outbox means I hear of a changed shape without reading every pull request.",
+          "citations": [
+            "persona:Lead Engineer"
+          ]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "Nothing changes for a PRD with no back-end change. More outbox items to adopt is the cost I will watch.",
+          "citations": [
+            "persona:Irisa"
+          ]
+        }
+      ],
+      "objection": null,
+      "fit": "fits persona:Lead Engineer ✓ · persona:F-E Developer ✓ · persona:Paul - Product Manager ✓ · persona:B-E DEv ~ · persona:Irisa ~"
+    }
+  ]
+}
