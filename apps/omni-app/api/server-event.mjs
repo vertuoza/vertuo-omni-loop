@@ -24366,24 +24366,39 @@ var HANDED_OFF = {
   "review:2 changes": "decide",
   "review:2 ready": "gate"
 };
-function reviewHandedOff(prd, step, end, stale) {
-  const to = HANDED_OFF[`${step} ${end}`];
+var AFTER_A_PASS = {
+  ...HANDED_OFF,
+  "review:2 changes": "fix:1",
+  "fix:1 review": "decide",
+  "fix:1 ready": "decide"
+};
+var reviewOrder = (passed) => passed ? ["review:1", "review:2", "fix:1"] : ["review:1", "fix:1", "review:2"];
+var passedRoundOne = (steps) => steps.some((one) => one.step === "review:1" && one.attempts.some((attempt3) => endOf(attempt3) === "ready"));
+function reviewHandedOff(prd, step, end, { stale, passed }) {
+  const to = (passed ? AFTER_A_PASS : HANDED_OFF)[`${step} ${end}`];
   if (to === void 0) return null;
   if (to === "gate" && stale) {
     if (step === "review:1") return { next: "send", step: "review:2", resume: 0 };
     return { next: "waits", why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
   }
   if (to === "gate") return { next: "waits", why: null };
-  if (to === "decide") return { next: "waits", why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  if (to === "decide") return { next: "waits", why: `PRD ${prd}: ${roundTwoWords(step)}: decide its findings on its target pull requests` };
   return { next: "send", step: to, resume: 0 };
 }
+var roundTwoWords = (step) => step === "fix:1" ? "the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most" : "the Reviewer still asks for changes in round 2";
 function reviewNext(prd, run, steps, stale = false) {
-  const latest = steps.filter((one) => one.prd === prd && one.run === run).reduce((last2, one) => last2 === null || stepRank(one.step) > stepRank(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2, null);
+  const own = steps.filter((one) => one.prd === prd && one.run === run);
+  const passed = passedRoundOne(own);
+  const order = reviewOrder(passed);
+  const latest = own.reduce(
+    (last2, one) => last2 === null || order.indexOf(one.step) > order.indexOf(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2,
+    null
+  );
   if (latest === null) return { next: "send", step: "review:1", resume: 0 };
   const last = latest.attempts.at(-1);
   const end = last === void 0 ? null : endOf(last);
   if (end === null) return { next: "running" };
-  const handed = reviewHandedOff(prd, latest.step, end, stale);
+  const handed = reviewHandedOff(prd, latest.step, end, { stale, passed });
   if (handed !== null) return handed;
   const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
   if (end !== "cancelled" && latest.resume + 1 < sends) return { next: "send", step: latest.step, resume: latest.resume + 1 };

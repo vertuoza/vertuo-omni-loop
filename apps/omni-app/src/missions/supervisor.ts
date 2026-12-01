@@ -1518,20 +1518,43 @@ const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
 };
 
 /**
+ * Bug #3434: once round 1 passed, round 2 is sent for a head the fleet moved past the pass (bug #3427), before any fix: its changes
+ * send the fix, which comes after it, and a person decides once that fix ran, as there is no round 3. The cap is on the fix.
+ */
+const AFTER_A_PASS: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
+  ...HANDED_OFF,
+  'review:2 changes': 'fix:1',
+  'fix:1 review': 'decide',
+  'fix:1 ready': 'decide',
+};
+
+/** The Reviewer's steps in the order they are sent: round 2 before the fix once round 1 passed (bug #3434). */
+const reviewOrder = (passed: boolean): readonly ReviewStep[] => (passed ? ['review:1', 'review:2', 'fix:1'] : ['review:1', 'fix:1', 'review:2']);
+
+/** Whether round 1 of the Reviewer passed: one of its jobs ended ready. */
+const passedRoundOne = (steps: readonly ProductStepRun[]): boolean =>
+  steps.some((one) => one.step === 'review:1' && one.attempts.some((attempt) => endOf(attempt) === 'ready'));
+
+/**
  * Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. Bug #3427: a pass the head moved past since
  * (`stale`, the fleet merged the mission branch in) sends round 2 after round 1, which reviews what changed; after round 2 a person.
+ * Bug #3434: after round 1's pass (`passed`), round 2's changes send the fix, and a person decides once it ran.
  */
-function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, stale: boolean): ReviewNext | null {
-  const to = HANDED_OFF[`${step} ${end}`];
+function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, { stale, passed }: { stale: boolean; passed: boolean }): ReviewNext | null {
+  const to = (passed ? AFTER_A_PASS : HANDED_OFF)[`${step} ${end}`];
   if (to === undefined) return null;
   if (to === 'gate' && stale) {
     if (step === 'review:1') return { next: 'send', step: 'review:2', resume: 0 };
     return { next: 'waits', why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
   }
   if (to === 'gate') return { next: 'waits', why: null };
-  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: ${roundTwoWords(step)}: decide its findings on its target pull requests` };
   return { next: 'send', step: to, resume: 0 };
 }
+
+/** Why a person decides after `step`: round 2's changes after the fix, or the fix of round 2's findings after a pass (bug #3434). */
+const roundTwoWords = (step: ReviewStep): string =>
+  step === 'fix:1' ? "the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most" : 'the Reviewer still asks for changes in round 2';
 
 /**
  * What product PRD `prd`, its build of run `run` ended ready, does while the merge gate lacks the Reviewer's pass on a target pull
@@ -1539,18 +1562,23 @@ function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, stale
  * its round 2, as a repository PRD's build sent for review goes (PRD 2871); a person decides round 2's findings, and there is no round
  * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why; one that
  * last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass
- * the gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427). No new
- * build and no repair: the build's ready end stands.
+ * the gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427). Once round
+ * 1 passed, round 2 comes before the fix, and its findings send the fix before a person decides (bug #3434). No new build and no
+ * repair: the build's ready end stands.
  */
 export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[], stale = false): ReviewNext {
-  const latest = steps
-    .filter((one) => one.prd === prd && one.run === run)
-    .reduce<ProductStepRun | null>((last, one) => (last === null || stepRank(one.step) > stepRank(last.step) || (one.step === last.step && one.resume > last.resume) ? one : last), null);
+  const own = steps.filter((one) => one.prd === prd && one.run === run);
+  const passed = passedRoundOne(own);
+  const order = reviewOrder(passed);
+  const latest = own.reduce<ProductStepRun | null>(
+    (last, one) => (last === null || order.indexOf(one.step) > order.indexOf(last.step) || (one.step === last.step && one.resume > last.resume) ? one : last),
+    null,
+  );
   if (latest === null) return { next: 'send', step: 'review:1', resume: 0 };
   const last = latest.attempts.at(-1);
   const end = last === undefined ? null : endOf(last);
   if (end === null) return { next: 'running' };
-  const handed = reviewHandedOff(prd, latest.step, end, stale);
+  const handed = reviewHandedOff(prd, latest.step, end, { stale, passed });
   if (handed !== null) return handed;
   // Bug #3410: a stop on the kit's refusal of an `omni` command is cured by a resend on the job's own kit: it goes once more.
   const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
