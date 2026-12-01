@@ -22,4 +22,4 @@ A unit test of the `server` store reads a drifted settlement's answer back as it
 
 ## Mutation
 
-pending
+mutation: 270 killed, 80 survived in kit/lib/outbox/server-store.ts, kit/lib/policy/rework.ts (in the changed lines, only the repository PRD's `#` of the report line survives)
