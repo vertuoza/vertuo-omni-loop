@@ -417,7 +417,7 @@ export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: numb
 export type MissionProducts = {
   facts: (mission: MissionRecord) => Promise<StoredProduct[]>;
   runs: (id: string) => Promise<ProductRun[]>;
-  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`, `…:review:3`), each its end read. */
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`, `…:review:3`, and the merge reviews `…:review:<r>:merge:<j>`, bug #3445), in the order sent, each its end and what it posted read. */
   steps: (id: string) => Promise<ProductStepRun[]>;
   send: (job: ProductSend) => Promise<string | null>;
   /** PRD omni-loop-26: the Architect's reviews the mission sent, and its `plan` and `tech` decisions, in the order recorded. */
@@ -1069,7 +1069,8 @@ export function missionStore(connection: Connection): MissionStore {
         const key = row.mission_key === null ? null : productStepOfKey(row.mission_key);
         return key === null ? [] : [{ ...key, job: row.id, attempts }];
       });
-      return withLogs(steps, (_one, attempt) => attempt.status === 'done' && attempt.outcome === null, (one, attempt, log) => (log === undefined ? attempt : stepEndedOf(attempt, log, one.prd)));
+      // Bug #3445: each carries what its log says it posted, so a Reviewer job that posted no review reads no verdict.
+      return withLogs(steps, (_one, attempt) => attempt.status === 'done' && attempt.outcome === null, (one, attempt, log) => (log === undefined ? attempt : { ...stepEndedOf(attempt, log, one.prd), posted: postedOf(log) }));
     },
 
     send: ({ mission, prd, run, line, toFleet, step, resume = 0 }) => queue({ mission, toFleet, line, key: resumeKey(missionKey(mission.id, prd, run, step), resume) }),

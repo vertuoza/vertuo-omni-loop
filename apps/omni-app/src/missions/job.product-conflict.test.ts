@@ -14,7 +14,8 @@ import type { MissionRecord } from './store.ts';
 // merge: Pull Request has merge conflicts" on a green pull request the Reviewer had passed, and sent nothing for two hours. A conflict
 // with the mission branch is no product decision: the fleet sends the PRD's build again (`/omni:ultra-yolo <key>-<n> --base-of …`),
 // whose finish merges the mission branch into each target and resolves it, once per head of that branch. Its merge moves the head, so
-// the Reviewer's round 1 pass no longer counts (BL-GATE-1): round 2 reviews what changed since.
+// the Reviewer's round 1 pass no longer counts (BL-GATE-1): a merge review reviews what changed since (bug #3445; it was round 2
+// before, and bugs #3434 and #3439 then spent the rounds on it).
 
 const ID = '0b7c1f6e-3a52-4d8e-9f10-2c4b6a8d0e32';
 const NOW = Date.parse('2027-01-31T09:00:00Z');
@@ -60,6 +61,15 @@ const moved = (minutes: number): string => new Date(NOW - 60_000 * (60 - minutes
 
 /** A mission whose product PRD's build ended ready, its target pull request green and passed by the Reviewer's round 1 on its head. */
 async function conflicting() {
+  const at = await built();
+  at.reviews.push({ body: `${reviewMarker(1, 'pass')}\n**Round 1 of 2**`, commit: HEAD });
+  at.fake.endProductStep(P32, { status: 'done', outcome: null }, `12:30:00 Done: ok\n12:30:01 /omni:mega-pr-care ${P32}`);
+  await at.run();
+  return at;
+}
+
+/** A mission whose product PRD's build ended ready, its target pull request green, the Reviewer's round 1 sent and at work. */
+async function built() {
   const pull = { head: HEAD, conflicts: true, movedAt: moved(0) };
   const reviews: { body: string; commit: string }[] = [];
   const merged: number[] = [];
@@ -95,9 +105,6 @@ async function conflicting() {
   await run();
   fake.endProduct(P32, { status: 'done', outcome: 'ready' });
   await run();
-  reviews.push({ body: `${reviewMarker(1, 'pass')}\n**Round 1 of 2**`, commit: HEAD });
-  fake.endProductStep(P32, { status: 'done', outcome: null }, `12:30:00 Done: ok\n12:30:01 /omni:mega-pr-care ${P32}`);
-  await run();
   const cares = () => fake.cares().map(({ line }) => line);
   const steps = () => fake.productSteps().map(({ key }) => key);
   return { fake, run, pull, reviews, merged, cares, steps };
@@ -122,75 +129,121 @@ describe('a product PRD whose target pull request conflicts with the mission bra
     expect(cares()).toEqual([BUILD, BUILD]);
   });
 
-  it("once the fleet's merge moved its head, the Reviewer's round 2 reviews it, and its pass joins", async () => {
+  // Bug #3445: what changed since is the Reviewer's merge review, which counts no round.
+  it("once the fleet's merge moved its head, the Reviewer's merge review reviews it, and its pass joins", async () => {
     const { fake, run, pull, reviews, merged, steps } = await conflicting();
     pull.head = MERGED_IN;
     pull.conflicts = false;
     await run();
-    expect(steps()).toEqual([`mission:${ID}:prd:${P32}:run:1:review:1`, `mission:${ID}:prd:${P32}:run:1:review:2`]);
+    expect(steps()).toEqual([`mission:${ID}:prd:${P32}:run:1:review:1`, `mission:${ID}:prd:${P32}:run:1:review:1:merge:1`]);
     expect(merged).toEqual([]);
-    reviews.push({ body: `${reviewMarker(2, 'pass')}\n**Round 2 of 2**`, commit: MERGED_IN });
+    reviews.push({ body: `${reviewMarker(1, 'pass', true)}\n**Round 1 of 2, merge review: pass**`, commit: MERGED_IN });
     fake.endProductStep(P32, { status: 'done', outcome: null }, `12:50:00 Done: ok\n12:50:01 /omni:mega-pr-care ${P32}`);
     await run();
     expect(merged).toEqual([51]);
   });
 });
 
-// Bug #3434: on mission #3319, omni-loop-32's round 1 passed, the fleet's conflict merge moved the head, and round 2 found one new
-// finding in that merge. The mission read round 2's changes as the ones after the fix and waited on a person, though no fix had run.
-// The cap is on the fix: round 2's changes after a pass send the fix first, and a person decides once it ran, with no round 3.
-describe("round 2's changes after round 1 passed, at alone (bug #3434)", () => {
+// Bug #3445, decided by pierrederval: "conflict merge and review from it should not count as 'round' otherwise we will quickly run
+// out of it". On mission #3319, omni-loop-30's round 2 passed, the fleet's conflict merge moved the head, and the mission waited on a
+// person, as there was no round 3; omni-loop-32's round 3 job posted no review and the mission read it as round 3's changes. The
+// review of a head a conflict merge moved past a pass is a merge review, which counts no round, and a review job that posted no
+// review on the head goes once more before a person is asked.
+describe('the review after a conflict merge counts no round, at alone (bug #3445)', () => {
   const FIX = `/omni:ultra-yolo-fix ${P32} --for-review --base-of acme/widgets=${BRANCH}`;
+  const FIXED = 'f'.repeat(40);
+  const AGAIN = 'a'.repeat(40);
   const stepKey = (step: string) => `mission:${ID}:prd:${P32}:run:1:${step}`;
+  const posted = (what: string) => `12:50:00 omni review: posted ${what} on PR #51: https://github.com/acme/widgets/pull/51#pullrequestreview-9`;
+  const handOff = (line: string, post: string | null = null) => `12:50:00 Done: ok\n${post === null ? '' : `${posted(post)}\n`}12:50:01 ${line}`;
+  const CHANGES = `/omni:ultra-yolo-fix ${P32} --for-review`;
+  const PASS = `/omni:mega-pr-care ${P32}`;
 
-  /** The conflict resolved, the head moved past round 1's pass, and round 2 ended on one finding in the conflict merge. */
-  async function roundTwoChanges() {
-    const at = await conflicting();
-    at.pull.head = MERGED_IN;
-    at.pull.conflicts = false;
+  /** Round 1 asked for changes, the fix ran, round 2 passed, and the target pull request then conflicted with the mission branch. */
+  async function passedRoundTwo() {
+    const at = await built();
+    at.reviews.push({ body: `${reviewMarker(1, 'changes')}\n**Round 1 of 2: 1 finding**`, commit: HEAD });
+    at.fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(CHANGES, 'round 1 (changes, 1 finding)'));
     await at.run();
-    at.reviews.push({ body: `${reviewMarker(2, 'changes')}\n**Round 2 of 2**`, commit: MERGED_IN });
-    at.fake.endProductStep(P32, { status: 'done', outcome: null }, `12:50:00 Done: ok\n12:50:01 /omni:ultra-yolo-fix ${P32} --for-review`);
+    at.pull.head = FIXED;
+    at.fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(`/omni:review ${P32}`));
+    await at.run();
+    at.reviews.push({ body: `${reviewMarker(2, 'pass')}\n**Round 2 of 2: pass**`, commit: FIXED });
+    at.fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(PASS, 'round 2 (pass)'));
     await at.run();
     return at;
   }
 
-  it('omni-loop-32: sends the fix, and asks no person while it has not run', async () => {
-    const { fake, merged } = await roundTwoChanges();
-    expect(fake.productSteps().map(({ key, line }) => [key, line]).at(-1)).toEqual([stepKey('fix:1'), FIX]);
-    expect(fake.mission().waitingOn ?? '').not.toContain('the Reviewer still asks for changes in round 2');
-    expect(fake.mission().status).toBe('running');
-    expect(merged).toEqual([]);
-  });
-
-  // Bug #3439, decided by pierrederval: once the fix ran, the Reviewer reviews it as round 3, whose pass joins.
-  it('once the fix ran, sends round 3, whose pass joins', async () => {
-    const { fake, run, reviews, merged } = await roundTwoChanges();
-    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:10:00 Done: ok\n13:10:01 /omni:review ${P32}`);
+  it('omni-loop-30: round 2 passed and the conflict merge moved the head: a merge review goes, no person, and its pass joins', async () => {
+    const { fake, run, pull, reviews, merged, steps, cares } = await passedRoundTwo();
+    expect(cares()).toEqual([BUILD]);
+    pull.head = MERGED_IN;
+    pull.conflicts = false;
     await run();
-    expect(fake.productSteps().map(({ key, line }) => [key, line])).toEqual([
-      [stepKey('review:1'), `/omni:review ${P32}`],
-      [stepKey('review:2'), `/omni:review ${P32}`],
-      [stepKey('fix:1'), FIX],
-      [stepKey('review:3'), `/omni:review ${P32}`],
-    ]);
-    expect(merged).toEqual([]);
-    reviews.push({ body: `${reviewMarker(3, 'pass')}\n**Round 3 of 3**`, commit: MERGED_IN });
-    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:30:00 Done: ok\n13:30:01 /omni:mega-pr-care ${P32}`);
+    expect(steps()).toEqual([stepKey('review:1'), stepKey('fix:1'), stepKey('review:2'), stepKey('review:2:merge:1')]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('by hand');
+    expect(fake.mission().status).toBe('running');
+    reviews.push({ body: '<!-- omni-review: 2 pass merge -->\n**Round 2 of 2, merge review: pass**', commit: MERGED_IN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(PASS, 'round 2 merge review (pass)'));
     await run();
     expect(merged).toEqual([51]);
   });
 
-  it('round 3 still asks for changes: a person decides, and no round 4 is sent', async () => {
-    const { fake, run, reviews, merged } = await roundTwoChanges();
-    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:10:00 Done: ok\n13:10:01 /omni:review ${P32}`);
+  it('omni-loop-32: round 1 passed and the conflict merge moved the head: a merge review, whose changes send the fix, then round 2', async () => {
+    const { fake, run, pull, reviews, merged, steps } = await conflicting();
+    pull.head = MERGED_IN;
+    pull.conflicts = false;
     await run();
-    reviews.push({ body: `${reviewMarker(3, 'changes')}\n**Round 3 of 3**`, commit: MERGED_IN });
-    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:30:00 Done: ok\n13:30:01 /omni:ultra-yolo-fix ${P32} --for-review`);
+    expect(steps()).toEqual([stepKey('review:1'), stepKey('review:1:merge:1')]);
+    reviews.push({ body: '<!-- omni-review: 1 changes merge -->\n**Round 1 of 2, merge review: 1 finding**', commit: MERGED_IN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(CHANGES, 'round 1 merge review (changes, 1 finding)'));
     await run();
-    expect(fake.productSteps()).toHaveLength(4);
+    expect(fake.productSteps().map(({ key, line }) => [key, line]).at(-1)).toEqual([stepKey('fix:1'), FIX]);
+    pull.head = FIXED;
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(`/omni:review ${P32}`));
+    await run();
+    expect(steps().at(-1)).toBe(stepKey('review:2'));
+    reviews.push({ body: `${reviewMarker(2, 'pass')}\n**Round 2 of 2: pass**`, commit: FIXED });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(PASS, 'round 2 (pass)'));
+    await run();
+    expect(merged).toEqual([51]);
+  });
+
+  it("a merge review's changes once the fix was spent wait on a person, and a pass moved past again sends the next merge review", async () => {
+    const { fake, run, pull, reviews, merged, steps } = await passedRoundTwo();
+    pull.head = MERGED_IN;
+    pull.conflicts = false;
+    await run();
+    reviews.push({ body: '<!-- omni-review: 2 pass merge -->\n**Round 2 of 2, merge review: pass**', commit: MERGED_IN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(PASS, 'round 2 merge review (pass)'));
+    pull.head = AGAIN;
+    await run();
+    expect(steps().at(-1)).toBe(stepKey('review:2:merge:2'));
+    reviews.push({ body: '<!-- omni-review: 2 changes merge -->\n**Round 2 of 2, merge review: 1 finding**', commit: AGAIN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(CHANGES, 'round 2 merge review (changes, 1 finding)'));
+    await run();
+    expect(steps().at(-1)).toBe(stepKey('review:2:merge:2'));
     expect(merged).toEqual([]);
-    expect(fake.mission().waitingOn).toContain(`PRD ${P32}: the Reviewer still asks for changes in round 3, after its fix: decide its findings on its target pull requests`);
+    expect(fake.mission().waitingOn).toContain(`PRD ${P32}: the Reviewer still asks for changes in its merge review after round 2: decide its findings on its target pull requests`);
+  });
+
+  it('omni-loop-32: a review job that posted no review on the head goes once more, then waits on a person', async () => {
+    const { fake, run, pull, reviews, steps } = await built();
+    reviews.push({ body: `${reviewMarker(1, 'changes')}\n**Round 1 of 2: 1 finding**`, commit: HEAD });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(CHANGES, 'round 1 (changes, 1 finding)'));
+    await run();
+    pull.head = FIXED;
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(`/omni:review ${P32}`));
+    await run();
+    // A stale Reviewer skill posts nothing, yet ends on the line of findings.
+    fake.endProductStep(P32, { status: 'done', outcome: null }, `09:22:26 waits on a person: decide the Reviewer's findings on acme/widgets #51\n${handOff(CHANGES)}`);
+    await run();
+    expect(steps()).toEqual([stepKey('review:1'), stepKey('fix:1'), stepKey('review:2'), stepKey('review:2:resume:1')]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('still asks for changes');
+    fake.endProductStep(P32, { status: 'done', outcome: null }, handOff(CHANGES));
+    await run();
+    expect(steps()).toHaveLength(4);
+    expect(fake.mission().waitingOn).toContain(`PRD ${P32}: round 2 of the Reviewer posted no review on its head; review it by hand`);
   });
 });
 

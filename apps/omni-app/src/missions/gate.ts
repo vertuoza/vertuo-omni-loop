@@ -118,9 +118,12 @@ function checkLacks(checks: readonly CheckVerdict[], runs: readonly CheckRun[]):
   });
 }
 
-/** The Reviewer's latest verdict on the pull request (the highest round, the last listed of it), and the commit it is on. */
-export function latestVerdict(reviews: readonly ListedReview[]): { round: number; verdict: VerdictName; commit: string | null } | null {
-  let latest: { round: number; verdict: VerdictName; commit: string | null } | null = null;
+/**
+ * The Reviewer's latest verdict on the pull request (the highest round, the last listed of it, a merge review of that round included:
+ * bug #3445), and the commit it is on.
+ */
+export function latestVerdict(reviews: readonly ListedReview[]): { round: number; verdict: VerdictName; merge: boolean; commit: string | null } | null {
+  let latest: { round: number; verdict: VerdictName; merge: boolean; commit: string | null } | null = null;
   for (const review of reviews) {
     const marker = readReviewMarker(review.body);
     if (marker && (latest === null || marker.round >= latest.round)) latest = { ...marker, commit: review.commit };

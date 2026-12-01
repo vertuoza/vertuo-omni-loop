@@ -155,6 +155,7 @@ import {
   lineOf,
   productStateOf,
   reviewNext,
+  sentAs,
   withProducts,
   type ProductRun,
   type ProductState,
@@ -1577,7 +1578,7 @@ async function askProduct(at: ProductSteps, prd: ProductPrdId, state: Extract<Pr
  * A product PRD whose build of run `run` ended Ready: joined, or what it lacks. Bug #3404: while the merge gate lacks the Reviewer's
  * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join. Bug #3427: a merge
  * GitHub refused for the conflicts with the mission branch goes to the fleet (`conflictStep`), and a pass the fleet's merge moved the
- * head past sends the Reviewer's round 2.
+ * head past sends the Reviewer's merge review, which counts no round (bug #3445).
  */
 async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
   if (reviewNext(fact.prd, run, at.steps).next === 'running') {
@@ -1586,9 +1587,9 @@ async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step
   }
   const joined = await joinOneProduct(at, fact);
   if ('lacks' in joined) {
-    const { unreviewed, stale, conflict } = joined.waiting ?? {};
+    const { unreviewed, stale, unposted, conflict } = joined.waiting ?? {};
     if (conflict !== undefined) await conflictStep(at, fact, conflict, joined.lacks, step);
-    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, stale === true), step)))) step.waits.push(joined.lacks);
+    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, { stale: stale === true, unposted: unposted === true }), step)))) step.waits.push(joined.lacks);
     return;
   }
   step.events.push(joined.event);
@@ -1659,7 +1660,7 @@ async function reviewerStep(at: ProductSteps, fact: StoredProduct, run: number, 
     return next.why !== null;
   }
   step.moving = true;
-  const line = lineOf(fact.prd, next.step, 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const line = lineOf(fact.prd, sentAs(next.step), 'ultra-yolo', basesOf(fact.targets, at.branch));
   const job = await at.products.send({ mission: at.mission, prd: fact.prd, run, line, toFleet: at.toFleet, step: next.step, resume: next.resume });
   const resumed = next.resume === 0 ? '' : `, resume ${String(next.resume)}`;
   if (job !== null) step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}, ${next.step}${resumed}).`) });
@@ -1715,7 +1716,7 @@ async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): 
 }
 
 /** What a product PRD's join that did not happen read (bug #3404, #3427): whether the Reviewer's pass lacks, is stale, or a conflict refused it. */
-type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'conflict'>;
+type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'unposted' | 'conflict'>;
 
 /** A product PRD whose build ended Ready, at the merge gate of every repository's mission branch: its `prd-joined`, or what it lacks. */
 async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; waiting?: Waiting }> {
