@@ -62,6 +62,8 @@ export type PullRead = {
 export type Gate = { decision: 'joined' } | { decision: 'merge' } | { decision: 'waits'; lacks: string[] };
 
 const PASSED = 'success';
+/** A check run that ran and found its head red (bug #3452): the fleet's to fix on its own pull request. */
+const FAILED = 'failure';
 /** The job did not run, or took no side: left out, never a pass (BL-GATE-1). A pull request skips jobs on purpose (#3392). */
 const SKIPS_JUDGING = new Set(['neutral', 'skipped']);
 /** Ended without deciding: never a pass (BL-GATE-1). */
@@ -104,6 +106,13 @@ export function checksOf(runs: readonly CheckRun[], statuses: readonly CommitSta
   });
   return [...judged, ...statuses.map(statusVerdict)].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
+
+/**
+ * The checks of the head whose judged run ended `failure` (bug #3452), by name: the red checks the fleet takes on its own pull
+ * request. One that ended cancelled, neutral or skipped is never among them (BL-GATE-1), nor a commit status.
+ */
+export const failedChecks = (runs: readonly CheckRun[]): string[] =>
+  checksOf(runs, []).flatMap(({ name, state, why }) => (state === 'fail' && why === FAILED ? [name] : []));
 
 /** Why no check judges the head: none ran, or only left-out ones did (#3392). */
 export const noCheckWords = (runs: readonly CheckRun[]): string => (runs.length === 0 ? 'no check has run on its head' : 'no check that decides has run on its head');
