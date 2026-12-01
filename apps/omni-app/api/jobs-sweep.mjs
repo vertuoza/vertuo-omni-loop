@@ -27773,17 +27773,17 @@ async function joinStep(at4, fact, run, step) {
 async function conflictStep(at4, fact, target2, lacks, step) {
   const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
   const head = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
-  const pr2 = `${target2.repo} #${String(target2.pr)}`;
+  const pull = `${target2.repo} #${String(target2.pr)}`;
   const sent = await at4.store.cared(at4.mission.id, line3, head);
   const again3 = conflictAgain(sent, fact.prd, at4.joined);
   const job = sent.length > 0 && !("since" in again3) ? null : await at4.store.care({ mission: at4.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at4.toFleet });
   if (job === null) {
-    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pr: pr2, line: line3, branch: at4.branch, lacks })));
+    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at4.branch, lacks })));
     return;
   }
   step.moving = true;
   const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at4.branch}` : "";
-  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pr2} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
 }
 function conflictAgain(sent, prd, joined2) {
   const last = sent.at(-1);
@@ -27795,10 +27795,10 @@ function conflictAgain(sent, prd, joined2) {
   if (off.length > 0) return { at: "held", off };
   return { since: new Date(Date.parse(last.queuedAt) + 1).toISOString() };
 }
-function conflictWaits(again3, { pr: pr2, line: line3, branch, lacks }) {
+function conflictWaits(again3, { pull, line: line3, branch, lacks }) {
   if (again3.at === "work") return `${lacks}; the fleet sent ${line3} to merge ${branch} into it: if it still conflicts once that job ended, resolve it by hand`;
-  if (again3.at === "held") return `${pr2} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
-  return `${pr2} still conflicts with ${branch} once the fleet's ${line3} ended: resolve it by hand`;
+  if (again3.at === "held") return `${pull} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
+  return `${pull} still conflicts with ${branch} once the fleet's ${line3} ended: resolve it by hand`;
 }
 async function reviewerStep(at4, fact, run, next, step) {
   if (next.next === "running") return false;

@@ -1609,17 +1609,17 @@ async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step
 async function conflictStep(at: ProductSteps, fact: StoredProduct, target: TargetPull, lacks: string, step: ProductStep): Promise<void> {
   const line = lineOf(fact.prd, 'build', 'ultra-yolo', basesOf(fact.targets, at.branch));
   const head = (await at.github.joins?.movedAt?.({ installation: at.installation, repo: target.repo, branch: at.branch })) ?? SINCE_EVER;
-  const pr = `${target.repo} #${String(target.pr)}`;
+  const pull = `${target.repo} #${String(target.pr)}`;
   const sent = await at.store.cared(at.mission.id, line, head);
   const again = conflictAgain(sent, fact.prd, at.joined);
   const job = sent.length > 0 && !('since' in again) ? null : await at.store.care({ mission: at.mission, line, since: 'since' in again ? again.since : head, toFleet: at.toFleet });
   if (job === null) {
-    step.waits.push(cut(conflictWaits('since' in again ? { at: 'work' } : again, { pr, line, branch: at.branch, lacks })));
+    step.waits.push(cut(conflictWaits('since' in again ? { at: 'work' } : again, { pull, line, branch: at.branch, lacks })));
     return;
   }
   step.moving = true;
   const held = 'since' in again ? ` again: its job before ended held on PRDs now on ${at.branch}` : '';
-  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pr} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}${held}, which merges the branch in and resolves it.`) });
+  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pull} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}${held}, which merges the branch in and resolves it.`) });
 }
 
 /** Where a conflict job sent for this head of the mission branch leaves it (bug #3441): at work, held on PRDs off the branch, ended, or to send again since `since`. */
@@ -1641,10 +1641,10 @@ function conflictAgain(sent: readonly CareSent[], prd: ProductPrdId, joined: Rea
 }
 
 /** What a product PRD whose conflict job was sent for this head of the mission branch waits on (bug #3427, #3441). */
-function conflictWaits(again: Exclude<ConflictAgain, { since: string }>, { pr, line, branch, lacks }: { pr: string; line: string; branch: string; lacks: string }): string {
+function conflictWaits(again: Exclude<ConflictAgain, { since: string }>, { pull, line, branch, lacks }: { pull: string; line: string; branch: string; lacks: string }): string {
   if (again.at === 'work') return `${lacks}; the fleet sent ${line} to merge ${branch} into it: if it still conflicts once that job ended, resolve it by hand`;
-  if (again.at === 'held') return `${pr} conflicts with ${branch}: the fleet's ${line} was held on ${again.off.map((one) => `PRD ${one}`).join(', ')}, and goes again once they joined`;
-  return `${pr} still conflicts with ${branch} once the fleet's ${line} ended: resolve it by hand`;
+  if (again.at === 'held') return `${pull} conflicts with ${branch}: the fleet's ${line} was held on ${again.off.map((one) => `PRD ${one}`).join(', ')}, and goes again once they joined`;
+  return `${pull} still conflicts with ${branch} once the fleet's ${line} ended: resolve it by hand`;
 }
 
 /**
