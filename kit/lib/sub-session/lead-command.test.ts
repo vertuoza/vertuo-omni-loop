@@ -113,6 +113,20 @@ describe('omni session wave', () => {
     expect(out).toContain('wave 1: 1 merged, 0 left open, 1 failed');
   });
 
+  it('bug #3465: on a runner, opens each sub-session in the clone /omni:ultra-yolo made for the job, targets/job-<id>/<name>', async () => {
+    const root = planRepo({ checkouts: [] });
+    for (const name of ['api', 'web']) mkdirSync(join(root, '.claude/worktrees/targets/job-4821', name), { recursive: true });
+    const scratch = mkdtempSync(join(tmpdir(), 'omni-scratch-'));
+    const fake = writingOpener(scratch, 'runner');
+    const { code, out } = await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'plan.md'], { root, env: { OMNI_JOB: '4821' }, openers: () => fake.opener, scratch });
+    expect(out).not.toContain('not opened');
+    expect(code).toBe(0);
+    expect(fake.starts.map((start) => start.checkout)).toEqual([
+      join(root, '.claude/worktrees/targets/job-4821/api'),
+      join(root, '.claude/worktrees/targets/job-4821/web'),
+    ]);
+  });
+
   it('picks the opener from where it runs, and the person’s own setting wins', async () => {
     const root = planRepo();
     const scratch = mkdtempSync(join(tmpdir(), 'omni-scratch-'));

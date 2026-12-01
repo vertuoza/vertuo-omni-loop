@@ -187,6 +187,41 @@ describe('omni adopt, settle, item relay and answers on mobile-12', () => {
     expect(routes.rows('mobile-12')[0]?.settlement).toMatchObject({ verdict: 'agreed', basis: 'stated' });
   });
 
+  it('bug #3465: reads a "Verdict:" that ends a prose answer, and an undetermined one names no --verdict it does not take', async () => {
+    const { routes, run, raise, json } = world();
+    await raise(HIGH);
+    await raise({ ...HIGH, slug: 'retry-count' });
+    const picks = json([
+      { number: 1, pick: 'prose', text: 'Drop AC-3 and slice s2: nobody adds demo views, ship the rest. Verdict: drifted' },
+      { number: 2, pick: 'prose', text: 'Hard to say from here.' },
+    ] as unknown as Record<string, unknown>);
+    const post = await run(['answers', 'post', '--prd', 'mobile-12', '--answers', picks]);
+    expect(post.out).toBe('1: s7-01-default-timeout settled as "drifted"\n');
+    expect(routes.rows('mobile-12')[0]?.settlement).toMatchObject({ verdict: 'drifted', basis: 'stated' });
+    expect(post.err).toContain('s7-02-retry-count not settled');
+    expect(post.err).toContain('end the answer with "Verdict: agreed" or "Verdict: drifted"');
+    expect(post.err).not.toContain('--verdict');
+  });
+
+  it('bug #3465: shows a rebuild what its slice already asked, open or settled, with the answer, so it does not ask again', async () => {
+    const { run, raise, json } = world();
+    await raise(HIGH);
+    await raise({ ...HIGH, slug: 'retry-count' });
+    await run(['item', 'new', '--prd', 'mobile-12', '--slice', 's8', '--file', json({ ...HIGH, slug: 'other-slice' }), '--json']);
+    const picks = json([{ number: 1, pick: 'prose', text: 'Drop the timeout and slice s7: nobody needs it. Verdict: drifted' }] as unknown as Record<string, unknown>);
+    expect((await run(['answers', 'post', '--prd', 'mobile-12', '--answers', picks])).code).toBe(0);
+    expect(await run(['item', 'asked', '--prd', 'mobile-12', '--slice', 's7'])).toMatchObject({
+      code: 0,
+      out: [
+        `s7-01-default-timeout · drifted · ${FIELDS.questionPlain}`,
+        '  answer: Drop the timeout and slice s7: nobody needs it. Verdict: drifted',
+        `s7-02-retry-count · open · ${FIELDS.questionPlain}`,
+        '',
+      ].join('\n'),
+    });
+    expect(await run(['item', 'asked', '--prd', 'mobile-12', '--slice', 's9'])).toMatchObject({ code: 0, out: 'nothing asked on s9 of PRD mobile-12 yet\n' });
+  });
+
   it('refuses picks that name no open question, settling nothing', async () => {
     const { routes, run, raise, json } = world();
     await raise(HIGH);
