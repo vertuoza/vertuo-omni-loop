@@ -26,7 +26,7 @@ import { resumeKey, type MissionProducts, type StoredProduct, type NewStoredEven
 import { BUG_TRIES, bugFixLine, bugKey, type Bug, type BugJob } from './bug-team.ts';
 import type { BudgetAnswer } from 'omni-loop/kit/lib/mission/budget.ts';
 import type { StopRow } from './budget.ts';
-import { baseOf, lineOf, missionKey, type Attempt, type ProductRun, type ProductStepRun, type MissionStatus, type RoomRunner, type PrdFacts, type Step } from './supervisor.ts';
+import { baseOf, lineOf, missionKey, postedOf, type Attempt, type ProductRun, type ProductStepRun, type MissionStatus, type RoomRunner, type PrdFacts, type Step } from './supervisor.ts';
 import { endedOf, stepEndedOf } from './held.ts';
 
 /** A job the fake queued, as the runner_jobs row it stands for: the build, or the Reviewer and the fix after it (PRD 2871). */
@@ -224,7 +224,7 @@ export function fakeMissionStore({ mission, facts, fleetRunners = true, planRepo
     // Bug #3404: a Reviewer step that ended done with no result word carries what its log's last line says, as the store reads it.
     steps: () => Promise.resolve(productSteps.map(({ prd, run, step, resume, job, attempts, log }) => ({ prd, run, step, resume, job, attempts: attempts.map((one) => {
       const read = log !== undefined && one === attempts.at(-1) && one.status === 'done' && one.outcome === null;
-      return read ? stepEndedOf({ ...one }, log, prd) : { ...one };
+      return read ? { ...stepEndedOf({ ...one }, log, prd), posted: postedOf(log) } : { ...one };
     }) }))),
     send: ({ mission: sent, prd, run, line, toFleet, step, resume = 0 }) => {
       const key = resumeKey(missionKey(sent.id, prd, run, step), resume);

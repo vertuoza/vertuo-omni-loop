@@ -3,10 +3,13 @@
 // n's feature PR (the open pull request from its feature branch, or `--pr`): `COMMENT` mode, never
 // `APPROVE` or `REQUEST_CHANGES`, at the PR's head commit, one inline thread per finding. A verdict the
 // schema refuses is never posted (exit 1, one line per field), and a round the PR already carries is
-// not posted again (exit 0, nothing posted).
+// not posted again (exit 0, nothing posted). A merge review (`"merge": true`, bug #3445) reviews a head a
+// conflict merge moved past the Reviewer's pass, in that pass's round, and counts no round: it is posted
+// only when the PR's latest review is a pass of that round on a commit before its head, and once per head.
 //
 // `omni review read <prd> [--pr <n>] [--repo <owner/name>] [--json]` — the latest round and verdict the
-// feature PR carries, read back by the review marker; `none` when it carries no Reviewer review.
+// feature PR carries, read back by the review marker, with whether it is a merge review, the commit it is
+// on, and how many reviews asked for changes (`asked`); `none` when it carries no Reviewer review.
 //
 // A product PRD (`<key>-<n>`, bug #3404) has no feature branch here: `post` and `read` take it with
 // `--pr` and `--repo`, one target pull request at a time, and refuse it without `--pr`.
@@ -24,7 +27,7 @@ import type { PrNumber, PrdNumber } from '../../lib/ids.ts';
 import { parseFolderName } from '../../lib/layout.ts';
 import { messageOf, propertyOf } from '../../lib/narrow.ts';
 import { lookFor } from '../../lib/review/look-for.ts';
-import { latestReview, postedRound } from '../../lib/review/posted.ts';
+import { askedFor, latestReview, postedRound } from '../../lib/review/posted.ts';
 import type { ListedReview, PostedReview } from '../../lib/review/posted.ts';
 import { parseVerdict, renderReview } from '../../lib/review/verdict.ts';
 import type { Verdict } from '../../lib/review/verdict.ts';
@@ -46,7 +49,7 @@ const GhPullSchema = z.looseObject({ number: PrNumberSchema, html_url: z.string(
 type Pull = z.infer<typeof GhPullSchema>;
 
 /** One review of a pull request (`GET repos/<slug>/pulls/<n>/reviews`). */
-const GhReviewSchema = z.looseObject({ id: z.number(), body: z.string().nullish(), html_url: z.string().nullish() });
+const GhReviewSchema = z.looseObject({ id: z.number(), body: z.string().nullish(), html_url: z.string().nullish(), commit_id: z.string().nullish() });
 
 /** The review GitHub hands back once posted. */
 const GhPostedSchema = z.looseObject({ id: z.number(), html_url: z.string().nullish() });
@@ -145,13 +148,13 @@ function onGitHub(stderr: CommandIo['stderr'], run: () => number): number {
 }
 
 /** What `read --json` prints when no review carries the marker. */
-const NO_REVIEW = Object.freeze({ round: null, verdict: null, url: null });
+const NO_REVIEW = Object.freeze({ round: null, verdict: null, merge: false, url: null, commit: null });
 
 /** What `read` prints of `latest`, the latest review `pull` carries. */
 function latestLine(latest: PostedReview | null, pull: Pull): string {
   const where = `PR #${String(pull.number)}`;
   if (!latest) return `none · ${where} has no Reviewer review yet`;
-  return `round ${String(latest.round)} ${latest.verdict} · ${where} · ${latest.url ?? pull.html_url}`;
+  return `round ${String(latest.round)} ${latest.verdict}${latest.merge ? ' merge review' : ''} · ${where} · ${latest.url ?? pull.html_url}`;
 }
 
 /** `omni review read`: the latest round and verdict the pull request carries. */
@@ -160,8 +163,9 @@ function readLatest(args: string[], io: CommandIo): number {
   const { which, gh, json } = targetOf(args, io);
   return onGitHub(stderr, () => {
     const pull = pullRequest(which, { ctx, gh });
-    const latest = latestReview(reviewsOf(pull.number, gh));
-    println(stdout, json ? JSON.stringify({ pr: pull.number, ...(latest ?? NO_REVIEW) }) : latestLine(latest, pull));
+    const reviews = reviewsOf(pull.number, gh);
+    const latest = latestReview(reviews);
+    println(stdout, json ? JSON.stringify({ pr: pull.number, ...(latest ?? NO_REVIEW), asked: askedFor(reviews) }) : latestLine(latest, pull));
     return 0;
   });
 }
@@ -183,7 +187,7 @@ function postVerdict(args: string[], io: CommandIo): number {
 }
 
 /** What `post` says it did: one line, or the JSON `--json` asks for. */
-type PostOutcome = { posted: boolean; pr: PrNumber; round: number; verdict: string; url: string; line: string };
+type PostOutcome = { posted: boolean; pr: PrNumber; round: number; verdict: string; merge?: true; url: string; line: string };
 
 function printPost(stdout: CommandIo['stdout'], json: boolean, { line, ...outcome }: PostOutcome): void {
   println(stdout, json ? JSON.stringify(outcome) : line);
@@ -196,32 +200,68 @@ function roundThreeRefused(verdict: Verdict, reviews: readonly ListedReview[], p
   return first?.verdict === 'pass' ? null : `omni review: round 3 follows a round-1 pass only, and PR #${String(pr)}'s round 1 is ${first?.verdict ?? 'not posted'}. Nothing posted.`;
 }
 
-/** Posts `verdict` on `pull`, unless one of `reviews` already carries its round. */
-function post(
-  verdict: Verdict,
-  { pull, reviews, gh, ctx, stdout, stderr, json }: { pull: Pull; reviews: ListedReview[]; gh: Gh; ctx: Context; stdout: CommandIo['stdout']; stderr: CommandIo['stderr']; json: boolean },
-): number {
+/** `round 1`, or `round 1 merge review` (bug #3445). */
+const namedOf = (verdict: Verdict): string => `round ${String(verdict.round)}${verdict.merge === true ? ' merge review' : ''}`;
+
+/** The merge review of `verdict.round` already on `pull`'s head (bug #3445): its link; null when none is. */
+function mergeOnHead(verdict: Verdict, reviews: readonly ListedReview[], pull: Pull): string | null {
+  const latest = latestReview(reviews);
+  const on = latest?.merge === true && latest.round === verdict.round && latest.commit === pull.head.sha;
+  return on ? (latest.url ?? pull.html_url) : null;
+}
+
+/** The latest review in words, for a refusal: `none`, `round 1 changes`, `round 1 pass on its head`. */
+function latestWords(latest: PostedReview | null, head: string): string {
+  if (latest === null) return 'none';
+  return `round ${String(latest.round)} ${latest.verdict}${latest.commit === head ? ' on its head' : ''}`;
+}
+
+/** Why a merge review of `verdict.round` is refused on `pull` (bug #3445): it follows that round's pass on a commit before the head only. */
+function mergeRefused(verdict: Verdict, reviews: readonly ListedReview[], pull: Pull): string | null {
+  const latest = latestReview(reviews);
+  const head = pull.head.sha;
+  if (latest?.verdict === 'pass' && latest.round === verdict.round && latest.commit !== head) return null;
+  return `omni review: a merge review of round ${String(verdict.round)} follows that round's pass on a commit before the head only, and PR #${String(pull.number)}'s latest review is ${latestWords(latest, head)}. Nothing posted.`;
+}
+
+/** What `post` says when `pull` already carries `verdict`'s round, or its merge review on the head; null when it does not. */
+function alreadyOn(verdict: Verdict, reviews: readonly ListedReview[], pull: Pull): PostOutcome | null {
   const pr = pull.number;
-  const refused = roundThreeRefused(verdict, reviews, pr);
+  const said = (url: string): string => `omni review: ${namedOf(verdict)} is already posted on PR #${String(pr)}: ${url}. Nothing posted.`;
+  if (verdict.merge === true) {
+    const url = mergeOnHead(verdict, reviews, pull);
+    return url === null ? null : { posted: false, pr, round: verdict.round, verdict: verdict.verdict, merge: true, url, line: said(url) };
+  }
+  const posted = postedRound(reviews, verdict.round);
+  if (!posted) return null;
+  const url = posted.url ?? pull.html_url;
+  return { posted: false, pr, round: posted.round, verdict: posted.verdict, url, line: said(url) };
+}
+
+/** What `post` works on: the pull request, its reviews, and where it writes. */
+type PostAt = { pull: Pull; reviews: ListedReview[]; gh: Gh; ctx: Context; stdout: CommandIo['stdout']; stderr: CommandIo['stderr']; json: boolean };
+
+/** Posts `verdict` on `pull`, unless one of `reviews` already carries its round (a merge review: one on the head) or it is refused. */
+function post(verdict: Verdict, at: PostAt): number {
+  const { pull, reviews, stdout, stderr, json } = at;
+  const already = alreadyOn(verdict, reviews, pull);
+  if (already !== null) {
+    printPost(stdout, json, already);
+    return 0;
+  }
+  const refused = verdict.merge === true ? mergeRefused(verdict, reviews, pull) : roundThreeRefused(verdict, reviews, pull.number);
   if (refused !== null) {
     println(stderr, refused);
     return 1;
   }
-  const already = postedRound(reviews, verdict.round);
-  if (already) {
-    const url = already.url ?? pull.html_url;
-    const line = `omni review: round ${String(verdict.round)} is already posted on PR #${String(pr)}: ${url}. Nothing posted.`;
-    printPost(stdout, json, { posted: false, pr, round: already.round, verdict: already.verdict, url, line });
-    return 0;
-  }
-  const { body, comments } = renderReview(verdict, { footer: footerLine(ctx.config.signature) });
+  const { body, comments } = renderReview(verdict, { footer: footerLine(at.ctx.config.signature) });
   const payload = JSON.stringify({ commit_id: pull.head.sha, event: 'COMMENT', body, comments });
-  const written = ghJson(['api', `repos/${gh.repo}/pulls/${String(pr)}/reviews`, '--input', '-'], GhPostedSchema, gh, { what: 'the review', input: payload });
+  const written = ghJson(['api', `repos/${at.gh.repo}/pulls/${String(pull.number)}/reviews`, '--input', '-'], GhPostedSchema, at.gh, { what: 'the review', input: payload });
   const url = written.html_url ?? pull.html_url;
   const count = verdict.findings.length;
   const what = verdict.verdict === 'pass' ? 'pass' : `changes, ${String(count)} finding${count === 1 ? '' : 's'}`;
-  const line = `omni review: posted round ${String(verdict.round)} (${what}) on PR #${String(pr)}: ${url}`;
-  printPost(stdout, json, { posted: true, pr, round: verdict.round, verdict: verdict.verdict, url, line });
+  const line = `omni review: posted ${namedOf(verdict)} (${what}) on PR #${String(pull.number)}: ${url}`;
+  printPost(stdout, json, { posted: true, pr: pull.number, round: verdict.round, verdict: verdict.verdict, ...(verdict.merge === true ? { merge: true as const } : {}), url, line });
   return 0;
 }
 

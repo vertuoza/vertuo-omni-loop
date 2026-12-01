@@ -4,6 +4,7 @@
 // database. A job's key names it the same way: `mission:<id>:prd:<number or id>:…`.
 import { z } from 'zod';
 import { isProductPrdId, PrdNumberSchema, ProductPrdIdSchema, type PrdNumber, type ProductPrdId } from 'omni-loop/kit/lib/ids.ts';
+import type { ReviewStep } from './supervisor.ts';
 
 /** A PRD of a mission: a repository's, by its number, or a product's, by its id. */
 export type MissionPrd = PrdNumber | ProductPrdId;
@@ -40,14 +41,17 @@ export function productRunOfKey(key: string): { prd: ProductPrdId; run: number }
 
 /**
  * The product PRD, run, step and fresh job a Reviewer step's key names (`mission:<id>:prd:<key>-<n>:run:<k>:review:1`, `…:fix:1`,
- * `…:review:2`, and `…:review:3` after a round-1 pass (bug #3439), each with `:resume:<r>` for its next fresh job: bug #3404); null for any other key.
+ * `…:review:2`, `…:review:3` after a round 2 posted on a head moved past a round-1 pass (bug #3439), and a merge review
+ * `…:review:<r>:merge:<j>` (bug #3445), each with `:resume:<r>` for its next fresh job: bug #3404); null for any other key.
  */
-export function productStepOfKey(key: string): { prd: ProductPrdId; run: number; step: 'review:1' | 'fix:1' | 'review:2' | 'review:3'; resume: number } | null {
-  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:[123]|fix:1)(?::resume:([1-9]|10))?$/.exec(key);
+export function productStepOfKey(key: string): { prd: ProductPrdId; run: number; step: ReviewStep; resume: number } | null {
+  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(?:review:([123])(?::merge:([1-9][0-9]*))?|fix:1)(?::resume:([1-9]|10))?$/.exec(key);
   const prd = ProductPrdIdSchema.safeParse(match?.[1]);
-  const step = match?.[3];
-  if (match === null || !prd.success || (step !== 'review:1' && step !== 'fix:1' && step !== 'review:2' && step !== 'review:3')) return null;
-  return { prd: prd.data, run: Number(match[2]), step, resume: match[4] === undefined ? 0 : Number(match[4]) };
+  if (match === null || !prd.success) return null;
+  const round = ([1, 2, 3] as const).find((one) => String(one) === match[3]);
+  const merge = match[4];
+  const step: ReviewStep = round === undefined ? 'fix:1' : merge === undefined ? `review:${round}` : `review:${round}:merge:${Number(merge)}`;
+  return { prd: prd.data, run: Number(match[2]), step, resume: match[5] === undefined ? 0 : Number(match[5]) };
 }
 
 /** A product PRD's id, beside a `prd` left null, on a row read for a reader that knows a repository PRD's number only. */

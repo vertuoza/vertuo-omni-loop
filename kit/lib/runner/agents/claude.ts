@@ -3,7 +3,9 @@
 // `claude --dangerously-skip-permissions -p --output-format stream-json --verbose`, the job's line on
 // its standard input, `--model` when the account names one, and the account's own secret, when it has
 // one, as `CLAUDE_CODE_OAUTH_TOKEN` for that run only. A job of a repository's own skill whose worktree
-// holds `.mcp.json` loads it too (PRD 2313).
+// holds `.mcp.json` loads it too (PRD 2313). A worktree that carries the Omni plugin itself (the kit's
+// own repository, `kit/plugin`) runs and resumes with that plugin, `--plugin-dir`, in place of the one
+// installed for the runner's user, so the job's skills are those of the commit it checked out (bug #3443).
 //
 // Everything else is read from the run's stream-json lines:
 // - its readable lines are `steps.ts`'s;
@@ -31,6 +33,7 @@ import { join } from 'node:path';
 import { field } from '../../ask/schema.ts';
 import type { ExecText } from '../../context.ts';
 import { checkRunnerLine } from '../line.ts';
+import { checkoutPlugin } from '../plugin.ts';
 import { stepLine } from '../steps.ts';
 import { tokenSource } from '../tokens.ts';
 import type { Agent, AgentAccount, AgentJob, ContextPressure, Limit, Run, RunCommand, UsagePressure } from './agent.ts';
@@ -189,6 +192,12 @@ function mcpArgs(job: AgentJob): string[] {
   return ['--mcp-config', MCP_CONFIG];
 }
 
+/** The plugin the job's worktree carries, loaded for this run in place of the installed one (bug #3443). */
+function pluginArgs(job: AgentJob): string[] {
+  const own = checkoutPlugin(job.cwd);
+  return own === null ? [] : ['--plugin-dir', own.dir];
+}
+
 /** Whether the run failed on Claude's usage limit, as the events say it. */
 function endedOnLimit(events: readonly Event[]): boolean {
   if (rateLimits(events).some((info) => field(info, 'status') === 'rejected')) return true;
@@ -266,7 +275,7 @@ export function claudeAgent({ projects = join(homedir(), '.claude', 'projects'),
     },
     command(job, account, handoff): RunCommand {
       const stdin = handoff === undefined ? `${job.line}\n` : `${job.line}\n\n${handoff}\n`;
-      return { file: CLAUDE, args: [...CLAUDE_ARGS, ...accountArgs(account), ...mcpArgs(job)], env: accountEnv(account), stdin };
+      return { file: CLAUDE, args: [...CLAUDE_ARGS, ...accountArgs(account), ...mcpArgs(job), ...pluginArgs(job)], env: accountEnv(account), stdin };
     },
     step(line, context) {
       return stepLine(line, context);
@@ -293,8 +302,8 @@ export function claudeAgent({ projects = join(homedir(), '.claude', 'projects'),
     interrupt() {
       return { kind: 'signal', first: 'SIGINT', then: 'SIGTERM', afterMs: INTERRUPT_GRACE_MS };
     },
-    resume(_job, account, session, prompt) {
-      return { file: CLAUDE, args: [...CLAUDE_ARGS, ...accountArgs(account), '--resume', session], env: accountEnv(account), stdin: `${prompt}\n` };
+    resume(job, account, session, prompt) {
+      return { file: CLAUDE, args: [...CLAUDE_ARGS, ...accountArgs(account), ...pluginArgs(job), '--resume', session], env: accountEnv(account), stdin: `${prompt}\n` };
     },
     waiting(run) {
       return endedWaiting(run);

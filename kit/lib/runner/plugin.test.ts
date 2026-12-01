@@ -125,6 +125,19 @@ describe('before a job', () => {
     expect(claude.calls).toEqual([]);
   });
 
+  it("a checkout that carries the omni plugin runs its own: no claude call, and the log names its version (bug #3443)", async () => {
+    const claude = fakeClaude({ plugins: [{ id: ID, version: '0.0.745' }] });
+    const k = keeper(claude, { running: '0.0.745' });
+    const root = worktree(null);
+    mkdirSync(join(root, 'kit', 'plugin', '.claude-plugin'), { recursive: true });
+    writeFileSync(join(root, 'kit', 'plugin', '.claude-plugin', 'plugin.json'), '{"name":"omni","version":"0.0.752"}\n');
+    expect(await k.keeper.forJob(root, 'acme/kit')).toEqual({ note: "omni plugin v0.0.752 from this checkout's kit/plugin" });
+    expect(claude.calls).toEqual([]);
+    writeFileSync(join(root, 'kit', 'plugin', '.claude-plugin', 'plugin.json'), '{"name":"widgets","version":"1.0.0"}\n');
+    expect(await k.keeper.forJob(root, 'acme/kit')).toEqual({ note: null });
+    expect(claude.calls).toEqual(['plugin list --json']);
+  });
+
   it.each(['0.0.450', '0.0.460'])('a plugin as new as the pinned omni, or newer (%s), starts no update', async (version) => {
     const claude = fakeClaude({ plugins: [{ id: ID, version }] });
     const k = keeper(claude);

@@ -56,6 +56,10 @@ Works alone needs the fleet to hold a PM, an Architect and a Reviewer.
 
   A PRD that fails the gate waits, and the mission goes on. It is squash-merged onto the mission
   branch when it passes.
+- **A merge review.** When the fleet merges the mission branch into a PRD's pull request to resolve
+  a conflict, the Reviewer's pass is no longer on its head. The Reviewer then reviews what that merge
+  changed. This merge review counts no round: the Reviewer still asks for changes in two rounds at
+  most, and a review job that posted no review is sent once more before you are asked.
 - **Shipped means on the default branch.** A PRD counts as shipped only when its commit is on the
   default branch, not when it joins the mission branch.
 - **The mission pull request** carries the branch to the default branch. It lists each PRD in

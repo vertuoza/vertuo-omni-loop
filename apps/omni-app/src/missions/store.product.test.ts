@@ -167,6 +167,9 @@ describe("the store reads and sends a mission's product PRDs (PRD omni-loop-21 s
     expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:1:review:1`)).toEqual({ prd: 'omni-loop-28', run: 1, step: 'review:1', resume: 0 });
     expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:2:fix:1:resume:1`)).toEqual({ prd: 'omni-loop-28', run: 2, step: 'fix:1', resume: 1 });
     expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:1:review:2`)).toMatchObject({ step: 'review:2' });
+    // Bug #3445: a merge review, which counts no round, keeps its pass's round and its number.
+    expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:1:review:2:merge:3:resume:1`)).toEqual({ prd: 'omni-loop-28', run: 1, step: 'review:2:merge:3', resume: 1 });
+    expect(productStepOfKey(`mission:${ID}:prd:omni-loop-28:run:1:review:1:merge:0`)).toBeNull();
     for (const other of [`mission:${ID}:prd:omni-loop-28:run:1`, `mission:${ID}:prd:2896:run:1:review:1`, `mission:${ID}:prd:omni-loop-28:run:1:qa:1`, `mission:${ID}:prd:omni-loop-28:repair:1`]) expect(productStepOfKey(other)).toBeNull();
   });
 
