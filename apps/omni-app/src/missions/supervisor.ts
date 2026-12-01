@@ -47,7 +47,8 @@
 //
 // The steps of a run (PRD 2871): the build `/omni:yolo <n> --for-review` under the run's key, then the Reviewer
 // `/omni:review <n>` under `…:review:1`, the fix `/omni:yolo-fix <n> --for-review` under `…:fix:1`, and the
-// Reviewer again under `…:review:2`. Each key is unique, so a replay sends each once; there is no third round.
+// Reviewer again under `…:review:2`. Each key is unique, so a replay sends each once; a repository PRD has no third round. A product
+// PRD whose round 1 passed has one, `…:review:3`, after the fix of round 2's findings (bug #3439).
 //
 // The QA pair (PRD 3001, ./qa.ts): between the build and the Reviewer, QA `/omni:qa <n>` under `…:qa:1`, one Engineer's
 // `/omni:bug-fix #<issue> --base <feature branch>` per bug of its round 1 under `…:qa-fix:1:<k>`, one at a time, then QA's round 2
@@ -163,8 +164,9 @@ export function roomOn(runners: readonly RoomRunner[], repo: string, now: number
  * A step of a run, in order: the build, QA's round 1, the Engineer's fix of each of its bugs, QA's round 2 (PRD 3001), the
  * Reviewer's round 1, the fix after it, the Reviewer's round 2 (PRD 2871).
  */
-export type Step = 'build' | 'qa:1' | QaFixStep | 'qa:2' | 'review:1' | 'fix:1' | 'review:2';
-const STEPS: readonly Step[] = ['build', 'qa:1', ...FIX_STEPS, 'qa:2', 'review:1', 'fix:1', 'review:2'];
+export type Step = 'build' | 'qa:1' | QaFixStep | 'qa:2' | 'review:1' | 'fix:1' | 'review:2' | 'review:3';
+/** A run's steps in order; `review:3` is a product PRD's alone, after a round-1 pass (bug #3439): a repository PRD's key never takes it. */
+const STEPS: readonly Step[] = ['build', 'qa:1', ...FIX_STEPS, 'qa:2', 'review:1', 'fix:1', 'review:2', 'review:3'];
 
 /**
  * One job the mission sent for a PRD: its key's run number and step, its job, and its attempts in order, the job's first; `resume`, which
@@ -403,13 +405,13 @@ export function baseOf(mission: { level: Level; number: number; title: string },
 }
 
 /** The Reviewer's round a step is; null for the build and the fix. */
-const roundOf = (step: Step): number | null => (step === 'review:1' ? 1 : step === 'review:2' ? 2 : null);
+const roundOf = (step: Step): number | null => (step === 'review:1' ? 1 : step === 'review:2' ? 2 : step === 'review:3' ? 3 : null);
 
 /** A review's link as GitHub gives it: a pull request of a repository, or one review on it. */
 const REVIEW_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+(?:#pullrequestreview-\d+)?$/;
 /** `omni review post`'s line (kit/bin/commands/review.ts): posted, with its verdict and count, or a round already posted. */
-const POSTED = /omni review: posted round [12] \((pass|changes, (\d+) findings?)\) on PR #\d+: (\S+)$/;
-const ALREADY = /omni review: round [12] is already posted on PR #\d+: (\S+?)\. Nothing posted\.$/;
+const POSTED = /omni review: posted round [123] \((pass|changes, (\d+) findings?)\) on PR #\d+: (\S+)$/;
+const ALREADY = /omni review: round [123] is already posted on PR #\d+: (\S+?)\. Nothing posted\.$/;
 
 /**
  * What a Reviewer job's log says it posted: its last `omni review post` line, read for its count of findings (none
@@ -1496,7 +1498,7 @@ export function productStateOf(fact: ProductFact, runs: readonly ProductRun[], {
 }
 
 /** A product PRD's steps after its build (bug #3404): the Reviewer's round 1, the fix of its findings, and its round 2. */
-export type ReviewStep = Extract<Step, 'review:1' | 'fix:1' | 'review:2'>;
+export type ReviewStep = Extract<Step, 'review:1' | 'fix:1' | 'review:2' | 'review:3'>;
 
 /** A Reviewer step or fix the mission sent for a product PRD, under the run of its build that ended ready: its fresh job's number, its job and attempts. */
 export type ProductStepRun = { prd: ProductPrdId; run: number; step: ReviewStep; resume: number; job: string; attempts: Attempt[] };
@@ -1505,7 +1507,7 @@ export type ProductStepRun = { prd: ProductPrdId; run: number; step: ReviewStep;
 export type ReviewNext = { next: 'send'; step: ReviewStep; resume: number } | { next: 'running' } | { next: 'waits'; why: string | null };
 
 /** `round 1 of the Reviewer`, `the fix of the Reviewer's findings`, `round 2 of the Reviewer`. */
-const reviewStepWords = (step: ReviewStep): string => (step === 'fix:1' ? "the fix of the Reviewer's findings" : `round ${step === 'review:1' ? '1' : '2'} of the Reviewer`);
+const reviewStepWords = (step: ReviewStep): string => (step === 'fix:1' ? "the fix of the Reviewer's findings" : `round ${step.slice('review:'.length)} of the Reviewer`);
 
 /** Where each Reviewer step goes on each end it hands off on, as a repository PRD's (PRD 2871): the step to send, a person, or the gate's words. */
 const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
@@ -1519,42 +1521,44 @@ const HANDED_OFF: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
 
 /**
  * Bug #3434: once round 1 passed, round 2 is sent for a head the fleet moved past the pass (bug #3427), before any fix: its changes
- * send the fix, which comes after it, and a person decides once that fix ran, as there is no round 3. The cap is on the fix.
+ * send the fix, which comes after it. Bug #3439 (decided by pierrederval): round 3 reviews that fix, and a person decides round 3's
+ * changes. The Reviewer still asks for changes in two rounds at most: the cap is on the fix.
  */
 const AFTER_A_PASS: Readonly<Record<string, ReviewStep | 'decide' | 'gate'>> = {
   ...HANDED_OFF,
   'review:2 changes': 'fix:1',
-  'fix:1 review': 'decide',
-  'fix:1 ready': 'decide',
+  'fix:1 review': 'review:3',
+  'fix:1 ready': 'review:3',
+  'review:3 changes': 'decide',
+  'review:3 ready': 'gate',
 };
 
-/** The Reviewer's steps in the order they are sent: round 2 before the fix once round 1 passed (bug #3434). */
-const reviewOrder = (passed: boolean): readonly ReviewStep[] => (passed ? ['review:1', 'review:2', 'fix:1'] : ['review:1', 'fix:1', 'review:2']);
+/** The Reviewer's steps in the order they are sent: round 2 before the fix, and round 3 after it, once round 1 passed (bugs #3434, #3439). */
+const reviewOrder = (passed: boolean): readonly ReviewStep[] => (passed ? ['review:1', 'review:2', 'fix:1', 'review:3'] : ['review:1', 'fix:1', 'review:2']);
 
 /** Whether round 1 of the Reviewer passed: one of its jobs ended ready. */
 const passedRoundOne = (steps: readonly ProductStepRun[]): boolean =>
   steps.some((one) => one.step === 'review:1' && one.attempts.some((attempt) => endOf(attempt) === 'ready'));
 
+/** A pass on a commit before the head (bug #3427): round 1's sends round 2; a later round's leaves it to a person, as there is no next round. */
+function stalePass(prd: ProductPrdId, step: ReviewStep): ReviewNext {
+  if (step === 'review:1') return { next: 'send', step: 'review:2', resume: 0 };
+  const round = step === 'review:3' ? 3 : 2;
+  return { next: 'waits', why: `PRD ${prd}: the Reviewer passed round ${String(round)} on a commit before its head, and there is no round ${String(round + 1)}: review what changed since by hand` };
+}
+
 /**
  * Where a Reviewer step that ended `end` goes; null for an end its step never hands off on. Bug #3427: a pass the head moved past since
  * (`stale`, the fleet merged the mission branch in) sends round 2 after round 1, which reviews what changed; after round 2 a person.
- * Bug #3434: after round 1's pass (`passed`), round 2's changes send the fix, and a person decides once it ran.
+ * Bug #3434: after round 1's pass (`passed`), round 2's changes send the fix; bug #3439: the fix sends round 3, after which a person.
  */
 function reviewHandedOff(prd: ProductPrdId, step: ReviewStep, end: JobEnd, { stale, passed }: { stale: boolean; passed: boolean }): ReviewNext | null {
   const to = (passed ? AFTER_A_PASS : HANDED_OFF)[`${step} ${end}`];
   if (to === undefined) return null;
-  if (to === 'gate' && stale) {
-    if (step === 'review:1') return { next: 'send', step: 'review:2', resume: 0 };
-    return { next: 'waits', why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
-  }
-  if (to === 'gate') return { next: 'waits', why: null };
-  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: ${roundTwoWords(step)}: decide its findings on its target pull requests` };
+  if (to === 'gate') return stale ? stalePass(prd, step) : { next: 'waits', why: null };
+  if (to === 'decide') return { next: 'waits', why: `PRD ${prd}: the Reviewer still asks for changes in ${step === 'review:3' ? 'round 3, after its fix' : 'round 2'}: decide its findings on its target pull requests` };
   return { next: 'send', step: to, resume: 0 };
 }
-
-/** Why a person decides after `step`: round 2's changes after the fix, or the fix of round 2's findings after a pass (bug #3434). */
-const roundTwoWords = (step: ReviewStep): string =>
-  step === 'fix:1' ? "the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most" : 'the Reviewer still asks for changes in round 2';
 
 /**
  * What product PRD `prd`, its build of run `run` ended ready, does while the merge gate lacks the Reviewer's pass on a target pull
@@ -1563,8 +1567,8 @@ const roundTwoWords = (step: ReviewStep): string =>
  * 3. A step at work runs; one that ended any other way is sent once more as a fresh job, then waits for a person, saying why; one that
  * last stopped on the kit's refusal of an `omni` command (bug #3410) is sent once more again. A pass
  * the gate still does not count leaves only the gate's words, unless it is on a commit before the head (`stale`, bug #3427). Once round
- * 1 passed, round 2 comes before the fix, and its findings send the fix before a person decides (bug #3434). No new build and no
- * repair: the build's ready end stands.
+ * 1 passed, round 2 comes before the fix, its findings send the fix (bug #3434), and round 3 reviews that fix; a person decides
+ * round 3's findings, and there is no round 4 (bug #3439). No new build and no repair: the build's ready end stands.
  */
 export function reviewNext(prd: ProductPrdId, run: number, steps: readonly ProductStepRun[], stale = false): ReviewNext {
   const own = steps.filter((one) => one.prd === prd && one.run === run);

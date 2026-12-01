@@ -417,7 +417,7 @@ export type ProductSend = { mission: MissionRecord; prd: ProductPrdId; run: numb
 export type MissionProducts = {
   facts: (mission: MissionRecord) => Promise<StoredProduct[]>;
   runs: (id: string) => Promise<ProductRun[]>;
-  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`), each its end read. */
+  /** Bug #3404: the Reviewer steps and fixes sent for the product PRDs (`…:run:<k>:review:1`, `…:fix:1`, `…:review:2`, `…:review:3`), each its end read. */
   steps: (id: string) => Promise<ProductStepRun[]>;
   send: (job: ProductSend) => Promise<string | null>;
   /** PRD omni-loop-26: the Architect's reviews the mission sent, and its `plan` and `tech` decisions, in the order recorded. */

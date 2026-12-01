@@ -40,13 +40,13 @@ export function productRunOfKey(key: string): { prd: ProductPrdId; run: number }
 
 /**
  * The product PRD, run, step and fresh job a Reviewer step's key names (`mission:<id>:prd:<key>-<n>:run:<k>:review:1`, `…:fix:1`,
- * `…:review:2`, each with `:resume:<r>` for its next fresh job: bug #3404); null for any other key.
+ * `…:review:2`, and `…:review:3` after a round-1 pass (bug #3439), each with `:resume:<r>` for its next fresh job: bug #3404); null for any other key.
  */
-export function productStepOfKey(key: string): { prd: ProductPrdId; run: number; step: 'review:1' | 'fix:1' | 'review:2'; resume: number } | null {
-  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:1|fix:1|review:2)(?::resume:([1-9]|10))?$/.exec(key);
+export function productStepOfKey(key: string): { prd: ProductPrdId; run: number; step: 'review:1' | 'fix:1' | 'review:2' | 'review:3'; resume: number } | null {
+  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:[123]|fix:1)(?::resume:([1-9]|10))?$/.exec(key);
   const prd = ProductPrdIdSchema.safeParse(match?.[1]);
   const step = match?.[3];
-  if (match === null || !prd.success || (step !== 'review:1' && step !== 'fix:1' && step !== 'review:2')) return null;
+  if (match === null || !prd.success || (step !== 'review:1' && step !== 'fix:1' && step !== 'review:2' && step !== 'review:3')) return null;
   return { prd: prd.data, run: Number(match[2]), step, resume: match[4] === undefined ? 0 : Number(match[4]) };
 }
 

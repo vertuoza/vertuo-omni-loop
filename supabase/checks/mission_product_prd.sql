@@ -6,8 +6,9 @@
 -- committee's job and a repair's take a product PRD's id in their key, each once, read as their step, and a product PRD's repair
 -- is claimed first in line; a key whose PRD is no product id is refused. The service role records an item's decision on a product
 -- PRD through mission_decide_item() once, as on a number; a PRD named both ways, or neither, is refused, and so is anyone signed
--- in. What was kept is never changed. A member's send-back of a PM product PRD (bug #3302) is an event of its own kind, naming the
--- PRD and the decision it follows. One transaction, rolled back at the end. Any `FAIL:` stops the run.
+-- in. Bug #3439: a step takes the Reviewer's round 3 (`…:review:3`), read as the Reviewer's, and no round 4. What was kept is
+-- never changed. A member's send-back of a PM product PRD (bug #3302) is an event of its own kind, naming the PRD and the decision
+-- it follows. One transaction, rolled back at the end. Any `FAIL:` stops the run.
 
 begin;
 
@@ -102,7 +103,8 @@ begin
   foreach key in array array[
     format('mission:%s:prd:omni-loop-15:run:1', m), format('mission:%s:prd:omni-loop-15:run:1:review:1:resume:2', m),
     format('mission:%s:prd:omni-loop-15:approve:1', m), format('mission:%s:prd:web-app-v2-7:repair:1', m),
-    format('mission:%s:prd:2896:run:1', m)] loop
+    format('mission:%s:prd:2896:run:1', m), format('mission:%s:prd:omni-loop-15:run:1:review:3', m),
+    format('mission:%s:prd:omni-loop-15:run:1:review:3:resume:1', m)] loop
     insert into public.runner_jobs (workspace_id, line, repo, sent_by_app, to_fleet, mission_id, mission_key)
     values (ws, '/omni:ultra-yolo omni-loop-15', 'initech/nimbus-plan', 'omni-app', 'beaver', m, key);
   end loop;
@@ -114,7 +116,7 @@ begin
   foreach key in array array[
     format('mission:%s:prd:omni-loop-R3:run:1', m), format('mission:%s:prd:Omni-loop-15:run:1', m),
     format('mission:%s:prd:omni-loop:run:1', m), format('mission:%s:prd:omni-loop-0:run:1', m),
-    format('mission:%s:prd:omni-loop-15:repair:1:resume:1', m)] loop
+    format('mission:%s:prd:omni-loop-15:repair:1:resume:1', m), format('mission:%s:prd:omni-loop-15:run:1:review:4', m)] loop
     begin
       insert into public.runner_jobs (workspace_id, line, repo, sent_by_app, mission_id, mission_key)
       values (ws, '/omni:ultra-yolo omni-loop-15', 'initech/nimbus-plan', 'omni-app', m, key);
@@ -122,6 +124,7 @@ begin
     exception when check_violation then null; end;
   end loop;
   if public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1:review:1', m)) <> 'reviewer'
+     or public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1:review:3:resume:1', m)) <> 'reviewer'
      or public.mission_job_role(format('mission:%s:prd:omni-loop-15:approve:1', m)) <> 'architect'
      or public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1', m)) <> 'engineer' then
     raise exception 'FAIL: a product PRD''s job is not read as its step';

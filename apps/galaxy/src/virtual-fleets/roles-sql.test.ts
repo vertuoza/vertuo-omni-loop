@@ -85,8 +85,8 @@ describe('what the PM never approves (PRD 2896 s12)', () => {
   const PM = read('20270124150000_mission_pm.sql');
   const flat = PM.replace(/\s+/g, ' ');
 
-  it('is the last definition of the roles before a mission\'s repairs\' (PRD 2980) and QA\'s turn\'s (PRD 3001), and changes only the PM\'s limits', () => {
-    expect(newest('virtual_hero_roles')).toBe(read('20270125160000_qa_turn.sql'));
+  it('is the last definition of the roles before a mission\'s repairs\' (PRD 2980), QA\'s turn\'s (PRD 3001) and the Reviewer\'s round 3\'s (bug #3439), and changes only the PM\'s limits', () => {
+    expect(newest('virtual_hero_roles')).toBe(read('20270129230000_reviewer_round_three.sql'));
     const others = (roles: Role[]) => roles.filter((r) => r.role !== 'pm');
     expect(others(rolesIn(PM))).toEqual(others(rolesIn(REVIEWER)));
     const pm = (roles: Role[]) => roles.find((r) => r.role === 'pm');
@@ -132,5 +132,27 @@ describe('the Reviewer works alone (PRD 2871)', () => {
     const quoted = (list: readonly string[]) => `array[${list.map((limit) => `'${limit}'`).join(', ')}]`;
     expect(limits).toContain(`and h.limits in (${quoted(old)}, ${quoted(before)})`);
     expect(limits).toContain('from jsonb_array_elements(public.virtual_hero_roles()) as d (value)');
+  });
+});
+
+// Bug #3439: the Reviewer's round 3 changes only the Reviewer's last limit, and a Reviewer's limits take it only while they are
+// still the six it was made with, never a person's.
+describe('the Reviewer asks for changes in two rounds at most (bug #3439)', () => {
+  const ROUND_THREE = read('20270129230000_reviewer_round_three.sql');
+  const QA_TURN = read('20270125160000_qa_turn.sql');
+
+  it('changes only the Reviewer\'s last limit', () => {
+    const others = (roles: Role[]) => roles.filter((r) => r.role !== 'reviewer');
+    expect(others(rolesIn(ROUND_THREE))).toEqual(others(rolesIn(QA_TURN)));
+    const reviewer = (roles: Role[]) => roles.find((r) => r.role === 'reviewer');
+    expect(reviewer(rolesIn(ROUND_THREE))?.limits.slice(0, -1)).toEqual(reviewer(rolesIn(QA_TURN))?.limits.slice(0, -1));
+    expect(reviewer(rolesIn(ROUND_THREE))?.limits.at(-1)).toBe('It asks for changes in two rounds at most.');
+  });
+
+  it('replaces a Reviewer\'s limits only while they are its old default', () => {
+    const update = /update public\.virtual_heroes h set ([\s\S]*?);/.exec(ROUND_THREE.replace(/\s+/g, ' '))?.[1] ?? '';
+    const old = rolesIn(QA_TURN).find((r) => r.role === 'reviewer')?.limits ?? [];
+    expect(update).toMatch(/^limits = /);
+    expect(update).toContain(`and h.limits = array[${old.map((limit) => `'${limit}'`).join(', ')}]`);
   });
 });
