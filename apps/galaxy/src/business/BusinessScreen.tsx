@@ -1,3 +1,4 @@
+import { SettingsHeader, SettingsSection } from '@omni/ui';
 import { Streamed } from '../skeleton/Streamed';
 import { ListSkeleton } from '../skeleton/Skeleton';
 import { Notice } from '../ask/page/Notice';
@@ -19,6 +20,10 @@ import type { AgentQuestion } from '../agent-connect/questions/model';
 //
 // Since PRD 2240 s6 the page keeps only "+ Add a product" (BusinessPage part `products`): Region, the picks,
 // the claim lists, To check and the draft are the product's Knowledge › Settings.
+//
+// PRD omni-loop-30 s2: the page is a SettingsHeader and SettingsSections, each with one help line. "What you sell"
+// holds Add a product; "Who for and where" and "Against whom" are not drawn, their controls being on the product's
+// Knowledge › Settings (an empty section would say nothing); Agents holds Connect an agent and the questions.
 //
 // Each of the two may be a read still pending (omni-loop-29 s2): it then streams in its own Suspense, a
 // skeleton in its place, and the claims never wait for it.
@@ -134,16 +139,18 @@ function BusinessBody({ view }: { view: BusinessScreenView }) {
     case 'business': {
       const { agents, questions, ...props } = view;
       return (
-        <>
-          <div className="ask-col business">
-            <section className="ask-card business-head" aria-labelledby="business-title">
-              <h1 id="business-title">Business</h1>
-              <p className="ask-muted">What agents read about each product (its picks, claims, constituents, personas and pitch) is on that product’s Knowledge tab.</p>
-            </section>
-          </div>
-          <BusinessPage {...props} part="products" />
-          <AgentSections questions={questions} agents={agents} />
-        </>
+        <div className="ask-col business">
+          <SettingsHeader
+            title="Business"
+            description="What agents read about each product (its picks, claims, constituents, personas and pitch) is on that product’s Knowledge tab."
+          />
+          <SettingsSection title="What you sell" description="Add each product you sell; its offering, customers and rivals are on its Knowledge tab.">
+            <BusinessPage {...props} part="products" />
+          </SettingsSection>
+          <SettingsSection title="Agents" description="Links for your editors’ agents, and the questions they could not answer from what is written.">
+            <AgentSections questions={questions} agents={agents} />
+          </SettingsSection>
+        </div>
       );
     }
   }
@@ -154,14 +161,14 @@ function AgentSections({ questions, agents }: { questions: AgentQuestionsProps |
   return (
     <>
       {questions && (
-        <div className="ask-col business-agents">
+        <div className="business-agents">
           {questions instanceof Promise
             ? <Streamed read={questions} skeleton={<ListSkeleton what="the agents’ questions" rows={2} />}>{(value) => <AgentQuestions {...value} />}</Streamed>
             : <AgentQuestions {...questions} />}
         </div>
       )}
       {agents && (
-        <div className="ask-col business-agents">
+        <div className="business-agents">
           {agents instanceof Promise
             ? <Streamed read={agents} skeleton={<ListSkeleton what="your agent links" rows={2} />}>{(value) => <ConnectAgent {...value} />}</Streamed>
             : <ConnectAgent {...agents} />}
