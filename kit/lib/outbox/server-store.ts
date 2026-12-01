@@ -35,7 +35,7 @@ import type { SettledEntryView } from './comment.ts';
 import { isFolder, markdownFiles, spendFolder, writeInto } from './out-folder.ts';
 import { parseOutboxItem } from './outbox.ts';
 import { itemRefusal } from './relay.ts';
-import { ADOPTED_VERDICT, AnswerSchema, answerErrors, judgeAnswer, renderAdoptedEntry, renderSettledEntry } from './settle.ts';
+import { ADOPTED_VERDICT, AnswerSchema, answerErrors, judgeAnswer, renderAdoptedEntry, renderSettledEntry, undeterminedError } from './settle.ts';
 import type { OpenItem } from './status.ts';
 import type { OutboxPrd, OutboxStore } from './store.ts';
 
@@ -216,7 +216,7 @@ export function serverOutboxStore({ ctx, connect, now }: { ctx: Context; connect
       const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
-        return { ok: false, errors: [`${ref}: the verdict is undetermined — ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`] };
+        return { ok: false, errors: [undeterminedError(ref, judgement.reason)] };
       }
       const { key, seq } = productPrdParts(named.prd);
       return answered(async () => {

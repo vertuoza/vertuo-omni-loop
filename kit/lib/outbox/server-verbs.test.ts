@@ -203,6 +203,14 @@ describe('omni adopt, settle, item relay and answers on mobile-12', () => {
     expect(post.err).not.toContain('--verdict');
   });
 
+  it('bug #3465: omni settle, the door that takes --verdict, still offers it on an undetermined answer', async () => {
+    const { run, raise } = world();
+    await raise(HIGH);
+    const settled = await run(['settle', 's7-01-default-timeout', '--prd', 'mobile-12', '--answer', 'Hard to say from here.']);
+    expect(settled.code).toBe(1);
+    expect(settled.err).toContain('end the answer with "Verdict: agreed" or "Verdict: drifted".\n  Or pass --verdict agreed|drifted.\n');
+  });
+
   it('bug #3465: shows a rebuild what its slice already asked, open or settled, with the answer, so it does not ask again', async () => {
     const { run, raise, json } = world();
     await raise(HIGH);

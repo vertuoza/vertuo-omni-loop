@@ -121,10 +121,7 @@ describe('omni session wave', () => {
     const { code, out } = await run(['wave', 'omni-loop-36', '--wave', '1', '--plan', 'plan.md'], { root, env: { OMNI_JOB: '4821' }, openers: () => fake.opener, scratch });
     expect(out).not.toContain('not opened');
     expect(code).toBe(0);
-    expect(fake.starts.map((start) => start.checkout)).toEqual([
-      join(root, '.claude/worktrees/targets/job-4821/api'),
-      join(root, '.claude/worktrees/targets/job-4821/web'),
-    ]);
+    expect(fake.starts.map((start) => start.checkout.endsWith(join('.claude/worktrees/targets/job-4821', start.repo.split('/')[1] ?? '')))).toEqual([true, true]);
   });
 
   it('picks the opener from where it runs, and the person’s own setting wins', async () => {

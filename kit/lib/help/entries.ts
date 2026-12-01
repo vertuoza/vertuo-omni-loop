@@ -1091,6 +1091,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       '  [--excuses <path>]… [--adopt | --out <dir>] [--json]',
       'omni item relay <dir> --prd <n>',
       'omni item new --prd <key>-<n> … · omni item relay <dir> --prd <key>-<n>',
+      'omni item asked --prd <n>|<key>-<n> --slice <id>',
     ],
     summary: 'record a decision an agent took alone',
     detail:
@@ -1104,7 +1105,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "account of such a folder into PRD n's outbox, checked as new items are; a refused file " +
       'stays in the folder with its reason, exit 2. On a product PRD (--prd <key>-<n>) the outbox is ' +
       'its rows on the Omni page: a checked item becomes a row, and while the server cannot be reached ' +
-      'it holds, exit 1.',
+      'it holds, exit 1. asked lists every question a slice already raised, open or settled, with the ' +
+      'answer a settled one got, so a rebuild asks none twice.',
   },
   {
     name: 'plan',

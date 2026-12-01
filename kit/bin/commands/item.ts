@@ -64,7 +64,9 @@
 import { defined } from '../../lib/narrow.ts';
 import { z } from 'zod';
 import { lawsFor } from '../../lib/laws.ts';
-import { funLineProblems } from '../../lib/outbox/outbox.ts';
+import { funLineProblems, parseOutboxItem } from '../../lib/outbox/outbox.ts';
+import type { SettledEntryView } from '../../lib/outbox/comment.ts';
+import type { OutboxItem } from '../../lib/types.ts';
 import { checkItemText } from '../../lib/outbox/check-outbox.ts';
 import { excuseProblem, withExcuses } from '../../lib/outbox/excuses.ts';
 import type { OutboxStore, OutFolder } from '../../lib/outbox/store.ts';
@@ -82,7 +84,8 @@ import type { OutboxItemId, PrdNumber, ProductPrdId, WorkSliceId } from '../../l
 
 const NEW_USAGE = 'usage: omni item new --prd <n>|<key>-<n> --slice <id> --file <file> [--excuses <path>]… [--adopt | --out <dir>] [--json]';
 const RELAY_USAGE = 'usage: omni item relay <dir> --prd <n>|<key>-<n>';
-const USAGE = `${NEW_USAGE} | ${RELAY_USAGE.slice('usage: '.length)}`;
+const ASKED_USAGE = 'usage: omni item asked --prd <n>|<key>-<n> --slice <id>';
+const USAGE = `${NEW_USAGE} | ${RELAY_USAGE.slice('usage: '.length)} | ${ASKED_USAGE.slice('usage: '.length)}`;
 
 const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -462,12 +465,49 @@ async function runRelay(args: string[], { ctx, stdout, stderr, signIn }: ItemIo)
   return refused.length > 0 ? 2 : 0;
 }
 
+// `omni item asked --prd <n>|<key>-<n> --slice <id>` (bug #3465) — what slice `<id>` already asked, so a rebuild
+// asks no question twice: one line per item raised on the slice, open or settled, `<id> · <open|verdict> ·
+// <the question>`, then `  answer: <text>` under a settled one that recorded an answer. A product PRD's items
+// are its rows on the Omni page, read back with their answers; a repository PRD's, its outbox and ledger.
+/** The lines `item asked` prints for `slice`: each item it raised, in id order, and the answer a settled one got. */
+function askedLines(slice: WorkSliceId, open: readonly OutboxItem[], settled: readonly SettledEntryView[]): string[] {
+  const mine = (id: string) => id.startsWith(`${slice}-`);
+  const question = (text: string) => {
+    const parsed = parseOutboxItem(text);
+    return (parsed.ok ? parsed.item.sections.questionPlain : undefined) ?? '(no question in plain words)';
+  };
+  const asked = [
+    ...open.filter((one) => mine(one.id)).map((one) => ({ id: one.id, lines: [`${one.id} · open · ${one.sections.questionPlain ?? '(no question in plain words)'}`] })),
+    ...settled.filter((entry) => mine(entry.id)).map((entry) => ({
+      id: entry.id,
+      lines: [`${entry.id} · ${entry.verdict ?? 'settled'} · ${question(entry.itemText)}`, ...(entry.answerText.trim() === '' ? [] : [`  answer: ${entry.answerText.trim().replace(/\s+/g, ' ')}`])],
+    })),
+  ];
+  return asked.sort((a, b) => a.id.localeCompare(b.id)).flatMap((one) => one.lines);
+}
+
+async function runAsked(args: string[], { ctx, stdout, stderr, signIn }: ItemIo): Promise<number> {
+  const { positional, flags } = parseArgs('item asked', args, { values: ['prd', 'slice'] });
+  if (positional.length !== 0 || flags.prd === undefined || flags.slice === undefined) throw usageError(ASKED_USAGE);
+  const prd = prdIdArg('item asked', '--prd', flags.prd);
+  const slice = sliceArg('item asked', '--slice', flags.slice);
+  if (!isProductPrdId(prd) && ctx.layout.outboxDir(prd) === null) throw usageError(`omni item asked: PRD ${prd} has no inbox or shipped folder.`);
+  const store = outboxStore(ctx, prd, signIn);
+  const read = await Promise.all([store.openItems(prd), store.settledEntries(prd)]).catch((error: unknown) => serverFailure('item asked', error, stderr));
+  if (typeof read === 'number') return read;
+  const lines = askedLines(slice, ...read);
+  if (lines.length === 0) println(stdout, `nothing asked on ${slice} of PRD ${prd} yet`);
+  for (const line of lines) println(stdout, line);
+  return 0;
+}
+
+const SUBCOMMANDS = { new: runNew, relay: runRelay, asked: runAsked } as const;
+
 export const item = {
   withoutContext: true,
   async run(args: string[], { cwd, stdout, stderr, exec, ...signIn }: FreeIo & OutboxSignIn): Promise<number> {
     const [sub, ...rest] = args;
-    if (sub !== 'new' && sub !== 'relay') throw usageError(USAGE);
-    const io = { ctx: loadContext(cwd, { exec }), stdout, stderr, signIn };
-    return sub === 'new' ? runNew(rest, io) : runRelay(rest, io);
+    if (sub !== 'new' && sub !== 'relay' && sub !== 'asked') throw usageError(USAGE);
+    return SUBCOMMANDS[sub](rest, { ctx: loadContext(cwd, { exec }), stdout, stderr, signIn });
   },
 } satisfies FreeCommand;
