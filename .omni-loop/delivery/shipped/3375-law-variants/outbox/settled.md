@@ -18,6 +18,7 @@ and the verdict. Nothing here is ever rewritten — see `.omni-loop/delivery/REA
 - Raised: 2026-11-27
 - Slice: s1
 - Wave: 1
+- Stays here: This is a local choice about which output stream carries a warning. It is cheap to move later and leaves no lasting product guarantee to record.
 
 ### The answer, as it was given
 
@@ -99,6 +100,7 @@ Moving it is a few lines in `kit/bin/commands/check.ts` and `check-knowledge.ts`
 - Raised: 2026-11-27
 - Slice: s1
 - Wave: 1
+- Became: BR-PRODUCT-179
 
 ### The answer, as it was given
 
@@ -179,6 +181,7 @@ Requiring them is one change per field in the schema of `kit/lib/knowledge/law-v
 - Raised: 2026-11-30
 - Slice: s4
 - Wave: 2
+- Became: ADR-0174
 
 ### The answer, as it was given
 
@@ -256,6 +259,7 @@ Changing it is one field removed from the read and one argument given by each ca
 - Raised: 2026-11-30
 - Slice: s4
 - Wave: 2
+- Stays here: Whether a column and dashes are drawn is a choice about the table's look, cheap to change in one condition, with no lasting product guarantee to record.
 
 ### The answer, as it was given
 
@@ -333,6 +337,7 @@ Hiding the column with no file is one condition in `business-laws-section.ts` an
 - Raised: 2026-11-30
 - Slice: s5
 - Wave: 3
+- Stays here: A one-off territory exception for this slice; it records no lasting product behaviour or build convention worth keeping beyond the ledger.
 
 ### The answer, as it was given
 
@@ -410,6 +415,7 @@ Undoing it is reverting those few lines and dropping the count and the block; no
 - Raised: 2026-11-30
 - Slice: s5
 - Wave: 3
+- Stays here: Local wording and presentation choices, one line each in law-variants-section.ts. The no-dead-link behaviour is already guarded by P-PRODUCT-48, so nothing new needs keeping.
 
 ### The answer, as it was given
 
