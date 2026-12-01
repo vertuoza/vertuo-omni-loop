@@ -74,6 +74,37 @@ describe('omni prd <key>-<n> --landed-in (bug #3371)', () => {
     expect(code).toBe(0);
   });
 
+  it.each([
+    ['refs/remotes/origin/mission/19-settings', 'kit: 1\nrepo:\n  slug: demo-org/widgets\n'],
+    ['refs/heads/mission/19-settings', 'kit: 1\nrepo:\n  slug: demo-org/widgets\n'],
+    ['mission/19-settings', 'kit: 1\nrepo:\n  slug: demo-org/widgets\n'],
+    ['upstream/mission/19-settings', 'kit: 1\nrepo:\n  slug: demo-org/widgets\n  remote: upstream\n'],
+    ['refs/remotes/upstream/mission/19-settings', 'kit: 1\nrepo:\n  slug: demo-org/widgets\n  remote: upstream\n'],
+    ['origin/mission/19-settings', 'kit: 1\nrepo:\n  slug: demo-org/widgets\n  remote: upstream\n'],
+  ])('reads the branch %s names, its target pull request merged into it (bug #3437)', async (ref, config) => {
+    const { root } = makeRepo({ git: true, files: { '.omni-loop/config.yml': config } });
+    const joined = { ...TARGET, baseRefName: 'mission/19-settings' };
+    const exec = (file: string, args: readonly string[]) => {
+      if (file === 'git') return args[0] === 'rev-parse' ? `${root}\n` : ancestor(args, []);
+      return JSON.stringify(args.includes('--search') ? [joined] : []);
+    };
+    const out: string[] = [];
+    await expect(main(['prd', 'demo-27', '--landed-in', ref], { cwd: root, exec, stdout: { write: (s: string) => out.push(s) }, stderr: { write: () => undefined } })).resolves.toBe(0);
+    expect(out.join('')).toBe(`landed: yes · ${ref} holds #83 into mission/19-settings\n`);
+  });
+
+  it('is not landed when its target pull request merged into a branch that only ends like the base (bug #3437)', async () => {
+    const { root } = makeRepo({ git: true, files: CONFIG });
+    const elsewhere = { ...TARGET, baseRefName: 'settings' };
+    const exec = (file: string, args: readonly string[]) => {
+      if (file === 'git') return args[0] === 'rev-parse' ? `${root}\n` : ancestor(args, []);
+      return JSON.stringify(args.includes('--search') ? [elsewhere] : []);
+    };
+    const out: string[] = [];
+    await expect(main(['prd', 'demo-27', '--landed-in', 'origin/mission/settings'], { cwd: root, exec, stdout: { write: (s: string) => out.push(s) }, stderr: { write: () => undefined } })).resolves.toBe(1);
+    expect(out.join('')).toBe('landed: no · #83 into settings, not in the base yet (origin/mission/settings)\n');
+  });
+
   it('says gh failed, exit 1, when GitHub cannot say', async () => {
     const { code, text } = await landed([], 'down');
     expect(text).toBe('landed: unknown · gh failed: HTTP 502: Bad Gateway\n');

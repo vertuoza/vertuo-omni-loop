@@ -5,7 +5,9 @@
 // It reads the PRD's merged pull requests through `gh` in `--repo` (the repository's own slug by default): those whose body says
 // `Part of <key>-<n>`, and those whose head is such a pull request's base (a mission branch, merged onward by its mission's pull
 // request). Then `git merge-base --is-ancestor` in `--clone` (this checkout by default) says whether a merge commit is in `<ref>`, which
-// the caller has fetched. `../../lib/ultra/landed.ts` decides.
+// the caller has fetched. A pull request merged into the branch `<ref>` names (`<remote>/<branch>`, `refs/remotes/<remote>/<branch>`,
+// `refs/heads/<branch>` or `<branch>`) is in it too, its merge commit replayed or not (bug #3437: a mission replays its branch onto the
+// default branch). `../../lib/ultra/landed.ts` decides.
 //
 // It prints one line: `landed: yes · <ref> holds #83 into <branch>, then #118 into main`, exit 0; `landed: no · <why>`, or `landed: unknown · gh failed: <its last line>`, exit 1.
 // It needs no sign-in: it never calls the Omni page.
@@ -41,6 +43,17 @@ const lastLine = (error: unknown): string => {
   return text.trim().split('\n').at(-1) ?? '';
 };
 
+/**
+ * The branch `ref` names: `refs/heads/` dropped, and `refs/remotes/<remote>/` or `<remote>/` for the remote this repository reads or
+ * `origin`, a clone's own (bug #3437).
+ */
+const branchOf = (ref: string, remote: string): string => {
+  const remotes = [...new Set([remote, 'origin'])];
+  const prefixes = ['refs/heads/', ...remotes.flatMap((one) => [`refs/remotes/${one}/`, `${one}/`])];
+  const prefix = prefixes.find((one) => ref.startsWith(one));
+  return prefix === undefined ? ref : ref.slice(prefix.length);
+};
+
 /** `omni prd <key>-<n> --landed-in <ref>`: one line, exit 0 when landed. */
 export async function productLanded({ id, ref, repo, clone }: LandedArgs, { ctx, exec, stdout }: { ctx: Context; exec: Exec; stdout: Out }): Promise<number> {
   const slug = repo ?? ctx.config.repo.slug;
@@ -53,6 +66,7 @@ export async function productLanded({ id, ref, repo, clone }: LandedArgs, { ctx,
     ListedSchema.parse(JSON.parse(exec('gh', ['pr', 'list', '--repo', slug, '--state', 'merged', ...extra, '--limit', '50', '--json', 'number,body,baseRefName,headRefName,mergeCommit'], { cwd, ...QUIET })));
   try {
     const found = await landedIn(id, {
+      branch: branchOf(ref, ctx.config.repo.remote),
       partOf: (prd) => list(['--search', `"Part of ${prd}" in:body`]).filter((one) => saysPartOf(one.body, prd)).flatMap(mergedOf),
       from: (head) => list(['--head', head]).flatMap(mergedOf),
       within: (sha) => {

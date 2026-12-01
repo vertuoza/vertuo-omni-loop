@@ -57,8 +57,9 @@ export type MissionJoins = {
   targets?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<TargetPull[]>;
   /**
    * Whether product PRD `prd`'s merged work is on `branch` in one of `repos` (bug #3371, omni-loop/kit/lib/ultra/landed.ts): a
-   * merged pull request saying `Part of <prd>`, or the pull request that merged its base onward, has its merge commit on the branch. A
-   * GitHub that cannot say leaves it out: the PRD is read as not on the branch.
+   * merged pull request saying `Part of <prd>`, or the pull request that merged its base onward, merged into the branch (bug #3437:
+   * the branch replays its commits) or has its merge commit on it. A GitHub that cannot say leaves it out: the PRD is read as not on
+   * the branch.
    */
   landed?: (at: { installation: number; repos: readonly string[]; prd: ProductPrdId; branch: string }) => Promise<boolean>;
   /**
@@ -261,6 +262,7 @@ function landedReads(octokit: GitHubClient, { owner, repo, branch }: { owner: st
   const pull = async (number: number): Promise<MergedPull | null> =>
     mergedOf(MergedSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', { owner, repo, pull_number: number })).data));
   return {
+    branch,
     async partOf(prd) {
       const q = `repo:${owner}/${repo} is:pr is:merged in:body "Part of ${prd}"`;
       const found = FoundSchema.parse((await octokit.request('GET /search/issues', { q, per_page: PER_PAGE })).data).items;
