@@ -1091,3 +1091,15 @@ Source: .omni-loop/delivery/shipped/3088-omni-bug-team/outbox/settled.md, entry 
 Enforced by: apps/omni-app/src/missions/repair.bug-fixed.test.ts, apps/omni-app/src/missions/supervisor.bug-fixed.test.ts
 Stated: 2026-11-19
 Decided: @pierrederval, 2026-11-19
+
+## BR-PRODUCT-179
+
+In law-variants.json, a variant's check may leave out its day, release and note, and each one left out reads as empty. A live or code check with no day is still refused, naming the path.
+
+Serves: P-PRODUCT-112
+Source: .omni-loop/delivery/shipped/3375-law-variants/outbox/settled.md, entry s1-02-check-fields-may-be-left-out, PRD #3375
+Enforced by: kit/lib/knowledge/law-variants.test.ts, kit/lib/knowledge/law-variants.ts
+Stated: 2026-11-30
+Decided: nobody — adopted when raised (medium), 2026-11-27
+Merged: @BounoiderThomas, 2026-11-30, PR #3376
+Proposed: harvest 2026-11-30
