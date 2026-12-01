@@ -253,6 +253,25 @@ describe('missionStore — the mission as the service role, never calling Supaba
     expect(db.requests).toHaveLength(3);
   });
 
+  it('reads the care jobs of a line queued since a time, in order, each with how it ended and its log (bug #3441)', async () => {
+    const line = '/omni:ultra-yolo demo-30 --base-of acme/widgets=mission/12-faster-quotes';
+    const since = '2027-01-22T09:00:00Z';
+    const row = { id: 'j-6', mission_key: null, resumes: null, status: 'done', outcome: null, reason: null, pr_url: null, queued_at: '2027-01-22T09:05:00.123456+00:00', log_tail: 'held: PRD demo-30 waits on PRD demo-28' };
+    const db = recordingFetch([[row, { ...row, id: 'j-7', status: 'running', log_tail: null }]]);
+    expect(await storeOn(db.fetch).cared(ID, line, since)).toEqual([
+      { id: 'j-6', queuedAt: row.queued_at, attempt: { id: 'j-6', status: 'done', outcome: null, reason: null, prUrl: null }, log: row.log_tail },
+      { id: 'j-7', queuedAt: row.queued_at, attempt: { id: 'j-7', status: 'running', outcome: null, reason: null, prUrl: null }, log: null },
+    ]);
+    const read = nth(db.requests, 0);
+    expect(read.path).toBe('/rest/v1/runner_jobs');
+    expect(read.query.get('mission_id')).toBe(`eq.${ID}`);
+    expect(read.query.get('parent_job_id')).toBe('is.null');
+    expect(read.query.get('line')).toBe(`eq.${line}`);
+    expect(read.query.get('queued_at')).toBe(`gte.${since}`);
+    expect(read.query.get('order')).toBe('queued_at.asc');
+    expect(read.query.get('select')).toContain('log_tail');
+  });
+
   it('sends an item\'s committee as the app with no mission key, once per item whatever its bound (PRD 2896 s10)', async () => {
     const db = recordingFetch([[], [{ id: 'j-5' }], [{ id: 'j-5' }]]);
     const store = storeOn(db.fetch);

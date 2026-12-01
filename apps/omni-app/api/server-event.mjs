@@ -26689,15 +26689,33 @@ async function joinStep(at4, fact, run, step) {
 }
 async function conflictStep(at4, fact, target2, lacks, step) {
   const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
-  const since = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
-  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  const head = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
+  const pull = `${target2.repo} #${String(target2.pr)}`;
+  const sent = await at4.store.cared(at4.mission.id, line3, head);
+  const again3 = conflictAgain(sent, fact.prd, at4.joined);
+  const job = sent.length > 0 && !("since" in again3) ? null : await at4.store.care({ mission: at4.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at4.toFleet });
   if (job === null) {
-    step.waits.push(cut3(`${lacks}; the fleet sent ${line3} to merge ${at4.branch} into it: if it still conflicts once that job ended, resolve it by hand`));
+    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at4.branch, lacks })));
     return;
   }
   step.moving = true;
-  const pr2 = `${target2.repo} #${String(target2.pr)}`;
-  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pr2} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which merges the branch in and resolves it.`) });
+  const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at4.branch}` : "";
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
+}
+function conflictAgain(sent, prd, joined2) {
+  const last = sent.at(-1);
+  if (last === void 0) return { at: "ended" };
+  if (endOf(last.attempt) === null) return { at: "work" };
+  const heldOn = last.attempt.status === "done" && last.log !== null ? heldOnOf(last.log, prd) : [];
+  const off = heldOn.filter((one) => !joined2.has(one));
+  if (heldOn.length === 0 || sent.length > 1) return { at: "ended" };
+  if (off.length > 0) return { at: "held", off };
+  return { since: new Date(Date.parse(last.queuedAt) + 1).toISOString() };
+}
+function conflictWaits(again3, { pull, line: line3, branch, lacks }) {
+  if (again3.at === "work") return `${lacks}; the fleet sent ${line3} to merge ${branch} into it: if it still conflicts once that job ended, resolve it by hand`;
+  if (again3.at === "held") return `${pull} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
+  return `${pull} still conflicts with ${branch} once the fleet's ${line3} ended: resolve it by hand`;
 }
 async function reviewerStep(at4, fact, run, next, step) {
   if (next.next === "running") return false;
@@ -27309,6 +27327,8 @@ var JobLogRowSchema = z111.object({ id: text20, log_tail: z111.string() });
 var ASK2 = `${JOB2}, line, queued_at`;
 var AskRowSchema = JobRowSchema2.extend({ line: z111.string(), queued_at: z111.string().nullable().default(null) });
 var CareRowSchema = z111.object({ id: text20 });
+var CARED = `${JOB2}, queued_at, log_tail`;
+var CaredRowSchema = JobRowSchema2.extend({ queued_at: text20, log_tail: z111.string().nullable().default(null) });
 var EventRowSchema = z111.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z111.string().nullable() });
 var DecisionRowSchema = z111.object({ job_id: text20, outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
 var DecidedSchema = z111.object({ outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
@@ -27827,6 +27847,10 @@ function missionStore(connection) {
     async care({ mission, line: line3, since, toFleet }) {
       const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq("line", line3).gte("queued_at", since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: line3, key: null });
+    },
+    async cared(id, line3, since) {
+      const rows = rowsOf(CaredRowSchema, await missionJobs(CARED, id).eq("line", line3).gte("queued_at", since).order("queued_at"));
+      return rows.map((row) => ({ id: row.id, queuedAt: row.queued_at, attempt: attemptOf(row), log: row.log_tail }));
     },
     async committees(id) {
       const jobs = rowsOf(JobRowSchema2, await missionJobs(JOB2, id).like("mission_key", `mission:${id}:prd:%:approve:%`).order("queued_at"));
