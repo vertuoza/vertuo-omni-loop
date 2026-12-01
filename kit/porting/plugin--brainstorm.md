@@ -384,3 +384,16 @@ Step 4's **Acceptance criteria as scenarios** bullet has the spec's criteria wri
 `### AC-<n> · <kind>` scenarios, the kind from `acceptance.kind`; `omni check inbox` grades them
 (`kit/lib/inbox/check-inbox.ts`, through `kit/lib/ready/criteria.ts`). Guard:
 `kit/test/brainstorm-acceptance-format.test.ts`.
+
+## PRD 3447, slice s5 — the Structure section and the count past four
+
+- **Step 5** gains the **Structure** section, first in each service's technical block: the unit that
+  orchestrates under the repository's own word, one sketch per unit marked `data-unit` with the
+  badges `new`, `changed`, `removed` (a changed unit read from the code, lines marked `add`, `del`,
+  `ctx`), the classes table `class · change · role · what it does`, and the line
+  `Sketch: each slice settles its exact names.` A service with no such layer is `na`;
+  `<service>: no technical change` now takes the four sections `na`.
+- **The count** is per repository (distinct `data-unit` names, `removed` left out). Past four, step 8's
+  Tech Approval question is recommended with the count (server), and step 10's hand-off gains one
+  `/omni:tech-review` line per repository (pull request, product PRD, or `OMNI_UNATTENDED`).
+- Guard: `kit/test/structure-brainstorm.test.ts`; `kit/test/before-after-skills.test.ts` unchanged.

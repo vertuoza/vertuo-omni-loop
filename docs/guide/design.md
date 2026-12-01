@@ -421,8 +421,8 @@ not design craft is on:
 
 - **Functional:** what the change does, today beside after, in product words: the flow, the data,
   the exchange. It opens first. Every PRD has it.
-- **Technical:** the flow, the deploy order and, per service, the database, the API and the
-  behaviour.
+- **Technical:** the flow, the deploy order and, per service, the structure (a sketch of
+  each unit that orchestrates, with its classes table), the database, the API and the behaviour.
 - **Pixel perfect:** only when the change changes a screen. The changed screens, drawn whole at the
   width each declares, today beside after, with an index of every reference. Its tab label counts
   the screens (`Pixel perfect · 3`), and the address `#pixel-perfect` opens it. It is the part the
