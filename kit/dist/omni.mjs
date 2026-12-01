@@ -69209,9 +69209,199 @@ init_define_OMNI_BUNDLE();
 
 // kit/lib/runner/agents/claude.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync94 } from "node:fs";
+import { existsSync as existsSync95 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { join as join158 } from "node:path";
+import { join as join159 } from "node:path";
+
+// kit/lib/runner/plugin.ts
+init_define_OMNI_BUNDLE();
+import { existsSync as existsSync94, mkdirSync as mkdirSync44, readFileSync as readFileSync120, renameSync as renameSync7, rmSync as rmSync21, writeFileSync as writeFileSync63 } from "node:fs";
+import { dirname as dirname32, isAbsolute as isAbsolute14, join as join157, relative as relative8, resolve as resolve19 } from "node:path";
+
+// kit/lib/update/plugin.ts
+init_define_OMNI_BUNDLE();
+var QUIET15 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 12e4 };
+var SAID_MAX = 200;
+function lastLine5(text23) {
+  if (typeof text23 !== "string") return null;
+  const line3 = text23.split(/\r?\n/).map((each) => each.trim()).findLast((each) => each !== "");
+  return line3 === void 0 ? null : line3.slice(0, SAID_MAX);
+}
+function saidByFailure(error62) {
+  return lastLine5(propertyOf(error62, "stderr")) ?? lastLine5(propertyOf(error62, "stdout")) ?? lastLine5(messageOf(error62)) ?? "no output";
+}
+function runPluginUpdate(exec) {
+  try {
+    exec("claude", ["plugin", "marketplace", "update", MARKETPLACE], QUIET15);
+    const printed4 = exec("claude", ["plugin", "update", `${PLUGIN}@${MARKETPLACE}`], QUIET15);
+    return { updated: true, said: lastLine5(printed4) ?? "no output" };
+  } catch (error62) {
+    return { updated: false, said: saidByFailure(error62) };
+  }
+}
+function updatePlugin({ version: version3 = null, exec, println: println2 }) {
+  if (!runPluginUpdate(exec).updated) {
+    println2("  plugin   not updated from here; in Claude Code, type:");
+    println2(`     /plugin marketplace update ${MARKETPLACE}`);
+    println2(`     /plugin update ${PLUGIN}@${MARKETPLACE}`);
+    return false;
+  }
+  println2(`  plugin   updated${version3 ? ` to v${version3}` : ""}, run /reload-plugins`);
+  return true;
+}
+
+// kit/lib/runner/plugin.ts
+var OMNI_PLUGIN_ID = `${PLUGIN}@${MARKETPLACE}`;
+var LIST_BUDGET_MS = 1e4;
+var LIST = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: LIST_BUDGET_MS };
+var ListSchema = external_exports.array(external_exports.looseObject({ id: external_exports.unknown(), version: external_exports.unknown().optional(), scope: external_exports.unknown().optional() }).nullable().catch(null));
+var CHECKOUT_PLUGIN = join157("kit", "plugin");
+function checkoutPlugin(root) {
+  const dir = join157(root, CHECKOUT_PLUGIN);
+  try {
+    const manifest = JSON.parse(readFileSync120(join157(dir, ".claude-plugin", "plugin.json"), "utf8"));
+    return propertyOf(manifest, "name") === PLUGIN ? { dir, version: parseVersion(propertyOf(manifest, "version")) } : null;
+  } catch {
+    return null;
+  }
+}
+function pinnedOmni({ root, running, bundle }) {
+  if (!existsSync94(join157(root, BIN_FILE))) return null;
+  return installedVersion({ root, running, bundle }) ?? running.version;
+}
+function whyNotRun(error62) {
+  const code = propertyOf(error62, "code");
+  if (code === "ENOENT") return "claude not found";
+  return code === "ETIMEDOUT" ? "timed out" : "claude plugin list failed";
+}
+function versionOfEntries(entries4) {
+  const user = entries4.filter((entry3) => entry3.scope === void 0 || entry3.scope === "user");
+  const versions = (user.length > 0 ? user : entries4).flatMap((entry3) => {
+    const version3 = parseVersion(entry3.version);
+    return version3 === null ? [] : [version3];
+  });
+  const ordered3 = versions.toSorted(compareVersions);
+  return (user.length > 0 ? ordered3.at(0) : ordered3.at(-1)) ?? null;
+}
+function readPlugin(exec) {
+  let text23;
+  try {
+    text23 = exec("claude", ["plugin", "list", "--json"], LIST);
+  } catch (error62) {
+    return { kind: "unread", why: whyNotRun(error62) };
+  }
+  let list8;
+  try {
+    list8 = ListSchema.parse(JSON.parse(text23));
+  } catch {
+    return { kind: "unread", why: "claude plugin list was unreadable" };
+  }
+  const entries4 = list8.filter((entry3) => entry3?.id === OMNI_PLUGIN_ID);
+  if (entries4.length === 0) return { kind: "missing" };
+  const version3 = versionOfEntries(entries4.flatMap((entry3) => entry3 === null ? [] : [entry3]));
+  return version3 === null ? { kind: "unread", why: `${OMNI_PLUGIN_ID} has no version in claude plugin list` } : { kind: "version", version: version3 };
+}
+var NO_SKILLS = "no skills";
+var SKILLS_MARKER = ".omni-runner-skills.json";
+function instanceSkillsDir({ agent, dir, home }) {
+  if (agent === "codex") return join157(dir ?? join157(home, ".codex"), "skills");
+  if (agent === "opencode") return join157(dir ?? join157(home, ".config", "opencode"), "skills");
+  return null;
+}
+function inside2(parent, path) {
+  const rel = relative8(resolve19(parent), resolve19(path));
+  return rel === "" || !rel.startsWith("..") && !isAbsolute14(rel);
+}
+function renamedSkills(skills, version3) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [path, text23] of Object.entries(skills)) {
+    const [, name3, rest] = /^([^/]+)\/(.+)$/.exec(path) ?? [];
+    if (name3 === void 0 || rest === void 0) continue;
+    out.set(`omni-${name3}/${rest}`, rest === "SKILL.md" ? skillCopy(name3, text23, version3) : text23);
+  }
+  return out;
+}
+function ownedFolders(dir) {
+  try {
+    const kept2 = JSON.parse(readFileSync120(join157(dir, SKILLS_MARKER), "utf8"));
+    const folders = propertyOf(kept2, "folders");
+    return Array.isArray(folders) ? folders.filter((folder) => typeof folder === "string" && /^omni-[A-Za-z0-9][A-Za-z0-9._-]*$/.test(folder)) : [];
+  } catch {
+    return [];
+  }
+}
+function writeWhole(file2, text23) {
+  mkdirSync44(dirname32(file2), { recursive: true });
+  const part = `${file2}.${String(process.pid)}.part`;
+  writeFileSync63(part, text23);
+  renameSync7(part, file2);
+}
+function prepareInstanceSkills({ instance, worktree, running, bundle, skills }) {
+  const dir = instanceSkillsDir(instance);
+  if (dir === null || inside2(worktree, dir)) return { unusable: NO_SKILLS };
+  const pinned = pinnedOmni({ root: worktree, running, bundle });
+  const version3 = running.version;
+  if (pinned !== null && (version3 === null || compareVersions(version3, pinned) < 0)) return { unusable: `${NO_SKILLS}: the runner's omni is older than the repository's v${pinned}` };
+  const label2 = version3 ?? "(unversioned)";
+  try {
+    const files = renamedSkills(skills, label2);
+    const folders = new Set([...files.keys()].map((path) => path.slice(0, path.indexOf("/"))));
+    for (const old of ownedFolders(dir)) if (!folders.has(old)) rmSync21(join157(dir, old), { recursive: true, force: true });
+    for (const [path, text23] of files) {
+      const file2 = join157(dir, path);
+      if (!existsSync94(file2) || readFileSync120(file2, "utf8") !== text23) writeWhole(file2, text23);
+    }
+    writeWhole(join157(dir, SKILLS_MARKER), `${JSON.stringify({ version: label2, folders: [...folders].sort() }, null, 2)}
+`);
+  } catch {
+    return { unusable: NO_SKILLS };
+  }
+  return { ready: label2 };
+}
+function standing2(read3, pinned) {
+  if (read3.kind === "unread") return { note: `omni plugin version not read: ${read3.why}` };
+  if (read3.kind === "missing") return { failed: `the omni plugin is not installed: claude plugin install ${OMNI_PLUGIN_ID}` };
+  return compareVersions(read3.version, pinned) >= 0 ? { note: null } : { older: read3.version };
+}
+function pluginKeeper({ exec, running, bundle, print: print4 }) {
+  let turn = Promise.resolve();
+  const inTurn = (work) => {
+    const run2 = turn.then(work);
+    turn = run2.catch(() => void 0);
+    return run2;
+  };
+  const update2 = (before2) => {
+    const done = runPluginUpdate(exec);
+    const after2 = readPlugin(exec);
+    if (!done.updated) print4(`omni plugin update failed: ${done.said}`);
+    else if (before2.kind === "version" && after2.kind === "version" && before2.version !== after2.version) print4(`omni plugin v${before2.version} \u2192 v${after2.version}`);
+    return { after: after2, said: done.said };
+  };
+  const updateFor = (pinned, repo) => {
+    const again = readPlugin(exec);
+    const before2 = standing2(again, pinned);
+    if (!("older" in before2)) return before2;
+    const { after: after2, said: said2 } = update2(again);
+    const now2 = standing2(after2, pinned);
+    return "older" in now2 ? { failed: `omni plugin v${now2.older} is older than ${repo}'s omni v${pinned}: claude plugin update failed: ${said2}` } : now2;
+  };
+  return {
+    forJob(worktree, repo) {
+      const own2 = checkoutPlugin(worktree);
+      if (own2 !== null) return Promise.resolve({ note: `omni plugin v${own2.version ?? "(unversioned)"} from this checkout's ${CHECKOUT_PLUGIN}` });
+      const pinned = pinnedOmni({ root: worktree, running, bundle });
+      if (pinned === null) return Promise.resolve({ note: null });
+      const first = standing2(readPlugin(exec), pinned);
+      if (!("older" in first)) return Promise.resolve(first);
+      return inTurn(() => updateFor(pinned, repo));
+    },
+    sweep() {
+      return inTurn(() => {
+        update2(readPlugin(exec));
+      });
+    }
+  };
+}
 
 // kit/lib/runner/steps.ts
 init_define_OMNI_BUNDLE();
@@ -69339,8 +69529,8 @@ function stepLine2(line3, { now: now2 = /* @__PURE__ */ new Date(), seen = /* @_
 
 // kit/lib/runner/tokens.ts
 init_define_OMNI_BUNDLE();
-import { readdirSync as readdirSync42, readFileSync as readFileSync120, statSync as statSync29 } from "node:fs";
-import { join as join157 } from "node:path";
+import { readdirSync as readdirSync42, readFileSync as readFileSync121, statSync as statSync29 } from "node:fs";
+import { join as join158 } from "node:path";
 var HOUR_MS = 60 * 60 * 1e3;
 var DAY_MS4 = 24 * HOUR_MS;
 var projectFolder = (path) => path.replace(/[^A-Za-z0-9]/g, "-");
@@ -69362,7 +69552,7 @@ function entryOf2(raw) {
 }
 var entriesOf = (text23) => text23.split("\n").flatMap((raw) => raw.trim() ? [entryOf2(raw)] : []).filter((entry3) => entry3 !== null);
 var missing = (error62) => typeof error62 === "object" && error62 !== null && "code" in error62 && error62.code === "ENOENT";
-function tokenSource({ projects, now: now2 = Date.now, readFile: readFile5 = (path) => readFileSync120(path, "utf8") }) {
+function tokenSource({ projects, now: now2 = Date.now, readFile: readFile5 = (path) => readFileSync121(path, "utf8") }) {
   const roots = [...new Set(typeof projects === "string" ? [projects] : projects)];
   const cache = /* @__PURE__ */ new Map();
   function entriesAt2(path, since) {
@@ -69381,7 +69571,7 @@ function tokenSource({ projects, now: now2 = Date.now, readFile: readFile5 = (pa
   }
   function transcriptNames(root, folder) {
     try {
-      return readdirSync42(join157(root, folder), { recursive: true, encoding: "utf8" }).filter((name3) => name3.endsWith(".jsonl"));
+      return readdirSync42(join158(root, folder), { recursive: true, encoding: "utf8" }).filter((name3) => name3.endsWith(".jsonl"));
     } catch (error62) {
       return missing(error62) ? [] : null;
     }
@@ -69398,7 +69588,7 @@ function tokenSource({ projects, now: now2 = Date.now, readFile: readFile5 = (pa
       const names = transcriptNames(root, folder);
       if (names === null) return null;
       for (const name3 of names) {
-        const entries4 = entriesAt2(join157(root, folder, name3), since);
+        const entries4 = entriesAt2(join158(root, folder, name3), since);
         if (entries4 === null) return null;
         found3.push(entries4);
       }
@@ -69527,8 +69717,12 @@ function modelOf(events) {
 var accountArgs = (account) => account.model === null ? [] : ["--model", account.model];
 var accountEnv = (account) => account.secret === null ? {} : { [TOKEN_VARIABLE]: account.secret };
 function mcpArgs(job2) {
-  if (checkRunnerLine(job2.line).ok || !existsSync94(join158(job2.cwd, MCP_CONFIG))) return [];
+  if (checkRunnerLine(job2.line).ok || !existsSync95(join159(job2.cwd, MCP_CONFIG))) return [];
   return ["--mcp-config", MCP_CONFIG];
+}
+function pluginArgs(job2) {
+  const own2 = checkoutPlugin(job2.cwd);
+  return own2 === null ? [] : ["--plugin-dir", own2.dir];
 }
 function endedOnLimit(events) {
   if (rateLimits(events).some((info) => field(info, "status") === "rejected")) return true;
@@ -69579,7 +69773,7 @@ function runs(exec, args) {
 var NO_EXEC = () => {
   throw new Error("no exec given");
 };
-function claudeAgent({ projects = join158(homedir6(), ".claude", "projects"), exec = NO_EXEC } = {}) {
+function claudeAgent({ projects = join159(homedir6(), ".claude", "projects"), exec = NO_EXEC } = {}) {
   const tokens2 = tokenSource({ projects });
   return {
     name: CLAUDE4,
@@ -69595,7 +69789,7 @@ function claudeAgent({ projects = join158(homedir6(), ".claude", "projects"), ex
 
 ${handoff2}
 `;
-      return { file: CLAUDE4, args: [...CLAUDE_ARGS, ...accountArgs(account), ...mcpArgs(job2)], env: accountEnv(account), stdin };
+      return { file: CLAUDE4, args: [...CLAUDE_ARGS, ...accountArgs(account), ...mcpArgs(job2), ...pluginArgs(job2)], env: accountEnv(account), stdin };
     },
     step(line3, context) {
       return stepLine2(line3, context);
@@ -69622,8 +69816,8 @@ ${handoff2}
     interrupt() {
       return { kind: "signal", first: "SIGINT", then: "SIGTERM", afterMs: INTERRUPT_GRACE_MS };
     },
-    resume(_job, account, session2, prompt) {
-      return { file: CLAUDE4, args: [...CLAUDE_ARGS, ...accountArgs(account), "--resume", session2], env: accountEnv(account), stdin: `${prompt}
+    resume(job2, account, session2, prompt) {
+      return { file: CLAUDE4, args: [...CLAUDE_ARGS, ...accountArgs(account), ...pluginArgs(job2), "--resume", session2], env: accountEnv(account), stdin: `${prompt}
 ` };
     },
     waiting(run2) {
@@ -69639,10 +69833,10 @@ import { homedir as homedir8 } from "node:os";
 // kit/lib/runner/t3-mcp.ts
 init_define_OMNI_BUNDLE();
 import { createHash as createHash5, randomBytes as randomBytes2 } from "node:crypto";
-import { chmodSync as chmodSync8, mkdirSync as mkdirSync44, readFileSync as readFileSync121, writeFileSync as writeFileSync63 } from "node:fs";
-import { dirname as dirname32, join as join159 } from "node:path";
+import { chmodSync as chmodSync8, mkdirSync as mkdirSync45, readFileSync as readFileSync122, writeFileSync as writeFileSync64 } from "node:fs";
+import { dirname as dirname33, join as join160 } from "node:path";
 var T3_SIGN_IN_MISSING = "T3 sign-in missing: planned handoffs off";
-var t3CredentialFile = (home) => join159(home, ".config", "omni", "t3-mcp.json");
+var t3CredentialFile = (home) => join160(home, ".config", "omni", "t3-mcp.json");
 var REDIRECT_URI = "http://127.0.0.1/omni-runner/t3-callback";
 var CLIENT_NAME = "Omni runner";
 var PAIRING_TTL = "5m";
@@ -69653,7 +69847,7 @@ var textOf11 = (value) => typeof value === "string" ? value : "";
 function readT3Credential(home, now2 = Date.now) {
   let kept2;
   try {
-    kept2 = JSON.parse(readFileSync121(t3CredentialFile(home), "utf8"));
+    kept2 = JSON.parse(readFileSync122(t3CredentialFile(home), "utf8"));
   } catch {
     return null;
   }
@@ -69745,8 +69939,8 @@ async function exchange2(fetch, origin, form2) {
 }
 function keep2(home, kept2) {
   const file2 = t3CredentialFile(home);
-  mkdirSync44(dirname32(file2), { recursive: true, mode: 448 });
-  writeFileSync63(file2, `${JSON.stringify(kept2, null, 2)}
+  mkdirSync45(dirname33(file2), { recursive: true, mode: 448 });
+  writeFileSync64(file2, `${JSON.stringify(kept2, null, 2)}
 `, { mode: 384 });
   chmodSync8(file2, 384);
 }
@@ -69826,14 +70020,14 @@ async function t3Interrupt({ origin, token: token2, threadId, fetch }) {
 
 // kit/lib/runner/agents/t3-home.ts
 init_define_OMNI_BUNDLE();
-import { readFileSync as readFileSync122 } from "node:fs";
+import { readFileSync as readFileSync123 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
-import { join as join160, resolve as resolve19 } from "node:path";
+import { join as join161, resolve as resolve20 } from "node:path";
 var CLAUDE_DRIVER = "claudeAgent";
-var t3HomeOf = (home = homedir7()) => join160(home, ".t3");
+var t3HomeOf = (home = homedir7()) => join161(home, ".t3");
 function jsonAt(path) {
   try {
-    const value = JSON.parse(readFileSync122(path, "utf8"));
+    const value = JSON.parse(readFileSync123(path, "utf8"));
     return value;
   } catch {
     return void 0;
@@ -69849,21 +70043,21 @@ function processAlive(pid) {
   }
 }
 function t3Origin(t3Home, alive = processAlive) {
-  const state = jsonAt(join160(t3Home, "userdata", "server-runtime.json"));
+  const state = jsonAt(join161(t3Home, "userdata", "server-runtime.json"));
   const pid = field(state, "pid");
   const origin = textOf12(field(state, "origin"));
   if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0 || origin === "") return null;
   return alive(pid) ? origin : null;
 }
 function claudeFolder(homePath, home) {
-  if (homePath === "") return join160(home, ".claude");
+  if (homePath === "") return join161(home, ".claude");
   if (homePath === "~") return home;
-  return homePath.startsWith("~/") ? join160(home, homePath.slice(2)) : resolve19(home, homePath);
+  return homePath.startsWith("~/") ? join161(home, homePath.slice(2)) : resolve20(home, homePath);
 }
 function t3Instance(t3Home, home, id) {
-  const instances = field(jsonAt(join160(t3Home, "userdata", "settings.json")), "providerInstances");
+  const instances = field(jsonAt(join161(t3Home, "userdata", "settings.json")), "providerInstances");
   const configured = typeof instances === "object" && instances !== null && Object.hasOwn(instances, id) ? field(instances, id) : void 0;
-  const status5 = jsonAt(join160(t3Home, "caches", `${id}.json`));
+  const status5 = jsonAt(join161(t3Home, "caches", `${id}.json`));
   if (configured === void 0 && status5 === void 0) return null;
   const driver = textOf12(field(configured, "driver")) || id;
   const claude = driver === CLAUDE_DRIVER;
@@ -69873,7 +70067,7 @@ function t3Instance(t3Home, home, id) {
     claude,
     enabled: field(configured, "enabled") !== false && field(status5, "enabled") !== false,
     signedIn: field(field(status5, "auth"), "status") === "authenticated",
-    projects: claude ? join160(claudeFolder(textOf12(field(field(configured, "config"), "homePath")), home), "projects") : null
+    projects: claude ? join161(claudeFolder(textOf12(field(field(configured, "config"), "homePath")), home), "projects") : null
   };
 }
 function t3ClaudeProjects(t3Home, home, ids2) {
@@ -70077,8 +70271,8 @@ function fallbackAccount() {
 // kit/lib/runner/agents/t3-run.ts
 init_define_OMNI_BUNDLE();
 import { spawn as spawn2 } from "node:child_process";
-import { readdirSync as readdirSync43, readFileSync as readFileSync123, statSync as statSync30 } from "node:fs";
-import { join as join161 } from "node:path";
+import { readdirSync as readdirSync43, readFileSync as readFileSync124, statSync as statSync30 } from "node:fs";
+import { join as join162 } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 function t3Cli(env) {
   return (args, { cwd, stdin }) => new Promise((resolve30) => {
@@ -70117,7 +70311,7 @@ function objectOf(text23) {
 }
 function transcriptTail(projects, cwd) {
   if (projects === null) return () => [];
-  const folder = join161(projects, projectFolder(cwd));
+  const folder = join162(projects, projectFolder(cwd));
   const files = () => {
     try {
       return readdirSync43(folder).filter((name3) => name3.endsWith(".jsonl")).sort();
@@ -70127,7 +70321,7 @@ function transcriptTail(projects, cwd) {
   };
   const sizeOf2 = (name3) => {
     try {
-      return statSync30(join161(folder, name3)).size;
+      return statSync30(join162(folder, name3)).size;
     } catch {
       return 0;
     }
@@ -70137,7 +70331,7 @@ function transcriptTail(projects, cwd) {
     const from = read3.get(name3) ?? 0;
     let text23;
     try {
-      text23 = readFileSync123(join161(folder, name3)).subarray(from).toString("utf8");
+      text23 = readFileSync124(join162(folder, name3)).subarray(from).toString("utf8");
     } catch {
       return [];
     }
@@ -70268,8 +70462,8 @@ async function followT3(options) {
 
 // kit/lib/runner/checkouts.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync95, readdirSync as readdirSync44 } from "node:fs";
-import { join as join162 } from "node:path";
+import { existsSync as existsSync96, readdirSync as readdirSync44 } from "node:fs";
+import { join as join163 } from "node:path";
 function repoOfRemote(url2) {
   const match = /[:/]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(url2.trim());
   if (!match) return null;
@@ -70284,8 +70478,8 @@ function listCheckouts(dir, exec) {
     return found3;
   }
   for (const name3 of names) {
-    const path = join162(dir, name3);
-    if (!existsSync95(join162(path, ".git"))) continue;
+    const path = join163(dir, name3);
+    if (!existsSync96(join163(path, ".git"))) continue;
     let url2;
     try {
       url2 = exec("git", ["-C", path, "remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -70300,7 +70494,7 @@ function listCheckouts(dir, exec) {
 
 // kit/lib/runner/github-refresh.ts
 init_define_OMNI_BUNDLE();
-import { closeSync as closeSync2, openSync as openSync2, rmSync as rmSync21, statSync as statSync31 } from "node:fs";
+import { closeSync as closeSync2, openSync as openSync2, rmSync as rmSync22, statSync as statSync31 } from "node:fs";
 var REFRESH_BEFORE_MS = 5 * 60 * 1e3;
 var RETRY_MS = 60 * 1e3;
 var LOCK_WAIT_MS = 2e4;
@@ -70311,7 +70505,7 @@ function due(current, at2) {
   const left = Date.parse(current.expiresAt) - at2;
   return { expired: !(left > 0), soon: !(left >= REFRESH_BEFORE_MS) };
 }
-function standing2(current, at2, why3) {
+function standing3(current, at2, why3) {
   return due(current, at2).expired ? { token: null, failed: `its token expired and no fresh one came (${why3})` } : { token: current, failed: why3 };
 }
 function look(file2, runner2, at2) {
@@ -70321,7 +70515,7 @@ function look(file2, runner2, at2) {
   const current = held3.tokens.at(-1);
   if (current === void 0) return { done: { token: null, failed: "the job has no token kept on this machine" } };
   if (!due(current, at2).soon) return { done: { token: current, failed: null } };
-  if (held3.retry !== void 0 && held3.retry.at > at2) return { done: standing2(current, at2, held3.retry.why) };
+  if (held3.retry !== void 0 && held3.retry.at > at2) return { done: standing3(current, at2, held3.retry.why) };
   return { current };
 }
 function isStale(path) {
@@ -70339,14 +70533,14 @@ async function lock(file2, { now: now2, sleep: sleep3 }) {
     try {
       closeSync2(openSync2(path, "wx", 384));
       return () => {
-        rmSync21(path, { force: true });
+        rmSync22(path, { force: true });
       };
     } catch (error62) {
       if (!exists(error62)) return null;
     }
     if (isStale(path)) {
       try {
-        rmSync21(path, { force: true });
+        rmSync22(path, { force: true });
       } catch {
         return null;
       }
@@ -70367,7 +70561,7 @@ async function keepGithubToken(options) {
   const first = look(file2, runner2, now2());
   if ("done" in first) return first.done;
   const release2 = await lock(file2, { now: now2, sleep: sleep3 });
-  if (release2 === null) return standing2(first.current, now2(), "another refresh of the job\u2019s token is taking too long");
+  if (release2 === null) return standing3(first.current, now2(), "another refresh of the job\u2019s token is taking too long");
   try {
     const again = look(file2, runner2, now2());
     if ("done" in again) return again.done;
@@ -70381,12 +70575,12 @@ async function keepGithubToken(options) {
         noteFailedRefresh(file2, runner2, { at: now2() + RETRY_MS, why: why3 });
       } catch {
       }
-      return standing2(again.current, now2(), why3);
+      return standing3(again.current, now2(), why3);
     }
     try {
       saveGithubToken(file2, runner2, fresh);
     } catch {
-      return standing2(again.current, now2(), "the fresh token could not be kept on this machine");
+      return standing3(again.current, now2(), "the fresh token could not be kept on this machine");
     }
     return { token: fresh, failed: null };
   } finally {
@@ -70400,8 +70594,8 @@ async function keepGithubToken(options) {
 // kit/lib/runner/health.ts
 init_define_OMNI_BUNDLE();
 import { availableParallelism, cpus, freemem, loadavg, platform, totalmem } from "node:os";
-import { existsSync as existsSync96, readFileSync as readFileSync124, statfsSync } from "node:fs";
-import { join as join163 } from "node:path";
+import { existsSync as existsSync97, readFileSync as readFileSync125, statfsSync } from "node:fs";
+import { join as join164 } from "node:path";
 function figure2(read3) {
   try {
     const value = read3();
@@ -70478,10 +70672,10 @@ function machineReads(home) {
     cores: availableParallelism,
     totalmem,
     freemem,
-    meminfo: () => linux ? readFileSync124("/proc/meminfo", "utf8") : null,
+    meminfo: () => linux ? readFileSync125("/proc/meminfo", "utf8") : null,
     statfs: () => {
-      const worktrees2 = join163(home, "wt");
-      return statfsSync(existsSync96(worktrees2) ? worktrees2 : home);
+      const worktrees2 = join164(home, "wt");
+      return statfsSync(existsSync97(worktrees2) ? worktrees2 : home);
     }
   };
 }
@@ -70537,8 +70731,8 @@ import { StringDecoder } from "node:string_decoder";
 // kit/lib/runner/acceptance.ts
 init_define_OMNI_BUNDLE();
 import { execFile as execFile2, spawn as spawn3 } from "node:child_process";
-import { appendFileSync as appendFileSync2, existsSync as existsSync97, readFileSync as readFileSync125 } from "node:fs";
-import { join as join164 } from "node:path";
+import { appendFileSync as appendFileSync2, existsSync as existsSync98, readFileSync as readFileSync126 } from "node:fs";
+import { join as join165 } from "node:path";
 
 // kit/lib/runner/acceptance-line.ts
 init_define_OMNI_BUNDLE();
@@ -70667,19 +70861,19 @@ async function runAcceptance(line3, io) {
     const { prd: prd2, sha } = target4;
     await must(step4("git", ["fetch", "origin", sha]), "git fetch");
     await must(step4("git", ["checkout", "--detach", sha]), "git checkout");
-    if (existsSync97(join164(io.cwd, "pnpm-lock.yaml"))) await must(step4("pnpm", ["install", "--frozen-lockfile"]), "pnpm install");
+    if (existsSync98(join165(io.cwd, "pnpm-lock.yaml"))) await must(step4("pnpm", ["install", "--frozen-lockfile"]), "pnpm install");
     const config3 = loadConfig(io.cwd);
     secrets = secretsOf(io.env, config3.e2e.bypassEnv);
     const url2 = await targetOf5(io, (file2, args) => step4(file2, args, io.cwd, true), { url: config3.e2e.url, slug: config3.repo.slug, sha, environment: config3.e2e.deployment });
     write2(`acceptance: PRD ${String(prd2)}'s e2e scenarios run on ${url2}, commit ${sha.slice(0, 7)}
 `);
-    const dir = join164(io.cwd, config3.e2e.dir);
+    const dir = join165(io.cwd, config3.e2e.dir);
     if ((await step4("pnpm", ["exec", "e2e-web", "install", "chromium"], dir)).code !== 0) write2("acceptance: the browser could not be installed here; the run goes on with the one already there\n");
     const env = { ...io.env, APP_URL: url2, E2E_TELEMETRY_DISABLED: "1" };
     const ran = await step4("pnpm", ["exec", "e2e", "run", "--tag", `prd-${String(prd2)}`, "--pass-with-no-tests"], dir, false, env);
-    const report8 = join164(dir, ".e2e", "report.json");
-    if (!existsSync97(report8)) throw new StepFailed(`the e2e run wrote no report (it exited ${String(ran.code)})`);
-    const results = e2eResultsOf(readFileSync125(report8, "utf8"), { prd: prd2, dir: config3.e2e.dir });
+    const report8 = join165(dir, ".e2e", "report.json");
+    if (!existsSync98(report8)) throw new StepFailed(`the e2e run wrote no report (it exited ${String(ran.code)})`);
+    const results = e2eResultsOf(readFileSync126(report8, "utf8"), { prd: prd2, dir: config3.e2e.dir });
     write2(`${acceptanceResultLine({ format: ACCEPTANCE_REPORT_FORMAT, commit: sha, results })}
 `);
     return 0;
@@ -70695,186 +70889,6 @@ init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync127, writeFileSync as writeFileSync65 } from "node:fs";
 import { homedir as homedir9 } from "node:os";
 import { join as join166, resolve as resolve21 } from "node:path";
-
-// kit/lib/runner/plugin.ts
-init_define_OMNI_BUNDLE();
-import { existsSync as existsSync98, mkdirSync as mkdirSync45, readFileSync as readFileSync126, renameSync as renameSync7, rmSync as rmSync22, writeFileSync as writeFileSync64 } from "node:fs";
-import { dirname as dirname33, isAbsolute as isAbsolute14, join as join165, relative as relative8, resolve as resolve20 } from "node:path";
-
-// kit/lib/update/plugin.ts
-init_define_OMNI_BUNDLE();
-var QUIET15 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 12e4 };
-var SAID_MAX = 200;
-function lastLine5(text23) {
-  if (typeof text23 !== "string") return null;
-  const line3 = text23.split(/\r?\n/).map((each) => each.trim()).findLast((each) => each !== "");
-  return line3 === void 0 ? null : line3.slice(0, SAID_MAX);
-}
-function saidByFailure(error62) {
-  return lastLine5(propertyOf(error62, "stderr")) ?? lastLine5(propertyOf(error62, "stdout")) ?? lastLine5(messageOf(error62)) ?? "no output";
-}
-function runPluginUpdate(exec) {
-  try {
-    exec("claude", ["plugin", "marketplace", "update", MARKETPLACE], QUIET15);
-    const printed4 = exec("claude", ["plugin", "update", `${PLUGIN}@${MARKETPLACE}`], QUIET15);
-    return { updated: true, said: lastLine5(printed4) ?? "no output" };
-  } catch (error62) {
-    return { updated: false, said: saidByFailure(error62) };
-  }
-}
-function updatePlugin({ version: version3 = null, exec, println: println2 }) {
-  if (!runPluginUpdate(exec).updated) {
-    println2("  plugin   not updated from here; in Claude Code, type:");
-    println2(`     /plugin marketplace update ${MARKETPLACE}`);
-    println2(`     /plugin update ${PLUGIN}@${MARKETPLACE}`);
-    return false;
-  }
-  println2(`  plugin   updated${version3 ? ` to v${version3}` : ""}, run /reload-plugins`);
-  return true;
-}
-
-// kit/lib/runner/plugin.ts
-var OMNI_PLUGIN_ID = `${PLUGIN}@${MARKETPLACE}`;
-var LIST_BUDGET_MS = 1e4;
-var LIST = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: LIST_BUDGET_MS };
-var ListSchema = external_exports.array(external_exports.looseObject({ id: external_exports.unknown(), version: external_exports.unknown().optional(), scope: external_exports.unknown().optional() }).nullable().catch(null));
-function pinnedOmni({ root, running, bundle }) {
-  if (!existsSync98(join165(root, BIN_FILE))) return null;
-  return installedVersion({ root, running, bundle }) ?? running.version;
-}
-function whyNotRun(error62) {
-  const code = propertyOf(error62, "code");
-  if (code === "ENOENT") return "claude not found";
-  return code === "ETIMEDOUT" ? "timed out" : "claude plugin list failed";
-}
-function versionOfEntries(entries4) {
-  const user = entries4.filter((entry3) => entry3.scope === void 0 || entry3.scope === "user");
-  const versions = (user.length > 0 ? user : entries4).flatMap((entry3) => {
-    const version3 = parseVersion(entry3.version);
-    return version3 === null ? [] : [version3];
-  });
-  const ordered3 = versions.toSorted(compareVersions);
-  return (user.length > 0 ? ordered3.at(0) : ordered3.at(-1)) ?? null;
-}
-function readPlugin(exec) {
-  let text23;
-  try {
-    text23 = exec("claude", ["plugin", "list", "--json"], LIST);
-  } catch (error62) {
-    return { kind: "unread", why: whyNotRun(error62) };
-  }
-  let list8;
-  try {
-    list8 = ListSchema.parse(JSON.parse(text23));
-  } catch {
-    return { kind: "unread", why: "claude plugin list was unreadable" };
-  }
-  const entries4 = list8.filter((entry3) => entry3?.id === OMNI_PLUGIN_ID);
-  if (entries4.length === 0) return { kind: "missing" };
-  const version3 = versionOfEntries(entries4.flatMap((entry3) => entry3 === null ? [] : [entry3]));
-  return version3 === null ? { kind: "unread", why: `${OMNI_PLUGIN_ID} has no version in claude plugin list` } : { kind: "version", version: version3 };
-}
-var NO_SKILLS = "no skills";
-var SKILLS_MARKER = ".omni-runner-skills.json";
-function instanceSkillsDir({ agent, dir, home }) {
-  if (agent === "codex") return join165(dir ?? join165(home, ".codex"), "skills");
-  if (agent === "opencode") return join165(dir ?? join165(home, ".config", "opencode"), "skills");
-  return null;
-}
-function inside2(parent, path) {
-  const rel = relative8(resolve20(parent), resolve20(path));
-  return rel === "" || !rel.startsWith("..") && !isAbsolute14(rel);
-}
-function renamedSkills(skills, version3) {
-  const out = /* @__PURE__ */ new Map();
-  for (const [path, text23] of Object.entries(skills)) {
-    const [, name3, rest] = /^([^/]+)\/(.+)$/.exec(path) ?? [];
-    if (name3 === void 0 || rest === void 0) continue;
-    out.set(`omni-${name3}/${rest}`, rest === "SKILL.md" ? skillCopy(name3, text23, version3) : text23);
-  }
-  return out;
-}
-function ownedFolders(dir) {
-  try {
-    const kept2 = JSON.parse(readFileSync126(join165(dir, SKILLS_MARKER), "utf8"));
-    const folders = propertyOf(kept2, "folders");
-    return Array.isArray(folders) ? folders.filter((folder) => typeof folder === "string" && /^omni-[A-Za-z0-9][A-Za-z0-9._-]*$/.test(folder)) : [];
-  } catch {
-    return [];
-  }
-}
-function writeWhole(file2, text23) {
-  mkdirSync45(dirname33(file2), { recursive: true });
-  const part = `${file2}.${String(process.pid)}.part`;
-  writeFileSync64(part, text23);
-  renameSync7(part, file2);
-}
-function prepareInstanceSkills({ instance, worktree, running, bundle, skills }) {
-  const dir = instanceSkillsDir(instance);
-  if (dir === null || inside2(worktree, dir)) return { unusable: NO_SKILLS };
-  const pinned = pinnedOmni({ root: worktree, running, bundle });
-  const version3 = running.version;
-  if (pinned !== null && (version3 === null || compareVersions(version3, pinned) < 0)) return { unusable: `${NO_SKILLS}: the runner's omni is older than the repository's v${pinned}` };
-  const label2 = version3 ?? "(unversioned)";
-  try {
-    const files = renamedSkills(skills, label2);
-    const folders = new Set([...files.keys()].map((path) => path.slice(0, path.indexOf("/"))));
-    for (const old of ownedFolders(dir)) if (!folders.has(old)) rmSync22(join165(dir, old), { recursive: true, force: true });
-    for (const [path, text23] of files) {
-      const file2 = join165(dir, path);
-      if (!existsSync98(file2) || readFileSync126(file2, "utf8") !== text23) writeWhole(file2, text23);
-    }
-    writeWhole(join165(dir, SKILLS_MARKER), `${JSON.stringify({ version: label2, folders: [...folders].sort() }, null, 2)}
-`);
-  } catch {
-    return { unusable: NO_SKILLS };
-  }
-  return { ready: label2 };
-}
-function standing3(read3, pinned) {
-  if (read3.kind === "unread") return { note: `omni plugin version not read: ${read3.why}` };
-  if (read3.kind === "missing") return { failed: `the omni plugin is not installed: claude plugin install ${OMNI_PLUGIN_ID}` };
-  return compareVersions(read3.version, pinned) >= 0 ? { note: null } : { older: read3.version };
-}
-function pluginKeeper({ exec, running, bundle, print: print4 }) {
-  let turn = Promise.resolve();
-  const inTurn = (work) => {
-    const run2 = turn.then(work);
-    turn = run2.catch(() => void 0);
-    return run2;
-  };
-  const update2 = (before2) => {
-    const done = runPluginUpdate(exec);
-    const after2 = readPlugin(exec);
-    if (!done.updated) print4(`omni plugin update failed: ${done.said}`);
-    else if (before2.kind === "version" && after2.kind === "version" && before2.version !== after2.version) print4(`omni plugin v${before2.version} \u2192 v${after2.version}`);
-    return { after: after2, said: done.said };
-  };
-  const updateFor = (pinned, repo) => {
-    const again = readPlugin(exec);
-    const before2 = standing3(again, pinned);
-    if (!("older" in before2)) return before2;
-    const { after: after2, said: said2 } = update2(again);
-    const now2 = standing3(after2, pinned);
-    return "older" in now2 ? { failed: `omni plugin v${now2.older} is older than ${repo}'s omni v${pinned}: claude plugin update failed: ${said2}` } : now2;
-  };
-  return {
-    forJob(worktree, repo) {
-      const pinned = pinnedOmni({ root: worktree, running, bundle });
-      if (pinned === null) return Promise.resolve({ note: null });
-      const first = standing3(readPlugin(exec), pinned);
-      if (!("older" in first)) return Promise.resolve(first);
-      return inTurn(() => updateFor(pinned, repo));
-    },
-    sweep() {
-      return inTurn(() => {
-        update2(readPlugin(exec));
-      });
-    }
-  };
-}
-
-// kit/lib/runner/turnover.ts
 var MAX_ACCOUNT_CHANGES = 3;
 var GUESSED_RESET_MS = 60 * 60 * 1e3;
 var NOTE_STEP_LINES = 40;
