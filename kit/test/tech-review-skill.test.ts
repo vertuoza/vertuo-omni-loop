@@ -99,6 +99,12 @@ describe('the tech-review skill', () => {
     for (const verb of [/omni\s+approval\s+(?!tech request|<n>|restore|flag)/, /dossier_approve/, /\bgh\s+pr\s+(?:merge|ready|review)\b/, /--add-label/]) expect(TEXT).not.toMatch(verb);
   });
 
+  it('AC-10: names the Structure section of the Technical tab among what it reads and may change', () => {
+    expect(FLAT).toContain('the before/after page\'s **Technical** tab, its **Structure** section first');
+    expect(FLAT).toContain('| the before/after page\'s **Technical** tab, its **Structure** section included |');
+    expect(FLAT).toContain('A change to a Structure sketch names the unit whose sketch changed.');
+  });
+
   it('names only commands the CLI has', () => {
     for (const command of ['config', 'session', 'prd', 'kb', 'plan', 'check', 'dossier', 'board', 'approval']) expect(COMMAND_TABLE, command).toHaveProperty(command);
   });
