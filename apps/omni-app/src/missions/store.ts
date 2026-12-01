@@ -464,7 +464,7 @@ export const OVERTURN = 'prd_id, at';
 export const FLEET_EVENT = 'kind, prd_id, sentence, link, actor';
 export const VOID = 'approval_id';
 export const PLAN = 'content';
-export const JOB = 'id, mission_key, resumes, status, outcome, reason, pr_url, limited_until, parts';
+export const JOB = 'id, mission_key, resumes, status, outcome, reason, pr_url, limited_until, parts, ended_at';
 export const JOB_LOG = 'id, log_tail';
 export const CARE = 'id';
 export const EVENT = 'kind, prd_id, job_id';
@@ -539,6 +539,8 @@ export const JobRowSchema = z.object({
   limited_until: z.string().nullable().default(null),
   /** The job's parts, read only for whether the runner guessed the reset (PRD 2949). */
   parts: z.array(z.looseObject({ guessed: z.boolean().optional() })).nullable().default(null),
+  /** When it ended (bug #3463): a product PRD's person answers count after its red build's end. */
+  ended_at: z.string().nullable().default(null),
 });
 export const JobLogRowSchema = z.object({ id: text, log_tail: z.string() });
 /** An item committee's job (PRD 2896 s10): a job row with its line, which names the PRD and the item. */
@@ -566,8 +568,8 @@ const CHAIN_MAX = 9;
 export const ProductRowSchema = z.object({ plan_repository: z.string().nullable() });
 /** PRD omni-loop-21 s9b: a product's or a dossier's id; an item of a product PRD, with its settlements (none: open). */
 const IdRowSchema = z.object({ id: text });
-const PRODUCT_ITEM = 'item, rank, outbox_settlements(verdict)';
-const ProductItemRowSchema = z.object({ item: text, rank: text, outbox_settlements: z.array(z.looseObject({})) });
+const PRODUCT_ITEM = 'item, rank, outbox_settlements(verdict, settled_at)';
+const ProductItemRowSchema = z.object({ item: text, rank: text, outbox_settlements: z.array(z.looseObject({ verdict: z.enum(['agreed', 'drifted', 'adopted']).optional(), settled_at: z.string().optional() })) });
 export const RepairRowSchema = z.object({
   id: text,
   /** None only for a stuck repair whose cause is the mission's own (PRD 3065); a product PRD's id (PRD omni-loop-21 s3b). */
@@ -715,6 +717,7 @@ const attemptOf = (row: JobRow): Attempt => ({
   reason: row.reason,
   prUrl: row.pr_url,
   ...(row.limited_until === null ? {} : { limitedUntil: row.limited_until, guessed: row.parts?.at(-1)?.guessed === true }),
+  ...(row.ended_at === null ? {} : { endedAt: row.ended_at }),
 });
 
 /** When a job was queued (bug #3369), absent when the row does not say. */
@@ -1017,12 +1020,18 @@ export function missionStore(connection: Connection): MissionStore {
     return version?.sha256 ?? null;
   }
 
-  /** A product PRD's open items as the server holds them: each with no settlement (PRD 1548 s7-03), in the order raised. */
-  async function productItems(dossier: string | null): Promise<OpenItems> {
-    if (dossier === null) return { notRead: 'its page is not found on the Omni page' };
+  /**
+   * A product PRD's open items as the server holds them: each with no settlement (PRD 1548 s7-03), in the order raised; and each
+   * item a person settled, `agreed` or `drifted`, with when (bug #3463: an adoption is no person's answer).
+   */
+  async function productItems(dossier: string | null): Promise<Pick<StoredProduct, 'items' | 'settled'>> {
+    if (dossier === null) return { items: { notRead: 'its page is not found on the Omni page' } };
     const rows = rowsOf(ProductItemRowSchema, await db.from('outbox_items').select(PRODUCT_ITEM).eq('dossier_id', dossier).order('raised_at').order('item'));
     const open = rows.filter((row) => row.outbox_settlements.length === 0).map(({ item, rank }) => ({ id: item, rank }));
-    return { ranks: open.map(({ rank }) => rank), open };
+    const settled = rows.flatMap(({ item, outbox_settlements: settlements }) =>
+      settlements.flatMap(({ verdict, settled_at: at }) => ((verdict === 'agreed' || verdict === 'drifted') && at !== undefined ? [{ item, verdict, at }] : [])),
+    );
+    return { items: { ranks: open.map(({ rank }) => rank), open }, settled };
   }
 
   /** The scope's product PRDs in order (./expand.ts): those it names, then each product roadmap's rows in wave order, repository rows left out. */
@@ -1052,7 +1061,7 @@ export function missionStore(connection: Connection): MissionStore {
         // Bug #3345: a list names no order, so the spec's own `blocked-by` adds the PRDs of the scope it waits on.
         const declared = specBlockersOf(await latestOf(page, 'spec'), prd).filter((one) => named.has(one));
         const waits = [...new Set([...blockers, ...declared])];
-        out.push({ prd, approval: approvalOf(page === null ? null : (approved.get(page) ?? null)), blockers: waits, targets: plan === null ? [] : planTargets(plan, owner), items: await productItems(page), plan: await latestPlanSha(page) });
+        out.push({ prd, approval: approvalOf(page === null ? null : (approved.get(page) ?? null)), blockers: waits, targets: plan === null ? [] : planTargets(plan, owner), ...(await productItems(page)), plan: await latestPlanSha(page) });
       }
       return out;
     },
