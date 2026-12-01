@@ -39,3 +39,4 @@
 .constituents-event p { margin: 0; overflow-wrap: anywhere; }
 .constituents-event del { color: var(--ask-red); }
 .constituents-event ins { color: var(--ask-green); text-decoration: none; }
+.constituents-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -60,9 +60,11 @@ export interface RepositoriesHandlers {
   toggleSkills(fullName: string, open: boolean): void;
   /** A skill's Allow on runner switch (PRD 2313 s3). */
   setSkill(fullName: string, skill: string, allowed: boolean): void;
+  /** The save bar's Retry: the save that was refused, sent again. */
+  retry?(): void;
 }
 
-const IDLE: RepositoriesHandlers = { pick() {}, close() {}, add() {}, setTracked() {}, setPublicIdeas() {}, setPhase0() {}, setFixWhenAnswered() {}, remove() {}, toggleSkills() {}, setSkill() {} };
+const IDLE: RepositoriesHandlers = { pick() {}, close() {}, add() {}, setTracked() {}, setPublicIdeas() {}, setPhase0() {}, setFixWhenAnswered() {}, remove() {}, toggleSkills() {}, setSkill() {}, retry() {} };
 
 export interface RepositoriesViewProps {
   state: RepositoriesState;
@@ -70,6 +72,8 @@ export interface RepositoriesViewProps {
   access: Access;
   /** The time the collection lines are read at (the server's, so both renders agree). */
   now: number;
+  /** The last save went through: the save bar says Saved. A save in flight says Saving, a refused one Not saved. */
+  saved?: boolean;
   on?: RepositoriesHandlers;
 }
 
@@ -204,7 +208,13 @@ function Removed({ rows, owner, now, busy, on }: { rows: RepositoryRow[]; owner:
   );
 }
 
-export function RepositoriesView({ state, owner, access, now, on = IDLE }: RepositoriesViewProps) {
+/** The page's save bar: a save running, a refused one with its retry, one just through; none otherwise. */
+function SaveBar({ state, saved, on }: { state: RepositoriesState; saved: boolean; on: RepositoriesHandlers }) {
+  const bar = state.busy ? 'saving' : state.refusal !== null ? 'failed' : saved ? 'saved' : null;
+  return bar === null ? null : <SettingsSaveBar state={bar} onRetry={() => { on.retry?.(); }} />;
+}
+
+export function RepositoriesView({ state, owner, access, now, saved = false, on = IDLE }: RepositoriesViewProps) {
   const rows = listedOf(state.repositories);
   const removed = removedOf(state.repositories);
   const canAdd = owner && access.kind === 'installed';
@@ -212,7 +222,7 @@ export function RepositoriesView({ state, owner, access, now, on = IDLE }: Repos
     <div className="ask-col repositories">
       <SettingsHeader title="Repositories" description={owner ? 'Removing one keeps its history.' : ONLY_OWNER} />
       {state.refusal && <p className="repositories-refusal" role="alert">{state.refusal}</p>}
-      {state.busy && <SettingsSaveBar state="saving" />}
+      <SaveBar state={state} saved={saved} on={on} />
 
       <SettingsSection title="Tracked" description="The repositories of the workspace, and what each one does.">
         {rows.length === 0

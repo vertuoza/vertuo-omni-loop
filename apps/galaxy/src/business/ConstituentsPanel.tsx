@@ -1,6 +1,6 @@
 'use client';
 import type { SubmitEvent } from 'react';
-import { Button, Input, SettingsRow, SettingsSaveBar, SettingsSection } from '@omni/ui';
+import { Button, Field as SettingsField, Input, SettingsRow, SettingsSaveBar, SettingsSection } from '@omni/ui';
 import { NEVER_MAX, STATEMENT_MAX, type Constituent, type ConstituentEvent } from '../constituents/model';
 import { PersonChip } from '../people/PersonChip';
 import type { Person } from '../people/types';
@@ -74,16 +74,15 @@ function Field({ kind, state, on }: { kind: 'statement' | 'never'; state: Consti
     e.preventDefault();
     on.save();
   };
-  const id = `constituent-field-${kind}`;
   return (
     <form className="constituents-field" onSubmit={submit}>
-      <Input
-        label={kind === 'statement' ? STATEMENT_FIELD : NEVER_FIELD}
-        value={state.text}
-        onChange={(e) => { on.text(e.target.value.slice(0, kind === 'statement' ? STATEMENT_MAX : NEVER_MAX)); }}
-        disabled={state.busy}
-      />
-      {hint && <p id={`${id}-hint`} className="constituents-hint" role="status">{hint}</p>}
+      <SettingsField label={kind === 'statement' ? STATEMENT_FIELD : NEVER_FIELD} {...(hint ? { hint } : {})}>
+        <Input
+          value={state.text}
+          onChange={(e) => { on.text(e.target.value.slice(0, kind === 'statement' ? STATEMENT_MAX : NEVER_MAX)); }}
+          disabled={state.busy}
+        />
+      </SettingsField>
       <div className="constituents-actions">
         <Button type="submit" variant="primary" disabled={state.busy || state.text.trim() === ''}>{SAVE}</Button>
         <Button variant="quiet" onClick={on.cancel} disabled={state.busy}>{CANCEL}</Button>
@@ -125,7 +124,7 @@ function NeverList({ lines, state, owner, adding, on }: { lines: readonly Consti
                 <span className="constituents-text">{line.text}</span>
                 {owner && (
                   <Button variant="quiet" title={`${REMOVE} ${line.displayId}: ${line.text}`} onClick={() => { on.remove(line); }} disabled={state.busy}>
-                    {REMOVE}
+                    {REMOVE}<span className="constituents-sr"> {line.displayId}: {line.text}</span>
                   </Button>
                 )}
               </li>

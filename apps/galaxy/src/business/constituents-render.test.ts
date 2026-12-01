@@ -104,7 +104,7 @@ describe('an owner writing a product\'s constituents', () => {
 
   it('shows Edit, + Never line and a Remove per line', async () => {
     const { state } = await filled();
-    expect(buttons(render(state)).map((b) => b.text)).toEqual([EDIT_STATEMENT, REMOVE, ADD_NEVER_LINE]);
+    expect(buttons(render(state)).map((b) => b.text)).toEqual([EDIT_STATEMENT, expect.stringMatching(new RegExp(`^${REMOVE} never#1`)), ADD_NEVER_LINE]);
   });
 
   it('AC-3: a non-owner sees each setting read only, with the reason, and no control', async () => {
