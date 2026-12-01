@@ -16,4 +16,11 @@ describe('the settings frame (omni-loop-29 s1)', () => {
     expect(html).toContain('class="settings-nav-list"');
     expect(html).toContain('<p>the page</p>');
   });
+
+  it('AC-3: renders the trail of the page (its group and its name) before the page content', () => {
+    const html = renderToStaticMarkup(createElement(SettingsFrame, null, createElement('p', null, 'the page')));
+    expect(html).toContain('class="settings-trail"');
+    expect(html).toContain('<span aria-current="page">Jev</span>');
+    expect(html.indexOf('class="settings-trail"')).toBeLessThan(html.indexOf('<p>the page</p>'));
+  });
 });
