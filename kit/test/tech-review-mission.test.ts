@@ -66,6 +66,23 @@ describe("/omni:tech-review <key>-<n> --mission <m>, the mission's Architect (PR
     expect(FLAT).toContain('a line of `settled`');
   });
 
+  // Bug #3433: mission #3319's Architect left PRD omni-loop-33 to a person on "PRD 30's settings parts are not in the repo yet; once
+  // they land, name the exact rule…", while the spec's `blocked-by: [29, 30, 31, 32]` already holds its build until PRD 30 joins.
+  it('settles a point that only waits on a PRD the spec is blocked by, never leaves it open (bug #3433)', () => {
+    const point = /\*\*A point that waits on another PRD\.\*\*([^\n]*(?:\n {2}[^\n]*)*)/.exec(MISSION)?.[1] ?? '';
+    expect(point, 'the Architect has a rule for a point that waits on another PRD').not.toBe('');
+    const rule = flat(point);
+    expect(rule).toContain("the spec's `blocked-by`");
+    expect(rule).toContain('until each PRD its `blocked-by` names joined');
+    expect(rule).toContain('never a line of `open`');
+    expect(rule).toContain('a line of `settled`');
+    expect(rule).toContain('most reversible');
+    // A PRD the spec does not name yet is the PM's to add, an open point addressed to the PM, never a person's.
+    expect(rule).toContain('add it to its spec');
+    // The list of what only a person settles keeps that exception in view.
+    expect(FLAT).toMatch(/coding choice the code and the forms do not settle, but one that only waits on another PRD/);
+  });
+
   it('reads the spec, the plan, the Technical tab, the four forms, the laws and the code before it decides', () => {
     expect(
       inOrder(FLAT, [
