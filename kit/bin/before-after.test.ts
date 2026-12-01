@@ -40,6 +40,7 @@ describe('omni before-after new', () => {
     expect(html.match(/data-section="pixel-perfect"/g)).toHaveLength(1);
     expect(html.slice(html.indexOf('<section data-tab="pixel-perfect">'))).toContain('data-section="pixel-perfect"');
     expect(html).toContain(FILL);
+    expect(html).toContain('data-section="structure"');
   });
 
   it('writes a page omni check inbox accepts once the FILL markers are replaced with a state', async () => {
@@ -47,8 +48,8 @@ describe('omni before-after new', () => {
       [`${DIR}/spec.md`]: '---\nprd: 2239\ntitle: Two tabs\nblocked-by: none\nspec: file\n---\n\n# Two tabs\n',
     });
     await omni(root, ['before-after', 'new', '2239', '--services', 'kit']);
-    // flow, deploy and pixel perfect; for the one service: functional, db, api, behaviour and its role badge
-    expect(readFileSync(join(root, PAGE), 'utf8').split(FILL)).toHaveLength(8 + 1);
+    // flow, deploy and pixel perfect; for the one service: functional, structure, db, api, behaviour and its role badge
+    expect(readFileSync(join(root, PAGE), 'utf8').split(FILL)).toHaveLength(9 + 1);
     writeFileSync(join(root, PAGE), readFileSync(join(root, PAGE), 'utf8').replaceAll(FILL, 'N/A — nothing changes'));
     const filled = await omni(root, ['check', 'inbox']);
     expect(filled.err + filled.out).not.toContain('before-after.html');
