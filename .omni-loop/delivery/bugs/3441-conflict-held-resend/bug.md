@@ -22,8 +22,8 @@ The four cases in `job.product-conflict.test.ts` (bug #3441) and the store's `ca
 
 ## Mutation
 
-See the pull request's Mutation line.
+mutation: no changed core file against origin/main (d326ae4b): nothing to mutate
 
 ## Still open
 
-- A product build held only on in-scope PRDs already on the branch (not sent early) is read as a halfway end, so it spends one of `mandate.resumes` and waits on a person at resumes 0, while one held on an out-of-scope landed PRD goes once for free (`supervisor.ts` › `heldBuild`/`heldOutside`).
+- A product build held only on in-scope PRDs already on the branch (not sent early) is read as a halfway end, so it spends one of mandate.resumes and waits on a person at resumes 0, while one held on an out-of-scope landed PRD goes once for free (supervisor.ts heldBuild/heldOutside).
