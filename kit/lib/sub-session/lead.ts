@@ -106,17 +106,23 @@ export function targetKit(checkout: string, where: Pick<WaveWhere, 'leadKit' | '
   return where.hasKit(own) ? own : resolve(where.leadKit);
 }
 
-/** The lead's clone of `repo` (`owner/name`) for `prd`: `<worktrees>/targets/<name>@<prd>` of the plan repository at `root`. */
-export function targetCheckout(where: { root: string; worktrees: string }, repo: string, prd: PrdNumber | ProductPrdId): string {
-  return resolve(where.root, where.worktrees, 'targets', `${repo.slice(repo.indexOf('/') + 1)}@${String(prd)}`);
+/**
+ * The lead's clone of `repo` (`owner/name`) for `prd`, where `/omni:ultra-yolo` put it: `<worktrees>/targets/<name>@<prd>`
+ * of the plan repository at `root`, or, on a runner (`job` set, `OMNI_JOB`), `<worktrees>/targets/job-<job>/<name>`, the
+ * job's own folder (bug #3465).
+ */
+export function targetCheckout(where: { root: string; worktrees: string; job: string | null }, repo: string, prd: PrdNumber | ProductPrdId): string {
+  const name = repo.slice(repo.indexOf('/') + 1);
+  const targets = resolve(where.root, where.worktrees, 'targets');
+  return where.job === null ? join(targets, `${name}@${String(prd)}`) : join(targets, `job-${where.job}`, name);
 }
 
-/** Where the lead finds each target: the plan repository's root and worktrees folder, its own kit, and whether a checkout has a kit. */
-export type WaveWhere = { root: string; worktrees: string; leadKit: string; hasKit: (file: string) => boolean };
+/** Where the lead finds each target: the plan repository's root and worktrees folder, the runner job it runs in (null off a runner), its own kit, and whether a checkout has a kit. */
+export type WaveWhere = { root: string; worktrees: string; job: string | null; leadKit: string; hasKit: (file: string) => boolean };
 
 /**
  * The repositories of wave `wave` of a plan, in the plan's order, each with its slices of that wave:
- * its checkout is `<worktrees>/targets/<name>@<prd>` of the plan repository, the clone
+ * its checkout is {@link targetCheckout}'s, the clone
  * `/omni:ultra-yolo` set up on the target's feature branch, and the sub-session starts there. It runs
  * the target's own kit when the checkout has one, else the lead's by its absolute path. A row naming
  * no repository names no target, and is left out.

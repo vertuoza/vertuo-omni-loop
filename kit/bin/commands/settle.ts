@@ -93,6 +93,8 @@ export const settle = {
     if (!result.ok) {
       println(stderr, 'omni settle — nothing was written:');
       for (const error of result.errors) println(stderr, `  - ${error}`);
+      // This door alone takes --verdict: the store's line names only what every door reads (bug #3465).
+      if (result.errors.some((error) => error.includes('the verdict is undetermined'))) println(stderr, '  Or pass --verdict agreed|drifted.');
       return 1;
     }
     const where = product === null ? `appended to ${result.settledFile}. Commit the append and the deletion together.` : `recorded on ${result.settledFile}.`;
