@@ -411,3 +411,46 @@ describe('stop rule 3 names the pull request that fixed the bug, only when prove
     ])).toEqual([]);
   });
 });
+
+// #3449: on a runner's bug fix the reproduction was committed and pushed before the preflight saw it,
+// which refused its module mock afterwards; and a two-minute lint ran again only to read another part
+// of the same output. The preflight and the formatter run on the reproduction before its commit and
+// after any amend, and the preflight's whole output goes once to a file in the run folder, read there.
+describe('the preflight sees the reproduction before its commit, and its output is read from a file (#3449)', () => {
+  it('step 7 runs the formatter and commands.preflight on the reproduction before its commit, and again after any amend', () => {
+    expect(gaps(skillSection(read('bug-fix'), '7.'), [
+      '**The preflight on the reproduction.**',
+      'the formatter',
+      '`commands.preflight`',
+      'red for the reason of the bug',
+      'clean on its files',
+      'again after any amend of that commit',
+      'Commit the reproduction alone',
+    ])).toEqual([]);
+  });
+
+  it('a preflight failure that is not about the reproduction\'s files never blocks it, and the PR says which it was', () => {
+    expect(gaps(skillSection(read('bug-fix'), '7.'), [
+      '**The preflight on the reproduction.**',
+      'not about the reproduction\'s files',
+      'never blocks the reproduction',
+      'say which it was',
+      '`Preflight on the reproduction:',
+    ])).toEqual([]);
+    expect(skillSection(read('bug-fix'), '12.')).toContain('- Preflight on the reproduction: <');
+  });
+
+  it('the preflight\'s whole output is written once to a file in the run folder and read there, and runs again only after a change', () => {
+    const text = read('bug-fix');
+    expect(gaps(skillSection(text, '7.'), [
+      '**The preflight\'s output.**',
+      'its whole output once to a file in the run folder',
+      '`preflight-<k>.txt`',
+      'reads that file',
+      'never the command again',
+      'runs again only after a change',
+    ])).toEqual([]);
+    expect(gaps(skillSection(text, '8.'), ['`commands.preflight`', '**The preflight\'s output**'])).toEqual([]);
+    expect(gaps(skillSection(text, '9.'), ['`commands.preflightFull`', '**The preflight\'s output**'])).toEqual([]);
+  });
+});
