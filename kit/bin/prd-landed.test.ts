@@ -57,6 +57,23 @@ describe('omni prd <key>-<n> --landed-in (bug #3371)', () => {
     expect(code).toBe(1);
   });
 
+  it('is landed when its target pull request merged into the base branch itself, though the branch was replayed since (bug #3437)', async () => {
+    // omni-loop-28's shape on mission #3319: its target pull request merged into the mission branch, then the mission replayed the
+    // branch onto main (keep-up), so the merge commit GitHub reports is no longer an ancestor of the branch's head.
+    const { root } = makeRepo({ git: true, files: CONFIG });
+    const joined = { ...TARGET, baseRefName: 'mission/19-settings' };
+    const calls: string[] = [];
+    const exec = (file: string, args: readonly string[]) => {
+      calls.push(`${file} ${args.join(' ')}`);
+      if (file === 'git') return args[0] === 'rev-parse' ? `${root}\n` : ancestor(args, []);
+      return JSON.stringify(args.includes('--search') ? [joined] : []);
+    };
+    const out: string[] = [];
+    const code = await main(['prd', 'demo-27', '--landed-in', BASE], { cwd: root, exec, stdout: { write: (s: string) => out.push(s) }, stderr: { write: () => undefined } });
+    expect(out.join('')).toBe(`landed: yes · ${BASE} holds #83 into mission/19-settings\n`);
+    expect(code).toBe(0);
+  });
+
   it('says gh failed, exit 1, when GitHub cannot say', async () => {
     const { code, text } = await landed([], 'down');
     expect(text).toBe('landed: unknown · gh failed: HTTP 502: Bad Gateway\n');
