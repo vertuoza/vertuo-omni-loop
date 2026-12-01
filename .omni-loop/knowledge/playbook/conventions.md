@@ -63,6 +63,8 @@ New server code logs through `kit/lib/log`, never a bare `console` string (ADR-0
   `pnpm schemas:verify` stays red (retro of PRD 2270, #2295).
 - **A slice that adds a migration has `supabase/migrations/` in its territory**, so the plan's table
   shows every slice adding one (retro of PRD 2809, #2839).
+- **A settings page is one entry of the settings map, with a `loading.tsx` and no page-local header**; held by
+  `apps/galaxy/src/omni-settings/settings-structure.test.ts`.
 
 ## Formatting
 <!-- slot: formatting · optional · by: invade -->
