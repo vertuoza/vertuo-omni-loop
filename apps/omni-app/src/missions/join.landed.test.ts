@@ -19,15 +19,15 @@ const PULLS: Record<number, ReturnType<typeof pull>> = {
   118: pull(118, 'main', EARLIER, MISSION_SHA, 'Mission #70'),
 };
 
-/** A GitHub where pull requests 83, 84 and 118 merged and `onBranch` are the commits the mission branch holds; every call kept. */
-function github(onBranch: readonly string[]) {
+/** A GitHub where `pulls` (83, 84 and 118) merged and `onBranch` are the commits the mission branch holds; every call kept. */
+function github(onBranch: readonly string[], pulls = PULLS) {
   const calls: string[] = [];
   const octokit = {
     request(route: string, params: Record<string, unknown>) {
       calls.push(route);
       if (route === 'GET /search/issues') return Promise.resolve({ data: { items: [{ number: 83 }, { number: 84 }] } });
-      if (route === 'GET /repos/{owner}/{repo}/pulls/{pull_number}') return Promise.resolve({ data: PULLS[Number(params.pull_number)] });
-      if (route === 'GET /repos/{owner}/{repo}/pulls') return Promise.resolve({ data: Object.values(PULLS).filter((one) => `demo-org:${one.head.ref}` === params.head) });
+      if (route === 'GET /repos/{owner}/{repo}/pulls/{pull_number}') return Promise.resolve({ data: pulls[Number(params.pull_number)] });
+      if (route === 'GET /repos/{owner}/{repo}/pulls') return Promise.resolve({ data: Object.values(pulls).filter((one) => `demo-org:${one.head.ref}` === params.head) });
       if (route === 'GET /repos/{owner}/{repo}/compare/{basehead}') {
         const [sha = '', branch] = String(params.basehead).split('...');
         if (branch !== BRANCH) return Promise.reject(new Error(`unexpected branch ${String(branch)}`));
@@ -54,6 +54,10 @@ describe('missionJoins.landed (bug #3371)', () => {
     const gh = github(['c'.repeat(40)]);
     expect(await gh.landed()).toBe(false);
     expect(gh.calls).toContain('GET /search/issues');
+  });
+
+  it('is true when the target pull request merged into the branch itself, though the branch was replayed since (bug #3437)', async () => {
+    expect(await github([], { ...PULLS, 83: pull(83, BRANCH, 'feat/demo-27', TARGET_SHA, 'Part of demo-27') }).landed()).toBe(true);
   });
 
   it('is false with no repository to read', async () => {

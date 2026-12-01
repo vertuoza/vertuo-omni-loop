@@ -33,6 +33,18 @@ describe('landedIn (bug #3371)', () => {
     expect(await landedIn(P27, reads([], [MISSION_PR], [MISSION_PR.merge]))).toEqual({ landed: false, why: 'no merged pull request says Part of demo-27' });
   });
 
+  it('is landed when its target pull request merged into the base branch, whatever became of its merge commit (bug #3437)', async () => {
+    expect(await landedIn(P27, { ...reads([TARGET], [], []), branch: MISSION })).toEqual({ landed: true, via: `#83 into ${MISSION}` });
+  });
+
+  it('is landed when the pull request that merged its base onward merged into the base branch (bug #3437)', async () => {
+    expect(await landedIn(P27, { ...reads([TARGET], [MISSION_PR], []), branch: 'main' })).toEqual({ landed: true, via: `#83 into ${MISSION}, then #118 into main` });
+  });
+
+  it('is not landed when its pull requests merged into another branch than the base branch (bug #3437)', async () => {
+    expect(await landedIn(P27, { ...reads([TARGET], [MISSION_PR], []), branch: 'mission/71-other' })).toEqual({ landed: false, why: `#83 into ${MISSION}, not in the base yet` });
+  });
+
   it('reads async reads too', async () => {
     const at = reads([TARGET], [MISSION_PR], [MISSION_PR.merge]);
     const async = { partOf: () => Promise.resolve(at.partOf()), from: (head: string) => Promise.resolve(at.from(head)), within: (sha: string) => Promise.resolve(at.within(sha)) };

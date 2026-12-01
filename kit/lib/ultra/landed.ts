@@ -9,6 +9,10 @@
  * landed in `ref` when, for one of its merged target pull requests, its merge commit is in `ref`, or the merge commit of a merged pull
  * request whose head is that target pull request's base is.
  *
+ * When the base is a branch (`reads.branch`), a pull request GitHub reports merged into that branch is in it too, whatever its merge
+ * commit became (bug #3437): a mission keeps its branch up with the default branch by replaying its commits, so a target pull request
+ * merged into the mission branch keeps a merge commit the branch no longer holds.
+ *
  * The page state alone never answers it: a product PRD's state is read from its approval, and reads `inbox` whether or not its work
  * merged. No path, folder or file of the PRD is ever guessed: only its merged pull requests are read.
  *
@@ -27,6 +31,8 @@ export type LandedReads = {
   from: (head: string) => readonly MergedPull[] | Promise<readonly MergedPull[]>;
   /** Whether commit `sha` is in the base read against. */
   within: (sha: string) => boolean | Promise<boolean>;
+  /** The branch the base is, when it is one: a pull request merged into it is in the base, its merge commit replayed or not (bug #3437). */
+  branch?: string;
 };
 
 /** Whether the PRD is landed, with the pull requests that carried it into the base (`#83`, `#83 into <branch>, then #118 into main`), or why not. */
@@ -48,9 +54,10 @@ export async function landedIn(prd: ProductPrdId, reads: LandedReads): Promise<L
   const pulls = await reads.partOf(prd);
   if (pulls.length === 0) return { landed: false, why: `no merged pull request says Part of ${prd}` };
   for (const one of pulls) {
+    if (one.base === reads.branch) return { landed: true, via: `${pr(one.number)} into ${one.base}` };
     if (await reads.within(one.merge)) return { landed: true, via: pr(one.number) };
     for (const onward of await reads.from(one.base)) {
-      if (await reads.within(onward.merge)) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
+      if (onward.base === reads.branch || (await reads.within(onward.merge))) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
     }
   }
   const where = pulls.map((one) => `${pr(one.number)} into ${one.base}`).join(', ');

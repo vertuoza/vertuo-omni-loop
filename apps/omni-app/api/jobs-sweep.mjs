@@ -23426,9 +23426,10 @@ async function landedIn(prd, reads) {
   const pulls = await reads.partOf(prd);
   if (pulls.length === 0) return { landed: false, why: `no merged pull request says Part of ${prd}` };
   for (const one of pulls) {
+    if (one.base === reads.branch) return { landed: true, via: `${pr(one.number)} into ${one.base}` };
     if (await reads.within(one.merge)) return { landed: true, via: pr(one.number) };
     for (const onward of await reads.from(one.base)) {
-      if (await reads.within(onward.merge)) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
+      if (onward.base === reads.branch || await reads.within(onward.merge)) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
     }
   }
   const where2 = pulls.map((one) => `${pr(one.number)} into ${one.base}`).join(", ");
@@ -23669,6 +23670,7 @@ async function mergeAll(joins, installation, judged4) {
 function landedReads(octokit, { owner, repo, branch }) {
   const pull = async (number) => mergedOf(MergedSchema2.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: number })).data));
   return {
+    branch,
     async partOf(prd) {
       const q = `repo:${owner}/${repo} is:pr is:merged in:body "Part of ${prd}"`;
       const found2 = FoundSchema.parse((await octokit.request("GET /search/issues", { q, per_page: PER_PAGE })).data).items;
