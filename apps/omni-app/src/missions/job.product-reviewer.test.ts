@@ -188,6 +188,35 @@ describe("a product PRD's Reviewer rounds (bug #3404)", () => {
     expect(fake.repairJobs()).toEqual([]);
   });
 
+  // Bug #3430: a real Reviewer job ends on its hand-off, then the runner's stamped `PR: <link>` line, then a failed hook's line.
+  it("round 1's changes, followed by the runner's stamped PR line, send the fix, then round 2", async () => {
+    const { fake, run, reviews, steps } = await readied();
+    reviews.push(verdict(1, false));
+    const ended = (last: string) => `19:05:26 Step 6 is skipped for a product PRD.\n19:05:26 ${last}\n19:05:26 PR: https://github.com/acme/widgets/pull/31\nSessionEnd hook [node "x" heartbeat --end || true] failed: Hook cancelled`;
+    fake.endProductStep(P28, { status: 'done', outcome: null }, ended(`/omni:ultra-yolo-fix ${P28} --for-review`));
+    await run();
+    expect(steps()).toEqual([
+      [stepKey('review:1'), REVIEW],
+      [stepKey('fix:1'), FIX],
+    ]);
+    fake.endProductStep(P28, { status: 'done', outcome: null }, ended(`/omni:review ${P28}`));
+    await run();
+    expect(steps().map(([key]) => key)).toEqual([stepKey('review:1'), stepKey('fix:1'), stepKey('review:2')]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('take it to the mission branch by hand');
+  });
+
+  it('a round 1 sent again on its changes, as the deployed mission did, sends the fix on the next run with no person', async () => {
+    const { fake, run, reviews, steps } = await readied();
+    reviews.push(verdict(1, false));
+    const ended = `19:06:38 Nothing pushed since round 1.\n19:06:38 /omni:ultra-yolo-fix ${P28} --for-review\n19:06:38 PR: https://github.com/acme/widgets/pull/31`;
+    fake.endProductStep(P28, { status: 'done', outcome: null }, ended);
+    await fake.store.products?.send({ mission: record(), prd: P28, run: 1, line: REVIEW, toFleet: true, step: 'review:1', resume: 1 });
+    fake.endProductStep(P28, { status: 'done', outcome: null }, ended);
+    await run();
+    expect(steps().at(-1)).toEqual([stepKey('fix:1'), FIX]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('take it to the mission branch by hand');
+  });
+
   it("a Reviewer's pass already on the head joins with no Reviewer sent", async () => {
     const { merged, steps } = await readied([verdict(1, true)]);
     expect(steps()).toEqual([]);

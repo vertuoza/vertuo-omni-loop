@@ -120,8 +120,11 @@ step below runs as written, with these differences.
   | findings on a target PR, round 1 or round 2 | `/omni:ultra-yolo-fix <prd> --for-review` |
   | on a stop | `review: <why>` |
 
-  On round 2's findings the line before it reads `waits on a person: decide the Reviewer's findings
-  on <slug> #<pr>, …`, and there is no round 3.
+  On round 1's findings the hand-off line is all: no `waits on a person` line, since the mission
+  sends `/omni:ultra-yolo-fix <prd> --for-review` itself, then round 2 (bug #3430). Only on round 2's
+  findings does the line before it read `waits on a person: decide the Reviewer's findings on
+  <slug> #<pr>, …`, and there is no round 3. A run that finds round 1 already posted on the head,
+  with nothing pushed since, posts nothing and ends on round 1's verdict line as above.
 
 ## 1. Find the feature PR and the round
 
