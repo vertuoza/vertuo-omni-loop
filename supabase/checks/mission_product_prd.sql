@@ -6,7 +6,8 @@
 -- committee's job and a repair's take a product PRD's id in their key, each once, read as their step, and a product PRD's repair
 -- is claimed first in line; a key whose PRD is no product id is refused. The service role records an item's decision on a product
 -- PRD through mission_decide_item() once, as on a number; a PRD named both ways, or neither, is refused, and so is anyone signed
--- in. Bug #3439: a step takes the Reviewer's round 3 (`…:review:3`), read as the Reviewer's, and no round 4. What was kept is
+-- in. Bug #3439: a step takes the Reviewer's round 3 (`…:review:3`), read as the Reviewer's, and no round 4. Bug #3445: a step
+-- takes the Reviewer's merge review (`…:review:<r>:merge:<j>`), read as the Reviewer's, numbered from 1. What was kept is
 -- never changed. A member's send-back of a PM product PRD (bug #3302) is an event of its own kind, naming the PRD and the decision
 -- it follows. One transaction, rolled back at the end. Any `FAIL:` stops the run.
 
@@ -112,17 +113,22 @@ begin
     values (ws, '/omni:ultra-yolo omni-loop-15', 'initech/nimbus-plan', 'omni-app', m, format('mission:%s:prd:omni-loop-15:run:1', m));
     raise exception 'FAIL: a product PRD''s step was sent twice';
   exception when unique_violation then null; end;
-  -- Bug #3439: round 3 takes its key, undone at once so the migrations replayed below still apply to every row.
+  -- Bugs #3439 and #3445: round 3 and the merge reviews take their keys, undone at once so the migrations replayed below still apply
+  -- to every row.
   begin
     insert into public.runner_jobs (workspace_id, line, repo, sent_by_app, to_fleet, mission_id, mission_key)
     values (ws, '/omni:review omni-loop-15', 'initech/nimbus-plan', 'omni-app', 'beaver', m, format('mission:%s:prd:omni-loop-15:run:1:review:3', m)),
-           (ws, '/omni:review omni-loop-15', 'initech/nimbus-plan', 'omni-app', 'beaver', m, format('mission:%s:prd:omni-loop-15:run:1:review:3:resume:1', m));
+           (ws, '/omni:review omni-loop-15', 'initech/nimbus-plan', 'omni-app', 'beaver', m, format('mission:%s:prd:omni-loop-15:run:1:review:3:resume:1', m)),
+           (ws, '/omni:review omni-loop-15', 'initech/nimbus-plan', 'omni-app', 'beaver', m, format('mission:%s:prd:omni-loop-15:run:1:review:1:merge:1', m)),
+           (ws, '/omni:review omni-loop-15', 'initech/nimbus-plan', 'omni-app', 'beaver', m, format('mission:%s:prd:omni-loop-15:run:1:review:2:merge:12:resume:1', m));
     raise exception 'undone' using errcode = 'U0001';
   exception when sqlstate 'U0001' then null; end;
   foreach key in array array[
     format('mission:%s:prd:omni-loop-R3:run:1', m), format('mission:%s:prd:Omni-loop-15:run:1', m),
     format('mission:%s:prd:omni-loop:run:1', m), format('mission:%s:prd:omni-loop-0:run:1', m),
-    format('mission:%s:prd:omni-loop-15:repair:1:resume:1', m), format('mission:%s:prd:omni-loop-15:run:1:review:4', m)] loop
+    format('mission:%s:prd:omni-loop-15:repair:1:resume:1', m), format('mission:%s:prd:omni-loop-15:run:1:review:4', m),
+    format('mission:%s:prd:omni-loop-15:run:1:review:1:merge:0', m), format('mission:%s:prd:omni-loop-15:run:1:review:1:merge', m),
+    format('mission:%s:prd:omni-loop-15:run:1:fix:1:merge:1', m)] loop
     begin
       insert into public.runner_jobs (workspace_id, line, repo, sent_by_app, mission_id, mission_key)
       values (ws, '/omni:ultra-yolo omni-loop-15', 'initech/nimbus-plan', 'omni-app', m, key);
@@ -131,6 +137,7 @@ begin
   end loop;
   if public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1:review:1', m)) <> 'reviewer'
      or public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1:review:3:resume:1', m)) <> 'reviewer'
+     or public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1:review:2:merge:3:resume:1', m)) <> 'reviewer'
      or public.mission_job_role(format('mission:%s:prd:omni-loop-15:approve:1', m)) <> 'architect'
      or public.mission_job_role(format('mission:%s:prd:omni-loop-15:run:1', m)) <> 'engineer' then
     raise exception 'FAIL: a product PRD''s job is not read as its step';

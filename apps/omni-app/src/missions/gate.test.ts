@@ -181,9 +181,16 @@ describe('checksOf: one check per name, judged by the run that decided', () => {
 
 describe('latestVerdict: the Reviewer\'s latest round', () => {
   it('is the highest round, the last listed of it, with the commit it is on', () => {
-    expect(latestVerdict([changes(1, OLD), pass(2, HEAD)])).toEqual({ round: 2, verdict: 'pass', commit: HEAD });
-    expect(latestVerdict([pass(2, OLD), changes(1, HEAD)])).toEqual({ round: 2, verdict: 'pass', commit: OLD });
-    expect(latestVerdict([pass(1, OLD), pass(1, HEAD)])).toEqual({ round: 1, verdict: 'pass', commit: HEAD });
+    expect(latestVerdict([changes(1, OLD), pass(2, HEAD)])).toEqual({ round: 2, verdict: 'pass', merge: false, commit: HEAD });
+    expect(latestVerdict([pass(2, OLD), changes(1, HEAD)])).toEqual({ round: 2, verdict: 'pass', merge: false, commit: OLD });
+    expect(latestVerdict([pass(1, OLD), pass(1, HEAD)])).toEqual({ round: 1, verdict: 'pass', merge: false, commit: HEAD });
     expect(latestVerdict([{ body: null, commit: HEAD }])).toBeNull();
+  });
+
+  // Bug #3445: a merge review keeps its pass's round, and is the latest once posted after it.
+  it("is a merge review posted after its round's pass, and never outranks a later round", () => {
+    const merge = (verdict: 'pass' | 'changes', commit: string) => ({ body: `${reviewMarker(1, verdict, true)}\n**Round 1 of 2, merge review: ${verdict}**`, commit });
+    expect(latestVerdict([pass(1, OLD), merge('changes', HEAD)])).toEqual({ round: 1, verdict: 'changes', merge: true, commit: HEAD });
+    expect(latestVerdict([pass(1, OLD), merge('changes', OLD), pass(2, HEAD)])).toEqual({ round: 2, verdict: 'pass', merge: false, commit: HEAD });
   });
 });

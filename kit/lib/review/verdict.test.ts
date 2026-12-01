@@ -85,7 +85,7 @@ describe('parseVerdict — what a verdict may hold', () => {
 describe('round 3, after a round-1 pass (bug #3439)', () => {
   it('takes round 3, reads its marker back, and names it round 3 of 3', () => {
     expect(ok({ round: 3, verdict: 'pass' })).toMatchObject({ round: 3, verdict: 'pass', findings: [] });
-    expect(readReviewMarker('<!-- omni-review: 3 changes -->')).toEqual({ round: 3, verdict: 'changes' });
+    expect(readReviewMarker('<!-- omni-review: 3 changes -->')).toEqual({ round: 3, verdict: 'changes', merge: false });
     expect(renderReview(ok({ round: 3, verdict: 'pass' }), { footer: null }).body).toMatch(/^<!-- omni-review: 3 pass -->\n\*\*Round 3 of 3: pass\*\*\n/);
     expect(renderReview(ok({ round: 2, verdict: 'pass' }), { footer: null }).body).toContain('**Round 2 of 2: pass**');
   });
@@ -94,7 +94,18 @@ describe('round 3, after a round-1 pass (bug #3439)', () => {
 describe('reviewMarker and readReviewMarker', () => {
   it('writes the round and the verdict, and reads them back', () => {
     expect(reviewMarker(1, 'changes')).toBe('<!-- omni-review: 1 changes -->');
-    expect(readReviewMarker(`<!-- omni-review: 2 pass -->\n**Round 2 of 2: pass**`)).toEqual({ round: 2, verdict: 'pass' });
+    expect(readReviewMarker(`<!-- omni-review: 2 pass -->\n**Round 2 of 2: pass**`)).toEqual({ round: 2, verdict: 'pass', merge: false });
+  });
+
+  // Bug #3445: a merge review keeps its pass's round, and its marker ends `merge`.
+  it("writes and reads a merge review's marker, and names it on the review and its threads", () => {
+    expect(reviewMarker(1, 'changes', true)).toBe('<!-- omni-review: 1 changes merge -->');
+    expect(readReviewMarker('<!-- omni-review: 2 pass merge -->')).toEqual({ round: 2, verdict: 'pass', merge: true });
+    expect(readReviewMarker('<!-- omni-review: 2 pass mergex -->')).toBeNull();
+    const { body, comments } = renderReview(ok({ round: 1, verdict: 'changes', merge: true, findings: [finding()] }), { footer: null });
+    expect(body).toMatch(/^<!-- omni-review: 1 changes merge -->\n\*\*Round 1 of 2, merge review: 1 finding\*\*\n/);
+    expect(comments[0]?.body).toMatch(/round 1 of 2, merge review_$/);
+    expect(refused({ round: 1, verdict: 'pass', merge: 'yes' })).toEqual(['merge: whether it is a merge review, true or false']);
   });
 
   it('reads nothing from a body with no marker, or one naming an unknown round or verdict', () => {
