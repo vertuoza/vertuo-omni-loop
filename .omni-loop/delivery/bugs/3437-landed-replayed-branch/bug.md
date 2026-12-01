@@ -22,4 +22,4 @@ The reproduction is the guard, beside unit cases in `kit/lib/ultra/landed.test.t
 
 ## Mutation
 
-pending
+mutation: no changed core file against origin/main (f3c943b3): nothing to mutate
