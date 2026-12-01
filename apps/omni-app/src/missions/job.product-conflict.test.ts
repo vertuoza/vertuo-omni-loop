@@ -264,6 +264,7 @@ describe('a conflict job that ended held on PRDs on the mission branch, at alone
     fake.endCare(BUILD30, { status: 'done' }, held(P29));
     await run();
     expect(cares()).toEqual([BUILD30]);
+    expect(fake.mission().waitingOn).toContain(`was held on PRD ${P29}, and goes again once they joined`);
   });
 
   it('a conflict job that ended without a held line, the conflict still there, waits on a person', async () => {

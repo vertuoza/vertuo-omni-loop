@@ -306,6 +306,8 @@ export function fakeMissionStore({ mission, facts, fleetRunners = true, planRepo
       cares.push({ id, line, queuedAt: since, toFleet: toFleet ? sent.fleet : null, attempt: queued(id), log: null });
       return Promise.resolve(id);
     },
+    cared: (_id, line, since) =>
+      Promise.resolve(cares.filter((one) => one.line === line && one.queuedAt >= since).map(({ id, queuedAt, attempt, log }) => ({ id, queuedAt, attempt: { ...attempt }, log }))),
     committees: () => Promise.resolve(committees.map(({ prd, round, job, attempt, decision, resume }) => ({ prd, round, job, attempt: { ...attempt }, decision, ...resumedOf(resume) }))),
     committeeLog: (job) => Promise.resolve(logOf(job)),
     pmJobs: () => Promise.resolve(pms.map(({ round, job, line, attempt, resume }) => ({ round, job, line, attempt: { ...attempt }, ...resumedOf(resume) }))),
