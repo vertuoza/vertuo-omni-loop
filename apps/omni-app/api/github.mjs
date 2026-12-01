@@ -14494,11 +14494,11 @@ function knowledgePackStore(connection) {
       const answer = await db.from("product_repositories").select("product_id").eq("repository", repository.toLowerCase()).limit(1);
       return rowsOf(HolderSchema, answer).length > 0;
     },
-    put: async ({ repository, sha, committedAt, files }) => {
+    put: async ({ repository, sha, committedAt: committedAt2, files }) => {
       const { data, error } = await db.rpc("knowledge_pack_put", {
         p_repo: repository,
         p_sha: sha,
-        p_committed_at: committedAt,
+        p_committed_at: committedAt2,
         p_files: files.map(({ path, content, sha256: sha2562 }) => ({ path, content, sha256: sha2562 }))
       });
       if (error) throw refused6(error);
@@ -22506,6 +22506,7 @@ function readReviewMarker(body) {
 
 // apps/omni-app/src/missions/gate.ts
 var PASSED = "success";
+var FAILED = "failure";
 var SKIPS_JUDGING = /* @__PURE__ */ new Set(["neutral", "skipped"]);
 var UNDECIDED = /* @__PURE__ */ new Set(["cancelled"]);
 function runVerdict(run) {
@@ -22536,6 +22537,7 @@ function checksOf2(runs, statuses) {
   });
   return [...judged4, ...statuses.map(statusVerdict)].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
+var failedChecks = (runs) => checksOf2(runs, []).flatMap(({ name, state, why }) => state === "fail" && why === FAILED ? [name] : []);
 var noCheckWords = (runs) => runs.length === 0 ? "no check has run on its head" : "no check that decides has run on its head";
 function checkLacks(checks, runs) {
   if (checks.length === 0) return [noCheckWords(runs)];
@@ -22626,6 +22628,9 @@ var ReviewsSchema = z89.array(z89.looseObject({ body: z89.string().nullish(), co
 var REFUSED2 = /* @__PURE__ */ new Set([405, 409, 422]);
 var CONFLICTS = /merge conflict/i;
 var CommitTimeSchema = z89.looseObject({ commit: z89.looseObject({ committer: z89.looseObject({ date: z89.string().nullish() }).nullish() }) });
+async function committedAt(octokit, { owner, repo, ref }) {
+  return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
+}
 var DefaultBranchMergeError = class extends Error {
   constructor(branch) {
     super(`refusing to merge into ${branch}, the default branch: only a person merges there`);
@@ -22680,7 +22685,13 @@ async function joinProduct(joins, {
   const unreviewed = waiting2.some(({ pull }) => reviewLacks(pull.reviews, pull.head).length > 0);
   const stale = waiting2.some(({ pull }) => passedOlder(pull.reviews, pull.head));
   const unposted = waiting2.some(({ pull }) => latestVerdict(pull.reviews)?.commit !== pull.head);
-  const flags = { ...unreviewed ? { unreviewed: true } : {}, ...stale ? { stale: true } : {}, ...unposted ? { unposted: true } : {} };
+  const failed3 = waiting2.map(({ target: target2, pull }) => ({ target: target2, head: pull.head, checks: failedChecks(pull.runs) })).find(({ checks }) => checks.length > 0);
+  const flags = {
+    ...unreviewed ? { unreviewed: true } : {},
+    ...stale ? { stale: true } : {},
+    ...unposted ? { unposted: true } : {},
+    ...failed3 === void 0 ? {} : { failed: failed3 }
+  };
   if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...flags };
   return mergeAll(joins, installation, judged4);
 }
@@ -22780,7 +22791,11 @@ function missionJoins({ octokitFor }) {
       const [owner = "", repo = ""] = slug.split("/");
       const octokit = await octokitFor(installation);
       const ref = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${branch}` })).data).object.sha;
-      return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
+      return committedAt(octokit, { owner, repo, ref });
+    },
+    async committedAt({ installation, repo: slug, ref }) {
+      const [owner = "", repo = ""] = slug.split("/");
+      return committedAt(await octokitFor(installation), { owner, repo, ref });
     },
     async targets({ installation, repos, prd, branch }) {
       const octokit = await octokitFor(installation);
@@ -26973,9 +26988,11 @@ async function joinStep(at4, fact, run, step) {
   }
   const joined2 = await joinOneProduct(at4, fact);
   if ("lacks" in joined2) {
-    const { unreviewed, stale, unposted, conflict } = joined2.waiting ?? {};
+    const { unreviewed, stale, unposted, conflict, failed: failed3 } = joined2.waiting ?? {};
     if (conflict !== void 0) await conflictStep(at4, fact, conflict, joined2.lacks, step);
-    else if (!(unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, { stale: stale === true, unposted: unposted === true }), step))) step.waits.push(joined2.lacks);
+    else if (unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, { stale: stale === true, unposted: unposted === true }), step)) return;
+    else if (failed3 !== void 0) await redStep(at4, fact, failed3, joined2.lacks, step);
+    else step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
@@ -26996,6 +27013,34 @@ async function conflictStep(at4, fact, target2, lacks, step) {
   step.moving = true;
   const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at4.branch}` : "";
   step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
+}
+var RED_TRIES = 3;
+async function redStep(at4, fact, failed3, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+  const pull = `${failed3.target.repo} #${String(failed3.target.pr)}`;
+  const checks = failed3.checks.join(", ");
+  const since = await at4.github.joins?.committedAt?.({ installation: at4.installation, repo: failed3.target.repo, ref: failed3.head }) ?? SINCE_EVER;
+  const sent = await at4.store.cared(at4.mission.id, line3, SINCE_EVER);
+  const why = redWaits(sent, since, { checks, line: line3 });
+  if (why !== null) {
+    step.waits.push(cut3(`PRD ${fact.prd}: ${pull}: ${why}`));
+    return;
+  }
+  const tries = sent.length;
+  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  if (job === null) {
+    step.waits.push(lacks);
+    return;
+  }
+  step.moving = true;
+  const sentence2 = `PRD ${fact.prd}: ${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which follows its CI and reruns or fixes it (try ${String(tries + 1)} of ${String(RED_TRIES)}).`;
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(sentence2) });
+}
+function redWaits(sent, since, { checks, line: line3 }) {
+  const last = sent.at(-1);
+  if (last !== void 0 && endOf(last.attempt) === null) return `${checks} failed; the fleet sent ${line3} to follow its CI: if it still fails once that job ended, fix it by hand`;
+  if (last !== void 0 && last.queuedAt >= since) return `${checks} still fails on its head once the fleet's ${line3} ended: fix it by hand`;
+  return sent.length >= RED_TRIES ? `${checks} still fails after the fleet's ${String(RED_TRIES)} tries: fix it by hand` : null;
 }
 function conflictAgain(sent, prd, joined2) {
   const last = sent.at(-1);
@@ -30107,12 +30152,12 @@ async function qualifyMerge(octokit, { owner, repo, prNumber }) {
   }
   return { skip: null, sha: merge.sha, committedAt: merge.at, paths };
 }
-async function qualifyCommit(octokit, { owner, repo }, { sha, committedAt }) {
+async function qualifyCommit(octokit, { owner, repo }, { sha, committedAt: committedAt2 }) {
   const read2 = await configAt3(octokit, { owner, repo, sha });
   if ("none" in read2) return { skip: read2.none };
-  return { skip: null, sha, committedAt, paths: packPaths(read2.config) };
+  return { skip: null, sha, committedAt: committedAt2, paths: packPaths(read2.config) };
 }
-async function pack(octokit, store, { owner, repo, repository, sha, committedAt, paths }) {
+async function pack(octokit, store, { owner, repo, repository, sha, committedAt: committedAt2, paths }) {
   let bytes;
   try {
     bytes = await packBytesAt(octokit, { owner, repo, sha, paths });
@@ -30121,7 +30166,7 @@ async function pack(octokit, store, { owner, repo, repository, sha, committedAt,
     throw error;
   }
   const { files, left } = packFiles(bytes);
-  const answer = await store.put({ repository, sha, committedAt, files });
+  const answer = await store.put({ repository, sha, committedAt: committedAt2, files });
   return {
     files: files.length,
     left: left.map((file) => `${file.path}: ${file.why}`),

@@ -13,6 +13,7 @@
 //           A base that is the default branch is refused before any request (N-PRODUCT-15). A refusal for the pull request's
 //           conflicts with its base says so (bug #3427): the supervisor sends a product PRD's to the fleet
 //   moved   when a mission branch's head was committed (bug #3427): the fleet resolves a conflict with it once per head
+//   red     when a target pull request's head was committed (bug #3452): the fleet follows a check that failed on it once per head
 //   product a product PRD (PRD omni-loop-21 s7) joins each repository's mission branch: every target pull request read and judged,
 //           its outbox the product PRD's items as the server holds them, then each merged only once every one passes
 //
@@ -30,7 +31,7 @@ import { readBaseConfig } from '../outbox-check/github.ts';
 import { paginate, PER_PAGE } from '../retro/github.ts';
 import { snapshot } from '../snapshot/snapshot.ts';
 import { landedIn, saysPartOf, type LandedReads, type MergedPull } from 'omni-loop/kit/lib/ultra/landed.ts';
-import { judge, latestVerdict, passedOlder, reviewLacks, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
+import { failedChecks, judge, latestVerdict, passedOlder, reviewLacks, type CheckRun, type CommitStatus, type Gate, type OpenItems, type PullRead } from './gate.ts';
 
 /**
  * Where a pull request is: the installation, the repository (`owner/name`), the PRD and its pull request. A stuck repair's fix whose
@@ -67,6 +68,11 @@ export type MissionJoins = {
    * once per head. A GitHub that cannot say leaves it out: once ever.
    */
   movedAt?: (at: { installation: number; repo: string; branch: string }) => Promise<string | null>;
+  /**
+   * When commit `ref` of `repo` was committed (bug #3452), so the fleet takes a target pull request's failed check once per head. A
+   * GitHub that cannot say leaves it out: once ever.
+   */
+  committedAt?: (at: { installation: number; repo: string; ref: string }) => Promise<string | null>;
 };
 
 /** `GET /repos/{owner}/{repo}/pulls`: a product PRD's target pull requests, read by their body's `Part of <id>` line, alone or followed by
@@ -124,6 +130,11 @@ const CONFLICTS = /merge conflict/i;
 
 /** `GET /repos/{owner}/{repo}/commits/{ref}`: its committer's time. */
 const CommitTimeSchema = z.looseObject({ commit: z.looseObject({ committer: z.looseObject({ date: z.string().nullish() }).nullish() }) });
+
+/** When commit `ref` of `owner/repo` was committed: its committer's time, null when GitHub does not say. */
+async function committedAt(octokit: GitHubClient, { owner, repo, ref }: { owner: string; repo: string; ref: string }): Promise<string | null> {
+  return CommitTimeSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/commits/{ref}', { owner, repo, ref })).data).commit.committer?.date ?? null;
+}
 
 /** Thrown when a merge would land on the default branch: the App merges into a mission branch only. */
 export class DefaultBranchMergeError extends Error {
@@ -198,7 +209,12 @@ export type ProductJoin =
       unposted?: true;
       /** Bug #3427: the target pull request whose merge GitHub refused for its conflicts with the mission branch. */
       conflict?: TargetPull;
+      /** Bug #3452: the first target pull request a check of which ended `failure` on its head, its head and those checks' names. */
+      failed?: FailedTarget;
     };
+
+/** A target pull request whose checks ended `failure` on its head (bug #3452): the fleet's to fix. */
+export type FailedTarget = { target: TargetPull; head: string; checks: string[] };
 
 /** A target pull request read and judged: its read, and the gate's answer on it. */
 type Judged = { target: TargetPull; pull: PullRead; gate: Gate };
@@ -245,7 +261,14 @@ export async function joinProduct(
   const stale = waiting.some(({ pull }) => passedOlder(pull.reviews, pull.head));
   // Bug #3445: whether a target's head carries no review of the Reviewer, so a review job that ended without posting one read no verdict.
   const unposted = waiting.some(({ pull }) => latestVerdict(pull.reviews)?.commit !== pull.head);
-  const flags = { ...(unreviewed ? { unreviewed: true as const } : {}), ...(stale ? { stale: true as const } : {}), ...(unposted ? { unposted: true as const } : {}) };
+  // Bug #3452: the first target whose head a check failed on, which sends the fleet to follow its CI.
+  const failed = waiting.map(({ target, pull }) => ({ target, head: pull.head, checks: failedChecks(pull.runs) })).find(({ checks }) => checks.length > 0);
+  const flags = {
+    ...(unreviewed ? { unreviewed: true as const } : {}),
+    ...(stale ? { stale: true as const } : {}),
+    ...(unposted ? { unposted: true as const } : {}),
+    ...(failed === undefined ? {} : { failed }),
+  };
   if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...flags };
   return mergeAll(joins, installation, judged);
 }
@@ -355,7 +378,12 @@ export function missionJoins({ octokitFor }: { octokitFor: (installation: number
       const [owner = '', repo = ''] = slug.split('/');
       const octokit = await octokitFor(installation);
       const ref = RefSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/git/ref/{ref}', { owner, repo, ref: `heads/${branch}` })).data).object.sha;
-      return CommitTimeSchema.parse((await octokit.request('GET /repos/{owner}/{repo}/commits/{ref}', { owner, repo, ref })).data).commit.committer?.date ?? null;
+      return committedAt(octokit, { owner, repo, ref });
+    },
+
+    async committedAt({ installation, repo: slug, ref }) {
+      const [owner = '', repo = ''] = slug.split('/');
+      return committedAt(await octokitFor(installation), { owner, repo, ref });
     },
 
     async targets({ installation, repos, prd, branch }) {

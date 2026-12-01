@@ -21,7 +21,9 @@
 //   the joins      then, while the mission runs or waits, each PRD that ended Ready and is not on the branch yet meets the merge
 //                  gate (./gate.ts, read through ./join.ts): passed, the App squash-merges its feature pull request into the
 //                  branch and records `prd-joined`, once (a replay reads it on the branch from that event, and a pull request
-//                  already merged into the branch joins without a second merge); not passed, the PRD waits on what it lacks
+//                  already merged into the branch joins without a second merge); not passed, the PRD waits on what it lacks. A
+//                  product PRD's target pull request whose check ended `failure` goes to the fleet first (bug #3452): its build
+//                  sent again, once per head and three times at most, which follows its CI and reruns or fixes it
 //   the mission PR then, while a PRD is on the branch and the branch follows, the mission pull request lists each PRD in the order
 //                  it joined, with its commit, the Reviewer's pass and its page: opened when none is open, rewritten when what it
 //                  lists changed, never merged by the App (a person merges it with Rebase and merge). Once every row joined (PRD
@@ -116,7 +118,7 @@ import { retroSkillLine } from './milestone.ts';
 import type { MissionAgrees, MissionAnswers } from './settle.ts';
 import type { MissionDrops, Reopened } from './drop.ts';
 import { checksOf, judge, type OpenItems } from './gate.ts';
-import { joinProduct, type MissionJoins, type ProductJoin, type TargetPull } from './join.ts';
+import { joinProduct, type FailedTarget, type MissionJoins, type ProductJoin, type TargetPull } from './join.ts';
 import { careLine, keptWaits, type FeatureAt, type MissionKeepUps } from './keep-up.ts';
 import {
   answerLinks,
@@ -1578,7 +1580,8 @@ async function askProduct(at: ProductSteps, prd: ProductPrdId, state: Extract<Pr
  * A product PRD whose build of run `run` ended Ready: joined, or what it lacks. Bug #3404: while the merge gate lacks the Reviewer's
  * pass on a target pull request, the Reviewer's step goes (./supervisor.ts › reviewNext); one at work holds the join. Bug #3427: a merge
  * GitHub refused for the conflicts with the mission branch goes to the fleet (`conflictStep`), and a pass the fleet's merge moved the
- * head past sends the Reviewer's merge review, which counts no round (bug #3445).
+ * head past sends the Reviewer's merge review, which counts no round (bug #3445). Bug #3452: a check that failed on a target pull
+ * request's head, once the Reviewer has nothing to send, goes to the fleet too (`redStep`).
  */
 async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
   if (reviewNext(fact.prd, run, at.steps).next === 'running') {
@@ -1587,9 +1590,11 @@ async function joinStep(at: ProductSteps, fact: StoredProduct, run: number, step
   }
   const joined = await joinOneProduct(at, fact);
   if ('lacks' in joined) {
-    const { unreviewed, stale, unposted, conflict } = joined.waiting ?? {};
+    const { unreviewed, stale, unposted, conflict, failed } = joined.waiting ?? {};
     if (conflict !== undefined) await conflictStep(at, fact, conflict, joined.lacks, step);
-    else if (!(unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, { stale: stale === true, unposted: unposted === true }), step)))) step.waits.push(joined.lacks);
+    else if (unreviewed === true && (await reviewerStep(at, fact, run, reviewNext(fact.prd, run, at.steps, { stale: stale === true, unposted: unposted === true }), step))) return;
+    else if (failed !== undefined) await redStep(at, fact, failed, joined.lacks, step);
+    else step.waits.push(joined.lacks);
     return;
   }
   step.events.push(joined.event);
@@ -1621,6 +1626,53 @@ async function conflictStep(at: ProductSteps, fact: StoredProduct, target: Targe
   step.moving = true;
   const held = 'since' in again ? ` again: its job before ended held on PRDs now on ${at.branch}` : '';
   step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`PRD ${fact.prd}: ${pull} conflicts with ${at.branch}: sent ${line} to ${whereOf(at.mission, at.toFleet)}${held}, which merges the branch in and resolves it.`) });
+}
+
+/**
+ * The fleet's tries at a failed check of a product PRD's target pull requests (bug #3452), `limits.attempts`' default: every job of its
+ * build line sent again counts, a conflict's included, so the fleet never goes past it.
+ */
+const RED_TRIES = 3;
+
+/**
+ * A product PRD a check of whose target pull request ended `failure` on its head (bug #3452): a red check on the fleet's own pull
+ * request is the fleet's to fix, so its build goes again, `/omni:ultra-yolo <key>-<n> --base-of …`, whose finish follows the target
+ * pull request's CI until it is green: it reads the CI page, and reruns a failure that is not the code's or fixes it. Sent as a care
+ * job, as a conflict's is, once per head of that pull request, and while the line was sent fewer than `RED_TRIES` times in all; a job
+ * of the line at work (a conflict's included) holds it. Only then does it wait on a person, saying why. A cancelled or neutral check never comes here
+ * (BL-GATE-1), and the check is never read green: the gate judges the next head as it would any other.
+ */
+async function redStep(at: ProductSteps, fact: StoredProduct, failed: FailedTarget, lacks: string, step: ProductStep): Promise<void> {
+  const line = lineOf(fact.prd, 'build', 'ultra-yolo', basesOf(fact.targets, at.branch));
+  const pull = `${failed.target.repo} #${String(failed.target.pr)}`;
+  const checks = failed.checks.join(', ');
+  const since = (await at.github.joins?.committedAt?.({ installation: at.installation, repo: failed.target.repo, ref: failed.head })) ?? SINCE_EVER;
+  const sent = await at.store.cared(at.mission.id, line, SINCE_EVER);
+  const why = redWaits(sent, since, { checks, line });
+  if (why !== null) {
+    step.waits.push(cut(`PRD ${fact.prd}: ${pull}: ${why}`));
+    return;
+  }
+  const tries = sent.length;
+  const job = await at.store.care({ mission: at.mission, line, since, toFleet: at.toFleet });
+  if (job === null) {
+    step.waits.push(lacks);
+    return;
+  }
+  step.moving = true;
+  const sentence = `PRD ${fact.prd}: ${pull}: ${checks} failed on its head: sent ${line} to ${whereOf(at.mission, at.toFleet)}, which follows its CI and reruns or fixes it (try ${String(tries + 1)} of ${String(RED_TRIES)}).`;
+  step.events.push({ kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(sentence) });
+}
+
+/**
+ * Why the fleet is not sent to a failed check now (bug #3452), or null when it goes: its job of `line` at work, one already sent for
+ * this head (committed at `since`) and ended, or the line sent `RED_TRIES` times in all. `sent` is every job of the line, in order.
+ */
+function redWaits(sent: readonly CareSent[], since: string, { checks, line }: { checks: string; line: string }): string | null {
+  const last = sent.at(-1);
+  if (last !== undefined && endOf(last.attempt) === null) return `${checks} failed; the fleet sent ${line} to follow its CI: if it still fails once that job ended, fix it by hand`;
+  if (last !== undefined && last.queuedAt >= since) return `${checks} still fails on its head once the fleet's ${line} ended: fix it by hand`;
+  return sent.length >= RED_TRIES ? `${checks} still fails after the fleet's ${String(RED_TRIES)} tries: fix it by hand` : null;
 }
 
 /** Where a conflict job sent for this head of the mission branch leaves it (bug #3441): at work, held on PRDs off the branch, ended, or to send again since `since`. */
@@ -1715,8 +1767,8 @@ async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): 
   return { kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}).`) };
 }
 
-/** What a product PRD's join that did not happen read (bug #3404, #3427): whether the Reviewer's pass lacks, is stale, or a conflict refused it. */
-type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'unposted' | 'conflict'>;
+/** What a product PRD's join that did not happen read (bug #3404, #3427, #3452): whether the Reviewer's pass lacks, is stale, a conflict refused it, or a check failed. */
+type Waiting = Pick<Extract<ProductJoin, { joined: false }>, 'unreviewed' | 'stale' | 'unposted' | 'conflict' | 'failed'>;
 
 /** A product PRD whose build ended Ready, at the merge gate of every repository's mission branch: its `prd-joined`, or what it lacks. */
 async function joinOneProduct(at: ProductSteps, fact: StoredProduct): Promise<{ event: NewStoredEvent } | { lacks: string; waiting?: Waiting }> {
