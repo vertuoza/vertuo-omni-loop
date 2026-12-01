@@ -163,13 +163,34 @@ describe("round 2's changes after round 1 passed, at alone (bug #3434)", () => {
     expect(merged).toEqual([]);
   });
 
-  it('once the fix ran, a person decides, and no round 3 is sent', async () => {
-    const { fake, run, merged } = await roundTwoChanges();
+  // Bug #3439, decided by pierrederval: once the fix ran, the Reviewer reviews it as round 3, whose pass joins.
+  it('once the fix ran, sends round 3, whose pass joins', async () => {
+    const { fake, run, reviews, merged } = await roundTwoChanges();
     fake.endProductStep(P32, { status: 'done', outcome: null }, `13:10:00 Done: ok\n13:10:01 /omni:review ${P32}`);
     await run();
-    expect(fake.productSteps().map(({ key }) => key)).toEqual([stepKey('review:1'), stepKey('review:2'), stepKey('fix:1')]);
+    expect(fake.productSteps().map(({ key, line }) => [key, line])).toEqual([
+      [stepKey('review:1'), `/omni:review ${P32}`],
+      [stepKey('review:2'), `/omni:review ${P32}`],
+      [stepKey('fix:1'), FIX],
+      [stepKey('review:3'), `/omni:review ${P32}`],
+    ]);
     expect(merged).toEqual([]);
-    expect(fake.mission().waitingOn).toContain(`PRD ${P32}: the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most: decide its findings on its target pull requests`);
+    reviews.push({ body: `${reviewMarker(3, 'pass')}\n**Round 3 of 3**`, commit: MERGED_IN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:30:00 Done: ok\n13:30:01 /omni:mega-pr-care ${P32}`);
+    await run();
+    expect(merged).toEqual([51]);
+  });
+
+  it('round 3 still asks for changes: a person decides, and no round 4 is sent', async () => {
+    const { fake, run, reviews, merged } = await roundTwoChanges();
+    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:10:00 Done: ok\n13:10:01 /omni:review ${P32}`);
+    await run();
+    reviews.push({ body: `${reviewMarker(3, 'changes')}\n**Round 3 of 3**`, commit: MERGED_IN });
+    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:30:00 Done: ok\n13:30:01 /omni:ultra-yolo-fix ${P32} --for-review`);
+    await run();
+    expect(fake.productSteps()).toHaveLength(4);
+    expect(merged).toEqual([]);
+    expect(fake.mission().waitingOn).toContain(`PRD ${P32}: the Reviewer still asks for changes in round 3, after its fix: decide its findings on its target pull requests`);
   });
 });
 
