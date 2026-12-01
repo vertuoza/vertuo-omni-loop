@@ -10,7 +10,7 @@ goes into `main` with `Closes #3447`; each slice is a sub-PR from
 | --- | --- | --- | --- | --- | --- |
 | s1 | A new page holds a Structure section first in each service's technical block, with the look of a sketch | `kit/lib/before-after/skeleton` `kit/templates/before-after/` `kit/bin/before-after` | — | 1 | build |
 | s2 | The grader refuses a filled Structure section with no unit, and a unit marked outside one | `kit/lib/before-after/grade` | — | 1 | build |
-| s3 | The do-work skill reads the Structure section of its service and records a departure of shape | `kit/plugin/skills/do-work/` `kit/porting/plugin--do-work.md` `kit/test/structure-do-work.test.ts` | — | 1 | build |
+| s3 | The do-work skill reads the Technical tab for its service and records each departure from it | `kit/plugin/skills/do-work/` `kit/porting/plugin--do-work.md` `kit/test/structure-do-work.test.ts` | — | 1 | build |
 | s4 | The tech-review skill names the Structure section among what it reads and may rewrite | `kit/plugin/skills/tech-review/` `kit/test/tech-review-skill.test.ts` | — | 1 | light |
 | s5 | The brainstorm skill says how the section is written, and recommends a tech review past four units | `kit/plugin/skills/brainstorm/` `kit/porting/plugin--brainstorm.md` `kit/test/before-after-skills.test.ts` `kit/test/brainstorm-tech-approval.test.ts` `kit/test/structure-brainstorm.test.ts` `docs/guide/design.md` | s1 | 2 | build |
 | s6 | The mega-brainstorm skill counts units per repository and writes one hand-off line per repository past four | `kit/plugin/skills/mega-brainstorm/` `kit/porting/plugin--mega-brainstorm.md` `kit/test/structure-mega-brainstorm.test.ts` | s5 | 3 | light |
@@ -46,14 +46,18 @@ merging. A slice whose skill grows past its context ceiling raises it in the cei
 
 ### s3
 
-- Step 1 of the skill names the Structure section of the slice's service among what a slice reads,
-  taken with `omni dossier get <id> before-after` for a product PRD, and says the sketches of the
-  units in its territory are the shape it starts from.
-- The skill says a departure of shape (a collaborator added or left out, a step moved into or out
-  of the transaction, the order of load, decide and write changed) records one medium outbox item
-  naming the unit, the sketch, what was built and why; a name that differs, or a private helper,
+- Step 1 of the skill names, among what a slice reads, the Technical tab of the PRD's page: Flow,
+  Deploy order and the whole block of the slice's service (Structure, Database, API / schema,
+  Behaviour and its contract blocks), taken with `omni dossier get <id> before-after` for a product
+  PRD, and says what the tab shows for its territory is what the slice starts from.
+- The skill says each departure from the tab records one medium outbox item naming the section, what
+  the page shows, what was built and why, and lists what counts: for Structure, a collaborator added
+  or left out, a step moved into or out of the transaction, the order of load, decide and write
+  changed; for Database, a table or column not shown, not built, or built with another type or
+  nullability; for API / schema, an element not listed or built with another signature; for
+  Behaviour, a changed result the section does not name. A name that differs, or a private helper,
   records none.
-- It says a page with no Structure section, or one `na` or `gap` for the service, changes nothing.
+- It says a section `na` or `gap`, a page of an older shape, or no page, records nothing.
 - A vitest test titled `AC-9: …` holds those three, and the porting note says what was added.
 
 ### s4 (light: wording only)

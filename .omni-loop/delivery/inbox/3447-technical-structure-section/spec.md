@@ -17,9 +17,10 @@ writes and returns, and reading its main method tells what will be built. Today 
 that shape only from the pull requests, once the code is written and a change of shape costs a
 rework.
 
-The slice that builds the change does not see the Technical tab either: `/omni:do-work` reads the
-plan, the spec and, for a screen, the Pixel perfect tab. So whatever a reviewer agreed on that tab is
-never handed to the agent that writes the code.
+The slice that builds the change does not see the Technical tab at all: `/omni:do-work` reads the
+plan, the spec and, for a screen, the Pixel perfect tab. The tables drawn under Database, the
+elements listed under API / schema and the flow between services are on the page only, so whatever a
+reviewer agreed on that tab is never handed to the agent that writes the code.
 
 ## Solution
 
@@ -85,21 +86,31 @@ mega-brainstorm, each repository's blocks.
 
 Four or fewer changes nothing anywhere. `<units>` is the repository's own word, in the plural.
 
-### The slice reads it
+### The slice reads the Technical tab
 
-`/omni:do-work` step 1 reads one thing more: the Structure section of the slice's service, when the
-PRD's page has one. For a product PRD it takes the page with `omni dossier get <id> before-after`,
-as `/omni:tech-review` does. The sketches of the units inside the slice's territory are the shape it
-starts from.
+A technical section nobody building reads is a section for nothing. `/omni:do-work` step 1 reads one
+thing more: the PRD's before/after page, its **Technical tab**: Flow and Deploy order, then the
+whole block of the slice's service (in a plan of several repositories, of its repository):
+Structure, Database, API / schema and Behaviour, and its contract blocks. For a product PRD it takes
+the page with `omni dossier get <id> before-after`, as `/omni:tech-review` does. What the tab shows
+for the slice's territory is what the slice starts from: the tables and columns, the elements of the
+contract, the results that change, and the sketches of its units.
 
-A slice may still build another shape: the sketch is not a contract. When what it builds **departs
-from the shape** of a sketch, it records one outbox item of level medium, naming the unit, what the
-sketch drew and what was built, and why. A departure of shape is a collaborator added or left out,
-a step moved into or out of the transaction, or the order of load, decide and write changed. A name
-that differs is not one, and neither is a private helper.
+A slice may still build something else: the page is written before the code. When what it builds
+**departs from the Technical tab**, it records one outbox item of level medium per departure, naming
+the section, what the page shows and what was built, and why. A departure is:
 
-A PRD whose page has no Structure section, or has it `na` or `gap` for the slice's service, is built
-as today, and records nothing for it.
+- **Structure:** a collaborator added or left out, a step moved into or out of the transaction, or
+  the order of load, decide and write changed. A name that differs is not one, and neither is a
+  private helper.
+- **Database:** a table or a column created, altered or dropped that the section does not show, or
+  one it shows that is not built, or built with another type or nullability.
+- **API / schema:** an element added, changed, deprecated or removed that the table does not list,
+  or one it lists built with another signature.
+- **Behaviour:** a reader or a writer whose result changes and that the section does not name.
+
+A section in state `na` or `gap` for the slice's service, a page of an older shape, or a PRD with no
+page is read for what it holds and records nothing: the slice is built as today.
 
 ### The tech review rewrites it
 
@@ -136,8 +147,13 @@ Technical tab gains the section, drawn in this PRD's page, and the draft is brou
 - **Past four, a suggestion** (the person's answer, 2026-12-01). In a mega-brainstorm it is a line of
   the hand-off, not a Tech Approval request: opening Tech Approval to product PRDs is a PRD of its
   own.
-- **The slice reads the section and records a departure** (the person's answer, 2026-12-01), so that
-  what a reviewer agreed on reaches the agent that builds it.
+- **The slice reads the whole Technical tab and records a departure** (the person's answers,
+  2026-12-01: first the Structure section, then widened to the tab, "a technical part nobody reads
+  makes no sense"), so that what a reviewer agreed on reaches the agent that builds it.
+- **A departure is recorded for each of the four sections,** not for Structure alone: a column or a
+  field built otherwise than the approved page is a decision an agent took alone, as a changed shape
+  is. Taken without asking, as the most reversible reading of the widening: an item is a line to
+  adopt, and the lists above keep a renamed class from raising one.
 - **No cap on the number of sketches.** The page's size limit (`limits.beforeAfterMaxBytes`) is the
   bound, and the suggestion past four is the answer to a long section.
 - **No new page version.** The grader names no section today, so a fourth one breaks no page already
@@ -157,8 +173,9 @@ Technical tab gains the section, drawn in this PRD's page, and the draft is brou
   and what each is for.
 - As the person who runs a brainstorm, I am told when one repository carries more than four use
   cases, and given the line that starts a tech review.
-- As an agent building a slice, I start from the shape a person read, and I say where I left it.
-- As the reader of a PRD's outbox, I see each place the built code departs from the sketch I
+- As an agent building a slice, I start from what a person read on the Technical tab (the tables,
+  the contract, the sketches), and I say where I left it.
+- As the reader of a PRD's outbox, I see each place the built code departs from the Technical tab I
   approved, with the reason.
 
 ## Scope
@@ -179,7 +196,7 @@ In:
 Out:
 
 - A Tech Approval request for a product PRD.
-- A check that compares the built code with the sketch: the slice says where it departs, nothing
+- A check that compares the built code with the page: the slice says where it departs, nothing
   measures it.
 - A sketch of anything but the units that orchestrate (a loader's or a repository's body).
 - Rewriting pages already written: a PRD in the inbox or shipped keeps its page.
@@ -196,7 +213,7 @@ Out:
   writes holds the section.
 - **The skills:** the tests under `kit/test/` that read a skill's text hold the rules a reader must
   find there: the section and its three parts, the count per repository and its two outcomes, what
-  `do-work` reads and when it records an item, what `tech-review` may change.
+  `do-work` reads of the Technical tab and when it records an item, what `tech-review` may change.
 - **The bundle:** `kit/test/dist.test.ts` fails on a stale `kit/dist/`.
 
 No test starts a browser or calls GitHub.
@@ -216,7 +233,9 @@ No test starts a browser or calls GitHub.
 - **A longer page.** Several sketches per service add to the page; the size limit refuses a page
   past it, as today.
 - **More outbox items.** A slice that departs often adds medium items to adopt. They are the record
-  this PRD wants; a repository that finds them noisy leaves the section `na`.
+  this PRD wants, and the lists of what counts keep a renamed class or column alias out of them.
+- **A longer read per slice.** Each slice reads one tab of the page more; its service's block is the
+  part that matters, and the page's size limit bounds it.
 - **The locked laws it touches:** N-PRODUCT-15: an agent that merged into the main branch would
   ship unreviewed work to every user. Changing it needs @pierrederval or @dervalp to approve the
   pull request on GitHub. This PRD edits the `do-work` skill it governs and leaves the rule as it is.
@@ -307,11 +326,12 @@ Scenario: The mega-brainstorm skill counts per repository
 ### AC-9 · test
 
 ```gherkin
-Scenario: The do-work skill reads the section and records a departure
+Scenario: The do-work skill reads the Technical tab and records a departure
   Given the do-work skill's text
   When a reader looks at what a slice reads before it builds
-  Then it finds the Structure section of the slice's service
-  And it finds the medium outbox item a departure of shape records, and that a changed name records none
+  Then it finds the Technical tab of the PRD's page: Flow, Deploy order and the whole block of the slice's service
+  And it finds the medium outbox item a departure records, with what counts as one for Structure, Database, API / schema and Behaviour
+  And it finds that a changed name records none
 ```
 
 ### AC-10 · test
