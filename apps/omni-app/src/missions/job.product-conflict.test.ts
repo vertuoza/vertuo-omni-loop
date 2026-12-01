@@ -135,3 +135,40 @@ describe('a product PRD whose target pull request conflicts with the mission bra
     expect(merged).toEqual([51]);
   });
 });
+
+// Bug #3434: on mission #3319, omni-loop-32's round 1 passed, the fleet's conflict merge moved the head, and round 2 found one new
+// finding in that merge. The mission read round 2's changes as the ones after the fix and waited on a person, though no fix had run.
+// The cap is on the fix: round 2's changes after a pass send the fix first, and a person decides once it ran, with no round 3.
+describe("round 2's changes after round 1 passed, at alone (bug #3434)", () => {
+  const FIX = `/omni:ultra-yolo-fix ${P32} --for-review --base-of acme/widgets=${BRANCH}`;
+  const stepKey = (step: string) => `mission:${ID}:prd:${P32}:run:1:${step}`;
+
+  /** The conflict resolved, the head moved past round 1's pass, and round 2 ended on one finding in the conflict merge. */
+  async function roundTwoChanges() {
+    const at = await conflicting();
+    at.pull.head = MERGED_IN;
+    at.pull.conflicts = false;
+    await at.run();
+    at.reviews.push({ body: `${reviewMarker(2, 'changes')}\n**Round 2 of 2**`, commit: MERGED_IN });
+    at.fake.endProductStep(P32, { status: 'done', outcome: null }, `12:50:00 Done: ok\n12:50:01 /omni:ultra-yolo-fix ${P32} --for-review`);
+    await at.run();
+    return at;
+  }
+
+  it('omni-loop-32: sends the fix, and asks no person while it has not run', async () => {
+    const { fake, merged } = await roundTwoChanges();
+    expect(fake.productSteps().map(({ key, line }) => [key, line]).at(-1)).toEqual([stepKey('fix:1'), FIX]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('the Reviewer still asks for changes in round 2');
+    expect(fake.mission().status).toBe('running');
+    expect(merged).toEqual([]);
+  });
+
+  it('once the fix ran, a person decides, and no round 3 is sent', async () => {
+    const { fake, run, merged } = await roundTwoChanges();
+    fake.endProductStep(P32, { status: 'done', outcome: null }, `13:10:00 Done: ok\n13:10:01 /omni:review ${P32}`);
+    await run();
+    expect(fake.productSteps().map(({ key }) => key)).toEqual([stepKey('review:1'), stepKey('review:2'), stepKey('fix:1')]);
+    expect(merged).toEqual([]);
+    expect(fake.mission().waitingOn).toContain(`PRD ${P32}: the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most: decide its findings on its target pull requests`);
+  });
+});
