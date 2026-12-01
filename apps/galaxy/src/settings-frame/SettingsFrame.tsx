@@ -1,5 +1,6 @@
 import { viewer } from '../data/viewer';
 import { SettingsNav } from '../nav/SettingsNav';
+import { SettingsTrail } from '../settings-home/SettingsTrail';
 import { warmSettingsReads } from './warm';
 
 // The frame of every page under /app/settings (omni-loop-27 s2, omni-loop-29 s1): the grouped settings
@@ -12,7 +13,10 @@ export function SettingsFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="settings-frame">
       <SettingsNav />
-      <div className="settings-content">{children}</div>
+      <div className="settings-content">
+        <SettingsTrail />
+        {children}
+      </div>
     </div>
   );
 }
