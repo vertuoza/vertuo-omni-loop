@@ -172,3 +172,105 @@ describe("round 2's changes after round 1 passed, at alone (bug #3434)", () => {
     expect(fake.mission().waitingOn).toContain(`PRD ${P32}: the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most: decide its findings on its target pull requests`);
   });
 });
+
+// Bug #3441: on mission #3319, at `alone`, omni-loop-30's target pull request conflicted with the mission branch. The fleet sent its
+// build once for the branch's head, and that job ended `held: PRD omni-loop-30 waits on PRD omni-loop-28`, though omni-loop-28 had
+// joined the branch already. The branch did not move, so the conflict job was never sent again and the mission waited on a person.
+// A conflict job that ended held only on PRDs now on the branch goes once more for that head; a conflict still there after that, or
+// one held on a PRD off the branch, waits as before.
+describe('a conflict job that ended held on PRDs on the mission branch, at alone (bug #3441)', () => {
+  const P28 = parseProductPrdId('omni-loop-28');
+  const P29 = parseProductPrdId('omni-loop-29');
+  const P30 = parseProductPrdId('omni-loop-30');
+  const BUILD30 = `/omni:ultra-yolo ${P30} --base-of acme/widgets=${BRANCH}`;
+  const held = (on: string) => `06:38:00 held: PRD ${P30} waits on PRD ${on} · https://omni.example/prd/30\n06:38:00 \n06:38:00 /omni:ultra-yolo ${P30}`;
+
+  /** omni-loop-28 joined the mission branch; omni-loop-30's target pull request conflicts with it, and the fleet sent its build once. */
+  async function joinedThenConflicting() {
+    const pulls = new Map([
+      [52, { prd: P28, head: 'b'.repeat(40), conflicts: false }],
+      [51, { prd: P30, head: HEAD, conflicts: true }],
+    ]);
+    const merged: number[] = [];
+    const reviews = new Map<number, { body: string; commit: string }[]>([[51, []], [52, []]]);
+    const read = ({ pr }: { pr: number }): PullRead => {
+      const pull = pulls.get(pr);
+      if (pull === undefined) throw new Error(`no pull request #${String(pr)}`);
+      return {
+        number: pr,
+        url: `https://github.com/acme/widgets/pull/${String(pr)}`,
+        title: `Part of ${pull.prd}`,
+        state: merged.includes(pr) ? 'closed' : 'open',
+        draft: false,
+        merged: merged.includes(pr),
+        base: BRANCH,
+        defaultBranch: 'main',
+        head: pull.head,
+        runs: [{ id: 1, name: 'test', status: 'completed', conclusion: 'success', title: null }],
+        statuses: [],
+        reviews: [...(reviews.get(pr) ?? [])],
+        items: { ranks: [], open: [] },
+      };
+    };
+    const github: MissionJoins = {
+      read: (at) => Promise.resolve(read(at)),
+      merge: ({ pr }) => {
+        if (pulls.get(pr)?.conflicts === true) return Promise.resolve({ ok: false as const, why: CONFLICT, conflict: true as const });
+        merged.push(pr);
+        return Promise.resolve({ ok: true as const });
+      },
+      targets: ({ prd }) => Promise.resolve([{ repo: 'acme/widgets', pr: parsePr(prd === P28 ? 52 : 51) }]),
+      movedAt: () => Promise.resolve(moved(0)),
+    };
+    const products = [P28, P30].map((prd) => ({ prd, approval: 'standing' as const, blockers: [], targets: ['acme/widgets'], items: { ranks: [], open: [] } }));
+    const fake = fakeMissionStore({ mission: { ...record(), parallel: 2, products: { prds: [P28, P30], roadmaps: [] } }, facts: [], products });
+    const run = () => missionHandler({ store: fake.store, branches, refresh: () => Promise.resolve('again'), now: () => NOW, log: () => undefined, joins: github })(claimed);
+    await run();
+    for (const prd of [P28, P30]) fake.endProduct(prd, { status: 'done', outcome: 'ready' });
+    await run();
+    for (const [pr, prd] of [[52, P28], [51, P30]] as const) {
+      reviews.get(pr)?.push({ body: `${reviewMarker(1, 'pass')}\n**Round 1 of 2**`, commit: pulls.get(pr)?.head ?? '' });
+      fake.endProductStep(prd, { status: 'done', outcome: null }, `12:30:00 Done: ok\n12:30:01 /omni:mega-pr-care ${prd}`);
+    }
+    await run();
+    const cares = () => fake.cares().map(({ line }) => line);
+    return { fake, run, merged, cares };
+  }
+
+  it('omni-loop-30: its conflict job ended held on omni-loop-28, on the branch: the fleet sends it again, and no person is asked', async () => {
+    const { fake, run, merged, cares } = await joinedThenConflicting();
+    expect(merged).toEqual([52]);
+    expect(cares()).toEqual([BUILD30]);
+    fake.endCare(BUILD30, { status: 'done' }, held(P28));
+    await run();
+    expect(cares()).toEqual([BUILD30, BUILD30]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('resolve it by hand');
+    expect(fake.mission().status).toBe('running');
+  });
+
+  it('sends it once more only: a second held end for the same head waits on a person', async () => {
+    const { fake, run, cares } = await joinedThenConflicting();
+    fake.endCare(BUILD30, { status: 'done' }, held(P28));
+    await run();
+    fake.endCare(BUILD30, { status: 'done' }, held(P28));
+    await run();
+    await run();
+    expect(cares()).toEqual([BUILD30, BUILD30]);
+    expect(fake.mission().waitingOn).toContain('resolve it by hand');
+  });
+
+  it('a conflict job that ended held on a PRD off the branch is not sent again', async () => {
+    const { fake, run, cares } = await joinedThenConflicting();
+    fake.endCare(BUILD30, { status: 'done' }, held(P29));
+    await run();
+    expect(cares()).toEqual([BUILD30]);
+  });
+
+  it('a conflict job that ended without a held line, the conflict still there, waits on a person', async () => {
+    const { fake, run, cares } = await joinedThenConflicting();
+    fake.endCare(BUILD30, { status: 'done' }, `06:50:00 Done\n06:50:01 /omni:mega-pr-care ${P30}`);
+    await run();
+    expect(cares()).toEqual([BUILD30]);
+    expect(fake.mission().waitingOn).toContain('resolve it by hand');
+  });
+});
