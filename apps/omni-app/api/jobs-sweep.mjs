@@ -17959,6 +17959,8 @@ var ANSWERED_REFUSALS = /* @__PURE__ */ new Set([400, 409, 422]);
 var SettlementSchema = z59.object({
   verdict: z59.enum(["agreed", "drifted", ADOPTED_VERDICT]),
   basis: z59.string(),
+  /** Bug #3468: the answer as given, read back so a drifted one can be reworked; none for an adoption, nor from an older page. */
+  answer: z59.string().nullable().optional(),
   settledAt: z59.string()
 });
 var RowSchema = z59.object({
@@ -17989,8 +17991,8 @@ function parsedRow(prd, row) {
 }
 function settledEntriesOf(row) {
   if (row.settlement === null) return [];
-  const { verdict, basis } = row.settlement;
-  return [{ id: row.item, verdict, closed: true, fields: { Verdict: verdict, Basis: basis }, answerText: "", itemText: row.body, became: [] }];
+  const { verdict, basis, answer } = row.settlement;
+  return [{ id: row.item, verdict, closed: true, fields: { Verdict: verdict, Basis: basis }, answerText: answer ?? "", itemText: row.body, became: [] }];
 }
 function serverOutboxStore({ ctx, connect, now }) {
   const repo = ctx.config.repo.slug;
