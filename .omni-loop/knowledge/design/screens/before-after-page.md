@@ -78,6 +78,6 @@ design system.
 
 ## Source
 
-/omni:brainstorm, PRD 3447: .omni-loop/delivery/inbox/3447-technical-structure-section/before-after.html
+/omni:brainstorm, PRD 3447: .omni-loop/delivery/shipped/3447-technical-structure-section/before-after.html
 
 /omni:brainstorm, PRD 2850: .omni-loop/delivery/shipped/2850-pixel-perfect-tab/before-after.html
