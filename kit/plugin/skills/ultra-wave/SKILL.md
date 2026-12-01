@@ -102,7 +102,10 @@ find.
 the plan with `node .omni-loop/bin/omni.mjs dossier get <key>-<n> plan` (it prints the scratch
 path, then `sha256 <hash>`; `held · server unreachable · held, not failed` parks the wave as above),
 then grade each row as `omni board` grades one, from its target's pull requests
-(`gh pr list --repo <slug> --base <feature branch> --state all --json number,state,headRefName,isDraft,updatedAt`):
+(`gh pr list --repo <slug> --base <feature branch> --state all --json number,state,headRefName,isDraft,updatedAt,body`):
+`dropped` when a merged sub-PR's body holds the line `Drops <slice> · <item>` naming it (a person's
+answer dropped it, bug #3468: `/omni:ultra-yolo-fix`'s **From a product**), which is never claimed
+or built again and counts as merged for the slices it blocks and for every "every slice merged",
 `merged` when its slice branch's sub-PR merged into the target's feature branch, `claimed` while it
 is open with a claim younger than `limits.claimStaleMinutes`, `claimed-stale` past it, `runnable`
 when every slice it is blocked by is merged and it sits in the lowest wave still open, `blocked`

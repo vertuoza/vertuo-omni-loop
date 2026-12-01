@@ -1172,12 +1172,13 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'rework',
     kind: 'command',
     who: 'skills',
-    usage: ['omni rework plan <prd> [--json]', 'omni rework close <id> --prd <n> --pr <n>'],
+    usage: ['omni rework plan <prd> [--json]', 'omni rework plan <key>-<n> --plan <file> [--json]', 'omni rework close <id> --prd <n> --pr <n>'],
     summary: 'what a drifted PRD needs reworked',
     detail:
       "The terminal half of /omni:yolo-fix. plan derives, from the PRD's settled ledger, every " +
       'decision a person disagreed with that still needs reworking, each as a slice; close records ' +
-      'that a sub-PR reworked one.',
+      "that a sub-PR reworked one. For a product PRD, plan reads its answers on the Omni page and the " +
+      'plan omni dossier get wrote to <file>.',
   },
   {
     name: 'phase0',
