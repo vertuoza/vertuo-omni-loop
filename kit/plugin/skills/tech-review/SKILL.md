@@ -155,7 +155,17 @@ nobody sends it by hand. The steps above run with these differences.
   question: each point it would ask is answered from the spec, the plan, the forms and the code,
   with the most reversible answer. A point it settles is a line of `settled`. A point only a person
   can settle (the scope, a user story, an acceptance criterion, the proof, the e2e choice, or a
-  coding choice the code and the forms do not settle) is a line of `open`, and changes nothing.
+  coding choice the code and the forms do not settle, but one that only waits on another PRD, below)
+  is a line of `open`, and changes nothing.
+- **A point that waits on another PRD.** A point the code cannot settle only because another PRD
+  has not landed yet (its parts, its seam or its file not in this checkout) is not a person's (bug
+  #3433). When the spec's `blocked-by` names that PRD, the mission builds this one only once it
+  landed, until each PRD its `blocked-by` names joined the mission branch: the point is never a line
+  of `open`. Take the most reversible answer, write it into the slice's done-when as what the slice
+  reads from that PRD once it landed (`the own-header rule is the one PRD 30's settings parts define`),
+  and make it a line of `settled`. When the spec does not name that PRD, the point is the PM's: a line
+  of `open` saying to add it to its spec's `blocked-by`, which the PM rewords, never a question for a
+  person.
 - **Where the PRD stands.** In place of step 1's PRD rows (the login, the board and the approval
   read a repository's PRD, and the fleet's Architect signs, never a person):
   `node .omni-loop/bin/omni.mjs prd <key>-<n>`. Only `unreachable` stops: it prints its line and

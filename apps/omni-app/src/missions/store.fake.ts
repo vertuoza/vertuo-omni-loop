@@ -88,7 +88,7 @@ export function fakeMissionStore({ mission, facts, fleetRunners = true, planRepo
   /** The runners of the mission's target the room is read from (PRD 2949): none holds the repository, so there is room. */
   let runners: RoomRunner[] = [];
   /** The care jobs it queued (PRD 2896 s5), with no mission key. */
-  const cares: { id: string; line: string; queuedAt: string; toFleet: string | null }[] = [];
+  const cares: { id: string; line: string; queuedAt: string; toFleet: string | null; attempt: Attempt; log: string | null }[] = [];
   const events: FakeEvent[] = [];
   /** The committees it queued (PRD 2896 s9): their key, line and log, and what the database recorded for each. */
   const committees: (Committee & { key: string; line: string; toFleet: string | null; log: string | null; recorded: Recorded | null; resume: number })[] = [];
@@ -303,9 +303,11 @@ export function fakeMissionStore({ mission, facts, fleetRunners = true, planRepo
       if (cares.some((one) => one.line === line && one.queuedAt >= since)) return Promise.resolve(null);
       made += 1;
       const id = `job-${String(made)}`;
-      cares.push({ id, line, queuedAt: since, toFleet: toFleet ? sent.fleet : null });
+      cares.push({ id, line, queuedAt: since, toFleet: toFleet ? sent.fleet : null, attempt: queued(id), log: null });
       return Promise.resolve(id);
     },
+    cared: (_id, line, since) =>
+      Promise.resolve(cares.filter((one) => one.line === line && one.queuedAt >= since).map(({ id, queuedAt, attempt, log }) => ({ id, queuedAt, attempt: { ...attempt }, log }))),
     committees: () => Promise.resolve(committees.map(({ prd, round, job, attempt, decision, resume }) => ({ prd, round, job, attempt: { ...attempt }, decision, ...resumedOf(resume) }))),
     committeeLog: (job) => Promise.resolve(logOf(job)),
     pmJobs: () => Promise.resolve(pms.map(({ round, job, line, attempt, resume }) => ({ round, job, line, attempt: { ...attempt }, ...resumedOf(resume) }))),
@@ -611,7 +613,14 @@ export function fakeMissionStore({ mission, facts, fleetRunners = true, planRepo
       one.attempts.push(queued(`job-${String(made)}`));
     },
     /** The care jobs queued, in order (PRD 2896 s5). */
-    cares: () => cares.map((one) => ({ ...one })),
+    cares: () => cares.map((one) => ({ ...one, attempt: { ...one.attempt } })),
+    /** Bug #3441: the latest care job of `line` ends as `change` says, its log `log`. */
+    endCare: (line: string, change: Partial<Attempt>, log: string | null = null) => {
+      const one = cares.filter((each) => each.line === line).at(-1);
+      if (!one) throw new Error(`no care job of ${line} was sent`);
+      Object.assign(one.attempt, change);
+      one.log = log;
+    },
     /** The events recorded, in order. */
     events: () => [...events],
     /** A member asked to drop the PRD from the mission branch (PRD 2896 s7), as the route records it. */

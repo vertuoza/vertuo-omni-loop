@@ -70,10 +70,13 @@ const HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
 /** The `PR: <link>` line the runner writes after a hand-off that names a pull request (kit/lib/runner/steps.ts), never the job's own. */
 const RUNNER_PR = /^PR: https?:\/\/\S+$/;
 
-/** The words of a job's last line: its stamp, backticks, a failed hook's line and the runner's `PR:` lines after it left out. */
+/**
+ * The words of a job's last line: its stamp, backticks, a failed hook's line and the runner's `PR:` lines after it left out. Bug #3430:
+ * the runner stamps its `PR:` line as it stamps the hand-off, so each line is read without its stamp before it is skipped.
+ */
 function lastWords(log: string): string[] {
-  const last = log.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !HOOK_FAILED.test(line) && !RUNNER_PR.test(line)).at(-1) ?? '';
-  return last.replace(STAMP, '').replaceAll('`', '').trim().split(/\s+/);
+  const last = log.split('\n').map((line) => line.trim().replace(STAMP, '').trim()).filter((line) => line !== '' && !HOOK_FAILED.test(line) && !RUNNER_PR.test(line)).at(-1) ?? '';
+  return last.replaceAll('`', '').trim().split(/\s+/);
 }
 
 /** Whether build `prd`'s log ends on `command <prd>`, its flags after. */

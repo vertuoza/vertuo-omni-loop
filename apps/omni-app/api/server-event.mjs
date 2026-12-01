@@ -1504,8 +1504,8 @@ function foldersLayout(root, paths) {
   }
   const frontDoor = posix.dirname(paths.playbook);
   const inFolder3 = (file) => (prd) => {
-    const where = whereIs(prd);
-    return where ? `${where.dir}/${file}` : null;
+    const where2 = whereIs(prd);
+    return where2 ? `${where2.dir}/${file}` : null;
   };
   return Object.freeze({
     kind: "folders",
@@ -1525,9 +1525,9 @@ function foldersLayout(root, paths) {
     planPath: inFolder3("plan.md"),
     beforeAfterPath: inFolder3("before-after.html"),
     outboxDir(prd) {
-      const where = whereIs(prd);
-      if (where?.state === "shipped") return `${where.dir}/outbox`;
-      if (where) return `${dirs.outbox}/${where.name}`;
+      const where2 = whereIs(prd);
+      if (where2?.state === "shipped") return `${where2.dir}/outbox`;
+      if (where2) return `${dirs.outbox}/${where2.name}`;
       const orphan = find(dirs.outbox, prd);
       return orphan ? `${dirs.outbox}/${orphan}` : null;
     },
@@ -1670,7 +1670,7 @@ function objectionProblems(objection, names) {
   if (!KNOWN_SETTLED.includes(objection.settled)) problems.push(`objection.settled must be one of ${SETTLED.join(", ")}.`);
   return problems;
 }
-var unknownFields = (value, known, where) => Object.keys(value).filter((key) => !known.includes(key)).map((key) => `\`${key}\` is not a field of ${where}.`);
+var unknownFields = (value, known, where2) => Object.keys(value).filter((key) => !known.includes(key)).map((key) => `\`${key}\` is not a field of ${where2}.`);
 var personasProblems = (personas) => Array.isArray(personas) && personas.length > 0 ? personas.flatMap(personaProblems) : ["personas must list at least one persona."];
 var fitProblems = (fit) => fit === void 0 || fit === null || isText(fit) ? [] : ["fit must be one line, or null."];
 function roundProblems(round) {
@@ -4590,7 +4590,7 @@ function readBusinessLaws({ ctx, source = diskSource(ctx.root) }) {
   }
   return laws;
 }
-function businessLawProblems(laws, { owners, where }) {
+function businessLawProblems(laws, { owners, where: where2 }) {
   const seen = /* @__PURE__ */ new Map();
   const problems = laws.flatMap((law) => {
     const first = seen.get(law.id);
@@ -4600,7 +4600,7 @@ function businessLawProblems(laws, { owners, where }) {
   });
   if (laws.length > 0 && owners?.length === 0) {
     const counted3 = `${laws.length} business ${laws.length === 1 ? "law" : "laws"}`;
-    problems.push(`${where}: ${counted3}, and laws.owners is empty \u2014 name the product's PM in laws.owners: only they approve a change to one.`);
+    problems.push(`${where2}: ${counted3}, and laws.owners is empty \u2014 name the product's PM in laws.owners: only they approve a change to one.`);
   }
   return problems;
 }
@@ -6155,22 +6155,22 @@ function listCell(cell4) {
   if (NONE_CELL.test(cell4)) return [];
   return cell4.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
 }
-function columns(table, wanted, where) {
+function columns(table, wanted, where2) {
   const position = (name) => table.header.findIndex((cell5) => cell5.toLowerCase() === name.toLowerCase());
-  const faults = wanted.filter((name) => position(name) === -1).map((name) => `${where}: the table has no "${name}" column.`);
+  const faults = wanted.filter((name) => position(name) === -1).map((name) => `${where2}: the table has no "${name}" column.`);
   const cell4 = (row, name) => row[position(name)] ?? "";
   return { faults, has: (name) => position(name) !== -1, cell: cell4 };
 }
 function rowLabel(id, index) {
   return id === "" ? `row ${index + 1}` : id;
 }
-function rowOpening(id, index, where) {
+function rowOpening(id, index, where2) {
   const label2 = rowLabel(id, index);
-  const rowFaults = ID_CELL.test(id) ? [] : [`${where}: ${label2} has the id "${id}", which is empty or holds a space, a comma or a pipe.`];
+  const rowFaults = ID_CELL.test(id) ? [] : [`${where2}: ${label2} has the id "${id}", which is empty or holds a space, a comma or a pipe.`];
   return { label: label2, rowFaults };
 }
-function idListFaults(entries, where) {
-  return entries.filter((entry) => !ID_CELL.test(entry)).map((entry) => `${where} "${entry}", which is no id.`);
+function idListFaults(entries, where2) {
+  return entries.filter((entry) => !ID_CELL.test(entry)).map((entry) => `${where2} "${entry}", which is no id.`);
 }
 function repositoryPrd(cell4) {
   const match = PRD_CELL.exec(cell4);
@@ -6516,8 +6516,8 @@ function consumerViolations(row, blocker, consumes) {
     ];
   });
 }
-function targetViolations(roadmap, rows, targets, source = PLAN_TARGETS, where = "in a plan repository") {
-  if (!roadmap.repos) return [`PRDs: the table has no "repos" column; ${where} each row names its repositories.`];
+function targetViolations(roadmap, rows, targets, source = PLAN_TARGETS, where2 = "in a plan repository") {
+  if (!roadmap.repos) return [`PRDs: the table has no "repos" column; ${where2} each row names its repositories.`];
   const rules = {
     names: targets.map((target2) => shortName(target2.repo)),
     readOnly: new Set(targets.filter((target2) => target2.readOnly === true).map((target2) => shortName(target2.repo))),
@@ -6816,12 +6816,12 @@ function planPrdOf(body, slug) {
   return { repo, prd: parsePrd(prd) };
 }
 function deferredOutput(plan, planPr) {
-  const where = planPr === null ? `[${plan.repo}#${plan.prd}](https://github.com/${plan.repo}/issues/${plan.prd}), the PRD (its plan PR could not be read from here)` : `[${plan.repo}#${planPr}](https://github.com/${plan.repo}/pull/${planPr}), the plan PR`;
+  const where2 = planPr === null ? `[${plan.repo}#${plan.prd}](https://github.com/${plan.repo}/issues/${plan.prd}), the PRD (its plan PR could not be read from here)` : `[${plan.repo}#${planPr}](https://github.com/${plan.repo}/pull/${planPr}), the plan PR`;
   return {
     title: `PRD ${plan.prd} is graded on ${plan.repo}'s plan PR`,
     summary: [
       `This pull request is part of ${plan.repo}'s PRD ${plan.prd}, whose outbox lives in that repository, not here.`,
-      `Its outbox check is graded on ${where}.`,
+      `Its outbox check is graded on ${where2}.`,
       "",
       "Mode: deferred. This check passes here without following the plan PR's check: read that one before merging."
     ].join("\n")
@@ -7750,9 +7750,9 @@ function headDrift(drift, reading, head) {
   const voided = (reading.approval?.voids ?? []).find((v) => v.kind === drift.kind);
   return { file, how: "voided", where: voided ? `${voided.pusher}'s push` : null };
 }
-function lineOf2({ file, how, where }) {
-  if (how === "voided") return `\u2260 ${file} \xB7 voided by ${where ?? "a push"}`;
-  return how === "missing" ? `\u2260 ${file} \xB7 missing` : `\u2260 ${file} in ${where ?? "the head"} \xB7 ${how}`;
+function lineOf2({ file, how, where: where2 }) {
+  if (how === "voided") return `\u2260 ${file} \xB7 voided by ${where2 ?? "a push"}`;
+  return how === "missing" ? `\u2260 ${file} \xB7 missing` : `\u2260 ${file} in ${where2 ?? "the head"} \xB7 ${how}`;
 }
 function repoApprovedVerdict(prd, reading, head) {
   const n = Number(prd);
@@ -10992,8 +10992,8 @@ async function addCard({
   return { workspace, fleet: fleet.name, note };
 }
 function outcomeLine(outcome3) {
-  const where = "fleet" in outcome3 ? `${outcome3.workspace} ${outcome3.fleet}` : outcome3.workspace;
-  return `${where}: ${"note" in outcome3 ? outcome3.note : outcome3.skipped}`;
+  const where2 = "fleet" in outcome3 ? `${outcome3.workspace} ${outcome3.fleet}` : outcome3.workspace;
+  return `${where2}: ${"note" in outcome3 ? outcome3.note : outcome3.skipped}`;
 }
 async function fleetsOf({ store, workspaces, data, look: look2 }) {
   const fleets = /* @__PURE__ */ new Map();
@@ -11060,8 +11060,8 @@ function gateOf(verdict) {
   if (verdict.state === "neutral") return notJudged(verdict.reason);
   if (verdict.state === "green") {
     const domains = verdict.domains.map((domain) => domain.name ?? domain.key);
-    const where = domains.length > 0 ? ` \xB7 ${domains.join(", ")}` : "";
-    return { name: GATE, ok: true, reason: verdict.laws.length === 0 ? verdict.reason : `${verdict.laws.length} judged${where}` };
+    const where2 = domains.length > 0 ? ` \xB7 ${domains.join(", ")}` : "";
+    return { name: GATE, ok: true, reason: verdict.laws.length === 0 ? verdict.reason : `${verdict.laws.length} judged${where2}` };
   }
   const reason2 = `${verdict.reason}: ${verdict.findings.map((finding) => finding.law).join(", ")}`;
   return { name: GATE, ok: false, title: `${GATE} \u2717 ${verdict.findings.length}`, reason: reason2, details: verdict.findings.flatMap(detailsOf) };
@@ -11385,20 +11385,20 @@ function packRoots(root) {
   return main === null || main === root ? [root] : [root, main];
 }
 function readPackFlow(repo, root) {
-  for (const where of packRoots(root)) {
-    const pack2 = newestPack(where, repo);
-    const source = pack2 === null ? null : packFile(where, pack2, PACK_CONFIG);
+  for (const where2 of packRoots(root)) {
+    const pack2 = newestPack(where2, repo);
+    const source = pack2 === null ? null : packFile(where2, pack2, PACK_CONFIG);
     if (pack2 === null || source === null) continue;
     return {
       folder: pack2.folder,
       config: parseFlowConfig(source, join54(pack2.folder, PACK_CONFIG)),
-      readHook: (path) => packFile(where, pack2, path)
+      readHook: (path) => packFile(where2, pack2, path)
     };
   }
   return null;
 }
-function readCopyFlow(repo, where) {
-  return readPackFlow(repo, where.root) ?? readFolderFlow(repo, where);
+function readCopyFlow(repo, where2) {
+  return readPackFlow(repo, where2.root) ?? readFolderFlow(repo, where2);
 }
 function readFolderFlow(repo, { root, config }) {
   const folder = copyFlowFolder(repo, { config });
@@ -11423,6 +11423,55 @@ function targetFlows({ root, config }) {
     }
   }
   return flows;
+}
+
+// kit/lib/inbox/plan-rules.ts
+var PLANNED = /^[ \t]*(?:[-*][ \t]+)?`?planned:[ \t]*sub-sessions`?[ \t]*$/im;
+var SLICE_HEADING = /^###[ \t]+`?([A-Za-z0-9_-]+)`?/;
+var RULES_LINE = /^[ \t]*[-*][ \t]+rules:[ \t]*(.*)$/i;
+var NONE = /^none in this repository\.?$/i;
+var RULE_ID = /\b(?:ADR-\d{4}|X-[A-Z0-9]+-[A-Z0-9]+-\d+|(?:DC|BR|BL|P|N|L)-[A-Z0-9]+-\d+|N\d+)\b/g;
+function plannedWithSubSessions(markdown) {
+  return PLANNED.test(markdown);
+}
+function rulesLines(markdown) {
+  const lines2 = /* @__PURE__ */ new Map();
+  let section4 = null;
+  for (const line3 of markdown.split("\n")) {
+    const heading = SLICE_HEADING.exec(line3);
+    if (heading) {
+      section4 = heading[1] ?? null;
+      continue;
+    }
+    if (/^#{1,3}[ \t]/.test(line3)) {
+      section4 = null;
+      continue;
+    }
+    const rules = RULES_LINE.exec(line3);
+    if (section4 !== null && rules && !lines2.has(section4)) lines2.set(section4, (rules[1] ?? "").trim());
+  }
+  return lines2;
+}
+function ruleIds(text21) {
+  return [...new Set(text21.match(RULE_ID) ?? [])];
+}
+var where = (repo) => repo === null ? "this repository" : repo;
+function sliceViolations2(slice, line3, book) {
+  if (line3 === void 0) {
+    return book?.holds === false ? [] : [`rules: ${slice.id} has no "- rules:" line \u2014 a plan made with sub-sessions names the ADRs and laws each slice keeps where its repository holds some.`];
+  }
+  if (NONE.test(line3)) {
+    return book?.holds === true ? [`rules: ${slice.id} reads "none in this repository", and ${where(slice.repo)} holds ADRs or laws \u2014 name the ones it keeps.`] : [];
+  }
+  const ids = ruleIds(line3);
+  if (ids.length === 0) return [`rules: ${slice.id} names no ADR or law id \u2014 name the ones it keeps, or write "none in this repository".`];
+  if (book === void 0) return [];
+  return ids.filter((id) => !book.ids.has(id)).map((id) => `rules: ${slice.id} names ${id}, which ${where(slice.repo)} does not hold.`);
+}
+function rulesViolations(markdown, slices, books = /* @__PURE__ */ new Map()) {
+  if (!plannedWithSubSessions(markdown)) return [];
+  const lines2 = rulesLines(markdown);
+  return slices.flatMap((slice) => sliceViolations2(slice, lines2.get(slice.id), books.get(slice.repo)));
 }
 
 // kit/lib/inbox/territory.ts
@@ -11843,7 +11892,12 @@ function byRepository(slices) {
   for (const slice of slices) groups.set(slice.repo, [...groups.get(slice.repo) ?? [], slice]);
   return groups;
 }
-function gradePlan(markdown, { config, targets = /* @__PURE__ */ new Map(), beforeAfter }) {
+function gradePlan(markdown, {
+  config,
+  targets = /* @__PURE__ */ new Map(),
+  beforeAfter,
+  rules
+}) {
   let slices;
   try {
     slices = parsePlanSlices(markdown);
@@ -11878,6 +11932,7 @@ function gradePlan(markdown, { config, targets = /* @__PURE__ */ new Map(), befo
     ...unknownTiers(markdown).map(({ slice, value }) => `tier: ${slice} reads "${value}", not deep, build, light, a blank or \u2014.`),
     ...multi ? repositoryFlowViolations(slices, { config, targets }) : planRuleViolations(slices, resolveFlow(config)),
     ...blockedByViolations2(slices),
+    ...rulesViolations(markdown, slices, rules),
     ...slices.flatMap((slice) => {
       const asks = contractAsk(slice, { config, multi, targets });
       return [...contractViolations(slice, asks), ...beforeAfter === void 0 ? [] : contractPageViolations(slice, asks, beforeAfter)];
@@ -12377,8 +12432,8 @@ async function addActionsAt(octokit, { owner, repo }, checkRunId, actions) {
 var payloadOf = (raw) => checkPayloadOf(PullAtSchema, PR_INBOX_KIND, raw);
 function inboxHandler({ octokitFor, canon = null, laws = null }) {
   return async (job) => {
-    const { installationId, ...where } = payloadOf(job.payload);
-    const at4 = where;
+    const { installationId, ...where2 } = payloadOf(job.payload);
+    const at4 = where2;
     const octokit = await octokitFor(installationId);
     const started = await startAt(octokit, at4);
     if (!started) return { outcome: "skipped", reason: SILENT_REASON };
@@ -12850,8 +12905,8 @@ async function lawGateAt(octokit, {
 function heldLine2(held2, codeowners) {
   const files = held2.paths.map((path) => `\`${path}\``).join(", ");
   if (held2.reason === "no-codeowner") {
-    const where = codeowners === null ? "no CODEOWNERS file" : `no person in \`${codeowners}\``;
-    return `  - ${held2.law}: ${where} owns ${files} on the base branch, so nothing can clear it \u2014 add its owner there first.`;
+    const where2 = codeowners === null ? "no CODEOWNERS file" : `no person in \`${codeowners}\``;
+    return `  - ${held2.law}: ${where2} owns ${files} on the base branch, so nothing can clear it \u2014 add its owner there first.`;
   }
   return `  - ${held2.law}: waiting for an approving review of the head commit from ${held2.owners.join(" or ")}, who own ${files}.`;
 }
@@ -13033,12 +13088,12 @@ function budgetRefusal(error) {
   }
   return null;
 }
-async function sayingBudget(where, log2, work) {
+async function sayingBudget(where2, log2, work) {
   try {
     return await work();
   } catch (error) {
     const refused10 = budgetRefusal(error);
-    if (refused10) log2(`outbox check of ${where} waits for the GitHub budget: ${refused10.message}`);
+    if (refused10) log2(`outbox check of ${where2} waits for the GitHub budget: ${refused10.message}`);
     throw error;
   }
 }
@@ -13623,17 +13678,17 @@ async function keptOf(octokit, pull, prdId) {
 }
 var GONE_PULL = "gone";
 async function readTarget2({ octokitFor, log: log2 }, { installationId, prdId }, pull) {
-  const where = `${pull.repository}#${String(pull.number)}`;
+  const where2 = `${pull.repository}#${String(pull.number)}`;
   try {
     return await keptOf(await octokitFor(installationId), pull, prdId);
   } catch (error) {
     const status2 = statusOf(error);
     if (GONE.has(status2)) {
-      log2(`server event: ${where} is left out: GitHub answers ${String(status2)}, it is gone or the App cannot read it`);
+      log2(`server event: ${where2} is left out: GitHub answers ${String(status2)}, it is gone or the App cannot read it`);
       return GONE_PULL;
     }
     const refused10 = refusalIn2(error);
-    if (refused10) log2(`server event: ${where} waits for the GitHub budget: ${refused10.message}`);
+    if (refused10) log2(`server event: ${where2} waits for the GitHub budget: ${refused10.message}`);
     throw error;
   }
 }
@@ -13865,21 +13920,21 @@ function releaseNoteReasons(ctx, prd, dir, read2) {
   return gradeReleaseNote(read2(file), { prd }).map((rule) => `release note: ${rule}`);
 }
 function planShip(ctx, prd, { files, read: read2, held: held2 = [] }) {
-  const where = ctx.layout.whereIs(prd);
-  if (where?.state !== "inbox") {
-    return { ok: false, reasons: [`PRD ${Number(prd)} is not in the inbox (${where ? where.state : "nowhere"})`] };
+  const where2 = ctx.layout.whereIs(prd);
+  if (where2?.state !== "inbox") {
+    return { ok: false, reasons: [`PRD ${Number(prd)} is not in the inbox (${where2 ? where2.state : "nowhere"})`] };
   }
   const reasons = [
     ...openItemFiles(prd, { ctx }).map((file) => `open outbox item: ${file}`),
     ...unreworkedDrift(prd, { ctx }).map((entry) => `drifted, not reworked: ${entry.id}`),
-    ...releaseNoteReasons(ctx, prd, where.dir, read2),
+    ...releaseNoteReasons(ctx, prd, where2.dir, read2),
     ...held2
   ];
   if (reasons.length) return { ok: false, reasons };
   const { dirs } = ctx.layout;
-  const shipped = `${dirs.shipped}/${where.name}`;
-  const outbox = `${dirs.outbox}/${where.name}`;
-  const moves = [{ from: where.dir, to: shipped }];
+  const shipped = `${dirs.shipped}/${where2.name}`;
+  const outbox = `${dirs.outbox}/${where2.name}`;
+  const moves = [{ from: where2.dir, to: shipped }];
   const hasOutbox = existsSync44(join62(ctx.root, outbox));
   if (hasOutbox) moves.push({ from: outbox, to: `${shipped}/outbox` });
   const rewrites = [];
@@ -13887,7 +13942,7 @@ function planShip(ctx, prd, { files, read: read2, held: held2 = [] }) {
     if (!REWRITTEN.test(file) || basename12(file) === SETTLED_FILE) continue;
     if (!existsSync44(join62(ctx.root, file))) continue;
     const before2 = read2(file);
-    let after2 = before2.split(where.dir).join(shipped);
+    let after2 = before2.split(where2.dir).join(shipped);
     if (hasOutbox) after2 = after2.split(outbox).join(`${shipped}/outbox`);
     if (after2 !== before2) rewrites.push({ file, text: after2 });
   }
@@ -14347,7 +14402,7 @@ function findReusedIds(entries) {
 }
 function idShapeViolations(entry) {
   const parts = defined(idParts(entry.id), `the parts of the id ${entry.id}`);
-  const where = entry.scope === "cross-domain" ? `the pair ${entry.domain}` : `the ${entry.domain} folder`;
+  const where2 = entry.scope === "cross-domain" ? `the pair ${entry.domain}` : `the ${entry.domain} folder`;
   if (entry.scope === "cross-domain") {
     if (parts.type !== "X") {
       return [
@@ -14360,7 +14415,7 @@ function idShapeViolations(entry) {
       violation(
         entry.file,
         entry.id,
-        `names ${parts.codes.join("-")}, but it sits in ${where} (X-${entry.codes.join("-")}-<n>), and carries no "Kept id:" line.`
+        `names ${parts.codes.join("-")}, but it sits in ${where2} (X-${entry.codes.join("-")}-<n>), and carries no "Kept id:" line.`
       )
     ];
   }
@@ -14389,7 +14444,7 @@ function idShapeViolations(entry) {
     violation(
       entry.file,
       entry.id,
-      `names ${parts.codes[0]}, but it sits in ${where} (code ${entry.codes[0]}) and carries no "Kept id:" line.`
+      `names ${parts.codes[0]}, but it sits in ${where2} (code ${entry.codes[0]}) and carries no "Kept id:" line.`
     )
   ];
 }
@@ -14625,16 +14680,16 @@ function findLockCountViolations(ctx, entries) {
   const max = ctx.config.laws?.max ?? DEFAULT_LAWS_MAX;
   const owners = ctx.config.laws?.owners ?? [];
   const counted3 = `${locks} locked ${locks === 1 ? "entry" : "entries"}`;
-  const where = ctx.layout.knowledgeRoot;
+  const where2 = ctx.layout.knowledgeRoot;
   const violations = [];
   if (locks > max) {
     violations.push({
-      text: `${where}: ${counted3}, more than laws.max (${max}) \u2014 a law is one of the few truths that cost the most when broken: strike one, or raise laws.max.`
+      text: `${where2}: ${counted3}, more than laws.max (${max}) \u2014 a law is one of the few truths that cost the most when broken: strike one, or raise laws.max.`
     });
   }
   if (owners.length === 0) {
     violations.push({
-      text: `${where}: ${counted3}, and laws.owners is empty \u2014 name who may lock a law and approve a change to one in laws.owners before locking.`
+      text: `${where2}: ${counted3}, and laws.owners is empty \u2014 name who may lock a law and approve a change to one in laws.owners before locking.`
     });
   }
   return violations;
@@ -16657,7 +16712,7 @@ function prOfTitle(message) {
   return number !== void 0 && pr2.success ? pr2.data : null;
 }
 function missionLandings({ octokitFor }) {
-  const where = (slug) => {
+  const where2 = (slug) => {
     const [owner = "", repo = ""] = slug.split("/");
     return { owner, repo };
   };
@@ -16681,7 +16736,7 @@ function missionLandings({ octokitFor }) {
       return { defaultBranch, pulls };
     },
     async branch({ installation, repo: slug, branch, defaultBranch }) {
-      const { owner, repo } = where(slug);
+      const { owner, repo } = where2(slug);
       const octokit = await octokitFor(installation);
       const compared = CompareSchema2.parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${defaultBranch}...${branch}` })).data);
       const tip = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${defaultBranch}` })).data).object.sha;
@@ -16695,7 +16750,7 @@ function missionLandings({ octokitFor }) {
     },
     async write({ installation, repo: slug, branch, defaultBranch, pull, title, body }) {
       refuseDefault(branch, defaultBranch);
-      const { owner, repo } = where(slug);
+      const { owner, repo } = where2(slug);
       const octokit = await octokitFor(installation);
       if (pull !== null) {
         const written = PullWrittenSchema.parse((await octokit.request("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: pull, title, body })).data);
@@ -16739,9 +16794,9 @@ function othersLines(others) {
   return [`This mission has one pull request per repository. The others: ${named.join(", ")}.`, ""];
 }
 function proofWords(proof) {
-  const where = proof.proof === null ? "" : `, \`${proof.proof}\``;
+  const where2 = proof.proof === null ? "" : `, \`${proof.proof}\``;
   const why = proof.why === void 0 ? "" : ` (${proof.why})`;
-  return `${proof.state}${where}${why}`;
+  return `${proof.state}${where2}${why}`;
 }
 function criterionLine(criterion, proofs) {
   const mine = proofs.filter((proof) => proof.ac === criterion.number);
@@ -20291,7 +20346,7 @@ function reviewFacts({ pr: pr2, subs, read: read2 }) {
     return { ...target2, reviews: reviewsBy, threads: threadsBy, red, unresolved };
   });
   const findings = pulls.filter((pull) => pull.red.length > 0 || pull.unresolved.length > 0).map((pull) => {
-    const where = pull.slice ? `slice ${pull.slice}` : "the feature PR";
+    const where2 = pull.slice ? `slice ${pull.slice}` : "the feature PR";
     const parts = [];
     if (pull.red.length > 0) parts.push(`${plural6(pull.red.length, "red-circle finding")} from ${pull.red.length === 1 ? "a bot" : "bots"}`);
     if (pull.unresolved.length > 0) parts.push(`${plural6(pull.unresolved.length, "review thread")} unresolved at the merge`);
@@ -20302,8 +20357,8 @@ function reviewFacts({ pr: pr2, subs, read: read2 }) {
     return {
       id: `review:#${pull.pr}`,
       kind: "review",
-      title: `Review findings on ${where}`,
-      happened: `#${pull.pr}, ${where}: ${parts.join("; ")}.`,
+      title: `Review findings on ${where2}`,
+      happened: `#${pull.pr}, ${where2}: ${parts.join("; ")}.`,
       evidence: withUrls(evidence)
     };
   });
@@ -21502,7 +21557,7 @@ function targetComment({
   issues
 }) {
   const own = findings.filter((finding) => finding.repo === repo);
-  const where = link.url ? `[${link.label}](${link.url})` : link.label;
+  const where2 = link.url ? `[${link.label}](${link.url})` : link.label;
   const lines2 = own.map((finding) => {
     const issue = issues[finding.id];
     const title = finding.title.startsWith(`${repo}: `) ? finding.title.slice(repo.length + 2) : finding.title;
@@ -21511,7 +21566,7 @@ function targetComment({
   return [
     `**Retro of PRD ${prd.number}** \xB7 ${prd.title}`,
     "",
-    `The whole retro, across every repository of the PRD: ${where}.`,
+    `The whole retro, across every repository of the PRD: ${where2}.`,
     "",
     `### Findings in ${repo}`,
     "",
@@ -21909,8 +21964,8 @@ async function generatedAt(octokit, { owner, repo, ref }) {
     rmSync18(folder, { recursive: true, force: true });
   }
 }
-function onRepo(octokit, where, scratch) {
-  const { owner, repo } = where;
+function onRepo(octokit, where2, scratch) {
+  const { owner, repo } = where2;
   let scratched = false;
   const head = async (branch) => {
     try {
@@ -22054,8 +22109,8 @@ function keptWaits(kept3, branch) {
   const cannot = `${branch} cannot follow ${kept3.defaultBranch}`;
   if (kept3.branch === "held") return [`${cannot}: ${kept3.why}`];
   if (kept3.branch === "conflict") {
-    const where = kept3.generated ? `only in generated files: ${filesWords(kept3.files)}, which no runner job rebuilds on a mission branch yet; rebase it and rebuild them by hand` : `in ${filesWords(kept3.files)}`;
-    return [`${cannot}: "${kept3.title}" conflicts with it ${where}; no branch changed`];
+    const where2 = kept3.generated ? `only in generated files: ${filesWords(kept3.files)}, which no runner job rebuilds on a mission branch yet; rebase it and rebuild them by hand` : `in ${filesWords(kept3.files)}`;
+    return [`${cannot}: "${kept3.title}" conflicts with it ${where2}; no branch changed`];
   }
   return kept3.features.flatMap((one) => one.kept === "conflict" && !one.generated ? [`PRD ${String(one.prd)}: #${String(one.pr)} conflicts with ${branch} in ${filesWords(one.files)}`] : []);
 }
@@ -22162,13 +22217,14 @@ async function landedIn(prd, reads) {
   const pulls = await reads.partOf(prd);
   if (pulls.length === 0) return { landed: false, why: `no merged pull request says Part of ${prd}` };
   for (const one of pulls) {
+    if (one.base === reads.branch) return { landed: true, via: `${pr(one.number)} into ${one.base}` };
     if (await reads.within(one.merge)) return { landed: true, via: pr(one.number) };
     for (const onward of await reads.from(one.base)) {
-      if (await reads.within(onward.merge)) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
+      if (onward.base === reads.branch || await reads.within(onward.merge)) return { landed: true, via: `${pr(one.number)} into ${one.base}, then ${pr(onward.number)} into ${onward.base}` };
     }
   }
-  const where = pulls.map((one) => `${pr(one.number)} into ${one.base}`).join(", ");
-  return { landed: false, why: `${where}, not in the base yet` };
+  const where2 = pulls.map((one) => `${pr(one.number)} into ${one.base}`).join(", ");
+  return { landed: false, why: `${where2}, not in the base yet` };
 }
 
 // kit/lib/review/verdict.ts
@@ -22269,6 +22325,10 @@ function reviewLacks(reviews, head) {
   if (latest.verdict !== "pass") return [`the Reviewer asked for changes in round ${String(latest.round)}`];
   return latest.commit === head ? [] : ["the Reviewer passed an older commit, not its head"];
 }
+function passedOlder(reviews, head) {
+  const latest = latestVerdict(reviews);
+  return latest?.verdict === "pass" && latest.commit !== head;
+}
 var count2 = (n, what) => `${String(n)} ${what} item${n === 1 ? "" : "s"}`;
 function stillOpen(items, answered) {
   if (items.open === void 0 || answered.size === 0) return items.ranks;
@@ -22330,6 +22390,8 @@ var CheckRunsSchema2 = z89.looseObject({
 var StatusSchema = z89.looseObject({ statuses: z89.array(z89.looseObject({ context: z89.string(), state: z89.string(), description: z89.string().nullish() })) });
 var ReviewsSchema = z89.array(z89.looseObject({ body: z89.string().nullish(), commit_id: z89.string().nullish() }));
 var REFUSED2 = /* @__PURE__ */ new Set([405, 409, 422]);
+var CONFLICTS = /merge conflict/i;
+var CommitTimeSchema = z89.looseObject({ commit: z89.looseObject({ committer: z89.looseObject({ date: z89.string().nullish() }).nullish() }) });
 var DefaultBranchMergeError = class extends Error {
   constructor(branch) {
     super(`refusing to merge into ${branch}, the default branch: only a person merges there`);
@@ -22380,7 +22442,10 @@ async function joinProduct(joins, {
     judged4.push({ target: target2, pull, gate: judge3(pull, branch, answered) });
   }
   const lacks = judged4.flatMap(({ target: target2, gate: gate2 }) => gate2.decision === "waits" ? gate2.lacks.map((lack) => lackOf(target2, lack)) : []);
-  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...judged4.some(({ pull, gate: gate2 }) => gate2.decision === "waits" && reviewLacks(pull.reviews, pull.head).length > 0) ? { unreviewed: true } : {} };
+  const waiting2 = judged4.filter(({ gate: gate2 }) => gate2.decision === "waits");
+  const unreviewed = waiting2.some(({ pull }) => reviewLacks(pull.reviews, pull.head).length > 0);
+  const stale = waiting2.some(({ pull }) => passedOlder(pull.reviews, pull.head));
+  if (lacks.length > 0) return { joined: false, pulls: [], lacks, ...unreviewed ? { unreviewed: true } : {}, ...stale ? { stale: true } : {} };
   return mergeAll(joins, installation, judged4);
 }
 async function mergeAll(joins, installation, judged4) {
@@ -22388,7 +22453,7 @@ async function mergeAll(joins, installation, judged4) {
   for (const { target: target2, pull, gate: gate2 } of judged4) {
     const at4 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
     const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
-    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)] };
+    if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)], ...merged.conflict === true ? { conflict: target2 } : {} };
     pulls.push({ ...target2, url: pull.url });
   }
   return { joined: true, pulls };
@@ -22396,6 +22461,7 @@ async function mergeAll(joins, installation, judged4) {
 function landedReads(octokit, { owner, repo, branch }) {
   const pull = async (number) => mergedOf(MergedSchema2.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number: number })).data));
   return {
+    branch,
     async partOf(prd) {
       const q = `repo:${owner}/${repo} is:pr is:merged in:body "Part of ${prd}"`;
       const found2 = FoundSchema.parse((await octokit.request("GET /search/issues", { q, per_page: PER_PAGE })).data).items;
@@ -22469,9 +22535,16 @@ function missionJoins({ octokitFor }) {
         return { ok: true };
       } catch (error) {
         const status2 = statusOf(error);
-        if (typeof status2 === "number" && REFUSED2.has(status2)) return { ok: false, why: `GitHub refused the merge: ${String(messageOf3(error)).split("\n")[0] ?? ""}` };
+        const message = String(messageOf3(error)).split("\n")[0] ?? "";
+        if (typeof status2 === "number" && REFUSED2.has(status2)) return { ok: false, why: `GitHub refused the merge: ${message}`, ...CONFLICTS.test(message) ? { conflict: true } : {} };
         throw error;
       }
+    },
+    async movedAt({ installation, repo: slug, branch }) {
+      const [owner = "", repo = ""] = slug.split("/");
+      const octokit = await octokitFor(installation);
+      const ref = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${branch}` })).data).object.sha;
+      return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
     },
     async targets({ installation, repos, prd, branch }) {
       const octokit = await octokitFor(installation);
@@ -22798,13 +22871,13 @@ function judgeFix(pull, branch) {
   return lacks.length === 0 ? { state: "merge" } : { state: "waits", lacks };
 }
 var linkOf = (url) => url !== null && /^https:\/\//.test(url) && url.length <= 500 ? url : null;
-var startedEvent = (job, { where, mission }) => ({
+var startedEvent = (job, { where: where2, mission }) => ({
   kind: "repair-started",
   role: "supervisor",
   prd: job.prd,
   job: job.job,
   link: null,
-  sentence: `Sent ${repairSkillLine(mission, job.prd, job.failedJob)} to ${where} (repair ${String(job.k)}).`
+  sentence: `Sent ${repairSkillLine(mission, job.prd, job.failedJob)} to ${where2} (repair ${String(job.k)}).`
 });
 function rowEvents(row) {
   const n = `PRD ${String(row.prd)}`;
@@ -22822,9 +22895,9 @@ function reportEvent(row, report, who = `PRD ${String(row.prd)}`) {
 }
 var ofRepository = (event) => event.prd === null || !isProductPrdId(event.prd);
 var asMissionEvent = (event) => ({ ...event, prd: ofRepository(event) ? event.prd : null });
-function repairEvents(view, where, sentAfter2 = () => null) {
+function repairEvents(view, where2, sentAfter2 = () => null) {
   const own = view.rows.filter((row) => !isStuckRow(row));
-  return [...view.jobs.map((job) => startedEvent(job, where)), ...own.flatMap((row) => [...rowEvents(row), ...reportEvent(row, view.reports.get(row.job ?? ""))]), ...bugFixedEvents(view, sentAfter2)];
+  return [...view.jobs.map((job) => startedEvent(job, where2)), ...own.flatMap((row) => [...rowEvents(row), ...reportEvent(row, view.reports.get(row.job ?? ""))]), ...bugFixedEvents(view, sentAfter2)];
 }
 function toldWords(view, issue, fix) {
   if (fix.state === "wont-fix") return `${wontFixWords(issue)}.`;
@@ -22994,16 +23067,16 @@ function fixEvent(prd, step, last, runs, view) {
   if (fix === null) return said5(`not fixed ${bug}: ${noFixWhy(last)}`);
   return landing?.state === "landed" ? said5(`fixed ${bug} \xB7 PR #${String(fix.pr)}`) : said5(`not fixed ${bug}: ${landing?.state === "refused" ? landing.why : "it did not land"}`);
 }
-function sentPairWords(one, where, runs, view) {
+function sentPairWords(one, where2, runs, view) {
   const round = qaRoundOf(one.step);
-  if (round !== null) return `Sent ${qaSkillLine(one.prd, round)} to ${where} (run ${String(one.run)}, round ${String(round)}).`;
+  if (round !== null) return `Sent ${qaSkillLine(one.prd, round)} to ${where2} (run ${String(one.run)}, round ${String(round)}).`;
   if (!isFixStep(one.step)) return null;
   const bugs = bugsOf(runs, one.prd);
   const k = bugOf(one.step);
   const issue = bugs[k - 1];
   const feature = view.features.get(one.prd);
   const line3 = issue === void 0 ? "/omni:bug-fix" : feature !== void 0 && "branch" in feature ? fixLine({ issue, branch: feature.branch }) : `/omni:bug-fix #${String(issue)}`;
-  return `Sent ${line3} to ${where} (run ${String(one.run)}, bug ${String(k)} of ${String(Math.max(k, bugs.length))}).`;
+  return `Sent ${line3} to ${where2} (run ${String(one.run)}, bug ${String(k)} of ${String(Math.max(k, bugs.length))}).`;
 }
 
 // apps/omni-app/src/missions/resume.ts
@@ -23337,10 +23410,10 @@ function answersNext(open, committees) {
 var itemsOpen = (open) => open.some(({ rank }) => rank === null || rank === "high" || rank === "human-action");
 var SENTENCE_MAX3 = 300;
 var cut2 = (text21) => text21.length <= SENTENCE_MAX3 ? text21 : `${text21.slice(0, SENTENCE_MAX3 - 1)}\u2026`;
-function answerEvents(committees, where) {
+function answerEvents(committees, where2) {
   return committees.flatMap((one) => {
     const n = `PRD ${String(one.prd)}`;
-    const sent = { kind: "dispatched", role: "supervisor", prd: one.prd, job: one.job, link: null, sentence: cut2(`Sent ${askPrefix(one.prd, one.item)} to ${where}.`) };
+    const sent = { kind: "dispatched", role: "supervisor", prd: one.prd, job: one.job, link: null, sentence: cut2(`Sent ${askPrefix(one.prd, one.item)} to ${where2}.`) };
     if (one.decision === null) return [sent];
     const words = decidedWords(one.item, n, one.decision);
     return [sent, { role: "pm", prd: one.prd, job: one.job, link: null, kind: words.kind, sentence: cut2(words.sentence) }];
@@ -23541,8 +23614,8 @@ var KIT_REFUSED = "kit-refused";
 var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
 var RUNNER_PR = /^PR: https?:\/\/\S+$/;
 function lastWords(log2) {
-  const last = log2.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
-  return last.replace(STAMP4, "").replaceAll("`", "").trim().split(/\s+/);
+  const last = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
+  return last.replaceAll("`", "").trim().split(/\s+/);
 }
 function endsOn(log2, command, prd) {
   const words = lastWords(log2);
@@ -24082,17 +24155,17 @@ function askedBefore(runs, one) {
   const latest = rounds.reduce((last, other) => last === null || other.run > last.run ? other : last, null);
   return (latest ? lastOf2(latest)?.posted?.findings : null) ?? null;
 }
-function sentWords(one, where, { skill, base, runs, qa }) {
-  const pair = sentPairWords(one, where, runs, qa);
+function sentWords(one, where2, { skill, base, runs, qa }) {
+  const pair = sentPairWords(one, where2, runs, qa);
   if (pair !== null) return pair;
   const round = roundOf3(one.step);
-  return `Sent ${lineOf5(one.prd, one.step, skill, base)} to ${where} (run ${String(one.run)}${round === null ? "" : `, round ${String(round)}`}${resumeWords2(one)}).`;
+  return `Sent ${lineOf5(one.prd, one.step, skill, base)} to ${where2} (run ${String(one.run)}${round === null ? "" : `, round ${String(round)}`}${resumeWords2(one)}).`;
 }
-function runEvents(runs, where, { skill, base, repairs = false, qa = NO_QA, resumes = null }) {
+function runEvents(runs, where2, { skill, base, repairs = false, qa = NO_QA, resumes = null }) {
   return runs.flatMap((one) => {
     const last = lastOf2(one);
     const end = last ? endOf(last) : null;
-    const sent = { kind: "dispatched", role: "supervisor", prd: one.prd, job: one.job, link: null, sentence: sentWords(one, where, { skill, base, runs, qa }) };
+    const sent = { kind: "dispatched", role: "supervisor", prd: one.prd, job: one.job, link: null, sentence: sentWords(one, where2, { skill, base, runs, qa }) };
     const halfway = halfwayEvent(one.prd, one, runs, resumes);
     const ending = last && end !== null ? [halfway ?? endEvent(one.prd, one, last, end, { asked: askedBefore(runs, one), branch: base, repairs, runs, qa })] : [];
     const gone = one.attempts.slice(0, -1).map((lost) => endEvent(one.prd, one, lost, lost.limitedUntil == null ? "lost" : "limited"));
@@ -24127,10 +24200,10 @@ var landEvents = (landings) => landings.map(({ prd, pr: pr2, url }) => ({
   link: linkOf3(url),
   sentence: `PRD ${String(prd)} landed on the default branch with #${String(pr2)}: shipped.`
 }));
-function committeeEvents(committees, where) {
+function committeeEvents(committees, where2) {
   return committees.flatMap((one) => {
     const n = `PRD ${String(one.prd)}`;
-    const sent = { kind: "dispatched", role: "supervisor", prd: one.prd, job: one.job, link: null, sentence: `Sent ${approveLine(one.prd)} to ${where} (round ${String(one.round)}).` };
+    const sent = { kind: "dispatched", role: "supervisor", prd: one.prd, job: one.job, link: null, sentence: `Sent ${approveLine(one.prd)} to ${where2} (round ${String(one.round)}).` };
     if (one.decision === null) return [sent];
     const decided = one.decision.outcome === "carried" ? { kind: "decided", role: "pm", prd: one.prd, job: one.job, link: null, sentence: `The committee approved ${n}: ${verdictWords(one.decision.verdicts) ?? "every member who sat answered yes"}.` } : { kind: "escalated", role: "pm", prd: one.prd, job: one.job, link: null, sentence: `${n} goes to a person: ${one.decision.why.join("; ")}` };
     return [sent, decided];
@@ -24166,13 +24239,13 @@ function eventsOf({
   resumes = null
 }) {
   const keys = new Set(recorded);
-  const where = whereOf2(mission, toFleet);
+  const where2 = whereOf2(mission, toFleet);
   const base = baseOf(mission, skill === "ultra-yolo");
   const all = [
-    ...committeeEvents(committees, where),
-    ...answerEvents(asks, where),
-    ...runEvents(runs, where, { skill, base, repairs: repairs.budget > 0, qa, resumes }),
-    ...repairEvents(repairs, { where, mission: mission.number }, sentAfterOf(runs)).filter(ofRepository),
+    ...committeeEvents(committees, where2),
+    ...answerEvents(asks, where2),
+    ...runEvents(runs, where2, { skill, base, repairs: repairs.budget > 0, qa, resumes }),
+    ...repairEvents(repairs, { where: where2, mission: mission.number }, sentAfterOf(runs)).filter(ofRepository),
     ...joinEvents(joins, base),
     ...landEvents(landings),
     ...prdEvents(facts, states),
@@ -24295,20 +24368,39 @@ var HANDED_OFF = {
   "review:2 changes": "decide",
   "review:2 ready": "gate"
 };
-function reviewHandedOff(prd, step, end) {
-  const to = HANDED_OFF[`${step} ${end}`];
+var AFTER_A_PASS = {
+  ...HANDED_OFF,
+  "review:2 changes": "fix:1",
+  "fix:1 review": "decide",
+  "fix:1 ready": "decide"
+};
+var reviewOrder = (passed) => passed ? ["review:1", "review:2", "fix:1"] : ["review:1", "fix:1", "review:2"];
+var passedRoundOne = (steps) => steps.some((one) => one.step === "review:1" && one.attempts.some((attempt3) => endOf(attempt3) === "ready"));
+function reviewHandedOff(prd, step, end, { stale, passed }) {
+  const to = (passed ? AFTER_A_PASS : HANDED_OFF)[`${step} ${end}`];
   if (to === void 0) return null;
+  if (to === "gate" && stale) {
+    if (step === "review:1") return { next: "send", step: "review:2", resume: 0 };
+    return { next: "waits", why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
+  }
   if (to === "gate") return { next: "waits", why: null };
-  if (to === "decide") return { next: "waits", why: `PRD ${prd}: the Reviewer still asks for changes in round 2: decide its findings on its target pull requests` };
+  if (to === "decide") return { next: "waits", why: `PRD ${prd}: ${roundTwoWords(step)}: decide its findings on its target pull requests` };
   return { next: "send", step: to, resume: 0 };
 }
-function reviewNext(prd, run, steps) {
-  const latest = steps.filter((one) => one.prd === prd && one.run === run).reduce((last2, one) => last2 === null || stepRank(one.step) > stepRank(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2, null);
+var roundTwoWords = (step) => step === "fix:1" ? "the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most" : "the Reviewer still asks for changes in round 2";
+function reviewNext(prd, run, steps, stale = false) {
+  const own = steps.filter((one) => one.prd === prd && one.run === run);
+  const passed = passedRoundOne(own);
+  const order = reviewOrder(passed);
+  const latest = own.reduce(
+    (last2, one) => last2 === null || order.indexOf(one.step) > order.indexOf(last2.step) || one.step === last2.step && one.resume > last2.resume ? one : last2,
+    null
+  );
   if (latest === null) return { next: "send", step: "review:1", resume: 0 };
   const last = latest.attempts.at(-1);
   const end = last === void 0 ? null : endOf(last);
   if (end === null) return { next: "running" };
-  const handed = reviewHandedOff(prd, latest.step, end);
+  const handed = reviewHandedOff(prd, latest.step, end, { stale, passed });
   if (handed !== null) return handed;
   const sends = last?.outcome === KIT_REFUSED ? LAST_RUN + 1 : LAST_RUN;
   if (end !== "cancelled" && latest.resume + 1 < sends) return { next: "send", step: latest.step, resume: latest.resume + 1 };
@@ -24347,7 +24439,7 @@ function addedOf(recorded) {
 }
 var NO_PRODUCT_WORDS = "this repository has no product: a goal-only mission needs one";
 var serverOf = (home) => home?.phase0 === "server" ? { product: home.product } : null;
-var NONE = { next: "none" };
+var NONE2 = { next: "none" };
 function goalOnly({ scope, products, kind }) {
   const named = scope.prds.length + scope.roadmaps.length + (products?.prds.length ?? 0) + (products?.roadmaps.length ?? 0);
   return kind !== "omni-bugs" && named === 0;
@@ -24371,18 +24463,18 @@ function pmNext(view) {
   const next = pmWanted(view);
   const server = serverOf(view.home);
   if (next.next !== "send" || server === null) return next;
-  if (server.product === null) return NONE;
+  if (server.product === null) return NONE2;
   return { ...next, line: pmJobLine(next.skill, view.mission.number, next.cap, server.product) };
 }
 var sendsAgain = ({ mission, added, asks }, own, goal) => goal && added === 0 && own.length < allowedOf(mission, asks) && !own.some(pmWorking);
 function pmWanted({ mission, ownPrds, added, jobs, inPlan, asks }) {
-  if (mission.level !== "alone" || !sendsCommittees(mission.status)) return NONE;
+  if (mission.level !== "alone" || !sendsCommittees(mission.status)) return NONE2;
   const own = ownOf(jobs);
   const goal = goalOnly(mission);
-  if (own.length > 0 && !sendsAgain({ mission, added, asks }, own, goal)) return NONE;
+  if (own.length > 0 && !sendsAgain({ mission, added, asks }, own, goal)) return NONE2;
   const left = ownPrds - added;
   const skill = pmSkillFor(left, inPlan, goal);
-  if (skill === null) return NONE;
+  if (skill === null) return NONE2;
   const round = own.length === 0 ? PM_ROUND : Math.max(PM_ROUND, ...jobs.map((one) => one.round)) + 1;
   return { next: "send", round, skill, cap: left, line: pmJobLine(skill, mission.number, left) };
 }
@@ -24738,13 +24830,13 @@ function retroEvents(one, at4) {
   const retro2 = said5("milestone-retro", `Retro: ${words}.`, fileLink(one.file, at4));
   return [retro2, ...one.targets.map((target2) => said5("item-proposed", `Proposes a change to ${target2}.`))];
 }
-var sentEvent = (job, { where, mission }) => ({
+var sentEvent = (job, { where: where2, mission }) => ({
   kind: "dispatched",
   role: "supervisor",
   prd: null,
   job: job.job,
   link: null,
-  sentence: `Sent ${retroSkillLine(mission, job.milestone)} to ${where} (${milestoneWords(job.milestone)}).`
+  sentence: `Sent ${retroSkillLine(mission, job.milestone)} to ${where2} (${milestoneWords(job.milestone)}).`
 });
 
 // kit/lib/repair/line.ts
@@ -25058,11 +25150,11 @@ async function land(at4, fixPr, prd) {
   if (at4.branch === null) return { state: "refused", why: "the mission has no branch of its own to land it on" };
   if (pr2 === null) return { state: "refused", why: "its link names no pull request" };
   if (at4.joins === null || at4.installation === null) return { state: "waits", lacks: ["the app has no GitHub access here"] };
-  const where = { installation: at4.installation, repo: at4.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
-  const pull = await at4.joins.read(where);
+  const where2 = { installation: at4.installation, repo: at4.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
+  const pull = await at4.joins.read(where2);
   const judged4 = judgeFix(pull, at4.branch);
   if (judged4.state !== "merge") return judged4;
-  const merged = await at4.joins.merge({ ...where, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = await at4.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { state: "landed" } : { state: "refused", why: merged.why };
 }
 function fixRepoOf(at4, row) {
@@ -25078,8 +25170,8 @@ async function landAll(at4, rows) {
   for (const row of rows) {
     const fixPr = row.fixPr;
     if (row.job === null || row.outcome !== null || row.retro?.class !== "code" || fixPr === null || stepAfter(steps, row) !== null) continue;
-    const where = fixRepoOf(at4, { ...row, fixPr });
-    landings.set(row.job, "why" in where ? { state: "refused", why: where.why } : await land({ ...at4, mission: { repo: where.repo } }, fixPr, row.prd));
+    const where2 = fixRepoOf(at4, { ...row, fixPr });
+    landings.set(row.job, "why" in where2 ? { state: "refused", why: where2.why } : await land({ ...at4, mission: { repo: where2.repo } }, fixPr, row.prd));
   }
   return landings;
 }
@@ -25212,11 +25304,11 @@ async function featureAt(at4, installation, prd, pr2) {
 }
 async function land2(at4, installation, { prd, pr: pr2, branch }) {
   if (at4.joins === null || installation === null) return { state: "waits", lacks: [NO_ACCESS] };
-  const where = { installation, repo: at4.mission.repo, prd, pr: pr2 };
-  const pull = await at4.joins.read(where);
+  const where2 = { installation, repo: at4.mission.repo, prd, pr: pr2 };
+  const pull = await at4.joins.read(where2);
   const judged4 = judgeBugFix(pull, branch);
   if (judged4.state !== "merge") return judged4;
-  const merged = await at4.joins.merge({ ...where, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = await at4.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { state: "landed" } : { state: "refused", why: merged.why };
 }
 async function readQa(at4) {
@@ -25518,13 +25610,13 @@ function settleStuck(rows, beats, landings) {
   }
   return settled2;
 }
-var sentEvent2 = (job, { where, mission }) => ({
+var sentEvent2 = (job, { where: where2, mission }) => ({
   kind: "stuck",
   role: "supervisor",
   prd: null,
   job: job.job,
   link: null,
-  sentence: `Stuck: ${String(job.jobs.length)} jobs, nothing moved. Sent /omni:repair --mission ${String(mission)} --stuck to ${where} (stuck repair ${String(job.k)}).`
+  sentence: `Stuck: ${String(job.jobs.length)} jobs, nothing moved. Sent /omni:repair --mission ${String(mission)} --stuck to ${where2} (stuck repair ${String(job.k)}).`
 });
 function rowEvents2(row) {
   const cause = `[${short2(row.fingerprint)}]`;
@@ -25534,8 +25626,8 @@ function rowEvents2(row) {
   const how = row.retro === null ? "ended not fixed: its record line could not be read." : `${cause} ended ${row.outcome}.`;
   return [...retro2, said5("repair-ended", "supervisor", `The stuck repair ${how}`)];
 }
-function stuckEvents(view, where) {
-  return [...view.jobs.map((job) => sentEvent2(job, where)), ...view.rows.flatMap((row) => [...rowEvents2(row), ...reportEvent(row, view.reports.get(row.job ?? ""), "The mission").map(asMissionEvent)])];
+function stuckEvents(view, where2) {
+  return [...view.jobs.map((job) => sentEvent2(job, where2)), ...view.rows.flatMap((row) => [...rowEvents2(row), ...reportEvent(row, view.reports.get(row.job ?? ""), "The mission").map(asMissionEvent)])];
 }
 var pausedEvent = (why) => ({ kind: "stuck", role: "supervisor", prd: null, job: null, link: null, sentence: `Paused: stuck: ${why}` });
 var pausedWords2 = (why) => `Paused: stuck \xB7 ${why}`;
@@ -25705,11 +25797,11 @@ async function readRecord2(at4, job) {
 }
 async function recordOne(at4, job) {
   const read2 = await readRecord2(at4, job);
-  const where = { repo: at4.mission.repo, branch: at4.branch };
+  const where2 = { repo: at4.mission.repo, branch: at4.branch };
   const base = { milestone: job.milestone, job: job.job };
   if ("skipped" in read2) {
     const id2 = await at4.retros.keepRetro(at4.mission, { ...base, skipped: read2.skipped });
-    return id2 === null ? null : { row: { id: id2, ...base, skipped: read2.skipped, file: null }, events: retroEvents({ ...base, file: null, skipped: read2.skipped, targets: [] }, where) };
+    return id2 === null ? null : { row: { id: id2, ...base, skipped: read2.skipped, file: null }, events: retroEvents({ ...base, file: null, skipped: read2.skipped, targets: [] }, where2) };
   }
   const file = fileOf(read2.record.file);
   const id = await at4.retros.keepRetro(at4.mission, { ...base, retro: read2.record.retro, file });
@@ -25717,7 +25809,7 @@ async function recordOne(at4, job) {
   const items = itemRows(read2.record);
   const kept3 = new Set(await at4.retros.keepItems(at4.mission, id, items));
   const targets = items.filter((item) => kept3.has(item.number)).map((item) => item.target);
-  return { row: { id, ...base, skipped: null, file }, events: retroEvents({ ...base, file, skipped: null, targets }, where) };
+  return { row: { id, ...base, skipped: null, file }, events: retroEvents({ ...base, file, skipped: null, targets }, where2) };
 }
 var ended4 = (job) => ["done", "failed", "cancelled"].includes(job.attempts.at(-1)?.status ?? "");
 async function readMilestones(at4) {
@@ -25935,11 +26027,11 @@ async function outsideAll(at4) {
 async function retrosOf(at4) {
   const retros = at4.store.retros;
   if (retros === void 0) return { next: at4.next, events: [], running: false };
-  const where = whereOf2(at4.mission, at4.toFleet);
-  const stuck = await stuckStep({ ...at4, retros, where });
+  const where2 = whereOf2(at4.mission, at4.toFleet);
+  const stuck = await stuckStep({ ...at4, retros, where: where2 });
   const done = (prd) => ["merged", "joined"].includes(at4.states.get(prd)?.state ?? "");
   const sends = at4.sends && (stuck.next.status === "running" || stuck.next.status === "waiting" || stuck.next.status === "delivered");
-  const milestones = await milestoneStep({ store: at4.store, retros, mission: at4.mission, branch: baseOf(at4.mission, at4.inPlan), toFleet: at4.toFleet, where, done, delivered: stuck.next.status === "delivered", over: at4.over, sends });
+  const milestones = await milestoneStep({ store: at4.store, retros, mission: at4.mission, branch: baseOf(at4.mission, at4.inPlan), toFleet: at4.toFleet, where: where2, done, delivered: stuck.next.status === "delivered", over: at4.over, sends });
   return { next: stuck.next, events: [...stuck.events, ...milestones.events], running: stuck.running || milestones.watching };
 }
 async function deliveredRun(store, retros, mission, now) {
@@ -26293,22 +26385,22 @@ function everyRowJoined({ on, facts, states, off, products }) {
   if (products.pending || on.length + products.on.length === 0) return false;
   return facts.every((fact) => off.has(fact.prd) || ["joined", "merged"].includes(states.get(fact.prd)?.state ?? ""));
 }
-async function agreeAll(at4, where, deferred) {
+async function agreeAll(at4, where2, deferred) {
   const answers = at4.github.answers;
   if (answers?.agree === void 0) return [];
   const waits = [];
   for (const one of deferred) {
     if (one.answer?.answer !== "agree" || isProductPrdId(one.prd)) continue;
-    const settled2 = await answers.agree({ installation: where.installation, repo: where.repo, branch: where.branch, prd: one.prd, item: one.item, login: one.answer.by, at: new Date(at4.now).toISOString() });
-    if (!settled2.ok) waits.push(cut3(`${one.item} of PRD ${String(one.prd)}: ${one.answer.by}'s Agree is not settled on ${where.branch} yet: ${settled2.why}`));
+    const settled2 = await answers.agree({ installation: where2.installation, repo: where2.repo, branch: where2.branch, prd: one.prd, item: one.item, login: one.answer.by, at: new Date(at4.now).toISOString() });
+    if (!settled2.ok) waits.push(cut3(`${one.item} of PRD ${String(one.prd)}: ${one.answer.by}'s Agree is not settled on ${where2.branch} yet: ${settled2.why}`));
   }
   return waits;
 }
 var targetsOf = (at4, prd) => at4.products.rows.find((one) => one.prd === prd)?.targets ?? [at4.mission.repo];
-async function reworkAll(at4, where, deferred) {
+async function reworkAll(at4, where2, deferred) {
   const events = [];
   for (const prd of reworksOf(deferred)) {
-    const line3 = reworkLine(prd, isProductPrdId(prd) ? { bases: basesOf(targetsOf(at4, prd), where.branch) } : { branch: where.branch });
+    const line3 = reworkLine(prd, isProductPrdId(prd) ? { bases: basesOf(targetsOf(at4, prd), where2.branch) } : { branch: where2.branch });
     const job = await at4.store.care({ mission: at4.mission, line: line3, since: SINCE_EVER, toFleet: at4.toFleet });
     if (job === null) continue;
     events.push({ kind: "dispatched", role: "supervisor", prd, job, link: null, sentence: cut3(`A person overturned a decision of PRD ${String(prd)}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}.`) });
@@ -26322,11 +26414,11 @@ function repoPlans(at4) {
   const repos = named.filter((repo, n) => named.findIndex((one) => sameRepo2(one, repo)) === n);
   return repos.map((repo) => ({ repo, prds: [...sameRepo2(repo, home) ? at4.on : [], ...at4.products.on.filter((prd) => targetsOf(at4, prd).some((one) => sameRepo2(one, repo)))] })).filter((plan) => plan.prds.length > 0);
 }
-async function landEvery(at4, where, read2) {
+async function landEvery(at4, where2, read2) {
   const landings = at4.github.landings;
   if (landings === null) return;
   const repos = [];
-  for (const plan of repoPlans(at4)) repos.push(await repoLanding(at4, landings, { ...where, repo: plan.repo }, plan.prds));
+  for (const plan of repoPlans(at4)) repos.push(await repoLanding(at4, landings, { ...where2, repo: plan.repo }, plan.prds));
   const title = missionPullTitle(at4.mission);
   const bodyOf = (one) => landingBody2(at4, one, read2, repos);
   for (const one of repos.filter((each) => each.open === null)) {
@@ -26341,25 +26433,25 @@ async function landEvery(at4, where, read2) {
     one.open = { ...one.open, title, body };
   }
 }
-async function repoLanding(at4, landings, where, prds) {
-  const home = sameRepo2(where.repo, at4.mission.repo);
-  const known = home && at4.landing.defaultBranch !== null ? { defaultBranch: at4.landing.defaultBranch, open: at4.landing.open } : await openOf(landings, where);
-  const own = home ? await landings.branch({ ...where, defaultBranch: known.defaultBranch }) : { commits: [], link: null };
+async function repoLanding(at4, landings, where2, prds) {
+  const home = sameRepo2(where2.repo, at4.mission.repo);
+  const known = home && at4.landing.defaultBranch !== null ? { defaultBranch: at4.landing.defaultBranch, open: at4.landing.open } : await openOf(landings, where2);
+  const own = home ? await landings.branch({ ...where2, defaultBranch: known.defaultBranch }) : { commits: [], link: null };
   const rows = home ? rowsOf3({ on: at4.on, commits: own.commits, facts: at4.facts, runs: at4.runs, galaxyUrl: at4.github.galaxyUrl }) : [];
-  const retest = { prds: await retestsOf(at4, where, prds), outside: at4.outside.filter((bug) => sameRepo2(bug.repo, where.repo)) };
+  const retest = { prds: await retestsOf(at4, where2, prds), outside: at4.outside.filter((bug) => sameRepo2(bug.repo, where2.repo)) };
   const open = known.open === null ? null : { number: known.open.number, url: known.open.url, title: known.open.title, body: known.open.body };
-  return { at: where, defaultBranch: known.defaultBranch, open, rows, link: own.link, prds, retest };
+  return { at: where2, defaultBranch: known.defaultBranch, open, rows, link: own.link, prds, retest };
 }
-async function openOf(landings, where) {
-  const read2 = await landings.landings(where);
+async function openOf(landings, where2) {
+  const read2 = await landings.landings(where2);
   return { defaultBranch: read2.defaultBranch, open: read2.pulls.find((one) => one.open) ?? null };
 }
-async function retestsOf(at4, where, prds) {
+async function retestsOf(at4, where2, prds) {
   const retests = at4.github.retests;
   const out = [];
   for (const prd of prds) {
     const pr2 = isProductPrdId(prd) ? null : featurePrOf(at4.runs, prd);
-    const read2 = retests === null ? NO_RETEST : await retests.read({ installation: where.installation, repo: where.repo, prd, pr: pr2 });
+    const read2 = retests === null ? NO_RETEST : await retests.read({ installation: where2.installation, repo: where2.repo, prd, pr: pr2 });
     out.push({ prd, criteria: read2.criteria, proofs: read2.proofs, reworked: null });
   }
   return out;
@@ -26540,9 +26632,9 @@ function productWhere(at4, facts) {
   return { joined: at4.joined, done, branch: at4.branch, resumes: resumeCap(at4.mission), repairs: at4.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at4.early ?? /* @__PURE__ */ new Set(), landed: at4.landed ?? /* @__PURE__ */ new Set(), answers };
 }
 async function productSteps(at4, facts) {
-  const where = productWhere(at4, facts);
+  const where2 = productWhere(at4, facts);
   const busy = facts.filter((fact) => {
-    const state = productStateOf(fact, at4.runs, where);
+    const state = productStateOf(fact, at4.runs, where2);
     return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at4.steps).next === "running";
   }).length;
   const step = { room: at4.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at4.repairs, repaired: [], asked: [] };
@@ -26554,8 +26646,8 @@ async function productSteps(at4, facts) {
     }
     const review = reviewOf(at4, fact);
     if (review.state !== "build") await reviewStep(at4, fact, review, step);
-    else await productStep(at4, fact, productStateOf(fact, at4.runs, where), step);
-    if (at4.joined.has(fact.prd)) where.done.add(fact.prd);
+    else await productStep(at4, fact, productStateOf(fact, at4.runs, where2), step);
+    if (at4.joined.has(fact.prd)) where2.done.add(fact.prd);
   }
   const sent = step.events.filter((one) => one.kind === "dispatched").length;
   const pending = facts.some((fact) => !at4.joined.has(fact.prd));
@@ -26580,21 +26672,53 @@ async function askProduct(at4, prd, state, step) {
   }
 }
 async function joinStep(at4, fact, run, step) {
-  const next = reviewNext(fact.prd, run, at4.steps);
-  if (next.next === "running") {
+  if (reviewNext(fact.prd, run, at4.steps).next === "running") {
     step.moving = true;
     return;
   }
   const joined2 = await joinOneProduct(at4, fact);
   if ("lacks" in joined2) {
-    if (joined2.unreviewed !== true || !await reviewerStep(at4, fact, run, next, step)) step.waits.push(joined2.lacks);
+    const { unreviewed, stale, conflict } = joined2.waiting ?? {};
+    if (conflict !== void 0) await conflictStep(at4, fact, conflict, joined2.lacks, step);
+    else if (!(unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, stale === true), step))) step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
   at4.joined.add(fact.prd);
   step.moving = true;
 }
+async function conflictStep(at4, fact, target2, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+  const head = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
+  const pull = `${target2.repo} #${String(target2.pr)}`;
+  const sent = await at4.store.cared(at4.mission.id, line3, head);
+  const again3 = conflictAgain(sent, fact.prd, at4.joined);
+  const job = sent.length > 0 && !("since" in again3) ? null : await at4.store.care({ mission: at4.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at4.toFleet });
+  if (job === null) {
+    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at4.branch, lacks })));
+    return;
+  }
+  step.moving = true;
+  const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at4.branch}` : "";
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
+}
+function conflictAgain(sent, prd, joined2) {
+  const last = sent.at(-1);
+  if (last === void 0) return { at: "ended" };
+  if (endOf(last.attempt) === null) return { at: "work" };
+  const heldOn = last.attempt.status === "done" && last.log !== null ? heldOnOf(last.log, prd) : [];
+  const off = heldOn.filter((one) => !joined2.has(one));
+  if (heldOn.length === 0 || sent.length > 1) return { at: "ended" };
+  if (off.length > 0) return { at: "held", off };
+  return { since: new Date(Date.parse(last.queuedAt) + 1).toISOString() };
+}
+function conflictWaits(again3, { pull, line: line3, branch, lacks }) {
+  if (again3.at === "work") return `${lacks}; the fleet sent ${line3} to merge ${branch} into it: if it still conflicts once that job ended, resolve it by hand`;
+  if (again3.at === "held") return `${pull} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
+  return `${pull} still conflicts with ${branch} once the fleet's ${line3} ended: resolve it by hand`;
+}
 async function reviewerStep(at4, fact, run, next, step) {
+  if (next.next === "running") return false;
   if (next.next === "waits") {
     if (next.why !== null) step.waits.push(next.why);
     return next.why !== null;
@@ -26649,7 +26773,7 @@ async function joinOneProduct(at4, fact) {
   const targets = await joins.targets({ installation: at4.installation, repos: fact.targets, prd: fact.prd, branch: at4.branch });
   const answered = at4.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
   const joined2 = await joinProduct(joins, { installation: at4.installation, targets, branch: at4.branch, items: fact.items, answered });
-  if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), ...joined2.unreviewed === true ? { unreviewed: true } : {} };
+  if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), waiting: joined2 };
   const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
   return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at4.branch}: ${named} squash-merged.`) } };
@@ -27203,6 +27327,8 @@ var JobLogRowSchema = z111.object({ id: text20, log_tail: z111.string() });
 var ASK2 = `${JOB2}, line, queued_at`;
 var AskRowSchema = JobRowSchema2.extend({ line: z111.string(), queued_at: z111.string().nullable().default(null) });
 var CareRowSchema = z111.object({ id: text20 });
+var CARED = `${JOB2}, queued_at, log_tail`;
+var CaredRowSchema = JobRowSchema2.extend({ queued_at: text20, log_tail: z111.string().nullable().default(null) });
 var EventRowSchema = z111.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z111.string().nullable() });
 var DecisionRowSchema = z111.object({ job_id: text20, outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
 var DecidedSchema = z111.object({ outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
@@ -27721,6 +27847,10 @@ function missionStore(connection) {
     async care({ mission, line: line3, since, toFleet }) {
       const sent = rowsOf(CareRowSchema, await missionJobs(CARE, mission.id).eq("line", line3).gte("queued_at", since).limit(1));
       return sent.length > 0 ? null : queue({ mission, toFleet, line: line3, key: null });
+    },
+    async cared(id, line3, since) {
+      const rows = rowsOf(CaredRowSchema, await missionJobs(CARED, id).eq("line", line3).gte("queued_at", since).order("queued_at"));
+      return rows.map((row) => ({ id: row.id, queuedAt: row.queued_at, attempt: attemptOf(row), log: row.log_tail }));
     },
     async committees(id) {
       const jobs = rowsOf(JobRowSchema2, await missionJobs(JOB2, id).like("mission_key", `mission:${id}:prd:%:approve:%`).order("queued_at"));
@@ -29565,8 +29695,8 @@ async function withPathsAt(octokit, { owner, repo, sha, paths }, fn) {
     rmSync22(root, { recursive: true, force: true });
   }
 }
-async function configAt3(octokit, where) {
-  return withPathsAt(octokit, { ...where, paths: [CONFIG_FILE] }, (root) => {
+async function configAt3(octokit, where2) {
+  return withPathsAt(octokit, { ...where2, paths: [CONFIG_FILE] }, (root) => {
     const files = filesIn2(root);
     if (!files.includes(CONFIG_FILE)) return { none: `it has no ${CONFIG_FILE}` };
     try {
@@ -30627,9 +30757,9 @@ function areaOf2({ prd, ctx }) {
   const planPath = ctx.layout.planPath(prd);
   const plan = planPath === null ? null : textAt(ctx.root, planPath);
   if (plan === null) return unread(`the plan is not at the head (${planPath ?? "no PRD folder"})`);
-  const where = ctx.layout.whereIs(prd);
+  const where2 = ctx.layout.whereIs(prd);
   const outbox = ctx.layout.outboxDir(prd);
-  const prdFolders = [where?.dir, outbox].filter((dir) => dir !== null && dir !== void 0).map((dir) => `${dir}/`);
+  const prdFolders = [where2?.dir, outbox].filter((dir) => dir !== null && dir !== void 0).map((dir) => `${dir}/`);
   return read({
     territories: parsePlanSlices(plan).flatMap((slice) => slice.territory),
     prdFolders,

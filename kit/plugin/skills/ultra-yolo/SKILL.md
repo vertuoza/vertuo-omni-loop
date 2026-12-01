@@ -69,6 +69,14 @@ the mission joins each target PR into its branch through the App's merge gate, a
 merges into it. Pass `--base-of` on to `/omni:ultra-wave`. Without it, every target keeps its default
 branch, as before.
 
+**A conflict with the mission branch** (bug #3427). Once another PRD joined the mission branch, the
+App's merge may be refused for a target PR's conflicts with it. The mission then sends this same line
+again, once per head of that branch: every slice is merged already, so the run reaches step 4, whose
+item 1 merges `<clone remote>/<target base>` into the feature branch and resolves the conflict, then
+its preflight, push and CI as written. A conflict it cannot resolve with confidence is **stuck**, as
+item 1 says, and a person takes it. Every `omni` still runs from the checkout the run started in, and
+the merge only in the target's own clone.
+
 Its value is read before any branch, clone or pull request: one `<owner/repo>=<branch>` entry per
 target, separated by commas. A value that names no repository, an entry not of that shape, a
 repository that is no `owner/name`, a branch git refuses (`git check-ref-format --branch`) or a
@@ -260,7 +268,9 @@ node .omni-loop/bin/omni.mjs prd <key>-<m> --landed-in <remote>/<target base> --
 ```
 
 It reads the blocker's merged pull requests (those saying `Part of <key>-<m>`, and the mission pull
-request that merged their base onward) and whether one's merge commit is in that base. Exit 0
+request that merged their base onward) and whether one merged into that base's branch, or its merge
+commit is in that base: a mission replays its branch, so a target PR merged into it counts though its
+merge commit is gone (bug #3437). Exit 0
 (`landed: yes · …`) is landed; so is the blocker's own page state reading `state: shipped`. A blocker
 whose work merged into an earlier mission's branch, that mission's pull request then merged into the
 default branch the base was cut from, is landed. Its page state reading `inbox` never makes it not

@@ -2,12 +2,6 @@
    its switch, its stored key or its key field. Every colour is a token of src/ask/theme-tokens.ts.
    Nothing is wider than the window: at 393 px the field and the buttons wrap. */
 
-.jev .ask-card { justify-items: stretch; }
-.jev .jev-head { justify-items: start; }
-
-.jev-key-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-.jev-key-head h2 { margin: 0; }
-
 .jev-refusal { margin: 0; color: var(--ask-red); font-weight: 700; overflow-wrap: anywhere; }
 
 .jev-stored { display: grid; gap: 8px; justify-items: start; }
@@ -60,12 +54,9 @@
 
 /* The decision rows (PRD 812 s2): one per decision, its form (mode, threshold, floor, Save) wrapping at
    393 px, or its settings read-only for a member and for a decision still to come. */
-.jev-decisions h2 { margin: 0; }
-.jev-decision-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.jev-decision { display: grid; gap: 6px; padding: 12px; border: 1.5px solid var(--ask-line); border-radius: 10px; min-width: 0; }
-.jev-decision-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-.jev-decision-head h3 { margin: 0; font-size: 16px; }
-.jev-coming { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ask-sunk); color: var(--ask-muted); }
+.jev-decision-list { list-style: none; margin: 0; padding: 0; }
+.jev-decision { min-width: 0; }
+.jev-coming { margin-left: 8px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--ask-sunk); color: var(--ask-muted); }
 .jev-about { margin: 0; }
 .jev-decision-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; min-width: 0; }
 .jev-field { display: grid; gap: 4px; font-size: 14px; font-weight: 700; color: var(--ask-ink); }

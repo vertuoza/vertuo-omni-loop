@@ -66,6 +66,11 @@ export type SubSessionStart = {
   checkout: string;
   /** The `omni` the session runs: the target's own installed kit, else the lead's by its absolute path. */
   kit: string;
+  /**
+   * The first message, when the sub-session is not a wave's: a planning sub-session (PRD omni-loop-37)
+   * gets its `/omni:plan --only` line this way. Absent, `firstMessage` writes the wave's.
+   */
+  message?: string | undefined;
 };
 
 /** An opened sub-session, as its opener names it. */
@@ -94,6 +99,7 @@ const TAKE_OVER_LINE = 'the lead waits for my result; type here to take over';
 /** The sub-session's first message: what it is doing, the command it runs, and that the lead waits for it. */
 export function firstMessage(start: SubSessionStart): string {
   const { prd, wave, repo, slices, cap } = start;
+  if (start.message !== undefined) return start.message;
   return [
     `PRD ${String(prd)} · wave ${String(wave)} · ${repo} · slices ${slices.join(', ')} · cap ${String(cap)}`,
     `/omni:ultra-wave ${String(prd)} --only ${repo} --cap ${String(cap)}`,
