@@ -71,12 +71,23 @@ describe('parseVerdict — what a verdict may hold', () => {
     for (const file of ['/etc/passwd', '../outside.ts', 'kit/../../x.ts']) expect(refused(changes([finding({ file })])).join('\n'), file).toMatch(/findings\.0\.file:/);
   });
 
-  it('refuses a round other than 1 or 2, an unknown verdict and an unknown field', () => {
-    expect(refused({ round: 3, verdict: 'pass' }).join('\n')).toMatch(/^round:/m);
+  it('refuses a round other than 1, 2 or 3, an unknown verdict and an unknown field', () => {
+    expect(refused({ round: 4, verdict: 'pass' }).join('\n')).toMatch(/^round:/m);
+    expect(refused({ round: 0, verdict: 'pass' }).join('\n')).toMatch(/^round:/m);
     expect(refused({ round: 1, verdict: 'approve' }).join('\n')).toMatch(/^verdict:/m);
     expect(refused({ round: 1, verdict: 'pass', mood: 'happy' }).join('\n')).toMatch(/mood/);
     expect(refused(changes([finding({ author: 'x' })])).join('\n')).toMatch(/author/);
     expect(refused('pass')).toEqual(['(verdict): an object { round, verdict, findings }']);
+  });
+});
+
+// Bug #3439: after a round-1 pass, round 2 reviews a head moved past it, and round 3 reviews the fix of round 2's findings.
+describe('round 3, after a round-1 pass (bug #3439)', () => {
+  it('takes round 3, reads its marker back, and names it round 3 of 3', () => {
+    expect(ok({ round: 3, verdict: 'pass' })).toMatchObject({ round: 3, verdict: 'pass', findings: [] });
+    expect(readReviewMarker('<!-- omni-review: 3 changes -->')).toEqual({ round: 3, verdict: 'changes' });
+    expect(renderReview(ok({ round: 3, verdict: 'pass' }), { footer: null }).body).toMatch(/^<!-- omni-review: 3 pass -->\n\*\*Round 3 of 3: pass\*\*\n/);
+    expect(renderReview(ok({ round: 2, verdict: 'pass' }), { footer: null }).body).toContain('**Round 2 of 2: pass**');
   });
 });
 
@@ -89,7 +100,7 @@ describe('reviewMarker and readReviewMarker', () => {
   it('reads nothing from a body with no marker, or one naming an unknown round or verdict', () => {
     expect(readReviewMarker('Looks good to me')).toBeNull();
     expect(readReviewMarker(null)).toBeNull();
-    expect(readReviewMarker('<!-- omni-review: 3 pass -->')).toBeNull();
+    expect(readReviewMarker('<!-- omni-review: 4 pass -->')).toBeNull();
     expect(readReviewMarker('<!-- omni-review: 1 approve -->')).toBeNull();
   });
 });

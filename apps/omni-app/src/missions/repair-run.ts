@@ -323,7 +323,7 @@ export type OutsideRunAt = LandAt & {
 };
 
 /** Who a step's job is, when it may name an outside bug: the Reviewer's rounds and QA's; null for any other step. */
-const namerOf = (step: Step): Naming['by'] | null => (step === 'review:1' || step === 'review:2' ? 'reviewer' : step === 'qa:1' || step === 'qa:2' ? 'qa' : null);
+const namerOf = (step: Step): Naming['by'] | null => (step === 'review:1' || step === 'review:2' || step === 'review:3' ? 'reviewer' : step === 'qa:1' || step === 'qa:2' ? 'qa' : null);
 
 /** The attempt a job ended done on: its last, when it is done; null otherwise. */
 const doneOf = (attempts: readonly Attempt[]): Attempt | null => {

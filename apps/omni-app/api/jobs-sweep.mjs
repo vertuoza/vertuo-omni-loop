@@ -23438,7 +23438,7 @@ async function landedIn(prd, reads) {
 
 // kit/lib/review/verdict.ts
 import { z as z97 } from "zod";
-var REVIEW_ROUNDS = 2;
+var LAST_ROUND = 3;
 var MAX_FINDINGS = 5;
 var SEVERITIES = Object.freeze(["blocker", "major", "minor"]);
 var VERDICTS3 = Object.freeze(["pass", "changes"]);
@@ -23455,7 +23455,7 @@ var FindingSchema5 = z97.strictObject({
   fix: line("what would fix it")
 });
 var VerdictSchema5 = z97.strictObject({
-  round: z97.union([z97.literal(1), z97.literal(2)], { error: `the round, 1 to ${String(REVIEW_ROUNDS)}` }),
+  round: z97.union([z97.literal(1), z97.literal(2), z97.literal(3)], { error: `the round, 1 to ${String(LAST_ROUND)}` }),
   verdict: z97.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
   summary: line("the summary").optional(),
   findings: z97.array(FindingSchema5).default([])
@@ -23475,7 +23475,7 @@ function readReviewMarker(body) {
   const match = MARKER_RE.exec(body ?? "");
   const round = Number(match?.[1]);
   const verdict = match?.[2] ?? "";
-  if (!Number.isInteger(round) || round < 1 || round > REVIEW_ROUNDS || !isVerdictName(verdict)) return null;
+  if (!Number.isInteger(round) || round < 1 || round > LAST_ROUND || !isVerdictName(verdict)) return null;
   return { round, verdict };
 }
 
@@ -23915,10 +23915,10 @@ function productRunOfKey(key) {
   return match !== null && prd.success ? { prd: prd.data, run: Number(match[2]) } : null;
 }
 function productStepOfKey(key) {
-  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:1|fix:1|review:2)(?::resume:([1-9]|10))?$/.exec(key);
+  const match = /^mission:[0-9a-f-]{36}:prd:([^:]+):run:([1-9][0-9]*):(review:[123]|fix:1)(?::resume:([1-9]|10))?$/.exec(key);
   const prd = ProductPrdIdSchema.safeParse(match?.[1]);
   const step = match?.[3];
-  if (match === null || !prd.success || step !== "review:1" && step !== "fix:1" && step !== "review:2") return null;
+  if (match === null || !prd.success || step !== "review:1" && step !== "fix:1" && step !== "review:2" && step !== "review:3") return null;
   return { prd: prd.data, run: Number(match[2]), step, resume: match[4] === void 0 ? 0 : Number(match[4]) };
 }
 function numberedOf(prd) {
@@ -24894,7 +24894,7 @@ function roomOn(runners, repo, now) {
     return !(out && now - Date.parse(health.at) < FRESH_MS);
   });
 }
-var STEPS = ["build", "qa:1", ...FIX_STEPS, "qa:2", "review:1", "fix:1", "review:2"];
+var STEPS = ["build", "qa:1", ...FIX_STEPS, "qa:2", "review:1", "fix:1", "review:2", "review:3"];
 var NO_COMMITTEE = { alone: false, committees: [] };
 var NO_BRANCH = { branch: null, joined: /* @__PURE__ */ new Set(), lacks: /* @__PURE__ */ new Map() };
 var asRecorded = ({ kind, prd, job }) => ({ kind, prd: prd === null || isProductPrdId(prd) ? null : prd, job });
@@ -24947,10 +24947,10 @@ function missionBranch(number, title) {
 function baseOf(mission, inPlan) {
   return mission.level === "with-you" || inPlan ? null : missionBranch(mission.number, mission.title);
 }
-var roundOf3 = (step) => step === "review:1" ? 1 : step === "review:2" ? 2 : null;
+var roundOf3 = (step) => step === "review:1" ? 1 : step === "review:2" ? 2 : step === "review:3" ? 3 : null;
 var REVIEW_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+(?:#pullrequestreview-\d+)?$/;
-var POSTED = /omni review: posted round [12] \((pass|changes, (\d+) findings?)\) on PR #\d+: (\S+)$/;
-var ALREADY = /omni review: round [12] is already posted on PR #\d+: (\S+?)\. Nothing posted\.$/;
+var POSTED = /omni review: posted round [123] \((pass|changes, (\d+) findings?)\) on PR #\d+: (\S+)$/;
+var ALREADY = /omni review: round [123] is already posted on PR #\d+: (\S+?)\. Nothing posted\.$/;
 function postedOf(log2) {
   for (const line3 of log2.split("\n").reverse()) {
     const posted = POSTED.exec(line3.trimEnd());
@@ -25568,7 +25568,7 @@ function productStateOf(fact, runs, { joined: joined2, done, branch, resumes = n
   if (fact.approval !== "standing") return { state: "waits", why: `PRD ${fact.prd}: ${fact.approval === "voided" ? "approve it again" : "approve it"} on its page (${branch})` };
   return { state: "startable", run: 1 };
 }
-var reviewStepWords = (step) => step === "fix:1" ? "the fix of the Reviewer's findings" : `round ${step === "review:1" ? "1" : "2"} of the Reviewer`;
+var reviewStepWords = (step) => step === "fix:1" ? "the fix of the Reviewer's findings" : `round ${step.slice("review:".length)} of the Reviewer`;
 var HANDED_OFF = {
   "review:1 changes": "fix:1",
   "review:1 ready": "gate",
@@ -25580,23 +25580,25 @@ var HANDED_OFF = {
 var AFTER_A_PASS = {
   ...HANDED_OFF,
   "review:2 changes": "fix:1",
-  "fix:1 review": "decide",
-  "fix:1 ready": "decide"
+  "fix:1 review": "review:3",
+  "fix:1 ready": "review:3",
+  "review:3 changes": "decide",
+  "review:3 ready": "gate"
 };
-var reviewOrder = (passed) => passed ? ["review:1", "review:2", "fix:1"] : ["review:1", "fix:1", "review:2"];
+var reviewOrder = (passed) => passed ? ["review:1", "review:2", "fix:1", "review:3"] : ["review:1", "fix:1", "review:2"];
 var passedRoundOne = (steps) => steps.some((one) => one.step === "review:1" && one.attempts.some((attempt3) => endOf(attempt3) === "ready"));
+function stalePass(prd, step) {
+  if (step === "review:1") return { next: "send", step: "review:2", resume: 0 };
+  const round = step === "review:3" ? 3 : 2;
+  return { next: "waits", why: `PRD ${prd}: the Reviewer passed round ${String(round)} on a commit before its head, and there is no round ${String(round + 1)}: review what changed since by hand` };
+}
 function reviewHandedOff(prd, step, end, { stale, passed }) {
   const to = (passed ? AFTER_A_PASS : HANDED_OFF)[`${step} ${end}`];
   if (to === void 0) return null;
-  if (to === "gate" && stale) {
-    if (step === "review:1") return { next: "send", step: "review:2", resume: 0 };
-    return { next: "waits", why: `PRD ${prd}: the Reviewer passed round 2 on a commit before its head, and there is no round 3: review what changed since by hand` };
-  }
-  if (to === "gate") return { next: "waits", why: null };
-  if (to === "decide") return { next: "waits", why: `PRD ${prd}: ${roundTwoWords(step)}: decide its findings on its target pull requests` };
+  if (to === "gate") return stale ? stalePass(prd, step) : { next: "waits", why: null };
+  if (to === "decide") return { next: "waits", why: `PRD ${prd}: the Reviewer still asks for changes in ${step === "review:3" ? "round 3, after its fix" : "round 2"}: decide its findings on its target pull requests` };
   return { next: "send", step: to, resume: 0 };
 }
-var roundTwoWords = (step) => step === "fix:1" ? "the fix of the Reviewer's round-2 findings ran, and the Reviewer reviews two rounds at most" : "the Reviewer still asks for changes in round 2";
 function reviewNext(prd, run, steps, stale = false) {
   const own = steps.filter((one) => one.prd === prd && one.run === run);
   const passed = passedRoundOne(own);
@@ -26336,7 +26338,7 @@ async function pinnedKit(at4) {
   if (at4.kits == null || at4.installation === null) return null;
   return at4.kits.pinned({ installation: at4.installation, repo: at4.mission.repo, ref: at4.branch });
 }
-var namerOf = (step) => step === "review:1" || step === "review:2" ? "reviewer" : step === "qa:1" || step === "qa:2" ? "qa" : null;
+var namerOf = (step) => step === "review:1" || step === "review:2" || step === "review:3" ? "reviewer" : step === "qa:1" || step === "qa:2" ? "qa" : null;
 var doneOf = (attempts) => {
   const last = attempts.at(-1);
   return last?.status === "done" ? last : null;

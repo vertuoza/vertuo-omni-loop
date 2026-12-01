@@ -1,6 +1,6 @@
 ---
 name: review
-description: The Reviewer's skill — reviews PRD n's feature branch on its feature PR like a person does, in one GitHub review, and writes no code. Reads the spec, the plan, the laws of the changed files, the testing, conventions, architecture and review forms and the look-for list (the kit's six, then what the repository adds); reads the whole diff against the default branch and the code around it; has a fresh verification pass try to disprove each candidate finding; keeps at most five, the most severe first; posts pass or changes through omni review post, in COMMENT mode with one inline thread per finding, never approving or requesting changes. Round 2 reads round 1's threads and the Engineer's replies, resolves or keeps each with its reason once, and raises new findings only on lines changed since round 1; there is no round 3. On its own pass, with the PRD shipped, the feature PR a draft and the outbox gate green, it runs the ready gate (adds the ready-check label to the draft, then omni ready; a red verdict leaves the draft and ends on changes) and the yolo.ready hooks, and marks the PR ready; otherwise it changes nothing else. Ends on the hand-off line the runner reads — /omni:pr-care on a pass, /omni:yolo-fix --for-review on findings. Asks nothing, never merges. Triggers on "review PRD 2871", "review the feature PR before it goes ready", "/omni:review 2871".
+description: The Reviewer's skill — reviews PRD n's feature branch on its feature PR like a person does, in one GitHub review, and writes no code. Reads the spec, the plan, the laws of the changed files, the testing, conventions, architecture and review forms and the look-for list (the kit's six, then what the repository adds); reads the whole diff against the default branch and the code around it; has a fresh verification pass try to disprove each candidate finding; keeps at most five, the most severe first; posts pass or changes through omni review post, in COMMENT mode with one inline thread per finding, never approving or requesting changes. Round 2 reads round 1's threads and the Engineer's replies, resolves or keeps each with its reason once, and raises new findings only on lines changed since round 1; round 3 comes only after a round-1 pass, to review the fix of round 2's findings, and there is no round 4. On its own pass, with the PRD shipped, the feature PR a draft and the outbox gate green, it runs the ready gate (adds the ready-check label to the draft, then omni ready; a red verdict leaves the draft and ends on changes) and the yolo.ready hooks, and marks the PR ready; otherwise it changes nothing else. Ends on the hand-off line the runner reads — /omni:pr-care on a pass, /omni:yolo-fix --for-review on findings. Asks nothing, never merges. Triggers on "review PRD 2871", "review the feature PR before it goes ready", "/omni:review 2871".
 ---
 
 # Review: one GitHub review of a PRD's branch, before it goes ready
@@ -19,8 +19,9 @@ others from `<home>`. The Reviewer reads the PR head's files and runs `git` in i
 clone, and never checks the PR head out in `<home>`.
 
 The **Reviewer** checks the Engineer's work before it becomes the pull request a person reads: it
-answers `pass`, or `changes` with at most five findings, over at most two rounds, and then a person
-decides. It guards a person's review time, so a finding must be worth fixing: precision over recall.
+answers `pass`, or `changes` with at most five findings, asking for changes in two rounds at most, and
+then a person decides. Round 3 comes only after a round-1 pass (bug #3439): round 2 reviewed a head
+moved past that pass, and round 3 reviews the fix of round 2's findings. It guards a person's review time, so a finding must be worth fixing: precision over recall.
 A mission sends it as its own runner job, on the deep tier (`tiers.<agent>.deep`), once a build or a
 fix left the feature PR a draft for it; a person may run it on any feature PR at any time.
 
@@ -49,7 +50,7 @@ stops the point. With no `flow`, `flow show` prints `hooks none` and `kitStep: r
   folder. It never answers, settles or rewords an outbox item, and never edits, resolves or rewords a
   person's comment or reply (BL-ASK-1): its words sit beside theirs.
 - **It marks the feature PR ready on its own pass only,** and only as step 6 says.
-- **Five findings at most, two rounds at most:** it never sends round 3.
+- **Five findings at most, changes in two rounds at most:** round 3 only after a round-1 pass, and never round 4.
 - **It holds no secret:** no key, token, password, personal data or log excerpt goes in a finding or
   the review (L-GDPR-2).
 
@@ -98,7 +99,8 @@ step below runs as written, with these differences.
   branch. The round is read per target PR:
   `node <home>/.omni-loop/bin/omni.mjs review read <key>-<n> --pr <pr> --repo <slug> --json`, by the table
   of step 1, item 5; a round-1 `pass` that is not on the PR's head (`gh pr view --json headRefOid`)
-  reviews round 2 on what changed since.
+  reviews round 2 on what changed since, and a round-2 `changes` after that pass, with the PR's head
+  moved since round 2 (the fix ran), reviews round 3, as step 1's table says.
 - **Step 2, the PRD** is its spec and plan from the server: `node <home>/.omni-loop/bin/omni.mjs dossier get
   <key>-<n> spec` and `… plan`. The rules are each target's own: `kb laws`, `kb show` and
   `review look-for` run with that target's clone as the working directory, the `omni` still `<home>`'s
@@ -117,13 +119,15 @@ step below runs as written, with these differences.
   | the run ended | its last line |
   |---|---|
   | a pass on every target PR, each on its head | `/omni:mega-pr-care <prd>` |
-  | findings on a target PR, round 1 or round 2 | `/omni:ultra-yolo-fix <prd> --for-review` |
+  | findings on a target PR, round 1, 2 or 3 | `/omni:ultra-yolo-fix <prd> --for-review` |
   | on a stop | `review: <why>` |
 
   On round 1's findings the hand-off line is all: no `waits on a person` line, since the mission
-  sends `/omni:ultra-yolo-fix <prd> --for-review` itself, then round 2 (bug #3430). Only on round 2's
-  findings does the line before it read `waits on a person: decide the Reviewer's findings on
-  <slug> #<pr>, …`, and there is no round 3. A run that finds round 1 already posted on the head,
+  sends `/omni:ultra-yolo-fix <prd> --for-review` itself, then round 2 (bug #3430). The same holds
+  for round 2's findings after a round-1 pass: the mission sends the fix, then round 3 (bug #3439).
+  Only on the second round of findings (round 2's after round 1's, or round 3's) does the line before
+  it read `waits on a person: decide the Reviewer's findings on <slug> #<pr>, …`, and there is no
+  further round. A run that finds round 1 already posted on the head,
   with nothing pushed since, posts nothing and ends on round 1's verdict line as above.
 
 ## 1. Find the feature PR and the round
@@ -147,7 +151,11 @@ step below runs as written, with these differences.
    | round 1 `changes`, and the feature branch moved since round 1's review (step 4, item 1) | reviews round 2 |
    | round 1 `changes`, nothing pushed since | posts nothing new: the fix has not run; step 7's `changes` ending |
    | round 2 `pass` | posts nothing new: goes to step 6 |
-   | round 2 `changes` | posts nothing new and never sends round 3: step 7's `changes` ending, a person decides |
+   | round 2 `changes` after round 1's `changes` | posts nothing new and never sends round 3: step 7's `changes` ending, a person decides |
+   | round 2 `changes` after round 1's `pass`, and the branch moved since round 2's review | reviews round 3 (bug #3439) |
+   | round 2 `changes` after round 1's `pass`, nothing pushed since | posts nothing new: the fix has not run; step 7's `changes` ending |
+   | round 3 `pass` | posts nothing new: goes to step 6 |
+   | round 3 `changes` | posts nothing new and never sends round 4: step 7's `changes` ending, a person decides |
 
    GitHub refusing the read: stop with `review: GitHub refused the read: <its first line>`.
 
@@ -185,11 +193,14 @@ In the worktree, and in full:
 - **No taste.** Never raise style a linter enforces or no rule names, a naming preference, or a
   rewrite to another pattern with no defect named: a candidate the review form's **Push back** list
   would answer is dropped now.
-- Round 1 reviews every changed line. Round 2 reviews as step 4 says.
+- Round 1 reviews every changed line. Round 2 reviews as step 4 says, and round 3 as step 4 says of
+  round 2, round 2 standing for round 1.
 
 ## 4. Round 2
 
-Only in round 2. Round 1 left its findings as inline threads, and the Engineer answered them.
+Only in round 2, and in round 3 with round 2 in place of round 1 (its threads end `round 2 of 2`):
+round 3 judges round 2's threads and raises new findings only on lines changed since round 2. Round 1
+left its findings as inline threads, and the Engineer answered them.
 
 1. **Round 1's commit:**
    `gh api repos/<owner>/<repo>/pulls/<pr>/reviews --paginate --jq '.[] | select(.body | startswith("<!-- omni-review: 1 ")) | .commit_id'`
@@ -310,8 +321,9 @@ Then end on exactly one line, the hand-off the runner reads, with `<n>` filled:
 | the run ended | its last line |
 |---|---|
 | on a pass, the PR ready (marked now, or already) | `/omni:pr-care <n>` |
-| on findings, round 1 or round 2 | `/omni:yolo-fix <n> --for-review` |
+| on findings, round 1, 2 or 3 | `/omni:yolo-fix <n> --for-review` |
 | on a stop | `review: <why>` |
 
-On round 2's findings the line before it reads `waits on a person: decide the Reviewer's findings on
-PR #<pr>`: the mission waits on a person then, and never sends round 3.
+On the second round of findings (round 2's after round 1's, or round 3's) the line before it reads
+`waits on a person: decide the Reviewer's findings on PR #<pr>`: the mission waits on a person then,
+and sends no further round.
