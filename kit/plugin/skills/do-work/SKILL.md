@@ -199,6 +199,13 @@ When the PRD, the spec, the context files and the knowledge the slice read do no
    (`get_knowledge`, else `node .omni-loop/bin/omni.mjs kb get <id>`), and cite the ids in the outbox
    item that records the decision. A one-line failure from either is carried on past, named in the
    item's `gaps`.
+   **Ask nothing twice.** Then run `node .omni-loop/bin/omni.mjs item asked --prd <n> --slice <id>`
+   (`<key>-<n>` for a product PRD): it lists every question this slice already raised, open or
+   settled, with the answer a settled one got. When one of them asks the same thing, in whatever
+   words, raise no new item: an open one is still waiting, so build as it says meanwhile; a settled
+   one is answered, so build what its answer says. An answer this slice cannot build alone (drop the
+   slice, change the plan) stops the slice: return `stopped`, the item's id and its answer in
+   `summary`, and raise nothing.
 1. **Take the most reversible option** — the one a different answer undoes for the price of a
    constant, not a migration — and carry on.
 2. **Record it** with `omni item new`. Write the JSON to a scratch file (never in the repository):

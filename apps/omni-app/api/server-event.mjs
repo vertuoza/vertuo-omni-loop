@@ -4091,7 +4091,11 @@ var AFFIRMATIONS = /* @__PURE__ */ new Set([
   "that is right",
   "thats right"
 ]);
-var STATED_VERDICT_LINE = /^[ \t]*verdict:[ \t]*(agreed|drifted)[ \t]*$/im;
+var STATED_VERDICT_LINE = /(?:^|\s)verdict:[ \t]*(agreed|drifted)[ \t]*\.?[ \t]*$/im;
+var SAY_IT_OUTRIGHT = 'Say it outright: end the answer with "Verdict: agreed" or "Verdict: drifted".';
+function undeterminedError(ref, reason2) {
+  return `${ref}: the verdict is undetermined \u2014 ${reason2}. ${SAY_IT_OUTRIGHT}`;
+}
 function normalizeApostrophes(text21) {
   return text21.replace(/[‘’ʼ]/g, "'");
 }
@@ -4309,9 +4313,7 @@ function settleItem({
   if (judgement.verdict === null) {
     return {
       ok: false,
-      errors: [
-        `${relativeFile}: the verdict is undetermined \u2014 ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`
-      ]
+      errors: [undeterminedError(relativeFile, judgement.reason)]
     };
   }
   const entry = renderSettledEntry({
@@ -9753,7 +9755,7 @@ function serverOutboxStore({ ctx, connect, now }) {
       const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text21, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
-        return { ok: false, errors: [`${ref}: the verdict is undetermined \u2014 ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`] };
+        return { ok: false, errors: [undeterminedError(ref, judgement.reason)] };
       }
       const { key, seq } = productPrdParts(named.prd);
       return answered(async () => {
