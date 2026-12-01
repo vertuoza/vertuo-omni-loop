@@ -8,8 +8,9 @@
 
 ## Reproduction
 
-- **File:** `kit/lib/outbox/server-verbs.test.ts`, `kit/lib/sub-session/lead-command.test.ts` (the tests named "bug #3465")
+- **File:** `kit/lib/outbox/server-verbs.test.ts`
 - **Level:** unit
+- **Also:** `kit/lib/sub-session/lead-command.test.ts`, its test named "bug #3465" (the runner clone)
 - **Red:** `× bug #3465: reads a "Verdict:" that ends a prose answer, and an undetermined one names no --verdict it does not take` · `× bug #3465: shows a rebuild what its slice already asked, open or settled, with the answer, so it does not ask again` · `× bug #3465: on a runner, opens each sub-session in the clone /omni:ultra-yolo made for the job, targets/job-<id>/<name>`
 
 ## Fix
@@ -22,7 +23,7 @@ The three reproduction tests stay in the suite: each fails on the code before th
 
 ## Mutation
 
-See the pull request's Mutation line.
+not run — stopped at 350/693 mutants of server-store.ts and settle.ts (4 survived, 43 timed out) after 70 minutes on a loaded machine, about two more hours to go; the nightly mutation workflow covers them
 
 ## Still open
 
