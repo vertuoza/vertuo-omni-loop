@@ -90,6 +90,54 @@
       ],
       "objection": null,
       "fit": "fits persona:Paul - Product Manager ✓ · persona:Lead Engineer ✓ · persona:Irisa ✓ · persona:B-E DEv ✓ · persona:F-E Developer ✓"
+    },
+    {
+      "stage": "shipped",
+      "date": "2026-12-02",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "The any cells and the three states of the Verification section shipped with render tests, but the matrix header is two lines in one row, not spanning cells, and nobody looked at it in a browser.",
+          "citations": ["persona:F-E Developer"]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "Still no table and no route: law-checks.json is graded by path offline, a version 1 file reads into the same model, and the PRD 3375 tests passed unchanged.",
+          "citations": ["persona:B-E DEv"]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 5,
+          "reaction": "The release note says it plainly: each law shows where it holds and when it was checked, and every domain has a summary line.",
+          "citations": ["persona:Paul - Product Manager"]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "Every status other than verified names the setup behind it, which answers my objection; the law still spreads over three files.",
+          "citations": ["persona:Lead Engineer"]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Holds in on each law tells me in which country a rule applies before I promise a customer anything.",
+          "citations": ["persona:Irisa"]
+        }
+      ],
+      "objection": {
+        "persona": "F-E Developer",
+        "text": "The two-row header I asked to see drawn shipped as a one-row approximation, and the design review ran on render tests only, with no screenshot.",
+        "citations": ["persona:F-E Developer"],
+        "settled": "accepted"
+      },
+      "fit": "fits persona:Paul - Product Manager ✓ · persona:Irisa ✓ · persona:B-E DEv ✓ · persona:Lead Engineer ✓ · persona:F-E Developer ✗ (accepted: the one-row header is adopted item s6-01)"
     }
   ]
 }
