@@ -57,3 +57,6 @@
 .kn-check[data-check='never'], .kn-check[data-check='untestable'] { color: var(--ask-muted); }
 .kn-check[data-check='never'] { font-style: italic; }
 .kn-summary { margin: 4px 0 10px; font-size: 14px; }
+/* The Verification section (PRD 3475 s7): a domain's status in ink once complete, in the warning tone while a law is stale, muted while one was never checked. */
+.kn-check[data-check='complete'] { color: var(--ask-ink); font-weight: 700; }
+[data-verified-title] { overflow-wrap: anywhere; }
