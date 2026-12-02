@@ -27715,9 +27715,9 @@ function stepOf(line3) {
   return keyword === void 0 ? null : { keyword, text: (step4?.[2] ?? "").trim() };
 }
 function readScenario(block) {
-  const named5 = block.map((line3) => SCENARIO.exec(line3.trim())).find((match) => match !== null);
+  const named6 = block.map((line3) => SCENARIO.exec(line3.trim())).find((match) => match !== null);
   const steps = block.map((line3) => stepOf(line3.trim())).filter((step4) => step4 !== null);
-  return { scenario: (named5?.[1] ?? "").trim() || null, steps };
+  return { scenario: (named6?.[1] ?? "").trim() || null, steps };
 }
 function readHeading(rest) {
   const numbered2 = NUMBERED.exec(rest);
@@ -30090,8 +30090,8 @@ function topicOf(template, branch) {
 }
 function numberOf(topic, folders) {
   for (const folder of folders ?? []) {
-    const named5 = parseFolderName(folder);
-    if (named5 && named5.topic === topic) return named5.prd;
+    const named6 = parseFolderName(folder);
+    if (named6 && named6.topic === topic) return named6.prd;
   }
   return null;
 }
@@ -32817,9 +32817,9 @@ function exactPattern2(path) {
   return `/${path.replace(/^\/+/, "").replace(/[\\\s#*?[\]!]/g, (char) => `\\${char}`)}`;
 }
 function lawCodeowners(owners2) {
-  const named5 = owners2.flatMap((entry3) => typeof entry3 === "string" ? [entry3] : [entry3.login, entry3.delegate]);
+  const named6 = owners2.flatMap((entry3) => typeof entry3 === "string" ? [entry3] : [entry3.login, entry3.delegate]);
   const seen = /* @__PURE__ */ new Set();
-  return named5.filter((owner) => {
+  return named6.filter((owner) => {
     const key2 = owner.toLowerCase();
     if (seen.has(key2)) return false;
     seen.add(key2);
@@ -33591,8 +33591,8 @@ function serverOutboxStore({ ctx, connect: connect3, now: now2 }) {
   }
   return {
     async readItem(ref2) {
-      const named5 = refParts(ref2);
-      const row = named5 === null ? void 0 : (await openRows(named5.prd)).find((open3) => open3.item === named5.id);
+      const named6 = refParts(ref2);
+      const row = named6 === null ? void 0 : (await openRows(named6.prd)).find((open3) => open3.item === named6.id);
       return row === void 0 ? { ok: false, code: "ENOENT" } : { ok: true, text: row.body };
     },
     // A settlement closes a row: there is nothing to remove.
@@ -33627,22 +33627,22 @@ function serverOutboxStore({ ctx, connect: connect3, now: now2 }) {
     async settle(ref2, answer2) {
       const given = ServerAnswerSchema.safeParse(answer2, { error: KIT_MESSAGES });
       if (!given.success) return { ok: false, errors: answerErrors(given.error) };
-      const named5 = refParts(ref2);
-      const row = named5 === null ? void 0 : (await openRows(named5.prd)).find((open3) => open3.item === named5.id);
-      const item2 = named5 === null || row === void 0 ? null : parsedRow(named5.prd, row);
-      if (named5 === null || row === void 0 || item2 === null) return { ok: false, errors: [`${ref2}: no such open item.`] };
+      const named6 = refParts(ref2);
+      const row = named6 === null ? void 0 : (await openRows(named6.prd)).find((open3) => open3.item === named6.id);
+      const item2 = named6 === null || row === void 0 ? null : parsedRow(named6.prd, row);
+      if (named6 === null || row === void 0 || item2 === null) return { ok: false, errors: [`${ref2}: no such open item.`] };
       const { text: text23, statedVerdict = null } = given.data;
       const judgement = judgeAnswer({ choice: item2.sections.whatIDidMeanwhile, answer: text23, statedVerdict });
       const { verdict: verdict2 } = judgement;
       if (verdict2 === null) {
         return { ok: false, errors: [undeterminedError(ref2, judgement.reason)] };
       }
-      const { key: key2, seq } = productPrdParts(named5.prd);
+      const { key: key2, seq } = productPrdParts(named6.prd);
       return answered2(async () => {
-        await ask7((client) => client.settleOutboxItem({ key: key2, seq, repo, item: named5.id, verdict: verdict2, basis: judgement.basis, answer: text23 }));
+        await ask7((client) => client.settleOutboxItem({ key: key2, seq, repo, item: named6.id, verdict: verdict2, basis: judgement.basis, answer: text23 }));
         const entryAnswer = { text: text23, approvedBy: given.data.approvedBy ?? "the signed-in person", approvedAt: given.data.approvedAt ?? new Date(now2()).toISOString(), channel: null };
         const entry3 = renderSettledEntry({ item: item2, itemText: row.body, answer: entryAnswer, judgement, markers: ctx.markers });
-        return { ok: true, verdict: verdict2, basis: judgement.basis, entry: entry3, settledFile: ledgerOf2(named5.prd), removedFile: ref2 };
+        return { ok: true, verdict: verdict2, basis: judgement.basis, entry: entry3, settledFile: ledgerOf2(named6.prd), removedFile: ref2 };
       });
     },
     async relay(prd2, dir, laws2) {
@@ -35549,9 +35549,9 @@ async function ask(args, io) {
   const { ctx, stdout, stderr, exec, env } = io;
   const { positional, flags } = parseArgs("answers", args, { values: ["pr", "repo"], booleans: ["json"] });
   if (positional.length !== 1) throw usageError(USAGE);
-  const named5 = prdIdArg("answers", "<prd>", positional[0]);
-  if (isProductPrdId(named5)) return askProduct(named5, flags.json === true, io).catch((error62) => serverFailure("answers", error62, stderr));
-  const prd2 = named5;
+  const named6 = prdIdArg("answers", "<prd>", positional[0]);
+  if (isProductPrdId(named6)) return askProduct(named6, flags.json === true, io).catch((error62) => serverFailure("answers", error62, stderr));
+  const prd2 = named6;
   const pr2 = prArg("answers", "--pr", flags.pr);
   const repo = repoSlug("answers", ctx, flags.repo);
   if (!ctx.config.answers.enabled) {
@@ -35574,12 +35574,12 @@ async function ask(args, io) {
   else printBatches(stdout, batches);
   return 0;
 }
-async function postProduct(prd2, source2, named5, { ctx, stdout, stderr, signIn }) {
+async function postProduct(prd2, source2, named6, { ctx, stdout, stderr, signIn }) {
   let picks;
   try {
     picks = JSON.parse(source2);
   } catch {
-    return fail(stderr, `refused \u2014 ${named5} is not JSON.`);
+    return fail(stderr, `refused \u2014 ${named6} is not JSON.`);
   }
   const answered2 = await answerOnServer({ store: outboxStore(ctx, prd2, signIn), prd: prd2, picks });
   if (!answered2.ok) return fail(stderr, `refused \u2014 ${answered2.reason}`);
@@ -35595,13 +35595,13 @@ async function post(args, io) {
     booleans: ["print"]
   });
   if (positional.length) throw usageError(USAGE);
-  const named5 = prdIdArg("answers", "--prd", flags.prd);
-  if (isProductPrdId(named5)) {
+  const named6 = prdIdArg("answers", "--prd", flags.prd);
+  if (isProductPrdId(named6)) {
     if (typeof flags.answers !== "string" || flags.pr !== void 0 || flags.print === true) throw usageError(USAGE);
     const source3 = readUserFile("answers", ctx, flags.answers);
-    return postProduct(named5, source3, flags.answers, io).catch((error62) => serverFailure("answers", error62, stderr));
+    return postProduct(named6, source3, flags.answers, io).catch((error62) => serverFailure("answers", error62, stderr));
   }
-  const prd2 = named5;
+  const prd2 = named6;
   const pr2 = prArg("answers", "--pr", flags.pr);
   const repo = repoSlug("answers", ctx, flags.repo);
   if (typeof flags.answers !== "string") throw usageError(`omni answers: --answers <file> is required. ${USAGE}`);
@@ -35844,12 +35844,12 @@ function parseConcept(text23) {
   const { areas, faults } = areasSection ? areasOf(areasSection.lines, front.scale) : { areas: [], faults: [] };
   errors.push(...faults);
   if (errors.length) return { ok: false, errors };
-  const named5 = /* @__PURE__ */ new Map();
-  for (const section7 of sections) if (!named5.has(section7.name)) named5.set(section7.name, section7.lines.join("\n").trim());
+  const named6 = /* @__PURE__ */ new Map();
+  for (const section7 of sections) if (!named6.has(section7.name)) named6.set(section7.name, section7.lines.join("\n").trim());
   const data = defined(front.data, "the parsed front matter");
   return {
     ok: true,
-    record: { ...data, sections: Object.fromEntries(CONCEPT_SECTIONS.map((name3) => [name3, named5.get(name3) ?? ""])), areas: areas.map(conceptArea) }
+    record: { ...data, sections: Object.fromEntries(CONCEPT_SECTIONS.map((name3) => [name3, named6.get(name3) ?? ""])), areas: areas.map(conceptArea) }
   };
 }
 
@@ -36151,13 +36151,13 @@ function driftOf(ctx, prd2, file2) {
   const spacing = file2.content !== void 0 && squeezed(file2.content) === squeezed(content);
   return { kind: file2.kind, file: tree, how: spacing ? "whitespace only" : "content" };
 }
-function judged(reply, { named: named5, fileOf: fileOf3, drift: driftIn }) {
+function judged(reply, { named: named6, fileOf: fileOf3, drift: driftIn }) {
   const { url: url2, approval: approval3, tech: tech2 } = reply;
   const laws2 = parseLaws(reply.laws);
   const reading = (state, lines5, drift2 = []) => ({ state, lines: lines5, url: url2, approval: approval3, drift: drift2, ...tech2 ? { tech: tech2 } : {}, ...laws2 ? { laws: laws2 } : {} });
   const waitsOn2 = techWaitsOn(tech2);
-  const techLine = waitsOn2 === null ? [] : [`${named5} \xB7 ${waitingForTech(waitsOn2)}: ${url2}`];
-  if (!approval3) return reading("pending", techLine.length > 0 ? techLine : [`${named5} waits for approval: ${url2}`]);
+  const techLine = waitsOn2 === null ? [] : [`${named6} \xB7 ${waitingForTech(waitsOn2)}: ${url2}`];
+  if (!approval3) return reading("pending", techLine.length > 0 ? techLine : [`${named6} waits for approval: ${url2}`]);
   const voids = approval3.voids ?? [];
   if (voids.length > 0) {
     const fileOfKind = (kind2) => {
@@ -36879,8 +36879,8 @@ function prdOfBranch(branch, { branches, folders }) {
     const topic = attempt3(() => branchPattern(template).exec(branch)?.[1]);
     if (!topic) continue;
     for (const folder of folders) {
-      const named5 = parseFolderName(folder);
-      if (named5 && named5.topic === topic) return named5.prd;
+      const named6 = parseFolderName(folder);
+      if (named6 && named6.topic === topic) return named6.prd;
     }
   }
   return null;
@@ -38046,8 +38046,8 @@ var whoami = {
   }
 };
 function accountOf(entry3, fallback6) {
-  const named5 = entry3.email ?? entry3.login;
-  return typeof named5 === "string" ? named5 : fallback6;
+  const named6 = entry3.email ?? entry3.login;
+  return typeof named6 === "string" ? named6 : fallback6;
 }
 function expired({ expires_at: at3 }, now2 = Date.now()) {
   if (typeof at3 !== "number") return false;
@@ -38914,8 +38914,8 @@ function conflictViolations({ slice: { id }, territory }) {
   return [
     ...merge2.length > 0 ? [`flow: ${id} meets more than one merge method (${methods}) \u2014 split the slice so each part merges one way.`] : [],
     ...replace.map(({ point: point2, hooks }) => {
-      const named5 = hooks.map(({ area: area2, path }) => `${area2}: ${path}`).join(", ");
-      return `flow: ${id} meets more than one replace hook at ${point2} (${named5}) \u2014 split the slice so one hook replaces the step.`;
+      const named6 = hooks.map(({ area: area2, path }) => `${area2}: ${path}`).join(", ");
+      return `flow: ${id} meets more than one replace hook at ${point2} (${named6}) \u2014 split the slice so one hook replaces the step.`;
     })
   ];
 }
@@ -38967,9 +38967,9 @@ function aloneSplit(slice, flow2) {
 }
 var landsAlone = (rules) => rules.plan.landingAlone;
 function areaNote(areas) {
-  const named5 = areas.filter((name3) => name3 !== LANDINGS_ALIAS_AREA2);
-  if (named5.length === 0) return "";
-  return ` (${named5.length === 1 ? "area" : "areas"} ${named5.join(", ")})`;
+  const named6 = areas.filter((name3) => name3 !== LANDINGS_ALIAS_AREA2);
+  if (named6.length === 0) return "";
+  return ` (${named6.length === 1 ? "area" : "areas"} ${named6.join(", ")})`;
 }
 function landingAloneViolations(slices, flow2) {
   if (![flow2.defaultArea, ...flow2.areas].some(({ rules }) => landsAlone(rules))) return [];
@@ -39338,8 +39338,8 @@ function repositoryFlowViolations(slices, { config: config3, targets: targets2 }
     const found3 = repo === null ? void 0 : targets2.get(repo);
     const unreadable2 = found3 !== void 0 && !found3.ok ? [`flow: ${repo}'s imported flow at ${found3.file} cannot be read \u2014 ${found3.reason}`] : [];
     const own2 = repo === planName ? config3 : found3?.ok ? found3.config : NO_FLOW;
-    const named5 = planRuleViolations(group2, resolveFlow(own2)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
-    return [...unreadable2, ...named5];
+    const named6 = planRuleViolations(group2, resolveFlow(own2)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
+    return [...unreadable2, ...named6];
   });
 }
 function shortName2(slug) {
@@ -39375,8 +39375,8 @@ function unknownRepoViolations(slices, owners2) {
 }
 function missingRowViolations(slices, repositories, owners2) {
   const rows2 = new Set(repositories.map((row) => row.repo));
-  const named5 = new Set(slices.map((slice) => slice.repo).filter((name3) => name3 !== null && owners2.has(name3)));
-  return [...named5].filter((repo) => !rows2.has(repo)).map((repo) => `## Repositories: ${repo} holds slices and has no row.`);
+  const named6 = new Set(slices.map((slice) => slice.repo).filter((name3) => name3 !== null && owners2.has(name3)));
+  return [...named6].filter((repo) => !rows2.has(repo)).map((repo) => `## Repositories: ${repo} holds slices and has no row.`);
 }
 function repositoryRowViolations(slices, repositories, { owners: owners2, planName }) {
   const violations = [];
@@ -40390,10 +40390,10 @@ function writePage(args, { ctx, stdout, stderr }) {
   const prd2 = prdArg("before-after new", "<n>", positional[0]);
   const { refuse: refuse8, path } = pageOf2("new", prd2, { ctx, stderr });
   if (path === null) return refuse8(`PRD ${prd2} has no inbox folder.`);
-  const named5 = parseServices(flags.services);
-  if ("refusal" in named5) return refuse8(named5.refusal);
+  const named6 = parseServices(flags.services);
+  if ("refusal" in named6) return refuse8(named6.refusal);
   if (existsSync33(join47(ctx.root, path)) && flags.force !== true) return refuse8(`${path} already exists: pass --force to replace it.`);
-  writeFileSync22(join47(ctx.root, path), beforeAfterSkeleton({ template: kitTemplate(TEMPLATE), prd: prd2, services: named5.services }));
+  writeFileSync22(join47(ctx.root, path), beforeAfterSkeleton({ template: kitTemplate(TEMPLATE), prd: prd2, services: named6.services }));
   println(stdout, `wrote ${path}`);
   return 0;
 }
@@ -40537,11 +40537,11 @@ function thesisProblems(thesis, entries4, expected) {
     if (locked.length === 0) return [];
     return [`${thesis.file}: has no "## The laws" section, and ${locked.map(({ id }) => id).join(", ")} ${locked.length === 1 ? "is" : "are"} locked \u2014 add the section, one line per law.`];
   }
-  const named5 = new Set(thesis.laws.map(({ id }) => id));
+  const named6 = new Set(thesis.laws.map(({ id }) => id));
   const lockedIds = new Set(locked.map(({ id }) => id));
   return [
     ...thesis.laws.filter(({ id }) => !lockedIds.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is listed under "The laws", but it is not a locked law \u2014 remove the line, or have a person lock the entry.`),
-    ...locked.filter(({ id }) => !named5.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is a locked law, but "The laws" does not list it \u2014 add "${id} \u2014 <plain sentence>. If broken: <what breaks, for whom>."`),
+    ...locked.filter(({ id }) => !named6.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is a locked law, but "The laws" does not list it \u2014 add "${id} \u2014 <plain sentence>. If broken: <what breaks, for whom>."`),
     ...thesis.laws.filter(({ id, sentence: sentence3 }) => lockedIds.has(id) && !/\bIf broken:/.test(sentence3)).map(({ id }) => `${thesis.file}: ${id} \u2014 its line says no "If broken:" \u2014 say what breaks, and for whom.`)
   ];
 }
@@ -41260,20 +41260,20 @@ function decideRecording({
   });
 }
 function conflictingPrinciples(ids2, laws2) {
-  const named5 = [...new Set((ids2 ?? []).map((id) => String(id).trim()).filter(Boolean))];
-  if (named5.length === 0 || laws2.source !== "knowledge") return [];
-  const notPrinciples = named5.filter((id) => idParts(id)?.type !== "P");
+  const named6 = [...new Set((ids2 ?? []).map((id) => String(id).trim()).filter(Boolean))];
+  if (named6.length === 0 || laws2.source !== "knowledge") return [];
+  const notPrinciples = named6.filter((id) => idParts(id)?.type !== "P");
   if (notPrinciples.length > 0) {
     throw new Error(
       `only principles can be in conflict \u2014 ${notPrinciples.join(", ")} is not a principle id (P-<CODE>-<n>); a rule or an invariant it would break is breaksNamedLaw`
     );
   }
-  if (named5.length < 2) {
+  if (named6.length < 2) {
     throw new Error(
-      `a conflict needs two principles pulling against each other \u2014 only ${named5[0]} was named`
+      `a conflict needs two principles pulling against each other \u2014 only ${named6[0]} was named`
     );
   }
-  return named5;
+  return named6;
 }
 function recordingDecision({
   outcome: outcome2,
@@ -41715,9 +41715,9 @@ async function runState(args, { ctx, stdout, stderr, exec, env, reads: reads2 })
   const scope = scopeOf(prd2, flags.repo, { ctx, exec, env });
   const claims = await waveClaims(prd2, { ctx, reads: reads2, repo: flags.repo, target: scope.target });
   const run2 = { prd: prd2, scope, claims, ctx, reads: reads2, stdout };
-  const named5 = flags.pr === void 0 ? null : prArg("care", "--pr", flags.pr);
-  const slice = named5 === null ? null : claims.sliceOf(named5);
-  if (named5 !== null && slice !== null) return printSubPr(named5, slice, run2);
+  const named6 = flags.pr === void 0 ? null : prArg("care", "--pr", flags.pr);
+  const slice = named6 === null ? null : claims.sliceOf(named6);
+  if (named6 !== null && slice !== null) return printSubPr(named6, slice, run2);
   return printFeature(flags.pr, { ...run2, stderr });
 }
 function readPlanOf(prd2, ctx) {
@@ -43103,9 +43103,9 @@ function draftQuestions(ctx, row, branch, readers) {
 }
 function slugsOf(ctx, row, slug) {
   const targets2 = ctx.config.plan?.targets ?? [];
-  const named5 = new Set(row.repos ?? []);
+  const named6 = new Set(row.repos ?? []);
   const own2 = shortName7(slug);
-  return [slug, ...targets2.filter((t) => named5.has(shortName7(t.repo)) && shortName7(t.repo) !== own2).map((t) => t.repo)];
+  return [slug, ...targets2.filter((t) => named6.has(shortName7(t.repo)) && shortName7(t.repo) !== own2).map((t) => t.repo)];
 }
 function featureBranchOf(ctx, row) {
   const where2 = ctx.layout.whereIs(row.prd);
@@ -43230,25 +43230,25 @@ function roadmapSeqArg(key2, value) {
   const parts = productRoadmapParts(id.data);
   return parts.key === key2 ? parts.seq : null;
 }
-function namedFault(key2, named5, create) {
-  if (named5 === null) return null;
-  const parts = productRoadmapParts(named5);
-  if (parts.key !== key2) return `the file names ${named5}, a roadmap of product ${parts.key}, not ${key2}.`;
-  return create ? `the file already names ${named5}: push to it with --roadmap ${parts.seq}, or take its roadmap: line out to create another.` : null;
+function namedFault(key2, named6, create) {
+  if (named6 === null) return null;
+  const parts = productRoadmapParts(named6);
+  if (parts.key !== key2) return `the file names ${named6}, a roadmap of product ${parts.key}, not ${key2}.`;
+  return create ? `the file already names ${named6}: push to it with --roadmap ${parts.seq}, or take its roadmap: line out to create another.` : null;
 }
-function explicitTarget(key2, roadmap2, named5) {
+function explicitTarget(key2, roadmap2, named6) {
   const seq = roadmapSeqArg(key2, roadmap2);
   if (seq === null) return { error: `--roadmap "${roadmap2}" is not a roadmap of product ${key2} (as 3 or ${key2}-R3).` };
-  const fromFile = named5 === null ? null : productRoadmapParts(named5).seq;
-  return fromFile !== null && fromFile !== seq ? { error: `the file names ${named5}, but --roadmap says ${key2}-R${seq}.` } : { seq };
+  const fromFile = named6 === null ? null : productRoadmapParts(named6).seq;
+  return fromFile !== null && fromFile !== seq ? { error: `the file names ${named6}, but --roadmap says ${key2}-R${seq}.` } : { seq };
 }
-function pushTarget({ key: key2, roadmap: roadmap2, create }, named5) {
-  const fault = namedFault(key2, named5, create);
+function pushTarget({ key: key2, roadmap: roadmap2, create }, named6) {
+  const fault = namedFault(key2, named6, create);
   if (fault !== null) return { error: fault };
   if (create) return { seq: null };
-  if (roadmap2 !== null) return explicitTarget(key2, roadmap2, named5);
-  if (named5 === null) return { error: "say where it goes: --new for the next roadmap of the product, or --roadmap <n>." };
-  return { seq: productRoadmapParts(named5).seq };
+  if (roadmap2 !== null) return explicitTarget(key2, roadmap2, named6);
+  if (named6 === null) return { error: "say where it goes: --new for the next roadmap of the product, or --roadmap <n>." };
+  return { seq: productRoadmapParts(named6).seq };
 }
 var PushReply = external_exports.object({
   roadmapId: external_exports.string().min(1),
@@ -43302,9 +43302,9 @@ function targetOf2(config3, cell2) {
 function prViolation(slug, cell2) {
   const match = REFERENCE2.exec(cell2);
   if (match === null) return "no pull request.";
-  const named5 = match[1] ?? match[3];
+  const named6 = match[1] ?? match[3];
   const number5 = match[2] ?? match[4];
-  return named5 === void 0 || named5 === slug ? null : `the pull request ${named5}#${number5} is not in ${slug}.`;
+  return named6 === void 0 || named6 === slug ? null : `the pull request ${named6}#${number5} is not in ${slug}.`;
 }
 function orderViolation(cell2, next2, seen) {
   const order2 = /^\d+$/.test(cell2) ? Number(cell2) : Number.NaN;
@@ -43554,9 +43554,9 @@ function pullOf(slug, cell2) {
   if (cell2 === "" || /^(?:—|-|none|tbd)$/i.test(cell2)) return { pull: null };
   const match = REFERENCE3.exec(cell2);
   if (match === null) return { error: `pull request "${cell2}" is not #41, ${slug}#41 or a link.` };
-  const named5 = match[1] ?? match[3];
+  const named6 = match[1] ?? match[3];
   const number5 = Number(match[2] ?? match[4]);
-  if (named5 !== void 0 && named5.toLowerCase() !== slug.toLowerCase()) return { error: `the pull request ${named5}#${number5} is not in ${slug}.` };
+  if (named6 !== void 0 && named6.toLowerCase() !== slug.toLowerCase()) return { error: `the pull request ${named6}#${number5} is not in ${slug}.` };
   return { pull: number5 };
 }
 function gradeProductBug(bug3, sections, { key: key2, repositories }) {
@@ -44847,8 +44847,8 @@ function excerpt(pr2, side, job2, test) {
 `;
 }
 function redJob(side, test) {
-  const named5 = side.jobs.find((job2) => failed2(job2) && job2.log.includes(test));
-  if (named5) return { job: named5 };
+  const named6 = side.jobs.find((job2) => failed2(job2) && job2.log.includes(test));
+  if (named6) return { job: named6 };
   const idle = side.jobs.find(skipped2);
   if (idle) return { line: `job ${idle.name} skipped` };
   if (side.jobs.some(failed2)) return { line: `no failed log names ${test}` };
@@ -45064,14 +45064,14 @@ function loadsNothing(url2) {
 }
 var quiet = (attribute, value) => attribute === "srcset" ? value.trim() === "" : loadsNothing(value);
 function loadsOf({ tag, attributes }) {
-  const named5 = (attribute, value) => `<${tag} ${attribute}="${value}">`;
+  const named6 = (attribute, value) => `<${tag} ${attribute}="${value}">`;
   const read3 = LINKS.has(tag) ? FETCHED : [...FETCHED, ...REFERENCES];
   const found3 = read3.flatMap((attribute) => {
     const value = attributes.get(attribute);
-    return value === void 0 || quiet(attribute, value) ? [] : [named5(attribute, value)];
+    return value === void 0 || quiet(attribute, value) ? [] : [named6(attribute, value)];
   });
   const data = attributes.get("data");
-  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found3.push(named5("data", data));
+  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found3.push(named6("data", data));
   return found3;
 }
 function metaVersion({ tag, attributes }) {
@@ -45193,9 +45193,9 @@ function sectionViolations2(read3) {
     if (section7.tab !== PIXEL_PERFECT) found3.push(`${placeOf2(section7)} sits outside the ${quote(PIXEL_PERFECT)} tab`);
     const held3 = read3.screens.filter((screen) => screen.section === index2);
     if (section7.state === "filled" && held3.length === 0) found3.push(`${placeOf2(section7)} is filled but holds no marked screen (data-screen)`);
-    const named5 = namedScreens(section7.text);
+    const named6 = namedScreens(section7.text);
     for (const name3 of new Set(held3.map((screen) => screen.name))) {
-      if (!named5.has(name3)) found3.push(`${placeOf2(section7)}: its screens: line does not name screen ${quote(name3)}`);
+      if (!named6.has(name3)) found3.push(`${placeOf2(section7)}: its screens: line does not name screen ${quote(name3)}`);
     }
   }
   return found3;
@@ -45246,8 +45246,8 @@ function unrecognizedKeyMessage(key2) {
   if (key2 === "plan") {
     return 'unexpected field "plan" \u2014 the plan is always the sibling plan.md, never a front-matter value';
   }
-  const named5 = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key2) ? ` \u2014 an inbox spec names no ${key2}` : "";
-  return `unexpected field "${key2}"${named5}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
+  const named6 = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key2) ? ` \u2014 an inbox spec names no ${key2}` : "";
+  return `unexpected field "${key2}"${named6}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
 }
 function parseSpec(text23, { file: file2 = null } = {}) {
   const blockMatch = text23.match(FRONT_MATTER_BLOCK5);
@@ -45643,6 +45643,21 @@ function variantLines(file2, id, today2) {
     return `Differs for: ${who2} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file2, variant.checked, today2)}`;
   });
 }
+function holdsOf(file2, id) {
+  const restriction = file2.holds[id];
+  if (restriction === void 0) return [];
+  return file2.dimensions.flatMap((dimension) => {
+    const values = restriction[dimension.id];
+    if (values === void 0) return [];
+    const labelOf = (value) => dimension.values.find((one2) => one2.id === value)?.label ?? value;
+    return [{ dimension: { id: dimension.id, label: dimension.label }, values: values.map((value) => ({ id: value, label: labelOf(value) })) }];
+  });
+}
+function holdsLines(file2, id) {
+  const groups = holdsOf(file2, id);
+  if (groups.length === 0) return [];
+  return [`Holds in: ${groups.map(({ dimension, values }) => `${dimension.label} ${values.map(({ label: label2 }) => label2).join(", ")}`).join("; ")}`];
+}
 function valuesHeldIn(file2, id, dimension) {
   const declared = file2.dimensions.find((one2) => one2.id === dimension);
   if (declared === void 0) return [];
@@ -45710,6 +45725,7 @@ var LAW_CHECKS_WARN_BYTES = 512 * 1024;
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var dayOf3 = (date6) => date6.toISOString().slice(0, 10);
 var isCalendarDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && dayOf3(/* @__PURE__ */ new Date(`${value}T00:00:00Z`)) === value;
+var daysSince = (on2, today2) => Math.floor((Date.parse(`${dayOf3(today2)}T00:00:00Z`) - Date.parse(`${on2}T00:00:00Z`)) / DAY_MS2);
 var nonEmpty2 = external_exports.string().min(1);
 var CheckSchema = external_exports.strictObject({
   id: nonEmpty2,
@@ -45773,6 +45789,130 @@ function lawCheckProblems(file2, { laws: laws2, variants, today: today2 }) {
     ...setupProblems(check6, n, variants),
     ...check6.on > dayOf3(today2) ? [at2(["checks", n, "on"], `${check6.on} is after today, ${dayOf3(today2)}`)] : []
   ]);
+}
+function valuesToCover(id, variants) {
+  if (variants === null) return [null];
+  const covered = variants.dimensions.filter(({ cover }) => cover);
+  const values = covered.flatMap(
+    (dimension) => valuesHeldIn(variants, id, dimension.id).map((value) => ({
+      dimension: dimension.id,
+      value,
+      label: dimension.values.find((one2) => one2.id === value)?.label ?? value
+    }))
+  );
+  return values.length === 0 ? [null] : values;
+}
+var freshest = (records) => records.reduce((best, record3) => best === null || record3.on >= best.on ? record3 : best, null);
+function valueStatus(value, records, staleAfterDays2, today2) {
+  const check6 = freshest(value === null ? records : records.filter(({ setup }) => setup[value.dimension] === value.value));
+  if (check6 === null) return { value, state: "never checked", check: null, days: null };
+  const days = daysSince(check6.on, today2);
+  const state = days > staleAfterDays2 ? "stale" : check6.how === "untestable" ? "not testable" : "verified";
+  return { value, state, check: check6, days };
+}
+function worstOf(values) {
+  if (values.some(({ state }) => state === "never checked")) return "never checked";
+  if (values.some(({ state }) => state === "stale")) return "stale";
+  return values.every(({ state }) => state === "not testable") ? "not testable" : "verified";
+}
+function lawStatus(id, variants, checks, today2) {
+  const records = checks.checks.filter((check6) => check6.id === id);
+  const values = valuesToCover(id, variants).map((value) => valueStatus(value, records, checks.staleAfterDays, today2));
+  const state = worstOf(values);
+  const behind = state === "verified" ? [] : state === "not testable" ? values : values.filter((one2) => one2.state === "never checked" || one2.state === "stale");
+  return { id, state, values, behind };
+}
+function setupText(setup, variants) {
+  const order2 = (variants?.dimensions ?? []).map(({ id }) => id);
+  const rank2 = (key2) => order2.includes(key2) ? order2.indexOf(key2) : order2.length;
+  return Object.entries(setup).sort(([a], [b]) => rank2(a) - rank2(b)).map(([key2, value]) => variants?.dimensions.find(({ id }) => id === key2)?.values.find(({ id }) => id === value)?.label ?? value).join(", ");
+}
+var recordText = ({ how, on: on2, release: release2 }) => release2 === null ? `${how} ${on2}` : `${how} ${on2} \xB7 ${release2}`;
+var nameOf2 = ({ value, check: check6 }, variants) => value?.label ?? (check6 === null ? "" : setupText(check6.setup, variants));
+var named2 = (state, names) => {
+  const said2 = names.filter((name3) => name3 !== "");
+  return said2.length === 0 ? state : `${state} \u2014 ${said2.join(", ")}`;
+};
+function lawStatusText(status5, variants) {
+  if (status5.state === "verified") {
+    const oldest = status5.values.filter(({ state }) => state === "verified").reduce((a, b) => (b.days ?? 0) > (a.days ?? 0) ? b : a);
+    return oldest.check === null ? "verified" : recordText(oldest.check);
+  }
+  if (status5.state === "not testable") return `not testable \u2014 ${[...new Set(status5.values.map(({ check: check6 }) => check6?.reason ?? ""))].join("; ")}`;
+  const never2 = status5.behind.filter(({ state }) => state === "never checked");
+  const stale2 = status5.behind.filter(({ state }) => state === "stale");
+  return [
+    ...never2.length === 0 ? [] : [named2("never checked", never2.map((one2) => nameOf2(one2, variants)))],
+    ...stale2.length === 0 ? [] : [
+      `stale${stale2.map((one2, n) => {
+        const name3 = nameOf2(one2, variants);
+        const record3 = one2.check === null ? "" : ` (${recordText(one2.check)})`;
+        return `${n === 0 ? name3 === "" ? "" : " \u2014 " : ", "}${name3}${record3}`;
+      }).join("")}`
+    ]
+  ].join("; ");
+}
+function verifiedLines(id, variants, checks, today2) {
+  return [`Verified: ${lawStatusText(lawStatus(id, variants, checks, today2), variants)}`];
+}
+var listedIn = (law, key2) => law.scope === "product" || law.domain === key2 || law.also.includes(key2);
+function domainSummary(key2, laws2, variants, checks, today2) {
+  const statuses = laws2.filter((law) => listedIn(law, key2)).map(({ id }) => lawStatus(id, variants, checks, today2));
+  const count11 = (state) => statuses.filter((status5) => status5.state === state).length;
+  return {
+    domain: key2,
+    laws: statuses.length,
+    verified: count11("verified"),
+    stale: count11("stale"),
+    notTestable: count11("not testable"),
+    neverChecked: count11("never checked"),
+    complete: count11("stale") === 0 && count11("never checked") === 0,
+    statuses
+  };
+}
+function domainSummaries(laws2, variants, checks, today2) {
+  const keys = [...new Set(laws2.flatMap((law) => law.scope === "product" ? [] : [law.domain, ...law.also]))];
+  const domains = keys.length === 0 && laws2.length > 0 ? ["product"] : keys;
+  return domains.map((key2) => domainSummary(key2, laws2, variants, checks, today2));
+}
+function domainSummaryLine(summary2) {
+  const counts3 = [
+    `${String(summary2.laws)} ${summary2.laws === 1 ? "law" : "laws"}`,
+    `${String(summary2.verified)} verified`,
+    `${String(summary2.stale)} stale`,
+    `${String(summary2.notTestable)} not testable`,
+    `${String(summary2.neverChecked)} never checked`,
+    ...summary2.complete ? ["complete"] : []
+  ];
+  return `${summary2.domain}  ${counts3.join(" \xB7 ")}`;
+}
+var NONE3 = "\u2014";
+function keyed(file2) {
+  const seen = /* @__PURE__ */ new Map();
+  return new Map(
+    (file2?.checks ?? []).map((check6) => {
+      const identity = `${check6.id} ${JSON.stringify(Object.entries(check6.setup).sort(([a], [b]) => a.localeCompare(b)))}`;
+      const nth = seen.get(identity) ?? 0;
+      seen.set(identity, nth + 1);
+      return [`${identity} #${String(nth)}`, check6];
+    })
+  );
+}
+var FIELDS2 = ["how", "on", "release", "reason", "note"];
+function lawChecksDiff(base, head) {
+  const before2 = keyed(base);
+  const after2 = keyed(head);
+  const changed = [...after2].flatMap(([key2, check6]) => {
+    const old = before2.get(key2);
+    if (old === void 0) return [];
+    const fields = FIELDS2.filter((field3) => old[field3] !== check6[field3]).map((field3) => ({ field: field3, from: old[field3] ?? NONE3, to: check6[field3] ?? NONE3 }));
+    return fields.length === 0 ? [] : [{ id: check6.id, setup: check6.setup, fields }];
+  });
+  return {
+    added: [...after2].filter(([key2]) => !before2.has(key2)).map(([, check6]) => check6),
+    removed: [...before2].filter(([key2]) => !after2.has(key2)).map(([, check6]) => check6),
+    changed
+  };
 }
 function foundAt(path, source2) {
   const read3 = parseLawChecks(source2);
@@ -46455,7 +46595,7 @@ function unverified(reason2, { legal, laws: laws2 }) {
 async function verifyServedLegal({ ctx, entries: entries4, cwd, exec, reach: reach7 }) {
   const variants = readLawVariants({ ctx });
   const checks = readLawChecks({ ctx });
-  const named5 = [
+  const named6 = [
     ...servedLegalIds(entries4).map(({ id, entry: entry3 }) => ({ id, where: `${entry3.file}: ${entry3.id}`, verb: "serves" })),
     ...variants.state === "read" ? [
       ...variants.variants.variants.flatMap(({ legal }, at3) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at3)}].legal[${String(n)}]`, verb: "names" }))),
@@ -46463,7 +46603,7 @@ async function verifyServedLegal({ ctx, entries: entries4, cwd, exec, reach: rea
     ] : [],
     ...checks.state === "read" ? checks.checks.checks.flatMap(({ id }, at3) => LEGAL_ID_SHAPE.test(id) ? [{ id, where: `${checks.file}: checks[${String(at3)}].id`, verb: "names" }] : []) : []
   ];
-  const verdict2 = await verifyOnline({ ctx, named: named5, cwd, exec, reach: reach7 });
+  const verdict2 = await verifyOnline({ ctx, named: named6, cwd, exec, reach: reach7 });
   const ungraded = checks.state === "read" && variants.state === "unreadable" ? [`law checks: ${checks.file}: setups not graded \u2014 ${variants.file} does not read.`] : [];
   return { violations: verdict2.violations, notes: [...oversized(variants, LAW_VARIANTS_WARN_BYTES), ...oversized(checks, LAW_CHECKS_WARN_BYTES), ...ungraded, ...verdict2.notes] };
 }
@@ -46479,10 +46619,10 @@ function productClient(ctx, reach7) {
   const client = signedInClient({ askUrl: askUrl2, tokens: reach7.tokens, home: reach7.home, fetch: reach7.fetch ?? globalThis.fetch, callMs: reach7.callMs });
   return client === null ? null : { client, repo };
 }
-async function verifyOnline({ ctx, named: named5, cwd, exec, reach: reach7 }) {
+async function verifyOnline({ ctx, named: named6, cwd, exec, reach: reach7 }) {
   const laws2 = readBusinessLaws({ ctx });
-  if (named5.length === 0 && laws2.length === 0) return { violations: [], notes: [] };
-  const asked = { legal: named5.length > 0, laws: laws2.length > 0 };
+  if (named6.length === 0 && laws2.length === 0) return { violations: [], notes: [] };
+  const asked = { legal: named6.length > 0, laws: laws2.length > 0 };
   const signedIn2 = productClient(ctx, reach7);
   if (signedIn2 === null) return { violations: [], notes: unverified("not signed in", asked) };
   const { client, repo } = signedIn2;
@@ -46494,23 +46634,23 @@ async function verifyOnline({ ctx, named: named5, cwd, exec, reach: reach7 }) {
       fetchBusiness: () => client.readBusiness(repo)
     });
     if (read3.from === "copy") return { violations: [], notes: unverified("page unreachable", asked) };
-    return judged2(read3, { named: named5, laws: laws2, repo });
+    return judged2(read3, { named: named6, laws: laws2, repo });
   } catch (error62) {
-    return stopped2(messageOf(error62), { named: named5, laws: laws2 });
+    return stopped2(messageOf(error62), { named: named6, laws: laws2 });
   }
 }
-function judged2(read3, { named: named5, laws: laws2, repo }) {
+function judged2(read3, { named: named6, laws: laws2, repo }) {
   const held3 = new Set(read3.legal.map(({ id }) => id));
-  const legal = named5.filter(({ id }) => !held3.has(id)).map(({ id, where: where2, verb: verb2 }) => `${where2} \u2014 ${verb2} ${id}, which product ${read3.product} does not hold.`);
+  const legal = named6.filter(({ id }) => !held3.has(id)).map(({ id, where: where2, verb: verb2 }) => `${where2} \u2014 ${verb2} ${id}, which product ${read3.product} does not hold.`);
   const business2 = verifyBusinessLaws(laws2, { repo, domains: read3.domains, glossary: read3.glossary, lawHome: read3.lawHome });
   return { violations: [...legal, ...business2.violations], notes: business2.notes };
 }
-function stopped2(reason2, { named: named5, laws: laws2 }) {
-  const asked = { legal: named5.length > 0, laws: laws2.length > 0 };
+function stopped2(reason2, { named: named6, laws: laws2 }) {
+  const asked = { legal: named6.length > 0, laws: laws2.length > 0 };
   if (reason2 === NOTHING_READ2) return { violations: [], notes: unverified("page unreachable", asked) };
   if (!/belongs to no product/.test(reason2)) return { violations: [], notes: unverified(reason2, asked) };
   return {
-    violations: named5.map(({ id, where: where2, verb: verb2 }) => `${where2} \u2014 ${verb2} ${id}, but this repository belongs to no product.`),
+    violations: named6.map(({ id, where: where2, verb: verb2 }) => `${where2} \u2014 ${verb2} ${id}, but this repository belongs to no product.`),
     notes: asked.laws ? ["Business laws not verified: this repository belongs to no product"] : []
   };
 }
@@ -46844,7 +46984,7 @@ var RELEASE_NOTE_FILE = "release.md";
 var INITIAL_VERSION = "0.0.1";
 var TITLE_MAX3 = 60;
 var DESCRIPTION_MAX = 280;
-var FIELDS2 = ["prd", "title", "version"];
+var FIELDS3 = ["prd", "title", "version"];
 var REQUIRED = ["prd", "title"];
 var KIT_FOLDER = `${dirname16(CONFIG_FILE)}/`;
 var FRONT_MATTER_BLOCK6 = /^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/;
@@ -46910,7 +47050,7 @@ function parseReleaseNote(text23) {
   if (!parts) return { ok: false, errors: ['no front matter \u2014 a release note opens with a "---" fenced header holding prd and title'] };
   const { fields, errors } = readFields2(parts.front);
   for (const key2 of Object.keys(fields)) {
-    if (!FIELDS2.includes(key2)) errors.push(`front matter holds ${key2}, which a release note never carries \u2014 only prd, title and, optionally, version`);
+    if (!FIELDS3.includes(key2)) errors.push(`front matter holds ${key2}, which a release note never carries \u2014 only prd, title and, optionally, version`);
   }
   for (const key2 of REQUIRED) {
     if (!Object.hasOwn(fields, key2)) errors.push(`front matter lacks ${key2}`);
@@ -48932,14 +49072,14 @@ import { execFileSync as execFileSync12 } from "node:child_process";
 
 // kit/lib/credits/schema.ts
 init_define_OMNI_BUNDLE();
-var named2 = external_exports.object({ name: external_exports.string() });
+var named3 = external_exports.object({ name: external_exports.string() });
 var login = external_exports.object({ login: external_exports.string().nullish() });
 var ViewedPullRequestSchema2 = external_exports.object({
   number: external_exports.number(),
   title: external_exports.string().nullish(),
   state: external_exports.string().nullish(),
   createdAt: external_exports.string().nullish(),
-  labels: external_exports.array(named2).nullish(),
+  labels: external_exports.array(named3).nullish(),
   body: external_exports.string().nullish(),
   author: login.nullish()
 });
@@ -49855,9 +49995,9 @@ function toActions(vars, report9, result3) {
   if (actions?.summary) appendFileSync(actions.summary, `${report9}
 `);
 }
-async function outboxGate({ number: number5, labels: named5, base, into = null }, { ctx, stdout, stderr, exec, vars, gate }) {
+async function outboxGate({ number: number5, labels: named6, base, into = null }, { ctx, stdout, stderr, exec, vars, gate }) {
   const prd2 = prdIdArg("status", "<prd>", number5);
-  const labels2 = list(named5);
+  const labels2 = list(named6);
   if (into !== null && !isProductPrdId(prd2)) throw usageError("omni status: --into reads a product PRD's gate into a mission branch: name it as <key>-<n>.");
   const { changes, knowledge: knowledge2 } = gradedRange(prd2, base, { ctx, exec });
   const result3 = await outboxStore(ctx, prd2, gate).gate(prd2, { labels: labels2, changes, base: knowledge2, into }).catch((error62) => serverFailure("status", error62, stderr));
@@ -50264,8 +50404,8 @@ function readScreen(screen, rules) {
   return { phrases: walk3.phrases, primaries: walk3.primaries, content: walk3.content };
 }
 function screenName(screen, rules, index2) {
-  const named5 = [...namingAttributes(rules.screen), "id", "aria-label"].map((name3) => screen.attributes.get(name3)?.trim()).find(Boolean);
-  return named5 ?? `#${index2 + 1}`;
+  const named6 = [...namingAttributes(rules.screen), "id", "aria-label"].map((name3) => screen.attributes.get(name3)?.trim()).find(Boolean);
+  return named6 ?? `#${index2 + 1}`;
 }
 var escapeRegExp3 = (text23) => text23.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var wholeTerm = (term) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp3(squash(term)).replace(/ /g, "\\s+")}(?![\\p{L}\\p{N}])`, "iu");
@@ -50982,7 +51122,7 @@ var dossier = {
     const kind2 = kindOf2(flags.kind, numbered2);
     const product2 = productOf(flags.product, verb2, kind2);
     if (verb2 === "link" && !/^[1-9]\d*$/.test(String(rest[0]))) throw usageError(USAGE23);
-    const named5 = numbered2 ? namedBy(verb2, kind2, rest[0]) : null;
+    const named6 = numbered2 ? namedBy(verb2, kind2, rest[0]) : null;
     const ctx = loadContext(cwd, { exec });
     const toggle = dossierSwitch(ctx.config);
     if (verb2 === "status") {
@@ -51002,11 +51142,11 @@ var dossier = {
     }
     const loop2 = reads2 ?? omniLoopReads({ askUrl: toggle.askUrl, tokens: tokens2, home, fetch, callMs: callMs ?? ISSUE_TITLE_MS });
     const options = { ctx, repo, client, reads: loop2, home: mainCheckout(ctx.root, exec), session: vars.agentSession, stdout, stderr, now: now2, pause: pause5 };
-    if (named5 === null) return open2(title, options);
-    if (verb2 === "link") return link(named5.kind === "prd" ? named5.prd : named5.issue, named5.kind, options);
-    if (named5.kind === "concept") return pushConcept(named5.issue, options);
-    if (named5.kind !== "prd") return pushFix(named5.issue, named5.kind, options);
-    return push2(named5.prd, product2, options);
+    if (named6 === null) return open2(title, options);
+    if (verb2 === "link") return link(named6.kind === "prd" ? named6.prd : named6.issue, named6.kind, options);
+    if (named6.kind === "concept") return pushConcept(named6.issue, options);
+    if (named6.kind !== "prd") return pushFix(named6.issue, named6.kind, options);
+    return push2(named6.prd, product2, options);
   }
 };
 
@@ -51138,8 +51278,8 @@ function parseRecording(file2, text23) {
       const item2 = isRecord4(action) ? action : {};
       const text24 = (value) => typeof value === "string" || typeof value === "number" ? String(value) : "";
       const target4 = item2["target"];
-      const named5 = isRecord4(target4) ? text24(item2["summary"]) || JSON.stringify(target4) : text24(target4);
-      return { name: text24(item2["name"]), target: named5 };
+      const named6 = isRecord4(target4) ? text24(item2["summary"]) || JSON.stringify(target4) : text24(target4);
+      return { name: text24(item2["name"]), target: named6 };
     })
   };
 }
@@ -51586,8 +51726,8 @@ function readVerdict(point2, output2) {
   const last = lines5.at(-1) ?? "";
   const match = VERDICT.exec(last);
   if (!match) return { ok: false, why: "no verdict" };
-  const [, named5 = "", outcome2, rest = ""] = match;
-  if (named5 !== point2) return { ok: false, why: `no verdict \u2014 the last line is ${named5}'s verdict` };
+  const [, named6 = "", outcome2, rest = ""] = match;
+  if (named6 !== point2) return { ok: false, why: `no verdict \u2014 the last line is ${named6}'s verdict` };
   const text23 = rest.trim();
   if (outcome2 === "wait") {
     if (!waits(point2)) return { ok: false, why: `wait is not a verdict of ${point2}: it takes pass or fail` };
@@ -51723,8 +51863,8 @@ function guards({ pr: pr2, defaultBranch: defaultBranch2 }, { reasons: reasons2 
 }
 function mergeConflicts({ met }, { reasons: reasons2 }) {
   if (met.conflicts.merge.length === 0) return;
-  const named5 = met.conflicts.merge.map(({ area: area2, method: m }) => `${area2} ${m}`).join(", ");
-  reasons2.push(`${met.conflicts.merge.map(({ area: area2 }) => area2).join(", ")}: merge \u2014 two merge methods on one slice (${named5}): split the slice`);
+  const named6 = met.conflicts.merge.map(({ area: area2, method: m }) => `${area2} ${m}`).join(", ");
+  reasons2.push(`${met.conflicts.merge.map(({ area: area2 }) => area2).join(", ")}: merge \u2014 two merge methods on one slice (${named6}): split the slice`);
 }
 function checkWhy(states) {
   if (states.length === 0) return "has not run";
@@ -53748,10 +53888,10 @@ var ENTRIES = deepFreeze([
     name: "kb",
     kind: "command",
     who: "you",
-    usage: ["omni kb show <form> [--json] [--all]", "omni kb status [--json]", "omni kb graph [<id> | --paths <file>\u2026] [--depth <1-3>] [--json]", "omni kb graph --product <key> <id> [--depth <1-3>] [--json]", "omni kb graph push", "omni kb index [--json]", "omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]", "omni kb get <id> [--json]", "omni kb legal", "omni kb glossary", 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', "  [--product <name>] [--json]", 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', "  [--product <name>] [--json]", 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', "  [--domain <a,b>] [--product <name>] [--json]", 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', "  [--domain <a,b>] [--product <name>] [--json]", "omni kb domains", 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', "  [--product <name>] [--json]", 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', "  [--product <name>] [--json]", "omni kb business-laws [--domain <key> | --spec <file>] [--json]", "omni kb law-variants [--base <ref>]", "omni kb next-id <prefix> [--json]", "omni kb init"],
+    usage: ["omni kb show <form> [--json] [--all]", "omni kb status [--json]", "omni kb graph [<id> | --paths <file>\u2026] [--depth <1-3>] [--json]", "omni kb graph --product <key> <id> [--depth <1-3>] [--json]", "omni kb graph push", "omni kb index [--json]", "omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]", "omni kb get <id> [--json]", "omni kb legal", "omni kb glossary", 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', "  [--product <name>] [--json]", 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', "  [--product <name>] [--json]", 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', "  [--domain <a,b>] [--product <name>] [--json]", 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', "  [--domain <a,b>] [--product <name>] [--json]", "omni kb domains", 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', "  [--product <name>] [--json]", 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', "  [--product <name>] [--json]", "omni kb business-laws [--domain <key> | --spec <file>] [--json]", "omni kb law-variants [--base <ref>]", "omni kb law-checks [--domain <key>] [--base <ref>]", "omni kb next-id <prefix> [--json]", "omni kb init"],
     label: "omni kb show <form>",
     summary: "one form of the playbook",
-    detail: `The playbook: one form per question an agent asks while delivering (testing, architecture, conventions and more). show prints one form section by section, each saying where it comes from: this repository's own words, a page it points to, or the kit default; show decisions lists the latest 20 decision records, and --all every one. status prints the map of every form and register and every open question; graph the knowledge registers as one graph, or with an <id> the neighbourhood of one entry (--paths <file>\u2026 for every entry that governs the files, --depth 2 or 3 to walk further, --json for the versioned neighbourhood document); graph push sends the whole repository graph, at HEAD, to the Omni page (a clean knowledge folder and a sign-in needed); index prints the capped block a session starts with (PRD 2299): the product's words with the ones to avoid, its Legal entries, its personas, at most 3 KB, from the Omni page or the last copy with its age, one line with neither, and always exit 0 within 3 seconds, --json for the state and the lists; legal and glossary print the product's active Legal entries and its glossary terms, one line each, read from the Omni page and kept as a local copy, which they print, saying so, when the page is unreachable; legal add and edit, glossary add and edit add or change one entry or term as you, signed in with omni signin or OMNI_TOKEN: an edit changes only the fields given and names its item by the id or term the reads print, and --product names the product when the repository is in several. They print added <id>, edited <id> or proposed (a member who does not own the section proposes, and waits for its owner) with the item's link; --json prints the page's answer, a refusal exits 1 and wrong usage 2. Nothing is removed or retired from the terminal. domains prints the product's active list of domains (PRD 2583), one line each (key, name, meaning), read like legal and glossary, and domains add and edit add or change one as they do (an edit names the key, which never changes); glossary add and edit take --domain <a,b> to name the term's domains, and on edit --domain '' clears them, and glossary prints each term's domains on its line. graph marks each domains/ folder the product does not list, "not on the product's list", from the local copy and never the network, marks nothing with no copy, and prints "the product lists no domains yet" for an empty list; no exit code changes. business-laws prints the product's business laws (PRD 2632), the rules written in product/business-laws.md and domains/<key>/business-laws.md, each with its Why and its domains; --domain keeps one domain's, by its folder or its Also: line, and --spec <file> prints the laws that spec is judged against: the domains of its areas:, the domains of each glossary term its text uses as a whole word, and every product/ law, each domain with why it was taken, the glossary read from the local copy. A business law lives in the product's law home, its plan repository when set, else its only repository: anywhere else business-laws reads the newest pack of the law home (omni kb pack get) and says so, and says when that pack is the last one fetched. A business law is never a locked law; laws --paths lists the ones of the files' domains. Under each law a variant names, business-laws prints a Differs for line: the audiences the variant turns on, its feature and condition, and how recently it was checked (PRD 3375). law-variants prints the law variants of the law home (product/law-variants.json) in words, a block per variant; --base <ref> prints only what changed in this checkout's file since <ref>, each changed field as old \u2192 new, and exits 0 whatever it finds. next-id <prefix> (PRD 3015) prints the next free id of a register prefix (an id without its number, as BR-PIPELINE or N-PRODUCT): one past the highest number in the working tree, on the default branch as last fetched and in the head of every open pull request into it, read through gh; --json prints { id, past }, naming each place that held the highest number. When the pull requests or the base cannot be read it still prints the id, exit 0, and says so on one stderr line; a prefix that is not one exits 2. init lays down every missing form, blank, and changes no file that exists. search <query> and get <id> (PRD 3007) read the product's knowledge over its MCP route with your own sign-in (omni signin, or OMNI_TOKEN on a runner), for an agent with no MCP: search prints the hits, best first, each with its id, kind and repository (--kind, --domain and --repo narrow it), get one entry whole, --json the server's answer. A call that cannot answer prints one line and exits 1: not signed in, the product's knowledge off, this repository in no product, or the Omni page unreachable.`
+    detail: `The playbook: one form per question an agent asks while delivering (testing, architecture, conventions and more). show prints one form section by section, each saying where it comes from: this repository's own words, a page it points to, or the kit default; show decisions lists the latest 20 decision records, and --all every one. status prints the map of every form and register and every open question; graph the knowledge registers as one graph, or with an <id> the neighbourhood of one entry (--paths <file>\u2026 for every entry that governs the files, --depth 2 or 3 to walk further, --json for the versioned neighbourhood document); graph push sends the whole repository graph, at HEAD, to the Omni page (a clean knowledge folder and a sign-in needed); index prints the capped block a session starts with (PRD 2299): the product's words with the ones to avoid, its Legal entries, its personas, at most 3 KB, from the Omni page or the last copy with its age, one line with neither, and always exit 0 within 3 seconds, --json for the state and the lists; legal and glossary print the product's active Legal entries and its glossary terms, one line each, read from the Omni page and kept as a local copy, which they print, saying so, when the page is unreachable; legal add and edit, glossary add and edit add or change one entry or term as you, signed in with omni signin or OMNI_TOKEN: an edit changes only the fields given and names its item by the id or term the reads print, and --product names the product when the repository is in several. They print added <id>, edited <id> or proposed (a member who does not own the section proposes, and waits for its owner) with the item's link; --json prints the page's answer, a refusal exits 1 and wrong usage 2. Nothing is removed or retired from the terminal. domains prints the product's active list of domains (PRD 2583), one line each (key, name, meaning), read like legal and glossary, and domains add and edit add or change one as they do (an edit names the key, which never changes); glossary add and edit take --domain <a,b> to name the term's domains, and on edit --domain '' clears them, and glossary prints each term's domains on its line. graph marks each domains/ folder the product does not list, "not on the product's list", from the local copy and never the network, marks nothing with no copy, and prints "the product lists no domains yet" for an empty list; no exit code changes. business-laws prints the product's business laws (PRD 2632), the rules written in product/business-laws.md and domains/<key>/business-laws.md, each with its Why and its domains; --domain keeps one domain's, by its folder or its Also: line, and --spec <file> prints the laws that spec is judged against: the domains of its areas:, the domains of each glossary term its text uses as a whole word, and every product/ law, each domain with why it was taken, the glossary read from the local copy. A business law lives in the product's law home, its plan repository when set, else its only repository: anywhere else business-laws reads the newest pack of the law home (omni kb pack get) and says so, and says when that pack is the last one fetched. A business law is never a locked law; laws --paths lists the ones of the files' domains. Under each law a variant names, business-laws prints a Differs for line: the audiences the variant turns on, its feature and condition, and how recently it was checked (PRD 3375). law-variants prints the law variants of the law home (product/law-variants.json) in words, a block per variant; --base <ref> prints only what changed in this checkout's file since <ref>, each changed field as old \u2192 new, and exits 0 whatever it finds. A law variants file of version 2 (PRD 3475) names its dimensions: business-laws prints Differs for by dimension, a Holds in line under a law that holds only in some setups, and, once product/law-checks.json exists, a Verified line (verified, stale, never checked or not testable, each naming the setup behind it); law-variants prints who gets on and off dimension by dimension and lists what holds where. law-checks (omni kb law-checks) prints a line per domain (laws verified, stale, not testable, never checked, and complete when none is stale or never checked), each law that is not verified with the setup behind it, and the Legal entries the file names; --domain <key> keeps one domain, --base <ref> prints only the records added, removed or changed in this checkout's law-checks.json since <ref>, each changed field as old \u2192 new, and with no file it names the file to add. next-id <prefix> (PRD 3015) prints the next free id of a register prefix (an id without its number, as BR-PIPELINE or N-PRODUCT): one past the highest number in the working tree, on the default branch as last fetched and in the head of every open pull request into it, read through gh; --json prints { id, past }, naming each place that held the highest number. When the pull requests or the base cannot be read it still prints the id, exit 0, and says so on one stderr line; a prefix that is not one exits 2. init lays down every missing form, blank, and changes no file that exists. search <query> and get <id> (PRD 3007) read the product's knowledge over its MCP route with your own sign-in (omni signin, or OMNI_TOKEN on a runner), for an agent with no MCP: search prints the hits, best first, each with its id, kind and repository (--kind, --domain and --repo narrow it), get one entry whole, --json the server's answer. A call that cannot answer prints one line and exits 1: not signed in, the product's knowledge off, this repository in no product, or the Omni page unreachable.`
   },
   {
     name: "knowledge",
@@ -55142,8 +55282,8 @@ function renderOverview(config3, { entries: entries4 = ENTRIES } = {}) {
   const commands = entries4.filter((e) => e.kind === "command" && e.who === "skills").map((e) => e.name);
   const skills = entries4.filter((e) => e.kind === "skill" && e.who === "skills").map((e) => `/omni:${e.name}`);
   if (commands.length || skills.length) {
-    const named5 = [commands.join(", "), skills.join(", ")].filter(Boolean).join("; and ");
-    lines5.push("", ...wrapWords(`Run by the skills: ${named5}.`, { indent: HELP_INDENT }));
+    const named6 = [commands.join(", "), skills.join(", ")].filter(Boolean).join("; and ");
+    lines5.push("", ...wrapWords(`Run by the skills: ${named6}.`, { indent: HELP_INDENT }));
   }
   lines5.push("", HELP_CLOSING);
   return lines5.join("\n");
@@ -55437,7 +55577,7 @@ init_define_OMNI_BUNDLE();
 import { existsSync as existsSync67, readFileSync as readFileSync81 } from "node:fs";
 import { join as join103 } from "node:path";
 var COMMAND_KEYS = Object.freeze(["setup", "test", "preflight", "preflightFull"]);
-var NONE3 = Object.freeze({ test: null, preflight: null, preflightFull: null });
+var NONE4 = Object.freeze({ test: null, preflight: null, preflightFull: null });
 var SETUPS = [
   [["pnpm-lock.yaml"], "pnpm install --frozen-lockfile"],
   [["yarn.lock"], "yarn install --immutable"],
@@ -55495,7 +55635,7 @@ var SOURCES2 = [
 ];
 function detectCommands(root) {
   const source2 = SOURCES2.find(({ file: file2 }) => existsSync67(join103(root, file2)));
-  return { setup: detectSetup(root), ...source2 ? source2.read(root) : NONE3 };
+  return { setup: detectSetup(root), ...source2 ? source2.read(root) : NONE4 };
 }
 function detectLawsSource({ ctx }) {
   const { principles, rules, invariants } = readRegisters({ ctx });
@@ -56162,8 +56302,8 @@ async function resolveCommands(root, flags, { interactive, ask: ask7 }) {
   }
   return commands;
 }
-async function resolveAgents(named5, { interactive, ask: ask7 }) {
-  let names = named5;
+async function resolveAgents(named6, { interactive, ask: ask7 }) {
+  let names = named6;
   if (!names.length) {
     if (!interactive) return null;
     names = agentsAnswer(await ask7(AGENTS_QUESTION));
@@ -56172,8 +56312,8 @@ async function resolveAgents(named5, { interactive, ask: ask7 }) {
   if ("error" in parsed3) throw usageError(`omni init: ${parsed3.error}.`);
   return parsed3.agents;
 }
-async function chooseAgents(root, { kept: kept2, named: named5, fallback: fallback6, interactive, ask: ask7 }) {
-  const agents = kept2 ? kept2.agents : await resolveAgents(named5, { interactive, ask: ask7 });
+async function chooseAgents(root, { kept: kept2, named: named6, fallback: fallback6, interactive, ask: ask7 }) {
+  const agents = kept2 ? kept2.agents : await resolveAgents(named6, { interactive, ask: ask7 });
   const refused4 = needsCopies(agents ?? fallback6) ? copiesRefusal(root) : null;
   if (refused4) throw usageError(`omni init: ${refused4}`);
   return agents ? { agents } : {};
@@ -56584,20 +56724,20 @@ async function recordNew(request3, { ctx, stdout, stderr, signIn }) {
 }
 function relayRequest(args, ctx) {
   const { positional, flags } = parseArgs("item relay", args, { values: ["prd"] });
-  const [named5] = positional;
-  if (positional.length !== 1 || named5 === void 0 || flags.prd === void 0) throw usageError(RELAY_USAGE);
+  const [named6] = positional;
+  if (positional.length !== 1 || named6 === void 0 || flags.prd === void 0) throw usageError(RELAY_USAGE);
   const prd2 = prdIdArg("item relay", "--prd", flags.prd);
   if (!isProductPrdId(prd2) && ctx.layout.outboxDir(prd2) === null) throw usageError(`omni item relay: PRD ${prd2} has no inbox or shipped folder.`);
-  return { prd: prd2, named: named5, dir: inRoot(ctx, named5) };
+  return { prd: prd2, named: named6, dir: inRoot(ctx, named6) };
 }
 async function runRelay(args, { ctx, stdout, stderr, signIn }) {
-  const { prd: prd2, named: named5, dir } = relayRequest(args, ctx);
+  const { prd: prd2, named: named6, dir } = relayRequest(args, ctx);
   const relayed = await outboxStore(ctx, prd2, signIn).relay(prd2, dir, lawsFor(ctx)).catch((error62) => serverFailure("item relay", error62, stderr));
   if (typeof relayed === "number") return relayed;
-  if (relayed === null) throw usageError(`omni item relay: ${named5} is not a folder.`);
+  if (relayed === null) throw usageError(`omni item relay: ${named6} is not a folder.`);
   const { moved: moved2, refused: refused4 } = relayed;
   if (moved2.length === 0 && refused4.length === 0) {
-    println(stdout, `omni item relay \u2014 nothing to relay in ${named5}.`);
+    println(stdout, `omni item relay \u2014 nothing to relay in ${named6}.`);
     return 0;
   }
   for (const { from, to } of moved2) println(stdout, `moved ${from} \u2192 ${to}`);
@@ -56654,7 +56794,7 @@ import { basename as basename14 } from "node:path";
 var isHome = (home, repo) => repo !== null && repo.toLowerCase() === home.toLowerCase();
 var shaOf = (folder) => basename14(folder).split("@")[1]?.slice(0, 7) ?? "";
 async function businessLawsAt({ ctx, repo, home, getPack }) {
-  if (home === null || isHome(home, repo)) return { laws: readBusinessLaws({ ctx }), ...variantsOf(ctx, []) };
+  if (home === null || isHome(home, repo)) return { laws: readBusinessLaws({ ctx }), home, ...filesOf(ctx, []) };
   const pack2 = await getPack(home);
   const folder = pack2.out[0];
   if (pack2.code !== 0 || folder === void 0) return { laws: null, errors: pack2.err.length > 0 ? pack2.err : [`no pack of ${home}`] };
@@ -56662,21 +56802,27 @@ async function businessLawsAt({ ctx, repo, home, getPack }) {
   const packCtx = { root: folder, layout: ctx.layout };
   return {
     laws: readBusinessLaws({ ctx: packCtx }),
-    ...variantsOf(packCtx, [`law home: ${home} \u2014 read from its pack ${shaOf(folder)}`, ...held3, ...pack2.err])
+    home,
+    ...filesOf(packCtx, [`law home: ${home} \u2014 read from its pack ${shaOf(folder)}`, ...held3, ...pack2.err])
   };
 }
-function variantsOf(ctx, notes) {
-  const found3 = readLawVariants({ ctx });
-  if (found3.state === "read") return { variants: found3.variants, notes };
-  return { variants: null, notes: found3.state === "unreadable" ? [...notes, found3.note] : notes };
+function filesOf(ctx, notes) {
+  const variants = readLawVariants({ ctx });
+  const checks = readLawChecks({ ctx });
+  return {
+    variants: variants.state === "read" ? variants.variants : null,
+    checks: checks.state === "read" ? checks.checks : null,
+    checksUnreadable: checks.state === "unreadable",
+    notes: [...notes, ...variants.state === "unreadable" ? [variants.note] : [], ...checks.state === "unreadable" ? [checks.note] : []]
+  };
 }
 
 // kit/lib/knowledge/business-laws-text.ts
 init_define_OMNI_BUNDLE();
-function businessLawLines(law, { variants, today: today2 }) {
+function businessLawLines(law, { variants, checks, today: today2 }) {
   const domains = law.scope === "product" ? ["product"] : businessLawDomains(law);
-  const differs = variants === null ? [] : variantLines(variants, law.id, today2).map((line3) => `  ${line3}`);
-  return [`${law.id} \u2014 ${law.statement} (${domains.join(", ")})`, `  Why: ${law.why ?? "(none written)"}`, ...differs];
+  const more = [...variants === null ? [] : [...variantLines(variants, law.id, today2), ...holdsLines(variants, law.id)], ...checks === null ? [] : verifiedLines(law.id, variants, checks, today2)];
+  return [`${law.id} \u2014 ${law.statement} (${domains.join(", ")})`, `  Why: ${law.why ?? "(none written)"}`, ...more.map((line3) => `  ${line3}`)];
 }
 function lawsOfDomain(laws2, key2) {
   return laws2.filter((law) => key2 === "product" ? law.scope === "product" : businessLawDomains(law).includes(key2));
@@ -56721,11 +56867,15 @@ function variantBlock(file2, variant, today2) {
     `  Checked: ${checkLine2(file2, variant, today2)}`
   ];
 }
+function holdsBlock(file2) {
+  const lines5 = Object.keys(file2.holds).flatMap((id) => holdsLines(file2, id).map((line3) => `  ${id} \u2014 ${line3.replace(/^Holds in: /, "")}`));
+  return lines5.length === 0 ? [] : ["", "Holds in", ...lines5];
+}
 function lawVariantsText(file2, { today: today2, path }) {
   if (file2 === null) return `kb law-variants \u2014 no law variant yet: add ${path}.`;
   if (file2.variants.length === 0) return `kb law-variants \u2014 ${path} holds no variant.`;
   const about2 = file2.about === void 0 ? [] : [file2.about];
-  return [`kb law-variants \u2014 ${String(file2.variants.length)} variant(s)`, ...about2, ...file2.variants.flatMap((variant) => ["", ...variantBlock(file2, variant, today2)])].join("\n");
+  return [`kb law-variants \u2014 ${String(file2.variants.length)} variant(s)`, ...about2, ...file2.variants.flatMap((variant) => ["", ...variantBlock(file2, variant, today2)]), ...holdsBlock(file2)].join("\n");
 }
 function lawVariantsChangeText(diff, ref2) {
   const { added, removed, changed } = diff;
@@ -56735,6 +56885,39 @@ function lawVariantsChangeText(diff, ref2) {
     ...added.map((variant) => `added: ${variant.id} \u2014 ${variant.feature}`),
     ...removed.map((variant) => `removed: ${variant.id} \u2014 ${variant.feature}`),
     ...changed.flatMap(({ id, feature, fields }) => [`changed: ${id} \u2014 ${feature}`, ...fields.map(({ field: field3, from, to }) => `  ${field3}: ${from} \u2192 ${to}`)])
+  ].join("\n");
+}
+function toVerify(laws2, variants, checks, today2) {
+  return laws2.flatMap(({ id }) => {
+    const status5 = lawStatus(id, variants, checks, today2);
+    return status5.state === "verified" ? [] : [`${id} \xB7 ${lawStatusText(status5, variants)}`];
+  });
+}
+var legalIdsOf = (variants, checks) => [...new Set([...checks.checks.map(({ id }) => id), ...Object.keys(variants?.holds ?? {})].filter((id) => id.startsWith("L-")))];
+function lawChecksText(checks, { laws: laws2, variants, today: today2, domain: domain2, home }) {
+  if (checks === null) return `No law check yet: add product/law-checks.json in ${home}.`;
+  const summaries = domain2 === null ? domainSummaries(laws2, variants, checks, today2) : [domainSummary(domain2, laws2, variants, checks, today2)];
+  const shown6 = domain2 === null ? laws2 : lawsOfDomain(laws2, domain2);
+  const open3 = toVerify(shown6, variants, checks, today2);
+  const legal = domain2 === null ? legalIdsOf(variants, checks).map((id) => `${id} \xB7 ${lawStatusText(lawStatus(id, variants, checks, today2), variants)}`) : [];
+  return [
+    ...summaries.length === 0 ? ["no business law yet"] : summaries.map(domainSummaryLine),
+    ...open3.length === 0 ? [] : ["", "To verify:", ...open3.map((line3) => `  ${line3}`)],
+    ...legal.length === 0 ? [] : ["", "Legal entries:", ...legal.map((line3) => `  ${line3}`)]
+  ].join("\n");
+}
+function lawChecksChangeText(diff, ref2) {
+  const { added, removed, changed } = diff;
+  if (added.length + removed.length + changed.length === 0) return `law checks: no change since ${ref2}`;
+  const named6 = ({ id, setup }) => {
+    const where2 = Object.entries(setup).map(([key2, value]) => `${key2} ${value}`).join(", ");
+    return where2 === "" ? id : `${id} (${where2})`;
+  };
+  return [
+    `kb law-checks \u2014 changed since ${ref2}`,
+    ...added.map((check6) => `added: ${named6(check6)} \u2014 ${check6.how} ${check6.on}`),
+    ...removed.map((check6) => `removed: ${named6(check6)} \u2014 ${check6.how} ${check6.on}`),
+    ...changed.flatMap((check6) => [`changed: ${named6(check6)}`, ...check6.fields.map(({ field: field3, from, to }) => `  ${field3}: ${from} \u2192 ${to}`)])
   ].join("\n");
 }
 
@@ -56819,7 +57002,7 @@ function reasons(places, files, tags) {
 function reachable(map2, governs, domains, layers) {
   return governs !== null && governs.length > 0 || domains.some((domain2) => map2.domains.has(domain2)) || layers.some((layer) => map2.layers.some((mapped) => mapped.layer === layer));
 }
-var recordText = (record3) => (record3.title ?? record3.file).replace(/^ADR-\d+\s*[—–-]\s*/, "");
+var recordText2 = (record3) => (record3.title ?? record3.file).replace(/^ADR-\d+\s*[—–-]\s*/, "");
 function placeEntry(entry3, thesis, map2, places, files) {
   const law = isLaw(entry3);
   const tags = { governs: entry3.governs, domains: domainsOf(entry3), layers: asLayers(entry3.layers) };
@@ -56839,7 +57022,7 @@ function placeRecord(record3, places, files) {
   const tags = { governs: null, domains: record3.domain == null ? [] : [record3.domain], layers: asLayers(record3.layers) };
   if (tags.domains.length === 0 && tags.layers.length === 0) return null;
   const why3 = reasons(places, files, tags);
-  const line3 = { kind: "adr", id: `ADR-${record3.number}`, file: record3.file, text: recordText(record3), why: why3, proposed: false };
+  const line3 = { kind: "adr", id: `ADR-${record3.number}`, file: record3.file, text: recordText2(record3), why: why3, proposed: false };
   return { group: why3.length > 0 ? "applies" : "hidden", line: line3 };
 }
 function placeBusinessLaw(law, map2, places, files) {
@@ -58065,7 +58248,7 @@ var PACK_USAGE = "usage: omni kb pack get <repo> [--read-at <commit>]";
 var GRAPH_USAGE = "usage: omni kb graph [<id> | --paths <file>[,<file>\u2026] [<file>\u2026]] [--depth <1-3>] [--json]";
 var GRAPH_PRODUCT_USAGE = "usage: omni kb graph --product <key> <id> [--depth <1-3>] [--json]";
 var GRAPH_PUSH_USAGE = "usage: omni kb graph push";
-var USAGE33 = `usage: omni kb init | omni kb show <form> [--json] [--all] | omni kb status [--json] | omni kb graph [<id> | --paths <file>\u2026] [--depth <1-3>] [--json] | omni kb graph --product <key> <id> [--depth <1-3>] [--json] | omni kb graph push | omni kb laws [\u2026] | omni kb business-laws [--domain <key> | --spec <file>] [--json] | omni kb law-variants [--base <ref>] | omni kb owners [--json] | omni kb pack get <repo> [--read-at <commit>] | omni kb legal [add|edit \u2026] | omni kb glossary [add|edit \u2026] | omni kb domains [add|edit \u2026] | omni kb index [--json] | omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json] | omni kb get <id> [--json]`;
+var USAGE33 = `usage: omni kb init | omni kb show <form> [--json] [--all] | omni kb status [--json] | omni kb graph [<id> | --paths <file>\u2026] [--depth <1-3>] [--json] | omni kb graph --product <key> <id> [--depth <1-3>] [--json] | omni kb graph push | omni kb laws [\u2026] | omni kb business-laws [--domain <key> | --spec <file>] [--json] | omni kb law-variants [--base <ref>] | omni kb law-checks [--domain <key>] [--base <ref>] | omni kb owners [--json] | omni kb pack get <repo> [--read-at <commit>] | omni kb legal [add|edit \u2026] | omni kb glossary [add|edit \u2026] | omni kb domains [add|edit \u2026] | omni kb index [--json] | omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json] | omni kb get <id> [--json]`;
 function init2(positional, flags, { ctx, stdout }) {
   if (positional.length > 0 || flags.json) throw usageError("usage: omni kb init");
   const files = writeForms({ ctx });
@@ -58565,7 +58748,7 @@ async function businessLaws(args, io) {
   const { ctx, stdout, stderr } = io;
   const placed = await placedLaws("business-laws", io);
   if (placed === null) return 1;
-  const variants = { variants: placed.variants, today: (io.now ?? (() => /* @__PURE__ */ new Date()))() };
+  const variants = { variants: placed.variants, checks: placed.checks, today: (io.now ?? (() => /* @__PURE__ */ new Date()))() };
   println(stdout, want.spec === null ? lawsOf2(placed.laws, want.domain, want.json, ctx, variants) : specLaws(placed.laws, want.spec, want.json, io, variants));
   for (const note of placed.notes) println(want.json ? stderr : stdout, note);
   return 0;
@@ -58614,19 +58797,22 @@ function specLaws(all, spec, json4, { ctx, exec }, variants) {
   return json4 ? JSON.stringify(selection, null, 2) : selectionText(selection, { spec, glossaryRead: cache.state === "cached", ...variants });
 }
 var LAW_VARIANTS_USAGE = "usage: omni kb law-variants [--base <ref>]";
-function variantsAt(ref2, path, { ctx, exec }) {
+function contentAt(ref2, path, verb2, usage2, { ctx, exec }) {
   const git10 = (args) => exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   try {
     git10(["rev-parse", "--verify", "--quiet", `${ref2}^{commit}`]);
   } catch {
-    throw usageError(`omni kb law-variants: ${ref2} is not a commit of this repository. ${LAW_VARIANTS_USAGE}`);
+    throw usageError(`omni kb ${verb2}: ${ref2} is not a commit of this repository. ${usage2}`);
   }
-  let content;
   try {
-    content = git10(["show", `${ref2}:${path}`]);
+    return git10(["show", `${ref2}:${path}`]);
   } catch {
-    return { state: "none" };
+    return null;
   }
+}
+function variantsAt(ref2, path, io) {
+  const content = contentAt(ref2, path, "law-variants", LAW_VARIANTS_USAGE, io);
+  if (content === null) return { state: "none" };
   const read3 = parseLawVariants(content);
   return read3.ok ? { state: "read", file: path, variants: read3.value } : { state: "unreadable", file: path, problems: read3.problems, note: `law variants: ${path} does not read at ${ref2} \u2014 ${read3.problems[0] ?? "no problem named"}` };
 }
@@ -58648,6 +58834,37 @@ function variantsSince(ref2, path, io) {
   for (const found3 of [base, head]) if (found3.state === "unreadable") println(io.stdout, found3.note);
   const diff = lawVariantsDiff(base.state === "read" ? base.variants : null, head.state === "read" ? head.variants : null);
   println(io.stdout, lawVariantsChangeText(diff, ref2));
+  return 0;
+}
+var LAW_CHECKS_USAGE = "usage: omni kb law-checks [--domain <key>] [--base <ref>]";
+function checksAt(ref2, path, io) {
+  const content = contentAt(ref2, path, "law-checks", LAW_CHECKS_USAGE, io);
+  if (content === null) return { state: "none" };
+  const read3 = parseLawChecks(content);
+  return read3.ok ? { state: "read", file: path, checks: read3.value } : { state: "unreadable", file: path, problems: read3.problems, note: `law checks: ${path} does not read at ${ref2} \u2014 ${read3.problems[0] ?? "no problem named"}` };
+}
+async function lawChecks(args, io) {
+  const { domain: domain2, base } = lawChecksArgs(args);
+  const { ctx, stdout } = io;
+  if (base !== null) return checksSince(base, `${ctx.layout.knowledgeRoot}/product/${LAW_CHECKS_FILE}`, io);
+  const placed = await placedLaws("law-checks", io);
+  if (placed === null) return 1;
+  const today2 = (io.now ?? (() => /* @__PURE__ */ new Date()))();
+  const text23 = placed.checksUnreadable ? [] : [lawChecksText(placed.checks, { laws: placed.laws, variants: placed.variants, today: today2, domain: domain2, home: placed.home ?? ctx.layout.knowledgeRoot })];
+  for (const line3 of [...text23, ...placed.notes]) println(stdout, line3);
+  return 0;
+}
+function lawChecksArgs(args) {
+  const { positional, flags } = parseArgs("kb law-checks", args, { values: ["domain", "base"] });
+  if (positional.length > 0 || flags.base !== void 0 && flags.domain !== void 0) throw usageError(LAW_CHECKS_USAGE);
+  return { domain: flags.domain ?? null, base: flags.base ?? null };
+}
+function checksSince(ref2, path, io) {
+  const base = checksAt(ref2, path, io);
+  const head = readLawChecks({ ctx: io.ctx });
+  for (const found3 of [base, head]) if (found3.state === "unreadable") println(io.stdout, found3.note);
+  const diff = lawChecksDiff(base.state === "read" ? base.checks : null, head.state === "read" ? head.checks : null);
+  println(io.stdout, lawChecksChangeText(diff, ref2));
   return 0;
 }
 var NEXT_ID_USAGE = "usage: omni kb next-id <prefix> [--json]  (a prefix is an id without its number, as BR-PIPELINE)";
@@ -58681,6 +58898,7 @@ var ASYNC = {
   pack,
   "business-laws": businessLaws,
   "law-variants": lawVariants,
+  "law-checks": lawChecks,
   search: (args, io, free) => productKnowledgeVerb("search", args, io, free.cwd),
   get: (args, io, free) => productKnowledgeVerb("get", args, io, free.cwd)
 };
@@ -59324,7 +59542,7 @@ function prepareTick(args, { now: now2 }) {
   const link3 = linkArg(flags.link);
   const merged = prsArg(flags.merged);
   const items = itemsArg(flags.items);
-  const named5 = reposArg(flags.repos);
+  const named6 = reposArg(flags.repos);
   const wake2 = wakeArg({ wakeIn: flags["wake-in"], nextWake: flags["next-wake"] }, now2);
   return {
     needsLoop: true,
@@ -59333,7 +59551,7 @@ function prepareTick(args, { now: now2 }) {
     body: (loop2, plan3) => {
       const steps = Math.max(given ?? plan3?.steps.length ?? step4, step4);
       const replan2 = plan3 && plan3.version > loop2.planVersion ? plan3 : null;
-      const repos = named5 ?? plan3?.steps.find((candidate) => candidate.step === step4)?.repos ?? [];
+      const repos = named6 ?? plan3?.steps.find((candidate) => candidate.step === step4)?.repos ?? [];
       return tickBody({ loopId: loop2.loopId, step: step4, steps, prd: prd2, action, result: result3, link: link3, merged, items, repos, nextWakeAt: wake2, replan: replan2 });
     }
   };
@@ -59568,15 +59786,15 @@ var BriefSchema = external_exports.object({
   mandate: MandateSchema.default(DEFAULT_MANDATE),
   request: text15(36).regex(REQUEST_ID, "must be a uuid").optional()
 }).strict().transform(({ scope, repositories, request: request3, mandate, ...rest }, ctx) => {
-  const named5 = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
-  for (const fault of briefFaults(rest.kind, named5, mandate)) ctx.addIssue({ code: "custom", ...fault });
-  const ownPrds = mandate.ownPrds ?? (isGoalOnly(rest.kind, named5) ? GOAL_ONLY_OWN_PRDS : DEFAULT_OWN_PRDS);
+  const named6 = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
+  for (const fault of briefFaults(rest.kind, named6, mandate)) ctx.addIssue({ code: "custom", ...fault });
+  const ownPrds = mandate.ownPrds ?? (isGoalOnly(rest.kind, named6) ? GOAL_ONLY_OWN_PRDS : DEFAULT_OWN_PRDS);
   return { ...rest, mandate: { ...mandate, ownPrds }, scope: scope ?? NO_SCOPE, ...repositories === void 0 ? {} : { repositories }, ...request3 === void 0 ? {} : { request: request3 } };
 });
-var isGoalOnly = (kind2, named5) => kind2 !== "omni-bugs" && named5 === 0;
-function briefFaults(kind2, named5, mandate) {
-  if (kind2 === "omni-bugs") return named5 > 0 ? [{ path: ["scope"], message: "is empty for an omni-bugs mission" }] : [];
-  if (named5 > 0) return [];
+var isGoalOnly = (kind2, named6) => kind2 !== "omni-bugs" && named6 === 0;
+function briefFaults(kind2, named6, mandate) {
+  if (kind2 === "omni-bugs") return named6 > 0 ? [{ path: ["scope"], message: "is empty for an omni-bugs mission" }] : [];
+  if (named6 > 0) return [];
   return [
     ...mandate.level === "alone" ? [] : [{ path: ["mandate", "level"], message: GOAL_ONLY_LEVEL_REFUSAL }],
     ...mandate.ownPrds === 0 ? [{ path: ["mandate", "ownPrds"], message: GOAL_ONLY_PM_REFUSAL }] : []
@@ -59740,8 +59958,8 @@ function pageFaults2(file2, html) {
 // kit/lib/mission/folder.ts
 function folderOf(checkout, root, mission2) {
   if (!existsSync76(join120(checkout, root))) return null;
-  const named5 = new RegExp(`^0*${String(mission2)}-.`);
-  const [first] = readdirSync34(join120(checkout, root), { withFileTypes: true }).flatMap((entry3) => entry3.isDirectory() && named5.test(entry3.name) ? [entry3.name] : []).sort();
+  const named6 = new RegExp(`^0*${String(mission2)}-.`);
+  const [first] = readdirSync34(join120(checkout, root), { withFileTypes: true }).flatMap((entry3) => entry3.isDirectory() && named6.test(entry3.name) ? [entry3.name] : []).sort();
   return first === void 0 ? null : `${root}/${first}`;
 }
 function readMissionFolder(ctx, mission2) {
@@ -60228,9 +60446,9 @@ function finished2(prd2, feature, outbox) {
   return park(prd2, "waits on a person: the feature PR is ready to merge", feature.url);
 }
 function stalledPark(prd2, stalled, stallDays) {
-  const named5 = stalled.map(({ id, pr: pr2, since }, index2) => `${id}'s sub-PR #${pr2}${index2 === 0 ? " has had no commit" : ""} since ${since.slice(0, 10)}`);
+  const named6 = stalled.map(({ id, pr: pr2, since }, index2) => `${id}'s sub-PR #${pr2}${index2 === 0 ? " has had no commit" : ""} since ${since.slice(0, 10)}`);
   const them = stalled.length === 1 ? "take it over or close it" : "take them over or close them";
-  return park(prd2, `waits on a person: ${named5.join(", ")} (${stallDays} days or more); ${them}`, stalled[0]?.url);
+  return park(prd2, `waits on a person: ${named6.join(", ")} (${stallDays} days or more); ${them}`, stalled[0]?.url);
 }
 function building(prd2, board2, link3) {
   if (board2.takeable.length > 0) return act(prd2, "wave", `wave ${board2.wave ?? "?"} can take ${ids(board2.takeable)}`, link3);
@@ -60923,8 +61141,8 @@ async function acrossFacts(branch, slices, reader) {
   const targets2 = targetsOf(reader.ctx);
   if (targets2 === void 0) return void 0;
   const repo = shortName10(reader.slug);
-  const named5 = new Set(reposOf2(slices));
-  const landed = targets2.filter((target4) => named5.has(shortName10(target4.repo)) && shortName10(target4.repo) !== repo);
+  const named6 = new Set(reposOf2(slices));
+  const landed = targets2.filter((target4) => named6.has(shortName10(target4.repo)) && shortName10(target4.repo) !== repo);
   const read3 = [];
   for (const target4 of landed) read3.push({ repo: shortName10(target4.repo), ...await targetPr(branch, { ...reader, slug: target4.repo }) });
   return {
@@ -61111,27 +61329,27 @@ function tickJson({ plan: plan3, replanned, followed, pool, verdicts, held: held
   };
 }
 function samePrds(prds2, plan3) {
-  const named5 = [...new Set(prds2)].sort((a, b) => a - b);
-  return named5.length === plan3.prds.length && named5.every((prd2, index2) => prd2 === plan3.prds[index2]);
+  const named6 = [...new Set(prds2)].sort((a, b) => a - b);
+  return named6.length === plan3.prds.length && named6.every((prd2, index2) => prd2 === plan3.prds[index2]);
 }
 async function yoursOrRefuse(reader, flag2) {
   const prds2 = await yourPrds(reader);
   if (prds2.length === 0) throw usageError(`omni next: no PRD of yours is in inbox, building or outbox; name one: omni next <prd>\u2026${flag2}`);
   return prds2;
 }
-async function printVerdicts(named5, { reader, out, json: json4 }) {
+async function printVerdicts(named6, { reader, out, json: json4 }) {
   const verdicts = [];
-  for (const prd2 of named5) verdicts.push((await readPrd(prd2, reader)).verdict);
+  for (const prd2 of named6) verdicts.push((await readPrd(prd2, reader)).verdict);
   if (json4) out(JSON.stringify({ prds: verdicts }, null, 2));
   else for (const verdict2 of verdicts) out(verdictLine2(verdict2));
   return 0;
 }
-async function tick(named5, io) {
+async function tick(named6, io) {
   const kept2 = readLoopPlans(io.reader.ctx.root);
   const last = kept2.at(-1);
-  if (named5.length === 0) return last === void 0 ? followKept(await yoursOrRefuse(io.reader, ""), [], io) : followKept(last.prds, kept2, io);
-  if (last !== void 0 && samePrds(named5, last)) return followKept(last.prds, kept2, io);
-  return printVerdicts(named5, io);
+  if (named6.length === 0) return last === void 0 ? followKept(await yoursOrRefuse(io.reader, ""), [], io) : followKept(last.prds, kept2, io);
+  if (last !== void 0 && samePrds(named6, last)) return followKept(last.prds, kept2, io);
+  return printVerdicts(named6, io);
 }
 function roadmapOf(n, ctx) {
   const entry3 = roadmapFiles(ctx).find((file2) => file2.number === n);
@@ -61147,19 +61365,19 @@ function driveRoadmap(roadmap2, plan3, io) {
   const last = kept2.at(-1);
   return followKept(prds2, last !== void 0 && samePrds(prds2, last) ? kept2 : [], io);
 }
-async function drive(named5, { plan: plan3, roadmap: roadmap2 }, io) {
+async function drive(named6, { plan: plan3, roadmap: roadmap2 }, io) {
   if (roadmap2 !== null) return driveRoadmap(roadmap2, plan3, io);
-  if (plan3) return startPlan(named5.length > 0 ? [...new Set(named5)] : await yoursOrRefuse(io.reader, " --plan"), io);
-  return tick(named5, io);
+  if (plan3) return startPlan(named6.length > 0 ? [...new Set(named6)] : await yoursOrRefuse(io.reader, " --plan"), io);
+  return tick(named6, io);
 }
 var next = {
   withoutContext: true,
   async run(args, free) {
     const { stdout, stderr, exec, env, reads: reads2, tokens: tokens2, home, fetch = globalThis.fetch, callMs } = free;
     const { positional, flags } = parseArgs("next", args, { booleans: ["json", "plan"], values: ["roadmap"] });
-    const named5 = positional.map((value) => prdArg("next", "<prd>", value));
+    const named6 = positional.map((value) => prdArg("next", "<prd>", value));
     const ctx = await contextWithTargets("next", free);
-    if (flags.roadmap !== void 0 && named5.length > 0) throw usageError("omni next: --roadmap <n> drives the roadmap's PRDs; name no PRD beside it.");
+    if (flags.roadmap !== void 0 && named6.length > 0) throw usageError("omni next: --roadmap <n> drives the roadmap's PRDs; name no PRD beside it.");
     const roadmap2 = flags.roadmap === void 0 ? null : roadmapOf(issueArg("next", "--roadmap", flags.roadmap), ctx);
     const slug = repoSlug("next", ctx, void 0);
     const loop2 = reads2 ?? omniLoopReads({ askUrl: ctx.config.ask.url, tokens: tokens2, home, fetch, callMs });
@@ -61168,7 +61386,7 @@ var next = {
       println(stdout, line3);
     }, json: flags.json === true, ...roadmap2 ? { roadmap: roadmap2 } : {} };
     try {
-      return await drive(named5, { plan: flags.plan === true, roadmap: roadmap2 }, io);
+      return await drive(named6, { plan: flags.plan === true, roadmap: roadmap2 }, io);
     } catch (error62) {
       if (!(error62 instanceof LoopReadError)) throw error62;
       println(stderr, error62.line);
@@ -61734,9 +61952,9 @@ function folderOfNumber(folders, prd2) {
   return null;
 }
 function whichPrd({ branch, branches, folders, recorded = null }) {
-  const named5 = branchNames(branch, branches);
-  const fromBranch = named5 ? folderOfTopic(folders, named5.topic) : null;
-  if (named5 && fromBranch) return { ...fromBranch, slice: named5.slice };
+  const named6 = branchNames(branch, branches);
+  const fromBranch = named6 ? folderOfTopic(folders, named6.topic) : null;
+  if (named6 && fromBranch) return { ...fromBranch, slice: named6.slice };
   const fromRecord = recorded === null ? null : folderOfNumber(folders, recorded);
   return fromRecord ? { ...fromRecord, slice: null } : null;
 }
@@ -62014,7 +62232,7 @@ function readWait(root, prd2, now2) {
 }
 
 // kit/lib/now/read.ts
-function named3(slice) {
+function named4(slice) {
   return "name" in slice && typeof slice.name === "string" ? { ...slice, name: slice.name } : slice;
 }
 function contextOf2(folder, exec) {
@@ -62040,7 +62258,7 @@ function prdFactsOf({ folder, sessionId, exec, now: now2 }, branch) {
 }
 function prdNow(reading, branch = null) {
   const prd2 = prdFactsOf(reading, branch);
-  return prd2 ? nowOfPrd({ number: prd2.number, topic: prd2.topic, stage: prd2.stage, slices: prd2.slices?.map(named3) ?? null }) : null;
+  return prd2 ? nowOfPrd({ number: prd2.number, topic: prd2.topic, stage: prd2.stage, slices: prd2.slices?.map(named4) ?? null }) : null;
 }
 function prdNumbered(ctx, number5, reading) {
   const { inbox, shipped } = ctx.layout.dirs;
@@ -62842,8 +63060,8 @@ function whereOf({ links: links2 }) {
   return links2.pullRequest ? WHERE2.pullRequest : WHERE2.github;
 }
 function stepsOf2({ track, at: at3 }, values) {
-  const nameOf3 = (id) => id === "building" && values.n === 0 ? BUILDING_UNCOUNTED : fill3(STEPS[id].name, values);
-  return TRACKS[track].map((id) => id === "prd-review" && at3 === "questions" ? "questions" : id).map((id) => ({ id, name: nameOf3(id), short: STEPS[id].short }));
+  const nameOf4 = (id) => id === "building" && values.n === 0 ? BUILDING_UNCOUNTED : fill3(STEPS[id].name, values);
+  return TRACKS[track].map((id) => id === "prd-review" && at3 === "questions" ? "questions" : id).map((id) => ({ id, name: nameOf4(id), short: STEPS[id].short }));
 }
 var failedChecks = (facts2) => (facts2.pullRequest?.checks ?? []).filter((check6) => check6.state === "failure");
 function stuckSaid(key2, values = {}) {
@@ -64422,8 +64640,8 @@ var StepSchema3 = external_exports.discriminatedUnion("do", [
   external_exports.strictObject({ do: external_exports.literal("wait"), seconds: external_exports.number().min(0.1).max(5) })
 ]);
 var WalkSchema = external_exports.strictObject({ walk: external_exports.literal(1), url: http, steps: external_exports.array(StepSchema3).min(1).max(40) }).refine(({ steps }) => {
-  const named5 = steps.flatMap((step4) => "moment" in step4 ? [step4.moment] : []);
-  return new Set(named5).size === named5.length;
+  const named6 = steps.flatMap((step4) => "moment" in step4 ? [step4.moment] : []);
+  return new Set(named6).size === named6.length;
 }, "each moment is named once");
 function parseWalk(value) {
   const parsed3 = WalkSchema.safeParse(value);
@@ -65219,8 +65437,8 @@ function overlay2(base, over2) {
 }
 function storedPreset(value) {
   const look3 = value["look"];
-  const named5 = isPlain(look3) ? look3["preset"] : void 0;
-  return PITCH_PRESETS.find((preset) => preset === named5) ?? DEFAULT_PRESET;
+  const named6 = isPlain(look3) ? look3["preset"] : void 0;
+  return PITCH_PRESETS.find((preset) => preset === named6) ?? DEFAULT_PRESET;
 }
 function parsePitchSettings(value) {
   const stored = value ?? {};
@@ -67212,12 +67430,12 @@ function jevScore(text23) {
   return score >= 0 && score <= 1 ? score : null;
 }
 function itemFacts({ text: text23, rank: rank2, locked, bound: bound2, dataMigrations: dataMigrations2 }) {
-  const named5 = bearsOn(text23, locked);
+  const named6 = bearsOn(text23, locked);
   return {
     kind: "answer",
     rank: rank2,
-    lockedLaws: named5.lockedLaws,
-    legal: named5.legal,
+    lockedLaws: named6.lockedLaws,
+    legal: named6.legal,
     redBusinessLaws: [],
     businessLaws: [...new Set(text23.match(BUSINESS_LAW) ?? [])],
     dataMigrations: dataMigrations2,
@@ -67500,13 +67718,13 @@ function approvalOf2(prd2, ctx, exec) {
   const folder = readDossierFolder(ctx, prd2);
   if (!folder) throw usageError(`omni committee: PRD ${String(prd2)} has no inbox or shipped folder in this checkout: read it on its feature branch.`);
   const text23 = (kind2) => folder.artifacts.find((one2) => one2.kind === kind2)?.content ?? "";
-  const named5 = bearsOn(`${text23("spec")}
+  const named6 = bearsOn(`${text23("spec")}
 ${text23("plan")}`, lockedLaws(ctx).map((law) => law.id));
   const facts2 = {
     kind: "approve",
     phase0: PHASE0_SERVER.test(text23("spec")) ? "server" : "pr",
-    lockedLaws: named5.lockedLaws,
-    legal: named5.legal,
+    lockedLaws: named6.lockedLaws,
+    legal: named6.legal,
     redBusinessLaws: [],
     dataMigrations: dataMigrations(ctx, exec)
   };
@@ -68180,7 +68398,7 @@ var RewindFindingSchema = external_exports.strictObject({
 var evidenceOf = (links2) => [...new Set(links2)].sort();
 var findingKey = (finding) => JSON.stringify([finding.check, finding.origin, evidenceOf(finding.evidence)]);
 var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var named4 = (at3) => `finding ${String(at3 + 1)}`;
+var named5 = (at3) => `finding ${String(at3 + 1)}`;
 function headProblemOf(item2) {
   if (!isOneOf(REWIND_CHECKS, item2.check)) return `: check must be one of ${REWIND_CHECKS.join(", ")}.`;
   if (!isOneOf(REWIND_ORIGINS, item2.origin)) return `: origin must be one of ${REWIND_ORIGINS.join(", ")}.`;
@@ -68201,10 +68419,10 @@ function checkFindings(sent2) {
   const findings2 = [];
   for (const [at3, item2] of list8.entries()) {
     const problem2 = problemOf(item2);
-    if (problem2 !== null) return { ok: false, error: `${named4(at3)}${problem2}` };
+    if (problem2 !== null) return { ok: false, error: `${named5(at3)}${problem2}` };
     const finding = RewindFindingSchema.parse(item2);
     const seen = findings2.findIndex((f) => findingKey(f) === findingKey(finding));
-    if (seen >= 0) return { ok: false, error: `${named4(at3)} repeats ${named4(seen)}: the same check, origin and evidence.` };
+    if (seen >= 0) return { ok: false, error: `${named5(at3)} repeats ${named5(seen)}: the same check, origin and evidence.` };
     findings2.push({ ...finding, evidence: evidenceOf(finding.evidence) });
   }
   return { ok: true, findings: findings2 };
@@ -68341,9 +68559,9 @@ function outcomeArgs(rest) {
   const [finding] = positional;
   if (positional.length !== 1 || finding === void 0) throw usageError(USAGE47);
   if (!FindingIdSchema.safeParse(finding).success) throw usageError("omni rewind outcome: the finding is the id on its card (a UUID).");
-  const named5 = outcomeOf2({ pull: flags.pr, already: flags.already, asks: flags.asks });
-  if (!named5.ok) throw usageError(`omni rewind outcome: ${named5.error}`);
-  return { finding, sent: named5.value };
+  const named6 = outcomeOf2({ pull: flags.pr, already: flags.already, asks: flags.asks });
+  if (!named6.ok) throw usageError(`omni rewind outcome: ${named6.error}`);
+  return { finding, sent: named6.value };
 }
 var rewind = {
   withoutContext: true,
@@ -68533,8 +68751,8 @@ var LOCKFILES = [["pnpm-lock.yaml", "pnpm"], ["yarn.lock", "yarn"], ["package-lo
 var FROZEN_INSTALL = { pnpm: ["install", "--frozen-lockfile"], yarn: ["install", "--frozen-lockfile"], npm: ["ci"] };
 function managerOf(env) {
   const declared = packageJson(env).packageManager;
-  const named5 = typeof declared === "string" ? MANAGERS.find((name3) => declared.startsWith(`${name3}@`)) : void 0;
-  if (named5) return named5;
+  const named6 = typeof declared === "string" ? MANAGERS.find((name3) => declared.startsWith(`${name3}@`)) : void 0;
+  if (named6) return named6;
   return LOCKFILES.find(([file2]) => env.files.exists(file2))?.[1] ?? null;
 }
 var installed = (env) => {
@@ -70075,8 +70293,8 @@ ${handoff2}
       return { usage: usagePressure(events), context: contextPressure(events) };
     },
     session(run2) {
-      const named5 = eventsOf(run2).find((event) => textOf10(field(event, "session_id")) !== "");
-      return named5 === void 0 ? null : textOf10(field(named5, "session_id"));
+      const named6 = eventsOf(run2).find((event) => textOf10(field(event, "session_id")) !== "");
+      return named6 === void 0 ? null : textOf10(field(named6, "session_id"));
     },
     interrupt() {
       return { kind: "signal", first: "SIGINT", then: "SIGTERM", afterMs: INTERRUPT_GRACE_MS };
@@ -70676,10 +70894,10 @@ function threadWatcher(options) {
   const follow3 = follower(options);
   let thread = options.thread;
   let stopped7 = false;
-  const named5 = (id) => {
+  const named6 = (id) => {
     options.print(JSON.stringify({ type: "t3.thread", threadId: id, instance: options.instance, model: options.model }));
   };
-  if (thread !== null) named5(thread);
+  if (thread !== null) named6(thread);
   return {
     /** Whether the stop was made: none is waited for after it. */
     stopped: () => stopped7,
@@ -70688,7 +70906,7 @@ function threadWatcher(options) {
       if (thread === null) {
         thread = await threadOf(options.cli, options.cwd);
         if (thread === null) return;
-        named5(thread);
+        named6(thread);
       }
       await follow3(thread);
       if (options.stop?.signal.aborted !== true || stopped7) return;
@@ -71267,9 +71485,9 @@ function instanceHome(t3Home, home, id) {
   }
   const path = field(field(field(field(settings, "providerInstances"), id), "config"), "homePath");
   if (typeof path !== "string" || path.trim() === "") return null;
-  const named5 = path.trim();
-  if (named5 === "~") return home;
-  return named5.startsWith("~/") ? join166(home, named5.slice(2)) : resolve21(home, named5);
+  const named6 = path.trim();
+  if (named6 === "~") return home;
+  return named6.startsWith("~/") ? join166(home, named6.slice(2)) : resolve21(home, named6);
 }
 function instanceSkills({ account, cwd, home, exec, skills }) {
   if (account.instance === null) return null;
@@ -73911,7 +74129,7 @@ function lineRefusal(line3) {
   return checked5.kind === "omni" ? missionRefusal(checked5.skill, null) : null;
 }
 async function send4(args, io) {
-  const { line: line3, to, parent, repo: named5 } = sendArgs(args);
+  const { line: line3, to, parent, repo: named6 } = sendArgs(args);
   const why3 = lineRefusal(line3);
   if (why3 !== null) {
     println(io.stderr, `omni runner: ${why3}`);
@@ -73920,7 +74138,7 @@ async function send4(args, io) {
   const at3 = signedInAt(io);
   if (at3 === 1) return 1;
   try {
-    const repo = named5 ?? at3.repo;
+    const repo = named6 ?? at3.repo;
     const target4 = await targetOf6(to, repo, at3.api);
     if (typeof target4 === "string") {
       println(io.stderr, target4);
@@ -74651,15 +74869,15 @@ function planRework({
 }
 function reportLines2({ prd: prd2, featureBranch: featureBranch2, settledCount, reworks }) {
   const settled2 = `${settledCount} settled item${settledCount === 1 ? "" : "s"}`;
-  const named5 = typeof prd2 === "number" ? `#${String(prd2)}` : prd2;
+  const named6 = typeof prd2 === "number" ? `#${String(prd2)}` : prd2;
   if (reworks.length === 0) {
     return [
-      `Nothing drifted \u2014 every one of the ${settled2} of PRD ${named5} agreed with what was built.`,
+      `Nothing drifted \u2014 every one of the ${settled2} of PRD ${named6} agreed with what was built.`,
       "No rework slice was derived and no pull request was opened."
     ];
   }
   const lines5 = [
-    `${reworks.length} drifted item${reworks.length === 1 ? "" : "s"} of ${settled2} on PRD ${named5}.`,
+    `${reworks.length} drifted item${reworks.length === 1 ? "" : "s"} of ${settled2} on PRD ${named6}.`,
     `One rework slice each, as sub-PRs into \`${featureBranch2}\`:`,
     ""
   ];
@@ -74770,13 +74988,13 @@ async function runPlan(args, io) {
   const { ctx, stdout, stderr } = io;
   const { positional, flags } = parseArgs("rework plan", args, { values: ["plan"], booleans: ["json"] });
   if (positional.length !== 1) throw usageError(PLAN_USAGE);
-  const named5 = prdIdArg("rework plan", "<prd>", positional[0]);
-  if (isProductPrdId(named5)) {
-    if (typeof flags.plan !== "string") throw usageError(`omni rework plan: a product PRD's plan is on its page: --plan <file> names the one omni dossier get ${named5} plan wrote. ${PLAN_USAGE}`);
-    return runProductPlan(named5, flags.plan, flags.json === true, io).catch((error62) => serverFailure("rework plan", error62, stderr));
+  const named6 = prdIdArg("rework plan", "<prd>", positional[0]);
+  if (isProductPrdId(named6)) {
+    if (typeof flags.plan !== "string") throw usageError(`omni rework plan: a product PRD's plan is on its page: --plan <file> names the one omni dossier get ${named6} plan wrote. ${PLAN_USAGE}`);
+    return runProductPlan(named6, flags.plan, flags.json === true, io).catch((error62) => serverFailure("rework plan", error62, stderr));
   }
   if (flags.plan !== void 0) throw usageError(PLAN_USAGE);
-  const prd2 = named5;
+  const prd2 = named6;
   const planPath = ctx.layout.planPath(prd2);
   if (planPath === null) throw usageError(`omni rework plan: PRD ${prd2} has no inbox or shipped folder.`);
   const outboxDir = ctx.layout.outboxDir(prd2);
@@ -74909,8 +75127,8 @@ function wordsOf6(content) {
   const parts = content;
   const texts2 = parts.filter((part) => field(part, "type") === "text").map((part) => textOf16(field(part, "text")));
   const tools = parts.filter((part) => field(part, "type") === "tool_use" || field(part, "type") === "tool_result");
-  const named5 = tools.map((part) => textOf16(field(part, "name"))).filter((name3) => name3 !== "");
-  return texts2.length > 0 ? { text: texts2.join("\n"), tool: false } : { text: named5.length > 0 ? `tool: ${named5.join(", ")}` : "", tool: tools.length > 0 };
+  const named6 = tools.map((part) => textOf16(field(part, "name"))).filter((name3) => name3 !== "");
+  return texts2.length > 0 ? { text: texts2.join("\n"), tool: false } : { text: named6.length > 0 ? `tool: ${named6.join(", ")}` : "", tool: tools.length > 0 };
 }
 function objectsOf(text23) {
   return text23.split("\n").flatMap((line3) => {
@@ -76382,8 +76600,8 @@ function answerText2(flags, ctx) {
   return flags["answer-file"] ? readUserFile("settle", ctx, flags["answer-file"]) : flags.answer;
 }
 function productOf2(given) {
-  const named5 = given === void 0 ? null : prdIdArg("settle", "--prd", given);
-  return named5 !== null && isProductPrdId(named5) ? named5 : null;
+  const named6 = given === void 0 ? null : prdIdArg("settle", "--prd", given);
+  return named6 !== null && isProductPrdId(named6) ? named6 : null;
 }
 function settleRequest(args, ctx) {
   const { positional, flags } = parseArgs("settle", args, {
@@ -76423,7 +76641,7 @@ var USAGE54 = "usage: omni setup-token [--name <name>] [--days 30|90|365] [--dev
 var DAYS = ["30", "90", "365"];
 var DEFAULT_DAYS = "90";
 var NAME_MAX = 40;
-function nameOf2(given, today2) {
+function nameOf3(given, today2) {
   if (given === void 0) return `terminal ${today2.toISOString().slice(0, 10)}`;
   const name3 = given.trim();
   const control = Array.from(name3).some((char) => {
@@ -76541,7 +76759,7 @@ var setupToken = {
   }) {
     const { positional, flags } = parseArgs("setup-token", args, { values: ["name", "days"], booleans: ["device", "loopback"] });
     if (positional.length > 0 || flags.device && flags.loopback) throw usageError(USAGE54);
-    const name3 = nameOf2(flags.name, now2());
+    const name3 = nameOf3(flags.name, now2());
     const days = daysOf(flags.days);
     const askUrl2 = loadContext(cwd, { exec }).config.ask.url;
     if (!askUrl2) {
@@ -78623,9 +78841,9 @@ function roadmapNamedBy([name3 = "", ...rest]) {
   let value;
   if (name3 === "roadmap" && ROADMAP_SUBCOMMANDS.includes(rest[0] ?? "")) value = rest[1];
   else if (name3 === "next" && rest.includes(ROADMAP_FLAG)) {
-    const named5 = rest.filter((_arg, index2) => rest[index2 - 1] === ROADMAP_FLAG);
-    if (named5.length !== 1) return null;
-    value = named5[0];
+    const named6 = rest.filter((_arg, index2) => rest[index2 - 1] === ROADMAP_FLAG);
+    if (named6.length !== 1) return null;
+    value = named6[0];
   } else return void 0;
   const number5 = issueNumber2(value);
   return number5 === null ? null : { kind: ROADMAP_KIND, number: number5 };
@@ -78640,13 +78858,13 @@ function workNamedBy(argv) {
 }
 function prdNamedBy(argv) {
   const [name3 = "", ...rest] = argv;
-  const named5 = [];
+  const named6 = [];
   const subcommands = Object.hasOwn(PRD_BY_POSITION, name3) ? PRD_BY_POSITION[name3] : null;
-  if (subcommands && subcommands.every((sub, index2) => rest[index2] === sub)) named5.push(rest[subcommands.length]);
+  if (subcommands && subcommands.every((sub, index2) => rest[index2] === sub)) named6.push(rest[subcommands.length]);
   rest.forEach((arg, index2) => {
-    if (arg === PRD_FLAG) named5.push(rest[index2 + 1]);
+    if (arg === PRD_FLAG) named6.push(rest[index2 + 1]);
   });
-  const numbers4 = new Set(named5.map(prdNumber2).filter((number5) => number5 !== null));
+  const numbers4 = new Set(named6.map(prdNumber2).filter((number5) => number5 !== null));
   return numbers4.size === 1 ? [...numbers4][0] ?? null : null;
 }
 function recordWork(argv, { cwd, vars, exec }) {

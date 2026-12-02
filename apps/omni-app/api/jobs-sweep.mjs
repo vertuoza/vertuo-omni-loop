@@ -1741,9 +1741,9 @@ function stepOf(line3) {
   return keyword === void 0 ? null : { keyword, text: (step?.[2] ?? "").trim() };
 }
 function readScenario(block) {
-  const named = block.map((line3) => SCENARIO.exec(line3.trim())).find((match) => match !== null);
+  const named2 = block.map((line3) => SCENARIO.exec(line3.trim())).find((match) => match !== null);
   const steps = block.map((line3) => stepOf(line3.trim())).filter((step) => step !== null);
-  return { scenario: (named?.[1] ?? "").trim() || null, steps };
+  return { scenario: (named2?.[1] ?? "").trim() || null, steps };
 }
 function readHeading(rest) {
   const numbered = NUMBERED.exec(rest);
@@ -2870,8 +2870,8 @@ function repositoryPath2(path) {
 var within = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 function knowledgeFolders(config) {
   const { knowledge, adr, playbook, glossary } = config.paths;
-  const named = [knowledge, adr, playbook, glossary].map((path) => typeof path === "string" ? repositoryPath2(path) : null).filter((path) => path !== null);
-  const unique6 = [...new Set(named)];
+  const named2 = [knowledge, adr, playbook, glossary].map((path) => typeof path === "string" ? repositoryPath2(path) : null).filter((path) => path !== null);
+  const unique6 = [...new Set(named2)];
   return unique6.filter((folder) => !unique6.some((other) => other !== folder && within(folder, other))).sort();
 }
 function hookFiles(hooks) {
@@ -4877,9 +4877,9 @@ function exactPattern(path) {
   return `/${path.replace(/^\/+/, "").replace(/[\\\s#*?[\]!]/g, (char) => `\\${char}`)}`;
 }
 function lawCodeowners(owners) {
-  const named = owners.flatMap((entry) => typeof entry === "string" ? [entry] : [entry.login, entry.delegate]);
+  const named2 = owners.flatMap((entry) => typeof entry === "string" ? [entry] : [entry.login, entry.delegate]);
   const seen = /* @__PURE__ */ new Set();
-  return named.filter((owner) => {
+  return named2.filter((owner) => {
     const key = owner.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -6347,14 +6347,14 @@ function loadsNothing(url) {
 }
 var quiet = (attribute, value) => attribute === "srcset" ? value.trim() === "" : loadsNothing(value);
 function loadsOf({ tag, attributes }) {
-  const named = (attribute, value) => `<${tag} ${attribute}="${value}">`;
+  const named2 = (attribute, value) => `<${tag} ${attribute}="${value}">`;
   const read2 = LINKS.has(tag) ? FETCHED : [...FETCHED, ...REFERENCES];
   const found2 = read2.flatMap((attribute) => {
     const value = attributes.get(attribute);
-    return value === void 0 || quiet(attribute, value) ? [] : [named(attribute, value)];
+    return value === void 0 || quiet(attribute, value) ? [] : [named2(attribute, value)];
   });
   const data = attributes.get("data");
-  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found2.push(named("data", data));
+  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found2.push(named2("data", data));
   return found2;
 }
 function metaVersion({ tag, attributes }) {
@@ -6476,9 +6476,9 @@ function sectionViolations(read2) {
     if (section4.tab !== PIXEL_PERFECT) found2.push(`${placeOf(section4)} sits outside the ${quote(PIXEL_PERFECT)} tab`);
     const held2 = read2.screens.filter((screen) => screen.section === index);
     if (section4.state === "filled" && held2.length === 0) found2.push(`${placeOf(section4)} is filled but holds no marked screen (data-screen)`);
-    const named = namedScreens(section4.text);
+    const named2 = namedScreens(section4.text);
     for (const name of new Set(held2.map((screen) => screen.name))) {
-      if (!named.has(name)) found2.push(`${placeOf(section4)}: its screens: line does not name screen ${quote(name)}`);
+      if (!named2.has(name)) found2.push(`${placeOf(section4)}: its screens: line does not name screen ${quote(name)}`);
     }
   }
   return found2;
@@ -6529,8 +6529,8 @@ function unrecognizedKeyMessage(key) {
   if (key === "plan") {
     return 'unexpected field "plan" \u2014 the plan is always the sibling plan.md, never a front-matter value';
   }
-  const named = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key) ? ` \u2014 an inbox spec names no ${key}` : "";
-  return `unexpected field "${key}"${named}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
+  const named2 = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key) ? ` \u2014 an inbox spec names no ${key}` : "";
+  return `unexpected field "${key}"${named2}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
 }
 function parseSpec(text21, { file = null } = {}) {
   const blockMatch = text21.match(FRONT_MATTER_BLOCK3);
@@ -7388,9 +7388,9 @@ function fixVerdict2(topic, { ctx, labels, changes, base, comments, now }) {
     ...laws.length > 0 ? ["Laws this range touches:", ...lawLines(laws)] : []
   ].join("\n");
   const { conclusion, title } = conclusionOf(result, { unaccounted: "unaccounted change", suffix: " to a law" });
-  const named = conclusion === "success" || laws.length === 0 ? title : `${title} \u2014 ${laws.map((law) => law.id).join(", ")}`;
+  const named2 = conclusion === "success" || laws.length === 0 ? title : `${title} \u2014 ${laws.map((law) => law.id).join(", ")}`;
   const comment = fix === null ? null : planComment(fix.number, { ctx: fixOutboxContext(ctx, fix.folder, fix.number), comments, now });
-  return { conclusion, title: named, summary: summary2, comment };
+  return { conclusion, title: named2, summary: summary2, comment };
 }
 var LAWS_PR = Object.freeze({ knowledge: "Knowledge PR", law: "Enforce PR" });
 function lawsVerdict(kind, { ctx, changes, base }) {
@@ -7521,17 +7521,17 @@ function driftOf(pin, latest) {
 }
 function driftsOf(approval, latest) {
   const out = [];
-  const named = /* @__PURE__ */ new Set();
+  const named2 = /* @__PURE__ */ new Set();
   for (const pin of approval.files.filter((file) => file.kind !== "voice")) {
     const drift = driftOf(pin, latest);
     if (drift) {
       out.push(drift);
-      named.add(pin.kind);
+      named2.add(pin.kind);
     }
   }
   for (const voided of approval.voids) {
-    if (named.has(voided.kind)) continue;
-    named.add(voided.kind);
+    if (named2.has(voided.kind)) continue;
+    named2.add(voided.kind);
     const pin = approval.files.find((file) => file.kind === voided.kind);
     out.push({ file: pin ? basename5(pin.path) : voided.kind, how: "voided", where: `${voided.pusher}'s push` });
   }
@@ -8746,11 +8746,11 @@ function planTargets({ config, plan, planSlug, topic }) {
 }
 function featureBranches({ config, plan, topic, name }) {
   const slices = slicesOf(plan);
-  const named = parsePlanLandings(plan);
+  const named2 = parsePlanLandings(plan);
   const numbers2 = [...new Set(slices.map((slice) => slice.landing))].sort((a, b) => a - b);
   const landings = numbers2.map((landing) => ({
     landing,
-    name: named.find((row) => row.landing === landing)?.name ?? `landing-${landing}`,
+    name: named2.find((row) => row.landing === landing)?.name ?? `landing-${landing}`,
     mergeWhen: null,
     slices: [],
     waves: []
@@ -12676,6 +12676,21 @@ function variantLines(file, id, today2) {
     return `Differs for: ${who} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file, variant.checked, today2)}`;
   });
 }
+function holdsOf(file, id) {
+  const restriction = file.holds[id];
+  if (restriction === void 0) return [];
+  return file.dimensions.flatMap((dimension) => {
+    const values = restriction[dimension.id];
+    if (values === void 0) return [];
+    const labelOf2 = (value) => dimension.values.find((one) => one.id === value)?.label ?? value;
+    return [{ dimension: { id: dimension.id, label: dimension.label }, values: values.map((value) => ({ id: value, label: labelOf2(value) })) }];
+  });
+}
+function holdsLines(file, id) {
+  const groups = holdsOf(file, id);
+  if (groups.length === 0) return [];
+  return [`Holds in: ${groups.map(({ dimension, values }) => `${dimension.label} ${values.map(({ label: label2 }) => label2).join(", ")}`).join("; ")}`];
+}
 function valuesHeldIn(file, id, dimension) {
   const declared = file.dimensions.find((one) => one.id === dimension);
   if (declared === void 0) return [];
@@ -12707,6 +12722,7 @@ var LAW_CHECKS_WARN_BYTES = 512 * 1024;
 var DAY_MS4 = 24 * 60 * 60 * 1e3;
 var dayOf2 = (date) => date.toISOString().slice(0, 10);
 var isCalendarDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && dayOf2(/* @__PURE__ */ new Date(`${value}T00:00:00Z`)) === value;
+var daysSince = (on, today2) => Math.floor((Date.parse(`${dayOf2(today2)}T00:00:00Z`) - Date.parse(`${on}T00:00:00Z`)) / DAY_MS4);
 var nonEmpty2 = z38.string().min(1);
 var CheckSchema = z38.strictObject({
   id: nonEmpty2,
@@ -12771,10 +12787,80 @@ function lawCheckProblems(file, { laws, variants, today: today2 }) {
     ...check.on > dayOf2(today2) ? [at2(["checks", n, "on"], `${check.on} is after today, ${dayOf2(today2)}`)] : []
   ]);
 }
+function valuesToCover(id, variants) {
+  if (variants === null) return [null];
+  const covered2 = variants.dimensions.filter(({ cover }) => cover);
+  const values = covered2.flatMap(
+    (dimension) => valuesHeldIn(variants, id, dimension.id).map((value) => ({
+      dimension: dimension.id,
+      value,
+      label: dimension.values.find((one) => one.id === value)?.label ?? value
+    }))
+  );
+  return values.length === 0 ? [null] : values;
+}
+var freshest = (records) => records.reduce((best, record) => best === null || record.on >= best.on ? record : best, null);
+function valueStatus(value, records, staleAfterDays2, today2) {
+  const check = freshest(value === null ? records : records.filter(({ setup }) => setup[value.dimension] === value.value));
+  if (check === null) return { value, state: "never checked", check: null, days: null };
+  const days2 = daysSince(check.on, today2);
+  const state = days2 > staleAfterDays2 ? "stale" : check.how === "untestable" ? "not testable" : "verified";
+  return { value, state, check, days: days2 };
+}
+function worstOf(values) {
+  if (values.some(({ state }) => state === "never checked")) return "never checked";
+  if (values.some(({ state }) => state === "stale")) return "stale";
+  return values.every(({ state }) => state === "not testable") ? "not testable" : "verified";
+}
+function lawStatus(id, variants, checks, today2) {
+  const records = checks.checks.filter((check) => check.id === id);
+  const values = valuesToCover(id, variants).map((value) => valueStatus(value, records, checks.staleAfterDays, today2));
+  const state = worstOf(values);
+  const behind = state === "verified" ? [] : state === "not testable" ? values : values.filter((one) => one.state === "never checked" || one.state === "stale");
+  return { id, state, values, behind };
+}
+function setupText(setup, variants) {
+  const order = (variants?.dimensions ?? []).map(({ id }) => id);
+  const rank = (key) => order.includes(key) ? order.indexOf(key) : order.length;
+  return Object.entries(setup).sort(([a], [b]) => rank(a) - rank(b)).map(([key, value]) => variants?.dimensions.find(({ id }) => id === key)?.values.find(({ id }) => id === value)?.label ?? value).join(", ");
+}
+var recordText = ({ how, on, release: release2 }) => release2 === null ? `${how} ${on}` : `${how} ${on} \xB7 ${release2}`;
+var nameOf2 = ({ value, check }, variants) => value?.label ?? (check === null ? "" : setupText(check.setup, variants));
+var named = (state, names) => {
+  const said5 = names.filter((name) => name !== "");
+  return said5.length === 0 ? state : `${state} \u2014 ${said5.join(", ")}`;
+};
+function lawStatusText(status2, variants) {
+  if (status2.state === "verified") {
+    const oldest = status2.values.filter(({ state }) => state === "verified").reduce((a, b) => (b.days ?? 0) > (a.days ?? 0) ? b : a);
+    return oldest.check === null ? "verified" : recordText(oldest.check);
+  }
+  if (status2.state === "not testable") return `not testable \u2014 ${[...new Set(status2.values.map(({ check }) => check?.reason ?? ""))].join("; ")}`;
+  const never = status2.behind.filter(({ state }) => state === "never checked");
+  const stale = status2.behind.filter(({ state }) => state === "stale");
+  return [
+    ...never.length === 0 ? [] : [named("never checked", never.map((one) => nameOf2(one, variants)))],
+    ...stale.length === 0 ? [] : [
+      `stale${stale.map((one, n) => {
+        const name = nameOf2(one, variants);
+        const record = one.check === null ? "" : ` (${recordText(one.check)})`;
+        return `${n === 0 ? name === "" ? "" : " \u2014 " : ", "}${name}${record}`;
+      }).join("")}`
+    ]
+  ].join("; ");
+}
+function verifiedLines(id, variants, checks, today2) {
+  return [`Verified: ${lawStatusText(lawStatus(id, variants, checks, today2), variants)}`];
+}
 function foundAt(path, source) {
   const read2 = parseLawChecks(source);
   if (read2.ok) return { state: "read", file: path, checks: read2.value };
   return { state: "unreadable", file: path, problems: read2.problems, note: `law checks: ${path} does not read \u2014 ${read2.problems[0] ?? "no problem named"}` };
+}
+function lawChecksOfPackFiles(files, knowledgeRoot = ".omni-loop/knowledge") {
+  const path = `${knowledgeRoot}/product/${LAW_CHECKS_FILE}`;
+  const file = files.find((one) => one.path === path);
+  return file === void 0 ? { state: "none" } : foundAt(path, file.content);
 }
 function readLawChecks({ ctx, source = diskSource(ctx.root) }) {
   if (!source.files(productDir(ctx)).includes(LAW_CHECKS_FILE)) return { state: "none" };
@@ -13020,11 +13106,11 @@ function thesisProblems(thesis, entries, expected) {
     if (locked.length === 0) return [];
     return [`${thesis.file}: has no "## The laws" section, and ${locked.map(({ id }) => id).join(", ")} ${locked.length === 1 ? "is" : "are"} locked \u2014 add the section, one line per law.`];
   }
-  const named = new Set(thesis.laws.map(({ id }) => id));
+  const named2 = new Set(thesis.laws.map(({ id }) => id));
   const lockedIds = new Set(locked.map(({ id }) => id));
   return [
     ...thesis.laws.filter(({ id }) => !lockedIds.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is listed under "The laws", but it is not a locked law \u2014 remove the line, or have a person lock the entry.`),
-    ...locked.filter(({ id }) => !named.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is a locked law, but "The laws" does not list it \u2014 add "${id} \u2014 <plain sentence>. If broken: <what breaks, for whom>."`),
+    ...locked.filter(({ id }) => !named2.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is a locked law, but "The laws" does not list it \u2014 add "${id} \u2014 <plain sentence>. If broken: <what breaks, for whom>."`),
     ...thesis.laws.filter(({ id, sentence: sentence2 }) => lockedIds.has(id) && !/\bIf broken:/.test(sentence2)).map(({ id }) => `${thesis.file}: ${id} \u2014 its line says no "If broken:" \u2014 say what breaks, and for whom.`)
   ];
 }
@@ -14471,8 +14557,8 @@ function harvestFetched(delivery2, prd) {
   return (path) => {
     if (!path.startsWith(root)) return true;
     const [, folder, ...rest] = path.slice(root.length).split("/");
-    const named = folder === void 0 ? void 0 : parseFolderName(folder)?.prd;
-    return folder === void 0 || rest.length === 0 || named !== void 0 && own.has(named);
+    const named2 = folder === void 0 ? void 0 : parseFolderName(folder)?.prd;
+    return folder === void 0 || rest.length === 0 || named2 !== void 0 && own.has(named2);
   };
 }
 async function withTreeAt(octokit, { owner, repo, sha, config, also = [], prd }, fn) {
@@ -15715,7 +15801,12 @@ function variantsOf(home) {
   const found2 = lawVariantsOfPackFiles(home.files, trimmed(configOf(home.files).paths.knowledge));
   return found2.state === "read" ? found2.variants : null;
 }
-function lawEntries(home, differs) {
+function checksOf2(home) {
+  if (home === null) return null;
+  const found2 = lawChecksOfPackFiles(home.files, trimmed(configOf(home.files).paths.knowledge));
+  return found2.state === "read" ? found2.checks : null;
+}
+function lawEntries(home, setups) {
   const config = configOf(home.files);
   const owners = config.laws.owners.map((owner) => lawOwnerParts(owner).owner);
   return lawsOfPackFiles(home.files, trimmed(config.paths.knowledge)).map((law) => ({
@@ -15729,7 +15820,7 @@ function lawEntries(home, differs) {
       law.why !== null && `Why: ${law.why}`,
       `Domains: ${[law.domain, ...law.also].join(", ")}`,
       owners.length > 0 && `Owner: ${owners.join(", ")}`,
-      ...differs(law.id)
+      ...setups(law.id, false)
     ),
     file: law.file,
     status: null
@@ -15738,7 +15829,11 @@ function lawEntries(home, differs) {
 function knowledgeEntries(sources) {
   const variants = variantsOf(sources.lawHome);
   const today2 = sources.today ?? /* @__PURE__ */ new Date();
-  const differs = (id) => variants === null ? [] : variantLines(variants, id, today2);
+  const checks = checksOf2(sources.lawHome);
+  const setups = (id, legal2) => [
+    ...variants === null ? [] : [...variantLines(variants, id, today2), ...holdsLines(variants, id)],
+    ...checks === null || legal2 && !checks.checks.some((check) => check.id === id) ? [] : verifiedLines(id, variants, checks, today2)
+  ];
   const fromRepositories = sources.repositories.flatMap(({ repo, files }) => {
     if (files === null) return [];
     const config = configOf(files);
@@ -15752,7 +15847,7 @@ function knowledgeEntries(sources) {
     domain: null,
     file: null,
     status: null,
-    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...differs(row.id))
+    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...setups(row.id, true))
   }));
   const terms = sources.glossary.map((row) => ({
     id: `term:${row.term}`,
@@ -15774,7 +15869,7 @@ function knowledgeEntries(sources) {
     status: null,
     body: row.body
   }));
-  const all = [...sources.lawHome ? lawEntries(sources.lawHome, differs) : [], ...legal, ...fromRepositories, ...terms, ...never];
+  const all = [...sources.lawHome ? lawEntries(sources.lawHome, setups) : [], ...legal, ...fromRepositories, ...terms, ...never];
   return all.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
@@ -16383,13 +16478,13 @@ function driftOf2(ctx, prd, file) {
   const spacing = file.content !== void 0 && squeezed2(file.content) === squeezed2(content);
   return { kind: file.kind, file: tree, how: spacing ? "whitespace only" : "content" };
 }
-function judged(reply, { named, fileOf: fileOf2, drift: driftIn }) {
+function judged(reply, { named: named2, fileOf: fileOf2, drift: driftIn }) {
   const { url, approval, tech } = reply;
   const laws = parseLaws(reply.laws);
   const reading = (state, lines2, drift2 = []) => ({ state, lines: lines2, url, approval, drift: drift2, ...tech ? { tech } : {}, ...laws ? { laws } : {} });
   const waitsOn = techWaitsOn(tech);
-  const techLine = waitsOn === null ? [] : [`${named} \xB7 ${waitingForTech(waitsOn)}: ${url}`];
-  if (!approval) return reading("pending", techLine.length > 0 ? techLine : [`${named} waits for approval: ${url}`]);
+  const techLine = waitsOn === null ? [] : [`${named2} \xB7 ${waitingForTech(waitsOn)}: ${url}`];
+  if (!approval) return reading("pending", techLine.length > 0 ? techLine : [`${named2} waits for approval: ${url}`]);
   const voids = approval.voids ?? [];
   if (voids.length > 0) {
     const fileOfKind = (kind) => {
@@ -16828,20 +16923,20 @@ async function checkApproved({ octokitFor, readRecord: readRecord3, galaxyUrl, a
   const target2 = await steps.target(() => budgeted(async () => targetOf(await octokitFor(installationId), { owner, repo, prNumber })));
   if (!target2) return { ...SILENT };
   let verdict;
-  let named;
+  let named2;
   if (target2.kind === "product") {
     const reading = await steps.product(() => readingOf(readRecord3, repository, target2.prd, now, log2));
     verdict = approvedVerdict(target2.prd, reading);
-    named = target2.prd.id;
+    named2 = target2.prd.id;
   } else {
     const judged4 = await steps.repo(() => budgeted(async () => judgedAt(await octokitFor(installationId), target2, ask3)));
     if (!judged4) return { posted: false, reason: `PRD ${Number(target2.prd)} was born in its repository (\u25C7): its phase-0 PR approved it.` };
     verdict = repoApprovedVerdict(target2.prd, judged4.reading, judged4.head);
-    named = `${Number(target2.prd)}`;
+    named2 = `${Number(target2.prd)}`;
   }
   const anchor = target2.kind === "product" ? "attestation" : "approval";
   const checkRunId = await steps.publish(() => budgeted(async () => postApproved(await octokitFor(installationId), { owner, repo, headSha, name: target2.name, verdict, galaxyUrl, anchor })));
-  return { checkRunId, name: target2.name, prd: named, state: verdict.state, conclusion: verdict.conclusion };
+  return { checkRunId, name: target2.name, prd: named2, state: verdict.state, conclusion: verdict.conclusion };
 }
 async function targetOf(octokit, { owner, repo, prNumber }) {
   const pr2 = await readPull2(octokit, { owner, repo, prNumber });
@@ -17496,8 +17591,8 @@ function prdOfBranch(branch, { branches, folders }) {
     const topic = attempt(() => branchPattern(template).exec(branch)?.[1]);
     if (!topic) continue;
     for (const folder of folders) {
-      const named = parseFolderName(folder);
-      if (named && named.topic === topic) return named.prd;
+      const named2 = parseFolderName(folder);
+      if (named2 && named2.topic === topic) return named2.prd;
     }
   }
   return null;
@@ -18205,8 +18300,8 @@ function serverOutboxStore({ ctx, connect, now }) {
   }
   return {
     async readItem(ref) {
-      const named = refParts(ref);
-      const row = named === null ? void 0 : (await openRows(named.prd)).find((open) => open.item === named.id);
+      const named2 = refParts(ref);
+      const row = named2 === null ? void 0 : (await openRows(named2.prd)).find((open) => open.item === named2.id);
       return row === void 0 ? { ok: false, code: "ENOENT" } : { ok: true, text: row.body };
     },
     // A settlement closes a row: there is nothing to remove.
@@ -18241,22 +18336,22 @@ function serverOutboxStore({ ctx, connect, now }) {
     async settle(ref, answer) {
       const given = ServerAnswerSchema.safeParse(answer, { error: KIT_MESSAGES });
       if (!given.success) return { ok: false, errors: answerErrors(given.error) };
-      const named = refParts(ref);
-      const row = named === null ? void 0 : (await openRows(named.prd)).find((open) => open.item === named.id);
-      const item = named === null || row === void 0 ? null : parsedRow(named.prd, row);
-      if (named === null || row === void 0 || item === null) return { ok: false, errors: [`${ref}: no such open item.`] };
+      const named2 = refParts(ref);
+      const row = named2 === null ? void 0 : (await openRows(named2.prd)).find((open) => open.item === named2.id);
+      const item = named2 === null || row === void 0 ? null : parsedRow(named2.prd, row);
+      if (named2 === null || row === void 0 || item === null) return { ok: false, errors: [`${ref}: no such open item.`] };
       const { text: text21, statedVerdict = null } = given.data;
       const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text21, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
         return { ok: false, errors: [undeterminedError(ref, judgement.reason)] };
       }
-      const { key, seq } = productPrdParts(named.prd);
+      const { key, seq } = productPrdParts(named2.prd);
       return answered(async () => {
-        await ask3((client) => client.settleOutboxItem({ key, seq, repo, item: named.id, verdict, basis: judgement.basis, answer: text21 }));
+        await ask3((client) => client.settleOutboxItem({ key, seq, repo, item: named2.id, verdict, basis: judgement.basis, answer: text21 }));
         const entryAnswer = { text: text21, approvedBy: given.data.approvedBy ?? "the signed-in person", approvedAt: given.data.approvedAt ?? new Date(now()).toISOString(), channel: null };
         const entry = renderSettledEntry({ item, itemText: row.body, answer: entryAnswer, judgement, markers: ctx.markers });
-        return { ok: true, verdict, basis: judgement.basis, entry, settledFile: ledgerOf2(named.prd), removedFile: ref };
+        return { ok: true, verdict, basis: judgement.basis, entry, settledFile: ledgerOf2(named2.prd), removedFile: ref };
       });
     },
     async relay(prd, dir, laws) {
@@ -18715,8 +18810,8 @@ function kept({ spec, reply, claims, constituents, legal, personas }) {
     if (cited.length === 0) continue;
     findings.push({ quote: finding.quote, claims: cited, why: finding.why });
   }
-  const named = personas.find((p) => plain(p.name) === plain(reply.persona.name));
-  const persona = named && reply.persona.line ? { name: named.name, line: reply.persona.line.slice(0, 200) } : null;
+  const named2 = personas.find((p) => plain(p.name) === plain(reply.persona.name));
+  const persona = named2 && reply.persona.line ? { name: named2.name, line: reply.persona.line.slice(0, 200) } : null;
   return { findings, persona };
 }
 var plural5 = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -19617,8 +19712,8 @@ function conflictViolations({ slice: { id }, territory }) {
   return [
     ...merge.length > 0 ? [`flow: ${id} meets more than one merge method (${methods}) \u2014 split the slice so each part merges one way.`] : [],
     ...replace.map(({ point, hooks }) => {
-      const named = hooks.map(({ area: area2, path }) => `${area2}: ${path}`).join(", ");
-      return `flow: ${id} meets more than one replace hook at ${point} (${named}) \u2014 split the slice so one hook replaces the step.`;
+      const named2 = hooks.map(({ area: area2, path }) => `${area2}: ${path}`).join(", ");
+      return `flow: ${id} meets more than one replace hook at ${point} (${named2}) \u2014 split the slice so one hook replaces the step.`;
     })
   ];
 }
@@ -19670,9 +19765,9 @@ function aloneSplit(slice, flow) {
 }
 var landsAlone = (rules) => rules.plan.landingAlone;
 function areaNote(areas) {
-  const named = areas.filter((name) => name !== LANDINGS_ALIAS_AREA2);
-  if (named.length === 0) return "";
-  return ` (${named.length === 1 ? "area" : "areas"} ${named.join(", ")})`;
+  const named2 = areas.filter((name) => name !== LANDINGS_ALIAS_AREA2);
+  if (named2.length === 0) return "";
+  return ` (${named2.length === 1 ? "area" : "areas"} ${named2.join(", ")})`;
 }
 function landingAloneViolations(slices, flow) {
   if (![flow.defaultArea, ...flow.areas].some(({ rules }) => landsAlone(rules))) return [];
@@ -19991,8 +20086,8 @@ function repositoryFlowViolations(slices, { config, targets }) {
     const found2 = repo === null ? void 0 : targets.get(repo);
     const unreadable = found2 !== void 0 && !found2.ok ? [`flow: ${repo}'s imported flow at ${found2.file} cannot be read \u2014 ${found2.reason}`] : [];
     const own = repo === planName ? config : found2?.ok ? found2.config : NO_FLOW;
-    const named = planRuleViolations(group2, resolveFlow(own)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
-    return [...unreadable, ...named];
+    const named2 = planRuleViolations(group2, resolveFlow(own)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
+    return [...unreadable, ...named2];
   });
 }
 function shortName5(slug) {
@@ -20028,8 +20123,8 @@ function unknownRepoViolations(slices, owners) {
 }
 function missingRowViolations(slices, repositories, owners) {
   const rows = new Set(repositories.map((row) => row.repo));
-  const named = new Set(slices.map((slice) => slice.repo).filter((name) => name !== null && owners.has(name)));
-  return [...named].filter((repo) => !rows.has(repo)).map((repo) => `## Repositories: ${repo} holds slices and has no row.`);
+  const named2 = new Set(slices.map((slice) => slice.repo).filter((name) => name !== null && owners.has(name)));
+  return [...named2].filter((repo) => !rows.has(repo)).map((repo) => `## Repositories: ${repo} holds slices and has no row.`);
 }
 function repositoryRowViolations(slices, repositories, { owners, planName }) {
   const violations = [];
@@ -22121,8 +22216,8 @@ var sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
 var planTargets2 = (plan, owner) => parsePlanRepositories(plan).map(({ repo }) => repo.trim()).filter((repo) => REPOSITORY.test(repo)).map((repo) => repo.includes("/") ? repo : `${owner}/${repo}`);
 var REPOSITORY = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)?$/;
 function scopeRepos({ repo, prds, targets }) {
-  const named = prds.flatMap((prd) => isProductPrdId(prd) ? targets.get(prd) ?? [] : [repo]);
-  return named.filter((one, at5) => named.findIndex((other) => sameRepo(other, one)) === at5);
+  const named2 = prds.flatMap((prd) => isProductPrdId(prd) ? targets.get(prd) ?? [] : [repo]);
+  return named2.filter((one, at5) => named2.findIndex((other) => sameRepo(other, one)) === at5);
 }
 async function prepareAll(branches, { installation, repos, branch }) {
   const cut5 = [];
@@ -22189,10 +22284,10 @@ function decisionsOf(events) {
   return out;
 }
 function carriedOf(event) {
-  const named = namedBy(event.sentence);
-  if (named === null) return null;
+  const named2 = namedBy(event.sentence);
+  if (named2 === null) return null;
   const rest = event.sentence.slice(event.sentence.indexOf(":", event.sentence.indexOf("PRD")) + 1);
-  return { ref: named.ref, verdicts: verdictsOf(rest), option: named.option, link: event.link ?? null, overturnedBy: null };
+  return { ref: named2.ref, verdicts: verdictsOf(rest), option: named2.option, link: event.link ?? null, overturnedBy: null };
 }
 function namedBy(sentence2) {
   const approved = APPROVED.exec(sentence2);
@@ -22573,17 +22668,17 @@ function eventsOfOne(bug) {
 }
 var outsideEvents = (states) => states.flatMap(eventsOfOne);
 function outsideLandingLine(bug) {
-  const named = `${bugName(bug)} (named by ${NAMER[bug.by]}): ${bug.sentence.replace(/[.!?]+$/, "")}`;
+  const named2 = `${bugName(bug)} (named by ${NAMER[bug.by]}): ${bug.sentence.replace(/[.!?]+$/, "")}`;
   switch (bug.state) {
     case "fixed":
-      return bug.pr === null ? `Fixed already \xB7 ${named}` : `Fixed by #${String(bug.pr)} \xB7 ${named}`;
+      return bug.pr === null ? `Fixed already \xB7 ${named2}` : `Fixed by #${String(bug.pr)} \xB7 ${named2}`;
     case "listed":
-      return `Not fixed, ${bug.why} \xB7 ${named}${bug.brainstorm === null ? "" : ` \xB7 design it first: \`${bug.brainstorm}\``}`;
+      return `Not fixed, ${bug.why} \xB7 ${named2}${bug.brainstorm === null ? "" : ` \xB7 design it first: \`${bug.brainstorm}\``}`;
     case "joining":
-      return `Fix #${String(bug.pr)} not joined yet \xB7 ${named}`;
+      return `Fix #${String(bug.pr)} not joined yet \xB7 ${named2}`;
     case "send":
     case "fixing":
-      return `Being fixed \xB7 ${named}`;
+      return `Being fixed \xB7 ${named2}`;
   }
 }
 var outsideLanding = (states) => states.map(outsideLandingLine);
@@ -22696,8 +22791,8 @@ var rowLine = (row, n) => [
 var answerLinks = ({ galaxyUrl, fleet, mission }) => (name, answer) => `${galaxyUrl}/app/ai-fleet?fleet=${encodeURIComponent(fleet)}&tab=missions&mission=${String(mission)}&decision=${encodeURIComponent(name)}&answer=${answer}`;
 function othersLines(others) {
   if (others.length === 0) return [];
-  const named = others.map(({ repo, number, url }) => number === null ? `${repo} (not opened yet)` : url === null ? `${repo}#${String(number)}` : `[${repo}#${String(number)}](${url})`);
-  return [`This mission has one pull request per repository. The others: ${named.join(", ")}.`, ""];
+  const named2 = others.map(({ repo, number, url }) => number === null ? `${repo} (not opened yet)` : url === null ? `${repo}#${String(number)}` : `[${repo}#${String(number)}](${url})`);
+  return [`This mission has one pull request per repository. The others: ${named2.join(", ")}.`, ""];
 }
 function proofWords(proof) {
   const where2 = proof.proof === null ? "" : `, \`${proof.proof}\``;
@@ -23501,8 +23596,8 @@ function missionKeepUps({
 }
 var FILES_NAMED = 5;
 function filesWords(files) {
-  const named = files.slice(0, FILES_NAMED).join(", ");
-  return files.length > FILES_NAMED ? `${named} and ${String(files.length - FILES_NAMED)} more` : named;
+  const named2 = files.slice(0, FILES_NAMED).join(", ");
+  return files.length > FILES_NAMED ? `${named2} and ${String(files.length - FILES_NAMED)} more` : named2;
 }
 function keptWaits(kept3, branch) {
   const cannot = `${branch} cannot follow ${kept3.defaultBranch}`;
@@ -23694,16 +23789,16 @@ function statusVerdict(status2) {
   if (status2.state === "pending") return { name: status2.context, state: "not-finished", why: null };
   return { name: status2.context, state: "fail", why: status2.description ?? status2.state };
 }
-function checksOf2(runs, statuses) {
+function checksOf3(runs, statuses) {
   const byName = /* @__PURE__ */ new Map();
   for (const run of runs) byName.set(run.name, [...byName.get(run.name) ?? [], run]);
-  const judged4 = [...byName.values()].flatMap((named) => {
-    const run = judgedRun(named);
+  const judged4 = [...byName.values()].flatMap((named2) => {
+    const run = judgedRun(named2);
     return run === void 0 || isSkipped(run) ? [] : [runVerdict(run)];
   });
   return [...judged4, ...statuses.map(statusVerdict)].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
-var failedChecks = (runs) => checksOf2(runs, []).flatMap(({ name, state, why }) => state === "fail" && why === FAILED ? [name] : []);
+var failedChecks = (runs) => checksOf3(runs, []).flatMap(({ name, state, why }) => state === "fail" && why === FAILED ? [name] : []);
 var noCheckWords = (runs) => runs.length === 0 ? "no check has run on its head" : "no check that decides has run on its head";
 function checkLacks(checks, runs) {
   if (checks.length === 0) return [noCheckWords(runs)];
@@ -23755,7 +23850,7 @@ function judge3(pull, branch, answered = /* @__PURE__ */ new Set()) {
   if (pull.state !== "open") return { decision: "waits", lacks: [`${pr2} is closed`] };
   const lacks = [
     ...pull.draft ? [`${pr2} is a draft`] : [],
-    ...checkLacks(checksOf2(pull.runs, pull.statuses), pull.runs),
+    ...checkLacks(checksOf3(pull.runs, pull.statuses), pull.runs),
     ...reviewLacks(pull.reviews, pull.head),
     ...itemLacks(pull.items, answered)
   ];
@@ -24004,11 +24099,11 @@ function addRoadmap(scope, rows) {
   const byRow = new Map(rows.map((row) => [row.id, row.prd]));
   const inOrder = roadmapWaves({ prds: [...rows] }).flatMap((wave) => wave.rows);
   for (const row of inOrder) {
-    const named = row.blockedBy.flatMap((one) => {
+    const named2 = row.blockedBy.flatMap((one) => {
       const blocker = byRow.get(one);
       return blocker === void 0 || blocker === row.prd ? [] : [blocker];
     });
-    scope.set(row.prd, /* @__PURE__ */ new Set([...scope.get(row.prd) ?? [], ...named]));
+    scope.set(row.prd, /* @__PURE__ */ new Set([...scope.get(row.prd) ?? [], ...named2]));
   }
 }
 var heldWords = (prd, by, branch) => `PRD ${String(prd)} waits for ${by.map((one) => `PRD ${String(one)}`).join(", ")} to join ${branch ?? "the mission branch"}`;
@@ -24071,15 +24166,15 @@ var BriefSchema = z100.object({
   mandate: MandateSchema.default(DEFAULT_MANDATE),
   request: text19(36).regex(REQUEST_ID, "must be a uuid").optional()
 }).strict().transform(({ scope, repositories, request, mandate, ...rest }, ctx) => {
-  const named = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
-  for (const fault of briefFaults(rest.kind, named, mandate)) ctx.addIssue({ code: "custom", ...fault });
-  const ownPrds = mandate.ownPrds ?? (isGoalOnly(rest.kind, named) ? GOAL_ONLY_OWN_PRDS : DEFAULT_OWN_PRDS);
+  const named2 = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
+  for (const fault of briefFaults(rest.kind, named2, mandate)) ctx.addIssue({ code: "custom", ...fault });
+  const ownPrds = mandate.ownPrds ?? (isGoalOnly(rest.kind, named2) ? GOAL_ONLY_OWN_PRDS : DEFAULT_OWN_PRDS);
   return { ...rest, mandate: { ...mandate, ownPrds }, scope: scope ?? NO_SCOPE, ...repositories === void 0 ? {} : { repositories }, ...request === void 0 ? {} : { request } };
 });
-var isGoalOnly = (kind, named) => kind !== "omni-bugs" && named === 0;
-function briefFaults(kind, named, mandate) {
-  if (kind === "omni-bugs") return named > 0 ? [{ path: ["scope"], message: "is empty for an omni-bugs mission" }] : [];
-  if (named > 0) return [];
+var isGoalOnly = (kind, named2) => kind !== "omni-bugs" && named2 === 0;
+function briefFaults(kind, named2, mandate) {
+  if (kind === "omni-bugs") return named2 > 0 ? [{ path: ["scope"], message: "is empty for an omni-bugs mission" }] : [];
+  if (named2 > 0) return [];
   return [
     ...mandate.level === "alone" ? [] : [{ path: ["mandate", "level"], message: GOAL_ONLY_LEVEL_REFUSAL }],
     ...mandate.ownPrds === 0 ? [{ path: ["mandate", "ownPrds"], message: GOAL_ONLY_PM_REFUSAL }] : []
@@ -24279,7 +24374,7 @@ function judgeFix(pull, branch) {
   if (pull.merged) return pull.base === branch ? { state: "landed" } : { state: "refused", why: `${pr2} was merged into ${pull.base}, not ${branch}` };
   if (pull.base !== branch || pull.base === pull.defaultBranch) return { state: "refused", why: `${pr2} targets ${pull.base}, not ${branch}` };
   if (pull.state !== "open") return { state: "refused", why: `${pr2} is closed` };
-  const checks = checksOf2(pull.runs, pull.statuses);
+  const checks = checksOf3(pull.runs, pull.statuses);
   const failed3 = checks.filter(({ state }) => state === "fail");
   if (failed3.length > 0) return { state: "refused", why: `${pr2} is red: ${failed3.map(({ name }) => `${name} failed`).join(", ")}` };
   const lacks = [
@@ -24791,10 +24886,10 @@ var DEFAULT_BOUND = 0.6;
 var LINE2 = /^\/omni:committee (\S+) --item ([a-z0-9-]+)(?: --bound [0-9.]+)?$/;
 var askLine = (prd, item, bound) => `/omni:committee ${String(prd)} --item ${item} --bound ${String(bound)}`;
 var askPrefix = (prd, item) => `/omni:committee ${String(prd)} --item ${item}`;
-function linePrd(named) {
-  const number = /^[1-9][0-9]*$/.test(named) ? PrdNumberSchema.safeParse(Number(named)) : null;
+function linePrd(named2) {
+  const number = /^[1-9][0-9]*$/.test(named2) ? PrdNumberSchema.safeParse(Number(named2)) : null;
   if (number?.success === true) return number.data;
-  const product = ProductPrdIdSchema.safeParse(named);
+  const product = ProductPrdIdSchema.safeParse(named2);
   return product.success ? product.data : null;
 }
 function itemOfLine(line3) {
@@ -24990,8 +25085,8 @@ var PLAN_ONLY_LINE = /^\/omni:mega-brainstorm --product ([a-z][a-z0-9-]*) --plan
 function planOfLine(line3) {
   const repository = PLAN_LINE.exec(line3);
   const product = PLAN_ONLY_LINE.exec(line3);
-  const named = repository === null ? product?.[2] : Number(repository[1]);
-  const prd = named === void 0 ? null : idOf(named);
+  const named2 = repository === null ? product?.[2] : Number(repository[1]);
+  const prd = named2 === void 0 ? null : idOf(named2);
   if (prd === null) return null;
   const kind = (repository ?? product)?.at(-1) === void 0 ? "plan" : "replan";
   if (repository !== null) return isProductPrdId(prd) ? null : { prd, kind };
@@ -25011,8 +25106,8 @@ var HELD = /^held: PRD (\S+) (?:is blocked by|waits on|waits for) (.+)$/i;
 var sibling = (prd, seq) => parseProductPrdId(`${productPrdParts(prd).key}-${String(seq)}`);
 function siblingsIn(text21, prd) {
   const { key } = productPrdParts(prd);
-  const named = [...text21.matchAll(/(?<![\w-])([a-z][a-z0-9-]*)-([1-9]\d{0,9})(?![\w-])/g)].flatMap((match) => match[1] === key ? [sibling(prd, Number(match[2]))] : []);
-  return [...new Set(named)].filter((one) => one !== prd);
+  const named2 = [...text21.matchAll(/(?<![\w-])([a-z][a-z0-9-]*)-([1-9]\d{0,9})(?![\w-])/g)].flatMap((match) => match[1] === key ? [sibling(prd, Number(match[2]))] : []);
+  return [...new Set(named2)].filter((one) => one !== prd);
 }
 function heldOnOf(log2, prd) {
   const lines2 = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").replaceAll("**", "").trim());
@@ -25080,8 +25175,8 @@ function fromReady(runs) {
 }
 function heldBuildsOf(runs, events, at5) {
   const early = sentEarly(runs, events, at5);
-  const named = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
-  return { early, held: /* @__PURE__ */ new Set([...early, ...named, ...fromReady(runs)]) };
+  const named2 = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
+  return { early, held: /* @__PURE__ */ new Set([...early, ...named2, ...fromReady(runs)]) };
 }
 function withoutHeld(view, held2) {
   if (held2.size === 0) return view;
@@ -25717,11 +25812,11 @@ function heldBuild(fact, own, latest, last, { done, scope, early, landed }) {
   const end = endOf(last);
   if (end === "ready") return null;
   const inScope = (prd) => scope === void 0 || scope.has(prd);
-  const named = last.heldOn ?? [];
-  const by = [.../* @__PURE__ */ new Set([...fact.blockers, ...named])].filter((one) => one !== fact.prd && inScope(one) && !done.has(one));
+  const named2 = last.heldOn ?? [];
+  const by = [.../* @__PURE__ */ new Set([...fact.blockers, ...named2])].filter((one) => one !== fact.prd && inScope(one) && !done.has(one));
   if (by.length > 0) return { state: "blocked", by };
   if (early.has(latest.job)) return end === "failed" ? null : { state: "startable", run: latest.run + 1 };
-  return heldOutside(fact, own, latest, end, named.filter((one) => !inScope(one) && !done.has(one)), landed);
+  return heldOutside(fact, own, latest, end, named2.filter((one) => !inScope(one) && !done.has(one)), landed);
 }
 function heldOutside(fact, own, latest, end, outside, landed) {
   if (outside.length === 0) return null;
@@ -25870,8 +25965,8 @@ var NO_PRODUCT_WORDS = "this repository has no product: a goal-only mission need
 var serverOf = (home) => home?.phase0 === "server" ? { product: home.product } : null;
 var NONE2 = { next: "none" };
 function goalOnly({ scope, products, kind }) {
-  const named = scope.prds.length + scope.roadmaps.length + (products?.prds.length ?? 0) + (products?.roadmaps.length ?? 0);
-  return kind !== "omni-bugs" && named === 0;
+  const named2 = scope.prds.length + scope.roadmaps.length + (products?.prds.length ?? 0) + (products?.roadmaps.length ?? 0);
+  return kind !== "omni-bugs" && named2 === 0;
 }
 var triesOf = (mission) => 1 + Math.min(1, resumeCap(mission) ?? 0);
 var allowedOf = (mission, asks) => triesOf(mission) + (asks ?? 0);
@@ -26674,8 +26769,8 @@ var clockOf2 = (iso2) => new Date(iso2).toISOString().slice(11, 16);
 var said4 = (kind, sentence2) => ({ kind, role: "supervisor", prd: null, job: null, link: null, sentence: sentence2 });
 var time2 = (iso2) => iso2 === null ? Number.NEGATIVE_INFINITY : Date.parse(iso2);
 function stopOf(read2) {
-  const { named, open } = read2;
-  const latest = open !== null && (named === null || time2(open.createdAt) >= time2(named.createdAt)) ? open : named;
+  const { named: named2, open } = read2;
+  const latest = open !== null && (named2 === null || time2(open.createdAt) >= time2(named2.createdAt)) ? open : named2;
   if (latest?.answer === "stopped" && time2(read2.personResumedAt) > time2(latest.answeredAt)) return null;
   return latest;
 }
@@ -26939,10 +27034,10 @@ var pausedWords2 = (why) => `Paused: stuck \xB7 ${why}`;
 
 // apps/omni-app/src/missions/stuck-run.ts
 var stuckRecord = (at5, job) => recordOfJob(at5, job.attempts, (record) => record.trigger === "stuck");
-function wholeOf(at5, named) {
-  if (named === void 0 || named.length === 0) return null;
+function wholeOf(at5, named2) {
+  if (named2 === void 0 || named2.length === 0) return null;
   const ids = at5.runs.flatMap((one) => one.attempts.map((attempt3) => attempt3.id));
-  return ids.find((id) => id.startsWith(named)) ?? null;
+  return ids.find((id) => id.startsWith(named2)) ?? null;
 }
 async function keepStuck(at5, job, held2) {
   const record = await stuckRecord(at5, job);
@@ -27297,8 +27392,8 @@ async function supervise(store, sought, now, github) {
 async function landedOutside(runs, scope, repos, { joins, installation, branch }) {
   const landed = /* @__PURE__ */ new Set();
   if (joins?.landed === void 0 || installation === null || branch === null) return landed;
-  const named = runs.flatMap((one) => one.attempts.at(-1)?.heldOn ?? []).filter((prd) => typeof prd === "string" && !scope.has(prd));
-  for (const prd of new Set(named)) {
+  const named2 = runs.flatMap((one) => one.attempts.at(-1)?.heldOn ?? []).filter((prd) => typeof prd === "string" && !scope.has(prd));
+  for (const prd of new Set(named2)) {
     if (await joins.landed({ installation, repos, prd, branch }).catch(() => false)) landed.add(prd);
   }
   return landed;
@@ -27379,8 +27474,8 @@ async function pmJobEvents(store, mission, events, jobs, plans) {
 var heldOf = (mission, known) => /* @__PURE__ */ new Set([...mission.scope.prds, ...mission.products?.prds ?? [], ...addedOf(known), ...addedProductsOf(known)]);
 function withProductsAdded(mission, added) {
   if (added.length === 0) return {};
-  const named = mission.products ?? { prds: [], roadmaps: [] };
-  return { products: { ...named, prds: [...named.prds, ...added.filter((prd) => !named.prds.includes(prd))] } };
+  const named2 = mission.products ?? { prds: [], roadmaps: [] };
+  return { products: { ...named2, prds: [...named2.prds, ...added.filter((prd) => !named2.prds.includes(prd))] } };
 }
 var PR_HOME = { phase0: "pr", product: null };
 async function pmRead(store, mission, events, jobs, now) {
@@ -27749,8 +27844,8 @@ async function reworkAll(at5, where2, deferred) {
 var sameRepo2 = (a, b) => a.toLowerCase() === b.toLowerCase();
 function repoPlans(at5) {
   const home = at5.mission.repo;
-  const named = [home, ...at5.products.on.flatMap((prd) => targetsOf(at5, prd))];
-  const repos = named.filter((repo, n) => named.findIndex((one) => sameRepo2(one, repo)) === n);
+  const named2 = [home, ...at5.products.on.flatMap((prd) => targetsOf(at5, prd))];
+  const repos = named2.filter((repo, n) => named2.findIndex((one) => sameRepo2(one, repo)) === n);
   return repos.map((repo) => ({ repo, prds: [...sameRepo2(repo, home) ? at5.on : [], ...at5.products.on.filter((prd) => targetsOf(at5, prd).some((one) => sameRepo2(one, repo)))] })).filter((plan) => plan.prds.length > 0);
 }
 async function landEvery(at5, where2, read2) {
@@ -27850,7 +27945,7 @@ async function redBranch({ mission, at: at5, joined: joined2, joins }) {
   const last = [...joined2].at(-1);
   if (at5 === null || last === void 0 || joins?.checks === void 0) return NOT_KEPT;
   const read2 = await joins.checks({ installation: at5.installation, repo: at5.repo, branch: at5.branch });
-  const failed3 = checksOf2(read2.runs, read2.statuses).filter(({ state }) => state === "fail");
+  const failed3 = checksOf3(read2.runs, read2.statuses).filter(({ state }) => state === "fail");
   if (failed3.length === 0) return NOT_KEPT;
   const why = `${at5.branch} is red (${failed3.map(({ name }) => name).join(", ")}) since PRD ${String(last)} joined: no further PRD joins; run ${dropLine(mission.number, last)} to take it off`;
   return { waits: [why], hold: why };
@@ -27935,8 +28030,8 @@ async function mergedPulls(where2, facts) {
   return merged;
 }
 function productMerged(home, prd, pulls) {
-  const named = pulls.map(({ repo, pr: pr2 }) => sameRepo2(repo, home) ? `#${String(pr2)}` : `${repo} #${String(pr2)}`).join(", ");
-  return { kind: "prd-merged", role: "supervisor", prd, job: null, link: pulls[0]?.url ?? null, sentence: cut3(`PRD ${String(prd)} landed on the default branch with ${named}: shipped.`) };
+  const named2 = pulls.map(({ repo, pr: pr2 }) => sameRepo2(repo, home) ? `#${String(pr2)}` : `${repo} #${String(pr2)}`).join(", ");
+  return { kind: "prd-merged", role: "supervisor", prd, job: null, link: pulls[0]?.url ?? null, sentence: cut3(`PRD ${String(prd)} landed on the default branch with ${named2}: shipped.`) };
 }
 function answeredOf(decisions) {
   const answered = /* @__PURE__ */ new Map();
@@ -28188,9 +28283,9 @@ async function joinOneProduct(at5, fact) {
   const answered = at5.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
   const joined2 = await joinProduct(joins, { installation: at5.installation, targets, branch: at5.branch, items: fact.items, answered });
   if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), waiting: joined2 };
-  const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
+  const named2 = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
-  return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at5.branch}: ${named} squash-merged.`) } };
+  return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at5.branch}: ${named2} squash-merged.`) } };
 }
 async function joinOne({ mission, base, prd, runs, installation, joins }) {
   const pr2 = featurePrOf(runs, prd);
@@ -28915,9 +29010,9 @@ function missionStore(connection) {
   };
   async function stopsOf(mission) {
     const stops = () => db.from("mission_budget_stops").select(STOP).eq("workspace_id", mission.workspace);
-    const named = rowsOf(StopRowSchema, await stops().contains("missions", [mission.id]).order("created_at", { ascending: false }).limit(1)).map(stopOf2);
+    const named2 = rowsOf(StopRowSchema, await stops().contains("missions", [mission.id]).order("created_at", { ascending: false }).limit(1)).map(stopOf2);
     const open = rowsOf(StopRowSchema, await stops().eq("fleet", mission.fleet).eq("cap", "fleet").is("answer", null).limit(1)).map(stopOf2);
-    return { named: named[0] ?? null, open: open[0] ?? null };
+    return { named: named2[0] ?? null, open: open[0] ?? null };
   }
   const bugTeam = {
     async bugs(repo) {
@@ -28989,14 +29084,14 @@ function missionStore(connection) {
     );
     return { items: { ranks: open.map(({ rank }) => rank), open }, settled: settled2 };
   }
-  async function productScope(mission, named) {
+  async function productScope(mission, named2) {
     const roadmaps = [];
-    for (const id of named.roadmaps) {
+    for (const id of named2.roadmaps) {
       const text21 = await latestOf4(await productDossier(mission, { ...productRoadmapParts(id), kind: "roadmap" }), "roadmap");
       const read2 = text21 === null ? null : rowsOfRoadmap(text21);
       if (read2?.ok === true) roadmaps.push(read2.rows);
     }
-    return expandMissionScope([...named.prds], roadmaps).filter((entry) => isProductPrdId(entry.prd));
+    return expandMissionScope([...named2.prds], roadmaps).filter((entry) => isProductPrdId(entry.prd));
   }
   const products = {
     async facts(mission) {
@@ -29004,13 +29099,13 @@ function missionStore(connection) {
       const owner = mission.repo.split("/")[0] ?? "";
       const out = [];
       const scope = await productScope(mission, mission.products);
-      const named = new Set(scope.map((entry) => entry.prd));
+      const named2 = new Set(scope.map((entry) => entry.prd));
       for (const { prd, blockers } of scope) {
         if (!isProductPrdId(prd)) continue;
         const page = await productDossier(mission, { ...productPrdParts(prd), kind: "prd" });
         const approved = page === null ? /* @__PURE__ */ new Map() : await approvals([page], mission.id, /* @__PURE__ */ new Map());
         const plan = await latestOf4(page, "plan");
-        const declared = specBlockersOf(await latestOf4(page, "spec"), prd).filter((one) => named.has(one));
+        const declared = specBlockersOf(await latestOf4(page, "spec"), prd).filter((one) => named2.has(one));
         const waits = [.../* @__PURE__ */ new Set([...blockers, ...declared])];
         out.push({ prd, approval: approvalOf(page === null ? null : approved.get(page) ?? null), blockers: waits, targets: plan === null ? [] : planTargets2(plan, owner), ...await productItems(page), plan: await latestPlanSha(page) });
       }
@@ -29193,8 +29288,8 @@ function missionStore(connection) {
     async asks(id) {
       const rows = rowsOf(AskRowSchema, await missionJobs(ASK2, id).is("mission_key", null).like("line", "/omni:committee % --item %").order("queued_at"));
       return rows.flatMap((row) => {
-        const named = itemOfLine(row.line);
-        return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
+        const named2 = itemOfLine(row.line);
+        return named2 === null ? [] : [{ prd: named2.prd, item: named2.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
       });
     },
     async ask({ mission, prd, item, toFleet }) {
@@ -31416,13 +31511,13 @@ async function prdAtHead(octokit, ctx, { owner, repo, pr: pr2 }) {
     { dir: inbox, read: (name) => [`${inbox}/${name}`, `${outbox}/${name}`] },
     { dir: shipped, read: (name) => [`${shipped}/${name}`] }
   ];
-  const named = [];
+  const named2 = [];
   for (const { dir, read: readOf } of places) {
-    for (const name of await subfolders(octokit, { owner, repo, ref: pr2.headSha, dir })) named.push({ name, read: readOf(name) });
+    for (const name of await subfolders(octokit, { owner, repo, ref: pr2.headSha, dir })) named2.push({ name, read: readOf(name) });
   }
-  const prd = prdOfBranch(pr2.headRef, { branches: ctx.config.branches, folders: named.map(({ name }) => name) });
+  const prd = prdOfBranch(pr2.headRef, { branches: ctx.config.branches, folders: named2.map(({ name }) => name) });
   if (prd === null) return null;
-  const paths = named.filter(({ name }) => parseFolderName(name)?.prd === prd).flatMap((folder) => folder.read);
+  const paths = named2.filter(({ name }) => parseFolderName(name)?.prd === prd).flatMap((folder) => folder.read);
   await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths, dest: ctx.root });
   return prd;
 }
