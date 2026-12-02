@@ -70,7 +70,7 @@ describe('omni design doctor', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(10_000);
     expect(result.code).toBe(1);
     expect(result.out).toContain('🔴 mcp  acme-ui did not answer tools/list within 10 s, and was stopped');
-  }, 30_000);
+  });
 
   it('a server that exits before it answers is red with its error', async () => {
     const { root } = await connected();

@@ -113,7 +113,8 @@ async function probeWhenSafe(io: CommandIo, system: System, first: DoctorReads, 
 async function collectReads(io: CommandIo, design: Design): Promise<DoctorReads> {
   const { root } = io.ctx;
   const system = design.system;
-  const base = { root, home: homedir(), secrets: [] as string[] };
+  const noSecrets: string[] = [];
+  const base = { root, home: homedir(), secrets: noSecrets };
   const config = attempt(() => ({ enabled: design.enabled, system, manifestPath: design.manifest ?? null, manifest: readManifest(root, design.manifest) }));
   if (system === undefined) return { ...base, config, package: null, mcp: null, probe: null, check: null };
   const pkg = attempt(() => readPackage(io, system));

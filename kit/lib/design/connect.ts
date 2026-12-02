@@ -4,6 +4,7 @@
 // process, so the bin layer hands it what it read and writes what it returns.
 import { isDeepStrictEqual } from 'node:util';
 import { parseDocument } from 'yaml';
+import { propertyOf } from '../narrow.ts';
 import type { Declaration } from './system.ts';
 
 /** The lockfiles that name a package manager, in the order they are looked for. */
@@ -93,10 +94,10 @@ export function systemBlock(declaration: Declaration, pkg: string, fleet: 'allow
  */
 export function connectedConfigText(text: string, block: Record<string, string>): string | null {
   const doc = parseDocument(text);
-  const read = doc.toJS() as { design?: { enabled?: unknown; manifest?: unknown; system?: unknown } | null } | null;
-  const design = read?.design ?? {};
-  const wantManifest = design.manifest === undefined || design.manifest === null || design.manifest === '';
-  if (isDeepStrictEqual(design.system, block) && design.enabled === true && !wantManifest) return null;
+  const design: unknown = propertyOf(doc.toJS(), 'design');
+  const manifest = propertyOf(design, 'manifest');
+  const wantManifest = manifest === undefined || manifest === null || manifest === '';
+  if (isDeepStrictEqual(propertyOf(design, 'system'), block) && propertyOf(design, 'enabled') === true && !wantManifest) return null;
   if (doc.get('design') === undefined || doc.get('design') === null) doc.set('design', doc.createNode({}));
   doc.setIn(['design', 'enabled'], true);
   if (wantManifest) doc.setIn(['design', 'manifest'], block.manifest);

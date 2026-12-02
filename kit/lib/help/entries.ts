@@ -1512,7 +1512,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'design',
     kind: 'command',
     who: 'skills',
-    usage: ['omni design connect <package> [--replace]', 'omni design doctor [--fleet] [--json]', 'omni design touched [<base>]', 'omni design screens', 'omni design words <page.html>…', 'omni design gallery [--out <file>]', 'omni design components', 'omni design component <name>', 'omni design tokens [<group>]', 'omni design pattern <name>'],
+    usage: ['omni design touched [<base>]', 'omni design screens', 'omni design words <page.html>…', 'omni design gallery [--out <file>]', 'omni design components', 'omni design component <name>', 'omni design tokens [<group>]', 'omni design pattern <name>', 'omni design connect <package> [--replace]', 'omni design doctor [--fleet] [--json]'],
     summary: 'plug a design system in (connect) and check it works (doctor), whether a branch touches a screen, the screen library, the word pass, the gallery, and the design manifest',
     detail:
       'Design craft is off until the config sets design.enabled to true: then the skills read the ' +
