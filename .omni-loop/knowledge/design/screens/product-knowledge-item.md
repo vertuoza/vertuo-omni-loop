@@ -20,6 +20,7 @@ One knowledge item of a product, read whole: a Constituent, a Persona, a Legal e
 - **The item:** its id or name, then each field in full, its owner where it has one, Created by, Created
   and Updated; the item's actions beside its id.
 - **Differs for** (a Legal entry only): a block under the item, a line per law variant naming the entry (the audiences it is on for, the feature, the condition key, the check badge); absent when none names it.
+- **Verified** and **Holds in** (a Legal entry only): under Differs for, the entry's status from `law-checks.json` (`live · <n>d`, `stale · <value>`, `never · <value>`, `not testable` with its reason) and where `holds` restricts it; absent when neither file names it.
 - **History:** the item's events, folded, where they are kept (Constituents, Legal, Glossary).
 
 ## States
@@ -49,3 +50,4 @@ Created by · Created · Updated · History · retired · removed.
 
 - /omni:brainstorm, PRD 2240: .omni-loop/delivery/shipped/2240-product-knowledge-home/before-after.html
 - /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html
+- /omni:brainstorm, PRD 3475: .omni-loop/delivery/shipped/3475-law-setups-verification/before-after.html

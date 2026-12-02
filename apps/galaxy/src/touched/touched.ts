@@ -26,6 +26,10 @@
 // PRD 2270 (s1): once the refresh a touch started has read, and the snapshot is current, a PRD whose asked
 // outbox items all have a counted reply is handed to the runners, which queue `/omni:yolo-fix <n>` to the
 // job that waited on those answers when ../runners/continue.ts says it continues, at most once.
+//
+// PRD 3480 (s3): a touch that names a pull request (a check suite completing on it, among others: the touch
+// carries no event) also asks the runners, after the response, to continue the bug fixes parked for CI on it
+// (../runners/continue-ci.ts decides). The sync asks again for every recent park, so a touch lost costs a wait.
 import 'server-only';
 import { z } from 'zod';
 import { parseConfig } from 'omni-loop/kit/lib/config.ts';
@@ -33,6 +37,7 @@ import { IssueNumberSchema, PrdNumberSchema, PrNumberSchema, type IssueNumber, t
 import type { FixRef } from '../dossier/github/reader';
 import { outboxStand, type OutboxStand } from '../dossier/page/stage';
 import { answeredAll } from '../runners/continue';
+import type { CiContinued } from '../runners/continue-ci';
 import { refreshSnapshot, staleSnapshot, type SnapshotDeps, type SnapshotDossier } from '../dossier/snapshot/snapshot';
 import { log as runLog, type LogEntry } from 'omni-loop/kit/lib/log/log.ts';
 import { STAGE_SIGNATURE_HEADER, verifySignature } from '../stages/event/event';
@@ -61,6 +66,9 @@ export type TouchedDeps = {
   /** Asks the runners to continue the PRD whose asked items all have a counted reply (PRD 2270, s1): the
    * fix's job id when one was queued, else null. None, nothing is decided. */
   continueAnswered?: (ask: { workspace: string; repository: string; prd: PrdNumber; stand: OutboxStand }) => Promise<string | null>;
+  /** Asks the runners to continue the bug fixes parked for CI on the pull request (PRD 3480, s3): what became of
+   * each. None, nothing is asked. */
+  continueCi?: (pull: { repository: string; pr: PrNumber }) => Promise<CiContinued[]>;
   /** Where a failure is written: console.error by default. */
   log?: (line: string) => void;
   /** Where an ordinary outcome is written (a touch that matches no dossier): kit/lib/log's info by default. */
@@ -186,6 +194,27 @@ async function answeredStand(dossier: SnapshotDossier, deps: SnapshotDeps): Prom
   return answeredAll(stand) ? stand : null;
 }
 
+/** Asks, after the response, to continue the bug fixes parked for CI on the touch's pull request (PRD 3480, s3);
+ * each one queued is noted, a failure logged, never thrown. */
+function continueParkedAfter(touch: Touch, deps: TouchedDeps): void {
+  const { continueCi } = deps;
+  const { pr } = touch;
+  if (!continueCi || pr === undefined) return;
+  const where = `${touch.repository}#${String(pr)}`;
+  deps.snapshot.later(async () => {
+    try {
+      for (const continued of await continueCi({ repository: touch.repository, pr })) {
+        if (continued.queued === null) continue;
+        (deps.note ?? runLog.info)({
+          event: 'touch', outcome: 'ok', repo: continued.repo, message: `${where}: job ${continued.job} was parked for CI, continued as job ${continued.queued}`,
+        });
+      }
+    } catch (error) {
+      (deps.log ?? console.error)(`touch: the jobs parked for CI on ${where} could not be continued — ${why(error)}`);
+    }
+  });
+}
+
 /** The signed body's touch, or the reply that refuses it: 401 unsigned, 400 when it is no touch. */
 function signedTouch({ body, headers }: { body: string; headers: Headers }, secret: string, log: (line: string) => void): Touch | Reply {
   const refused = (status: number, error: string): Reply => ({ status, body: { error } });
@@ -229,6 +258,7 @@ export async function receiveTouch(request: { body: string; headers: Headers }, 
   }
   const touch = signedTouch(request, deps.secret, log);
   if ('status' in touch) return touch;
+  continueParkedAfter(touch, deps);
 
   const what = `${touch.repository}${touch.issue ? ` issue #${touch.issue}` : ''}${touch.pr ? ` pull request #${touch.pr}` : ''}${touch.branch ? ` on ${touch.branch}` : ''}`;
   try {

@@ -9,8 +9,9 @@
 // answers that do not match), so they are read by their code and answered, never thrown.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { IssueNumberSchema, type IssueNumber, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { CheckpointManifestSchema, DesignHoldSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
+import { IssueNumberSchema, type IssueNumber, type PrdNumber, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
+import { WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
+import { CheckpointManifestSchema, CiWaitSchema, DesignHoldSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
 
 /** What the reads and writes need: the tables, and the database's functions. */
 export type RunnersDb = Pick<SupabaseClient, 'from' | 'rpc'>;
@@ -72,6 +73,8 @@ const JobRow = z.object({
   prs: z.array(z.string()).catch([]).optional(),
   /** The problems a bug fix saw and did not fix (PRD 2508), in order; a list out of shape reads as none. */
   follow_ups: z.array(z.object({ repos: z.array(z.string()), summary: z.string() })).catch([]).optional(),
+  /** What a bug fix parked for CI waits on (PRD 3480), set with the outcome waiting-ci only; one out of shape reads as none. */
+  ci_wait: CiWaitSchema.nullable().catch(null).optional(),
   /** Whom the app said it acted for when it queued the job (PRD 2425). */
   acting_for: z.string().nullable().catch(null).optional(),
   /** The https link its changes are pinged to, which a relaunch and a resume of it keep (PRD 2425); one out of shape reads as none. */
@@ -112,7 +115,7 @@ const RUNNER_COLUMNS = 'id, workspace_id, owner, name, fleet, slots, repos, vers
 /** A mission's mandate, as far as a runner's job reads it: its level, none for a mission made before PRD 2896. */
 const MissionMandateRow = z.object({ mandate: z.object({ level: z.string().optional() }).loose() });
 
-const JOB_COLUMNS = 'id, workspace_id, line, repo, to_runner, to_fleet, sent_by, sent_by_app, sent_by_key, status, runner_id, cancel_requested, log_tail, pr_url, exit_code, reason, tokens, parts, released, release_error, outcome, fixed_by, prs, follow_ups, acting_for, notify_url, cancelled_by_key, cancelled_for, slices_merged, slices_total, mission_id, mission_key, continues, resumes, attempt, resume_after, limited_until, waits, queued_at, claimed_at, running_at, ended_at, parent_job_id';
+const JOB_COLUMNS = 'id, workspace_id, line, repo, to_runner, to_fleet, sent_by, sent_by_app, sent_by_key, status, runner_id, cancel_requested, log_tail, pr_url, exit_code, reason, tokens, parts, released, release_error, outcome, fixed_by, prs, follow_ups, ci_wait, acting_for, notify_url, cancelled_by_key, cancelled_for, slices_merged, slices_total, mission_id, mission_key, continues, resumes, attempt, resume_after, limited_until, waits, queued_at, claimed_at, running_at, ended_at, parent_job_id';
 
 /** A job's questions (PRD 2255), as runner_job_questions holds a row: open while `closed_at` is null; closed
  * with answers it was answered, without them dismissed. */
@@ -212,7 +215,7 @@ export type KeyStart = { actingFor?: string | undefined; notifyUrl?: string | un
 export type NewRelaunch = NewJob & { continues: string; actingFor: string | null; notifyUrl: string | null };
 
 /** What a job's update may change. */
-export type JobPatch = Partial<Pick<JobRow, 'status' | 'cancel_requested' | 'cancelled_by_key' | 'cancelled_for' | 'log_tail' | 'pr_url' | 'exit_code' | 'reason' | 'tokens' | 'parts' | 'released' | 'release_error' | 'outcome' | 'fixed_by' | 'prs' | 'follow_ups' | 'slices_merged' | 'slices_total' | 'limited_until' | 'running_at' | 'ended_at'>>;
+export type JobPatch = Partial<Pick<JobRow, 'status' | 'cancel_requested' | 'cancelled_by_key' | 'cancelled_for' | 'log_tail' | 'pr_url' | 'exit_code' | 'reason' | 'tokens' | 'parts' | 'released' | 'release_error' | 'outcome' | 'fixed_by' | 'prs' | 'follow_ups' | 'ci_wait' | 'slices_merged' | 'slices_total' | 'limited_until' | 'running_at' | 'ended_at'>>;
 
 type Raw = { data: unknown; error: { code?: string; message?: string } | null };
 
@@ -559,8 +562,20 @@ export function continuationsRepository(db: RunnersDb) {
 
     /** Queues the continuation; null when the job was continued already (23505, runner_jobs_continues_key). */
     insertContinuation: (job: NewContinuation): Promise<JobRow | null> => insertContinuing(db, job, job.notifyUrl === undefined ? {} : { notify_url: job.notifyUrl }),
+
+    /** The bug fixes parked for CI (PRD 3480 s3): done with the outcome `waiting-ci`, those of one pull request (a
+     * touch, the repository lowercased) or every one ended since a time (the sync), oldest first, at most
+     * PARKED_JOBS_READ. Whether each continues is ./continue-ci.ts's to decide. */
+    parkedJobs: async (scope: { repo: string; pr: PrNumber } | { endedSince: string }): Promise<JobRow[]> => {
+      const parked = db.from('runner_jobs').select(JOB_COLUMNS).eq('status', 'done').eq('outcome', WAITING_CI);
+      const scoped = 'repo' in scope ? parked.eq('repo', scope.repo).eq('ci_wait->>pr', String(scope.pr)) : parked.gte('ended_at', scope.endedSince);
+      return parsed(scoped.order('ended_at', { ascending: true }).limit(PARKED_JOBS_READ), z.array(JobRow), 'runner_jobs');
+    },
   };
 }
+
+/** How many parked jobs one trigger reads: far more than park within the sync's look-back. */
+const PARKED_JOBS_READ = 100;
 
 export type ContinuationsRepository = ReturnType<typeof continuationsRepository>;
 

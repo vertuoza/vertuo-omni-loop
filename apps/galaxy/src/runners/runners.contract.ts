@@ -3,7 +3,7 @@
 //
 //   POST  /api/runners/register            runner  {name, slots, repos, version}            → {id, name, fleet}
 //   GET   /api/runners/next?runner=<id>    runner  held up to 40 s                          → RunnerJob | 204
-//   POST  /api/runners/jobs/<id>           runner  {status, logTail?, from?, lines?, prUrl?, exitCode?, reason?, tokens?, released?, releaseError?, outcome?, fixedBy?, prs?, followUps?, slicesMerged?, slicesTotal?, parts?, limit?} → {cancel}
+//   POST  /api/runners/jobs/<id>           runner  {status, logTail?, from?, lines?, prUrl?, exitCode?, reason?, tokens?, released?, releaseError?, outcome?, fixedBy?, prs?, followUps?, ciWait?, slicesMerged?, slicesTotal?, parts?, limit?} → {cancel}
 //   POST  /api/runners/<id>/health         runner  HealthReport, every 15 s (PRD 2102)       → {at}
 //   POST  /api/runners/jobs/<id>/github-token  runner, the job's own, while it is claimed or running (PRD 2433, PRD 2809) → {token, expiresAt}
 //   POST  /api/runners/jobs/<id>/checkpoint    runner, the job's own, whatever its status (PRD 2809 s4) {step: link, bytes} → {path, url, expiresAt}
@@ -17,6 +17,7 @@
 //   GET   /api/runners/jobs/<id>/questions runner or browser, of the job's workspace (PRD 2255) → JobQuestions
 //   POST  /api/runners/jobs/<id>/answers   browser, a person's session only {answers}        → {job}
 //   POST  /api/runners/jobs/<id>/dismiss   browser, a person's session only                  → JobQuestions
+//   GET   /api/runners/jobs/<id>/ci-wait   runner or browser, of the job's workspace (PRD 3480) → JobCiWait, 404 when it did not park
 //   PATCH /api/runners/<id>                browser {fleet}                                   → {runner}
 //
 // A runner's routes take the kit's sign-in (a bearer access token, `omni signin` or a traded
@@ -29,8 +30,8 @@
 // runs as no App, or whose key's App no longer works (its words say which), 503 no database here
 // (or GitHub could not be reached for a token), 500 the database failed.
 import { z } from 'zod';
-import { IssueNumberSchema, PrdNumberSchema, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { BUG_FIX_OUTCOMES, PRS_MAX, type BugFixOutcome } from 'omni-loop/kit/lib/runner/log.ts';
+import { IssueNumberSchema, PrdNumberSchema, PrNumberSchema, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
+import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, PRS_MAX, WAITING_CI, type BugFixOutcome, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
 import { CheckpointManifestSchema } from 'omni-loop/kit/lib/runner/checkpoint.manifest.ts';
 import { ResumeClaimSchema } from 'omni-loop/kit/lib/runner/resume.claim.ts';
 import { checkRunnerLine, subSessionFault } from 'omni-loop/kit/lib/runner/line.ts';
@@ -290,6 +291,21 @@ const FollowUpSchema = z.object({
 }).strict();
 export type JobFollowUp = z.infer<typeof FollowUpSchema>;
 
+/** A commit's sha, short or full. */
+const ShaSchema = z.string().regex(/^[0-9a-f]{7,40}$/);
+
+/** What a bug fix parked for CI waits on (PRD 3480), read by the runner from its `Waiting for CI:` line: the repository and
+ * pull request, red (the reproduction) or green (the fix), the two commits, the test and the attempt. Stored in `runner_jobs.ci_wait`. */
+export const CiWaitSchema = z.object({
+  repo: RepoSchema,
+  pr: PrNumberSchema,
+  wait: z.enum(['red', 'green']),
+  reproduction: ShaSchema,
+  fix: ShaSchema.nullable(),
+  test: z.string().min(1).max(CI_WAIT_TEST_MAX),
+  attempt: z.number().int().nonnegative(),
+}).strict() satisfies z.ZodType<CiWait>;
+
 /** The tokens a transcript holds, as four counts (PRD 2102): input, output, cache read and cache write. Numbers only. */
 const TokenCountsSchema = z.object({
   input: z.number().int().nonnegative(),
@@ -331,14 +347,19 @@ export const JOB_OUTCOMES = ['answers', 'held', 'ready', 'human', 'stopped', 're
 
 /** What `runner_jobs.outcome` holds (PRD 2425): the words above and a bug fix's own, `need-human` excepted, which is
  * stored as the `human` the server already sets for questions left open. The page and the terminal read only the
- * words above: a bug fix's end reads Done there, as it did before. */
-export const STORED_OUTCOMES = [...JOB_OUTCOMES, 'pr-opened', 'already-fixed', 'needs-brainstorm', 'not-a-bug', 'stuck', 'blocked'] as const satisfies readonly (Exclude<BugFixOutcome, 'need-human'> | (typeof JOB_OUTCOMES)[number])[];
+ * words above: a bug fix's end reads Done there, as it did before. `waiting-ci` (PRD 3480) is a bug fix parked for CI, what it
+ * waits on in `runner_jobs.ci_wait`. */
+export const STORED_OUTCOMES = [...JOB_OUTCOMES, 'pr-opened', 'already-fixed', 'needs-brainstorm', 'not-a-bug', 'stuck', 'blocked', WAITING_CI] as const satisfies readonly (Exclude<BugFixOutcome, 'need-human'> | (typeof JOB_OUTCOMES)[number] | typeof WAITING_CI)[];
 export type StoredOutcome = (typeof STORED_OUTCOMES)[number];
+
+/** What the board's jobs carry as an outcome (PRD 3480 s4): the words above and `waiting-ci`, a bug fix parked for CI, which the
+ * page draws as Waiting for CI; every other bug fix end reads as none there. */
+const BOARD_OUTCOMES = [...JOB_OUTCOMES, WAITING_CI] as const;
 
 /** What a runner's report may say: the yolo words, the Reviewer's two (PRD 2871), and the seven a bug fix's hand-off ends on
  * (PRD 2425, `BUG_FIX_OUTCOMES`). The server alone sets `human`, from the questions a job stored: a bug fix's `need-human` is
- * stored as `human`. */
-const REPORTED_OUTCOMES = ['answers', 'held', 'ready', 'stopped', 'review', 'changes', ...BUG_FIX_OUTCOMES] as const;
+ * stored as `human`. A bug fix parked for CI says `waiting-ci` (PRD 3480), always with its `ciWait`. */
+const REPORTED_OUTCOMES = ['answers', 'held', 'ready', 'stopped', 'review', 'changes', ...BUG_FIX_OUTCOMES, WAITING_CI] as const;
 
 /** The most claims a job's report says its runner released, and the longest reason a release failed (PRD 2175). */
 const RELEASED_MAX = 50;
@@ -370,6 +391,8 @@ export const JobUpdateSchema = z.object({
   prs: z.array(PrUrlSchema).max(PRS_MAX).optional(),
   /** The problems a bug fix or a mega bug fix saw and did not fix, at most five (PRD 2508), stored in `runner_jobs.follow_ups`. */
   followUps: z.array(FollowUpSchema).max(FOLLOW_UPS_MAX).optional(),
+  /** What a bug fix parked for CI waits on (PRD 3480), stored in `runner_jobs.ci_wait`: with the outcome `waiting-ci` only, and always with it. */
+  ciWait: CiWaitSchema.optional(),
   /** The PRD's slices merged and its slices in all, read when a job ended `stopped` (PRD 2375), stored in `runner_jobs.slices_merged` and `slices_total`. */
   slicesMerged: z.number().int().nonnegative().optional(),
   slicesTotal: z.number().int().nonnegative().optional(),
@@ -382,7 +405,8 @@ export const JobUpdateSchema = z.object({
   .refine((report) => (report.from === undefined) === (report.lines === undefined), { message: 'from and lines come together' })
   .refine((report) => report.tokens !== null || report.status !== 'running', { message: 'tokens are null only on the report that ends a job' })
   .refine((report) => (report.slicesMerged === undefined) === (report.slicesTotal === undefined), { message: 'slicesMerged and slicesTotal come together' })
-  .refine((report) => report.slicesMerged === undefined || report.slicesTotal === undefined || report.slicesMerged <= report.slicesTotal, { message: 'slicesMerged is at most slicesTotal' });
+  .refine((report) => report.slicesMerged === undefined || report.slicesTotal === undefined || report.slicesMerged <= report.slicesTotal, { message: 'slicesMerged is at most slicesTotal' })
+  .refine((report) => (report.ciWait !== undefined) === (report.outcome === WAITING_CI), { message: 'ciWait comes with the outcome waiting-ci, and only with it' });
 export type JobUpdate = z.infer<typeof JobUpdateSchema>;
 
 /** What a report answers: whether a cancel waits, and the runner kills the job. */
@@ -506,7 +530,9 @@ const JobSchema = z.object({
   /** Why its runner could not release its claims (PRD 2175); null when nothing failed. */
   releaseError: z.string().nullable().optional(),
   /** What it ended on (PRD 2223, 2255); null for a job without one, and for one whose questions were answered or dismissed. */
-  outcome: z.enum(JOB_OUTCOMES).nullable().optional(),
+  outcome: z.enum(BOARD_OUTCOMES).nullable().optional(),
+  /** What a bug fix parked for CI waits on (PRD 3480 s4), with the outcome `waiting-ci` only; null for any other job. */
+  ciWait: CiWaitSchema.nullable().optional(),
   /** The PRD's slices merged out of all when it ended `stopped` (PRD 2375); null when its runner could not read the board. */
   slicesMerged: z.number().int().nullable().optional(),
   slicesTotal: z.number().int().nullable().optional(),
@@ -671,6 +697,16 @@ export const JobQuestionsSchema = z.object({
   resume: IdSchema.nullable(),
 });
 export type JobQuestions = z.infer<typeof JobQuestionsSchema>;
+
+/** A parked job's wait, as `GET /api/runners/jobs/<id>/ci-wait` answers it (PRD 3480): what it waits on, when it parked
+ * (the job's end) and the whole minutes since. */
+export const JobCiWaitSchema = z.object({
+  job: IdSchema,
+  ciWait: CiWaitSchema,
+  parkedAt: z.string(),
+  minutes: z.number().int().nonnegative(),
+});
+export type JobCiWait = z.infer<typeof JobCiWaitSchema>;
 
 /** A runner's state: online, busy when every slot holds a job, offline after 90 s of silence. */
 const RunnerStateSchema = z.enum(['online', 'busy', 'offline']);

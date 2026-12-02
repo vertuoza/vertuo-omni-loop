@@ -5470,6 +5470,7 @@ export type Database = {
           cancel_requested: boolean
           cancelled_by_key: string | null
           cancelled_for: string | null
+          ci_wait: Json | null
           claimed_at: string | null
           continues: string | null
           ended_at: string | null
@@ -5515,6 +5516,7 @@ export type Database = {
           cancel_requested?: boolean
           cancelled_by_key?: string | null
           cancelled_for?: string | null
+          ci_wait?: Json | null
           claimed_at?: string | null
           continues?: string | null
           ended_at?: string | null
@@ -5560,6 +5562,7 @@ export type Database = {
           cancel_requested?: boolean
           cancelled_by_key?: string | null
           cancelled_for?: string | null
+          ci_wait?: Json | null
           claimed_at?: string | null
           continues?: string | null
           ended_at?: string | null
@@ -9971,6 +9974,7 @@ export type Database = {
           cancel_requested: boolean
           cancelled_by_key: string | null
           cancelled_for: string | null
+          ci_wait: Json | null
           claimed_at: string | null
           continues: string | null
           ended_at: string | null
@@ -10031,6 +10035,7 @@ export type Database = {
           cancel_requested: boolean
           cancelled_by_key: string | null
           cancelled_for: string | null
+          ci_wait: Json | null
           claimed_at: string | null
           continues: string | null
           ended_at: string | null

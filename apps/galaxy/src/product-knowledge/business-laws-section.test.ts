@@ -2,11 +2,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
-import type { LawVariant, LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { parseLawChecks, type LawChecksFound } from 'omni-loop/kit/lib/knowledge/law-checks.ts';
+import { lawVariantsOfVersion1, parseLawVariants, type LawVariants, type LawVariantsVersion1 } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { BusinessLawsSection, DomainLaws } from './BusinessLawsSection';
 import {
-  LAWS_NONE_TEXT, domainsOfLaw, hasDiffersColumn, lawCountOf, lawFileHref, lawHomeOfRepositories, lawsOfDomain, noHomeWhy, ownersLine,
-  variantCheckView, variantHref, variantsFor, type LawsRead,
+  LAWS_NONE_TEXT, checksNote, domainSummaryFor, domainsOfLaw, hasDiffersColumn, hasVerifiedColumn, holdsFor, lawCountOf, lawFileHref, lawHomeOfRepositories, lawsOfDomain, noHomeWhy, ownersLine,
+  variantCheckView, variantHref, variantsFor, verifiedFor, type LawsRead,
 } from './business-laws-section';
 import { DomainItem } from './KnowledgeItem';
 import { demoKnowledgeTab } from './KnowledgeTab';
@@ -27,15 +28,16 @@ const TODAY = new Date('2026-11-30T12:00:00Z');
 const READ: LawsRead = { state: 'read', home: 'acme/plan', sha: 'abc123', laws: LAWS, owners: ['pm'], variants: { state: 'none' }, today: TODAY };
 type ReadOf = Extract<LawsRead, { state: 'read' }>;
 const checked = (how: 'live' | 'code' | 'unchecked', on: string | null) => ({ how, on, release: null, note: null });
+type LawVariant = LawVariantsVersion1['variants'][number];
 const variant = (id: string, over: Partial<LawVariant> = {}): LawVariant => ({
   id, condition: { kind: 'flag', key: `${id}-flag` }, feature: `Feature of ${id}`, on: 'on text', off: 'off text',
   audiences: { INTERNAL: 'on', BETA: 'off', 'new-tenants': 'on' }, laws: ['BL-QUOTES-1'], legal: [], checked: checked('live', '2026-11-18'), ...over,
 });
-const FILE: LawVariants = {
+const FILE: LawVariants = lawVariantsOfVersion1({
   version: 1, staleAfterDays: 30,
   audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'new-tenants', label: 'New tenants' }],
   variants: [variant('v-fresh'), variant('v-stale', { checked: checked('code', '2026-10-01'), laws: ['BL-QUOTES-1', 'BL-QUOTES-2'] }), variant('v-unchecked', { laws: ['BL-QUOTES-2'], checked: checked('unchecked', null) })],
-};
+});
 const WITH_VARIANTS = { ...READ, variants: { state: 'read', file: 'f.json', variants: FILE } } as ReadOf;
 const UNREADABLE = { ...READ, variants: { state: 'unreadable', file: 'f.json', problems: ['bad'], note: 'law variants: f.json does not read — bad' } } as ReadOf;
 
@@ -196,5 +198,95 @@ describe('the Differs for column (PRD 3375 s4)', () => {
 
   it('says where the laws were read in a short line', () => {
     expect(text(section(READ))).toContain('Read from acme/plan · newest merge');
+  });
+});
+
+// A version 2 variants file and a checks file (PRD 3475 s5): Holds in, Differs for per dimension, Verified and the domain summary.
+describe('the setups a law holds in and when it was verified (PRD 3475 s5)', () => {
+  const V2 = parseLawVariants(JSON.stringify({
+    version: 2, staleAfterDays: 30,
+    dimensions: [
+      { id: 'country', label: 'Country', cover: true, values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] },
+      { id: 'rollout', label: 'Rollout group', values: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }] },
+      { id: 'pack', label: 'Pack', values: [{ id: 'starter', label: 'Starter' }, { id: 'enterprise', label: 'Enterprise' }] },
+    ],
+    holds: { 'BL-QUOTES-2': { country: ['BE'] } },
+    variants: [{
+      id: 'smart', condition: { kind: 'flag', key: 'smart' }, feature: 'Smart quotes', on: 'on', off: 'off',
+      audiences: { rollout: { INTERNAL: 'on', BETA: 'on' }, pack: { starter: 'off', enterprise: 'on' } }, laws: ['BL-QUOTES-1'], legal: [],
+      checked: { how: 'live', on: '2026-11-18', release: null, note: null },
+    }],
+  }));
+  const CHECKS = parseLawChecks(JSON.stringify({
+    version: 1, staleAfterDays: 30,
+    checks: [
+      { id: 'BL-QUOTES-1', how: 'live', setup: { country: 'FR' }, on: '2026-11-27', release: 'v1' },
+      { id: 'BL-QUOTES-1', how: 'live', setup: { country: 'BE' }, on: '2026-11-20', release: 'v1' },
+      { id: 'BL-QUOTES-2', how: 'code', setup: { country: 'BE' }, on: '2026-10-01' },
+      { id: 'BL-PRODUCT-1', how: 'untestable', setup: { country: 'FR' }, on: '2026-11-25', reason: 'Only visible in the database' },
+      { id: 'BL-PRODUCT-1', how: 'untestable', setup: { country: 'BE' }, on: '2026-11-25', reason: 'Only visible in the database' },
+    ],
+  }));
+  if (!V2.ok || !CHECKS.ok) throw new Error('the fixtures do not read');
+  const found: LawChecksFound = { state: 'read', file: 'law-checks.json', checks: CHECKS.value };
+  const FULL = { ...READ, variants: { state: 'read', file: 'f.json', variants: V2.value }, checks: found } as ReadOf;
+
+  it('shows a Holds in chip with the ids, and its labels in the title, only for a restricted law', () => {
+    expect(holdsFor(FULL, 'BL-QUOTES-2')).toEqual({ chip: 'BE', title: 'Holds in: Country Belgium' });
+    expect(holdsFor(FULL, 'BL-QUOTES-1')).toBeNull();
+    expect(holdsFor(WITH_VARIANTS, 'BL-QUOTES-2')).toBeNull();
+    expect(holdsFor(UNREADABLE, 'BL-QUOTES-2')).toBeNull();
+    const html = section(FULL);
+    expect(/<tr[^>]*data-law="BL-QUOTES-2".*?<\/tr>/s.exec(html)?.[0]).toMatch(/data-holds-in="true" title="Holds in: Country Belgium">BE</);
+    expect(/<tr[^>]*data-law="BL-QUOTES-1".*?<\/tr>/s.exec(html)?.[0]).not.toContain('data-holds-in');
+  });
+
+  it('groups the Differs for badges per dimension of a file of several, and keeps one line of badges for a file of one', () => {
+    const [view] = variantsFor(FULL, 'BL-QUOTES-1', PRODUCT);
+    expect(view?.groups).toEqual([{ dimension: 'Rollout group', labels: ['Internal', 'Beta'] }, { dimension: 'Pack', labels: ['Enterprise'] }]);
+    const row = /<tr[^>]*data-law="BL-QUOTES-1".*?<\/tr>/s.exec(section(FULL))?.[0] ?? '';
+    expect(text(row)).toContain('Rollout group Internal · Beta Pack Enterprise Smart quotes');
+    expect(row).toContain('data-dimension="Rollout group"');
+    expect(variantsFor(WITH_VARIANTS, 'BL-QUOTES-1', PRODUCT)[0]?.groups).toEqual([]);
+    expect(/<tr[^>]*data-law="BL-QUOTES-1".*?<\/tr>/s.exec(section(WITH_VARIANTS))?.[0]).not.toContain('data-dimension');
+  });
+
+  it('writes each status in the Verified column: its way and age, stale or never checked with the setup behind it, not testable with its reason in the title', () => {
+    expect(verifiedFor(FULL, 'BL-QUOTES-1')).toMatchObject({ text: 'live · 10d', tone: 'fresh' });
+    expect(verifiedFor(FULL, 'BL-QUOTES-2')).toMatchObject({ text: 'stale · Belgium', tone: 'stale', title: 'stale — Belgium (code 2026-10-01)' });
+    expect(verifiedFor(FULL, 'BL-PLANNING-1')).toMatchObject({ text: 'never · France, Belgium', tone: 'never' });
+    expect(verifiedFor(FULL, 'BL-PRODUCT-1')).toMatchObject({ text: 'not testable', tone: 'untestable', title: 'not testable — Only visible in the database' });
+  });
+
+  it('draws the Verified column only when the file reads, and the note, with the table, when it does not', () => {
+    expect(hasVerifiedColumn(FULL)).toBe(true);
+    expect(hasVerifiedColumn(READ)).toBe(false);
+    expect(verifiedFor(READ, 'BL-QUOTES-1')).toBeNull();
+    const html = section(FULL);
+    expect(text(html)).toContain('Domains Differs for Verified Owner');
+    expect(/<tr[^>]*data-law="BL-QUOTES-2".*?<\/tr>/s.exec(html)?.[0]).toContain('data-verified="stale"');
+    expect(section(READ)).not.toContain('Verified');
+    const bad = { ...FULL, checks: { state: 'unreadable', file: 'law-checks.json', problems: ['bad'], note: 'law checks: law-checks.json does not read — bad' } } as ReadOf;
+    expect(checksNote(bad)).toBe('law checks: law-checks.json does not read — bad');
+    expect(checksNote(FULL)).toBeNull();
+    const html2 = section(bad);
+    expect(text(html2)).toContain('law checks: law-checks.json does not read — bad');
+    expect(html2).not.toContain('Verified');
+    expect(html2).toContain('data-law="BL-QUOTES-1"');
+  });
+
+  it('puts a domain\'s summary above its laws, with Complete when none is stale or never checked', () => {
+    expect(domainSummaryFor(FULL, 'quotes')).toEqual({ domain: 'quotes', text: '3 laws · 1 verified · 1 stale · 1 not testable · 0 never checked', complete: false });
+    expect(domainSummaryFor(READ, 'quotes')).toBeNull();
+    const html = renderToStaticMarkup(createElement(DomainLaws, { product: PRODUCT, domain: 'quotes', read: FULL }));
+    expect(html).toContain('data-domain-summary="quotes"');
+    expect(html).toContain('data-complete="false"');
+    expect(html).not.toContain('Complete');
+    const complete = { ...FULL, laws: [LAWS[1] as BusinessLaw] } as ReadOf;
+    expect(domainSummaryFor(complete, 'quotes')).toMatchObject({ complete: true });
+    expect(text(renderToStaticMarkup(createElement(DomainLaws, { product: PRODUCT, domain: 'quotes', read: complete })))).toContain('1 law · 1 verified · 0 stale · 0 not testable · 0 never checked · Complete');
+    expect(section(FULL, { domain: 'quotes' })).toContain('data-domain-summary="quotes"');
+    expect(section(FULL)).not.toContain('data-domain-summary');
+    expect(renderToStaticMarkup(createElement(DomainLaws, { product: PRODUCT, domain: 'quotes', read: READ }))).not.toContain('data-domain-summary');
   });
 });

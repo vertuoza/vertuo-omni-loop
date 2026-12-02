@@ -11,6 +11,9 @@ import { BusinessLawsSection } from './BusinessLawsSection';
 import { loadBusinessLaws, loadLawCount } from './business-laws-load';
 import type { LawsRead } from './business-laws-section';
 import { LawVariantsSection } from './LawVariantsSection';
+import { VerificationSection } from './VerificationSection';
+import { lawVariantsOfVersion1, parseLawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { parseLawChecks, type LawChecksFound } from 'omni-loop/kit/lib/knowledge/law-checks.ts';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('server-only', () => ({}));
@@ -68,7 +71,7 @@ describe('the frame', () => {
   it('draws the sub-menu in order, the counts on Legal and Glossary, the section showing marked', () => {
     const nav = html.slice(html.indexOf('aria-label="Widgets knowledge"'));
     const labels = [...nav.matchAll(/class="section-tab"[^>]*>([A-Za-z]+(?: laws| variants)?)/g)].map((m) => m[1]);
-    expect(labels.slice(0, 11)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Pitch', 'Repositories', 'Search', 'Settings']);
+    expect(labels.slice(0, 12)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Verification', 'Pitch', 'Repositories', 'Search', 'Settings']);
     expect(nav).toContain(`href="/app/products/${PRODUCT}/knowledge/legal"`);
     expect(nav).toContain(`href="/app/products/${PRODUCT}/knowledge/repositories"`);
     expect(/<a [^>]*aria-current="page"[^>]*>([^<]*)</.exec(nav)?.[1]).toBe('Legal');
@@ -333,7 +336,7 @@ describe('the Domains list (PRD 2583)', () => {
     const html = domainsPage(withDomains(true));
     const nav = html.slice(html.indexOf('aria-label="Widgets knowledge"'));
     const labels = [...nav.matchAll(/class="section-tab"[^>]*>([A-Za-z]+(?: laws| variants)?)/g)].map((m) => m[1]);
-    expect(labels.slice(0, 11)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Pitch', 'Repositories', 'Search', 'Settings']);
+    expect(labels.slice(0, 12)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Verification', 'Pitch', 'Repositories', 'Search', 'Settings']);
     expect(nav).toContain(`href="/app/products/${PRODUCT}/knowledge/domains"`);
     expect(/<a [^>]*aria-current="page"[^>]*>([^<]*)</.exec(nav)?.[1]).toBe('Domains');
     expect(nav).toContain('Domains: 1 waiting');
@@ -428,15 +431,28 @@ describe('the situations', () => {
   });
 });
 
-describe('the Business laws table in demo mode (PRD 3375 s4)', () => {
-  it('shows the Differs for column with one fictional variant on the fictional law, with no database', async () => {
+describe('the Business laws table in demo mode (PRD 3375 s4, PRD 3475 s5)', () => {
+  it('shows the Differs for column grouped by dimension, the Holds in chip and the Verified column on fictional laws, with no database', async () => {
     const read = await loadBusinessLaws(PRODUCT);
     const html = screen(live(BASE), 'business-laws', (tab) => createElement(BusinessLawsSection, { tab, read, query: {} }));
     expect(text(html)).toContain('Read from demo/widgets · newest merge');
-    expect(text(html)).toContain('Domains Differs for Owner');
-    expect(text(html)).toContain('Internal Beta Warns before an empty invoice zero-total-warning live · 10d');
+    expect(text(html)).toContain('Domains Differs for Verified Owner');
+    expect(text(html)).toContain('Rollout group Internal · Beta Warns before an empty invoice zero-total-warning live · 10d');
     expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#zero-total-warning"`);
+    expect(html).toContain('title="Holds in: Country Belgium">BE<');
+    expect([...html.matchAll(/data-verified="([^"]+)"/g)].map((m) => m[1])).toEqual(['fresh', 'stale', 'never', 'untestable']);
+    expect(text(html)).toContain('live · 10d');
+    expect(text(html)).toContain('stale · Belgium');
+    expect(text(html)).toContain('never · France, Belgium');
+    expect(text(html)).toContain('not testable');
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
+  });
+
+  it('shows a domain\'s summary line, not complete while a law is stale or never checked', async () => {
+    const read = await loadBusinessLaws(PRODUCT);
+    const html = screen(live(BASE), 'business-laws', (tab) => createElement(BusinessLawsSection, { tab, read, query: { domain: 'invoicing' } }));
+    expect(text(html)).toContain('4 laws · 1 verified · 1 stale · 1 not testable · 1 never checked');
+    expect(html).toContain('data-complete="false"');
   });
 });
 
@@ -446,13 +462,41 @@ describe('the Law variants section in demo mode (PRD 3375 s5)', () => {
     const view = await loadLawCount(live(BASE));
     const html = screen(view, 'law-variants', (tab) => createElement(LawVariantsSection, { tab, read }));
     expect(text(html)).toContain('Law variants Read from demo/widgets · newest merge');
-    expect(text(html)).toContain('Variant Internal Beta General Laws Legal Checked');
+    expect(text(html)).toContain('Variant Country France Belgium Rollout group Internal Beta General Laws Legal Checked');
     expect(text(html)).toContain('Warns before an empty invoice flag zero-total-warning');
     expect(html).toContain('id="zero-total-warning"');
     expect(text(html)).toContain('On and off On Warns when the total is zero.');
     expect(html).toContain('data-cell="off"');
+    expect(text(html)).toContain('Law or entry Holds in BL-INVOICING-2 Country Belgium');
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
     expect(view.kind === 'tab' && view.tab.lawVariants).toBe(1);
+  });
+});
+
+describe('the Law variants matrix of a version 2 file (PRD 3475 s6)', () => {
+  const parsed = parseLawVariants(JSON.stringify({
+    version: 2,
+    dimensions: [
+      { id: 'country', label: 'Country', cover: true, values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] },
+      { id: 'rollout', label: 'Rollout group', values: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }] },
+    ],
+    holds: { 'BL-INVOICING-3': { country: ['BE'] } },
+    variants: [{
+      id: 'smart-planning', condition: { kind: 'flag', key: 'smart-planning' }, feature: 'Planning suggests a crew', on: 'A crew is proposed.', off: 'Crews are picked by hand.',
+      audiences: { rollout: { INTERNAL: 'on', BETA: 'off' } }, laws: [], legal: [], checked: { how: 'live', on: '2026-11-27', release: 'v3.15.9' },
+    }],
+  }));
+
+  it('draws a header group per dimension, any for the dimension a variant does not name, and a Holds in table', async () => {
+    if (!parsed.ok) throw new Error(parsed.problems.join('\n'));
+    const base = await loadBusinessLaws(PRODUCT);
+    if (base.state !== 'read') throw new Error('no demo read');
+    const read: LawsRead = { ...base, variants: { state: 'read', file: '.omni-loop/knowledge/product/law-variants.json', variants: parsed.value } };
+    const html = screen(live(BASE), 'law-variants', (tab) => createElement(LawVariantsSection, { tab, read }));
+    expect(html).toContain('data-dimension="country"');
+    expect(text(html)).toContain('Variant Country France Belgium Rollout group Internal Beta Laws Legal Checked');
+    expect([...html.matchAll(/data-cell="([^"]+)"/g)].map((m) => m[1])).toEqual(['any', 'any', 'on', 'off']);
+    expect(text(html)).toContain('Law or entry Holds in BL-INVOICING-3 Country Belgium');
   });
 });
 
@@ -462,13 +506,13 @@ describe('a Legal entry\'s Differs for block (PRD 3375 s5)', () => {
     state: 'read', home: 'acme/plan', sha: 'abc', laws: [], owners: [], today: TODAY,
     variants: {
       state: 'read', file: 'f.json',
-      variants: {
+      variants: lawVariantsOfVersion1({
         version: 1, staleAfterDays: 30, audiences: [{ id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
         variants: [{
           id: 'hotjar', condition: { kind: 'flag', key: 'hotjar' }, feature: 'Session recording', on: 'It records.', off: 'It does not.',
           audiences: { BETA: 'on', GENERAL: 'off' }, laws: [], legal, checked: { how: 'live', on: '2026-11-18', release: null, note: null },
         }],
-      },
+      }),
     },
   });
   const page = (laws?: LawsRead) => screen(live(BASE), 'legal', (tab, source) => createElement(LegalItem, { tab, source, entry: LEGAL, query: {}, ...(laws === undefined ? {} : { laws }) }));
@@ -483,5 +527,56 @@ describe('a Legal entry\'s Differs for block (PRD 3375 s5)', () => {
     expect(text(page(read(['L-OTHER-1'])))).not.toContain('Differs for');
     expect(text(page({ state: 'none', why: 'no-pack' }))).not.toContain('Differs for');
     expect(text(page())).not.toContain('Differs for');
+  });
+});
+
+describe('the Verification section in demo mode (PRD 3475 s7)', () => {
+  it('shows the domain, its counts and what to verify with no database, with no control', async () => {
+    const read = await loadBusinessLaws(PRODUCT);
+    const html = screen(live(BASE), 'verification', (tab) => createElement(VerificationSection, { tab, read }));
+    expect(text(html)).toContain('Verification Read from demo/widgets · newest merge');
+    expect(text(html)).toContain('Domain Laws Verified Stale Not testable Never checked Status');
+    expect(text(html)).toContain('invoicing 4 1 1 1 1 1 stale');
+    expect(text(html)).toContain('To verify Law Status Setup to check');
+    expect(text(html)).toContain('BL-INVOICING-2 stale Belgium · last code 2026-09-01');
+    expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
+  });
+
+  it('says No check yet while the pack holds no checks file, and names the problem of one that does not read', async () => {
+    const base = await loadBusinessLaws(PRODUCT);
+    if (base.state !== 'read') throw new Error('no demo read');
+    expect(text(screen(live(BASE), 'verification', (tab) => createElement(VerificationSection, { tab, read: { ...base, checks: { state: 'none' } } })))).toContain('No check yet.');
+    const checks: LawChecksFound = { state: 'unreadable', file: 'law-checks.json', problems: ['checks[0].on — required'], note: 'n' };
+    const html = screen(live(BASE), 'verification', (tab) => createElement(VerificationSection, { tab, read: { ...base, sha: '4f2a9c1aaaa', checks } }));
+    expect(text(html)).toContain('law-checks.json does not read at 4f2a9c1 . checks[0].on — required');
+  });
+});
+
+describe('a Legal entry\'s Verified and Holds in block (PRD 3475 s7)', () => {
+  const TODAY = new Date('2026-11-30T00:00:00Z');
+  const parsed = parseLawChecks(JSON.stringify({ version: 1, checks: [{ id: LEGAL.id, how: 'live', setup: {}, on: '2026-11-27', release: 'v3.16.0' }] }));
+  const vars = parseLawVariants(JSON.stringify({ version: 2, dimensions: [{ id: 'country', label: 'Country', values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] }], holds: { [LEGAL.id]: { country: ['BE'] } }, variants: [] }));
+  const read = (withChecks: boolean): LawsRead => {
+    if (!parsed.ok || !vars.ok) throw new Error('the fixtures do not read');
+    return {
+      state: 'read', home: 'acme/plan', sha: 'abc', laws: [], owners: [], today: TODAY,
+      variants: { state: 'read', file: 'v.json', variants: vars.value },
+      checks: withChecks ? { state: 'read', file: 'c.json', checks: parsed.value } : { state: 'none' },
+    };
+  };
+  const page = (laws: LawsRead) => screen(live(BASE), 'legal', (tab, source) => createElement(LegalItem, { tab, source, entry: LEGAL, query: {}, laws }));
+
+  it('shows the Verified block with its age and the Holds in chip when the entry is restricted', () => {
+    const html = page(read(true));
+    expect(text(html)).toContain('Verified live · 3d live 2026-11-27 · v3.16.0');
+    expect(html).toContain('data-verified="fresh"');
+    expect(text(html)).toContain('Holds in BE Country Belgium');
+    expect(html).toContain('title="Holds in: Country Belgium"');
+  });
+
+  it('shows the Holds in alone when no check names the entry, and no block when neither does', () => {
+    expect(text(page(read(false)))).not.toContain('Verified');
+    expect(text(page(read(false)))).toContain('Holds in BE');
+    expect(text(page({ state: 'none', why: 'no-pack' }))).not.toMatch(/Verified|Holds in/);
   });
 });

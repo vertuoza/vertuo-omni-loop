@@ -621,6 +621,10 @@ jobs:
         # sets it; a lead asked to stop cancels its queued and claimed children at once, asks its running ones to stop and
         # leaves its ended ones, down to their own children (PRD omni-loop-36 s4, AC-7 the store half, BR-PRODUCT-63).
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/runner_jobs_parent.sql
+      - name: A bug fix parked for CI
+        # runner_jobs.ci_wait is stored by the runner API with the outcome waiting-ci and only with it, holds the seven fields
+        # of the Waiting for CI: line, is never changed once written, and nobody signed in writes it (PRD 3480 s2, AC-8).
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/runner_jobs_ci_wait.sql
 
   deploy:
     if: github.event_name != 'pull_request' && vars.SUPABASE_PROJECT_ID != ''
