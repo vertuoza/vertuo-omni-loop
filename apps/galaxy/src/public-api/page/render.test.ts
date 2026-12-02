@@ -298,3 +298,28 @@ describe('the page in each situation', () => {
     expect(buttons(html)).toEqual([]);
   });
 });
+
+describe('the Keys section (omni-loop-31 s2)', () => {
+  const made = apiKeysReducer(initialApiKeysState([DIGEST]), { type: 'made', key: QA, secret: SECRET, origin: 'https://www.omni-loop.xyz' });
+  const section = (html: string) => { const at = html.indexOf('class="omni-settings-section"'); return at < 0 ? '' : html.slice(at); };
+
+  it('wraps the key just made and the keys table in a titled settings section, for an owner', () => {
+    const html = view(made, true);
+    const inside = section(html);
+    expect(inside).toContain('omni-settings-section');
+    expect(text(inside)).toContain('Keys');
+    expect(inside).toContain(SECRET);
+    expect(text(inside)).toContain(NOT_AGAIN);
+    expect(rows(inside).map((r) => r.id)).toEqual(['k-1', 'k-2']);
+    expect(inside).toContain(`aria-label="${REVOKE} QA dashboard"`);
+  });
+
+  it('wraps the keys table in the same section for a member, with no secret and no Revoke', () => {
+    const inside = section(view(initialApiKeysState([QA, DIGEST]), false));
+    expect(inside).toContain('omni-settings-section');
+    expect(text(inside)).toContain('Keys');
+    expect(rows(inside).map((r) => r.id)).toEqual(['k-1', 'k-2']);
+    expect(inside).not.toContain(SECRET);
+    expect(buttons(inside)).not.toContain(REVOKE);
+  });
+});

@@ -1,3 +1,5 @@
+import { memo } from 'react';
+import { SettingsHeader, SettingsRow as UiSettingsRow, SettingsSaveBar, SettingsSection as UiSettingsSection } from '@omni/ui';
 import { boardPath } from '../ideas/model';
 import { productHomeHref } from '../products/model';
 import { addable, allowedLabel, collectionLabel, hasNoAccess, listedOf, fixWhenAnsweredOf, phase0Of, removedLabel, removedOf, removeConfirm, skillsTitle, type Phase0, type RepositoriesState, type RepositoryRow, type SkillsBlock, type SkillsRead } from './model';
@@ -22,6 +24,12 @@ import { addable, allowedLabel, collectionLabel, hasNoAccess, listedOf, fixWhenA
 // the repository's default branch live, one line each with its description as the name's tooltip, an
 // Allow on runner switch (the owner's only), who allowed it and when, and Gone for an allowed skill that
 // left the branch; a failed read says why and keeps the allowed skills listed.
+
+// The render tests walk this view's element tree and call each function component bare, which a hook
+// (SettingsRow's useId) refuses and which visits a wrapper's children twice. A memo element is an object, not
+// a function, so the walk reads its children once and stops: both parts are memoised here.
+const SettingsRow = memo(UiSettingsRow);
+const SettingsSection = memo(UiSettingsSection);
 
 /** What a member reads instead of the controls. */
 export const ONLY_OWNER = 'Only @owner can change repositories.';
@@ -52,9 +60,11 @@ export interface RepositoriesHandlers {
   toggleSkills(fullName: string, open: boolean): void;
   /** A skill's Allow on runner switch (PRD 2313 s3). */
   setSkill(fullName: string, skill: string, allowed: boolean): void;
+  /** The save bar's Retry: the save that was refused, sent again. */
+  retry?(): void;
 }
 
-const IDLE: RepositoriesHandlers = { pick() {}, close() {}, add() {}, setTracked() {}, setPublicIdeas() {}, setPhase0() {}, setFixWhenAnswered() {}, remove() {}, toggleSkills() {}, setSkill() {} };
+const IDLE: RepositoriesHandlers = { pick() {}, close() {}, add() {}, setTracked() {}, setPublicIdeas() {}, setPhase0() {}, setFixWhenAnswered() {}, remove() {}, toggleSkills() {}, setSkill() {}, retry() {} };
 
 export interface RepositoriesViewProps {
   state: RepositoriesState;
@@ -62,6 +72,8 @@ export interface RepositoriesViewProps {
   access: Access;
   /** The time the collection lines are read at (the server's, so both renders agree). */
   now: number;
+  /** The last save went through: the save bar says Saved. A save in flight says Saving, a refused one Not saved. */
+  saved?: boolean;
   on?: RepositoriesHandlers;
 }
 
@@ -70,6 +82,7 @@ function ProductChips({ row }: { row: RepositoryRow }) {
   if (row.products.length === 0) return null;
   return (
     <span className="repositories-products" aria-label={`Products of ${row.fullName}`}>
+      <span className="ask-muted">Products that link it</span>
       {row.products.map((p) => <a key={p.id} className="repositories-product-chip" href={productHomeHref(p.id)}>{p.name}</a>)}
     </span>
   );
@@ -78,8 +91,7 @@ function ProductChips({ row }: { row: RepositoryRow }) {
 function Picker({ state, access, on }: { state: RepositoriesState; access: Extract<Access, { kind: 'installed' }>; on: RepositoriesHandlers }) {
   const offer = access.reachable ? addable(state.repositories, access.reachable) : null;
   return (
-    <section className="ask-card repositories-picker" aria-labelledby="repositories-picker-title">
-      <h2 id="repositories-picker-title">Add repository</h2>
+    <div className="repositories-picker">
       {offer === null && <p className="ask-muted">Couldn’t read the repositories the Omni App can see. Try again in a moment.</p>}
       {offer?.length === 0 && <p className="ask-muted">Every repository the Omni App can see is already listed.</p>}
       {offer && offer.length > 0 && (
@@ -92,7 +104,7 @@ function Picker({ state, access, on }: { state: RepositoriesState; access: Extra
         </ul>
       )}
       <button type="button" className="ask-button quiet" onClick={() => { on.close(); }} disabled={state.busy}>Close</button>
-    </section>
+    </div>
   );
 }
 
@@ -151,26 +163,29 @@ function Skills({ row, block, owner, busy, on }: { row: RepositoryRow; block: Sk
 function Row({ row, owner, access, now, busy, skills, on }: { row: RepositoryRow; owner: boolean; access: Access; now: number; busy: boolean; skills: SkillsBlock | undefined; on: RepositoriesHandlers }) {
   const noAccess = access.kind === 'installed' && hasNoAccess(row, access.reachable);
   return (
-    <li className="repositories-row" data-repository={row.fullName}>
-      <div className="repositories-name">
-        <strong>{row.fullName}</strong>
-        <span className="ask-muted repositories-collection">{collectionLabel(row, now)}</span>
-        {noAccess && (
-          <span className="repositories-no-access">
-            {NO_ACCESS}
-            {access.settingsUrl && <> · <a href={access.settingsUrl}>Give access on GitHub →</a></>}
-          </span>
-        )}
-        <a className="repositories-ideas" href={boardPath(row.fullName)}>Ideas board →</a>
-      </div>
-      <ProductChips row={row} />
-      <Switch name="Public ideas" label={`Public ideas board of ${row.fullName}`} on={row.publicIdeas} disabled={busy} press={() => { on.setPublicIdeas(row.fullName, !row.publicIdeas); }} />
-      <Switch name="Phase 0 on the server" label={`Phase 0 on the server for ${row.fullName}`} on={phase0Of(row) === 'server'} disabled={!owner || busy} press={() => { on.setPhase0(row.fullName, phase0Of(row) === 'server' ? 'pr' : 'server'); }} />
-      <Switch name="Fix on a runner once answered" label={`Fix on a runner once answered for ${row.fullName}`} on={fixWhenAnsweredOf(row)} disabled={!owner || busy} press={() => { on.setFixWhenAnswered(row.fullName, !fixWhenAnsweredOf(row)); }} />
-      <Switch name="Tracked" label={`Track ${row.fullName}`} on={row.tracked} disabled={!owner || busy} press={() => { on.setTracked(row.fullName, !row.tracked); }} />
-      {owner && <RemoveButton row={row} busy={busy} on={on} />}
-      <Skills row={row} block={skills} owner={owner} busy={busy} on={on} />
-    </li>
+    <SettingsRow label={row.fullName}>
+      <ul className="repositories-row">
+        <li className="repositories-controls" data-repository={row.fullName}>
+          <div className="repositories-name">
+            <span className="ask-muted repositories-collection">{collectionLabel(row, now)}</span>
+            {noAccess && (
+              <span className="repositories-no-access">
+                {NO_ACCESS}
+                {access.settingsUrl && <> · <a href={access.settingsUrl}>Give access on GitHub →</a></>}
+              </span>
+            )}
+            <a className="repositories-ideas" href={boardPath(row.fullName)}>Ideas board →</a>
+          </div>
+          <ProductChips row={row} />
+          <Switch name="Public ideas" label={`Public ideas board of ${row.fullName}`} on={row.publicIdeas} disabled={busy} press={() => { on.setPublicIdeas(row.fullName, !row.publicIdeas); }} />
+          <Switch name="Phase 0 on the server" label={`Phase 0 on the server for ${row.fullName}`} on={phase0Of(row) === 'server'} disabled={!owner || busy} press={() => { on.setPhase0(row.fullName, phase0Of(row) === 'server' ? 'pr' : 'server'); }} />
+          <Switch name="Fix on a runner once answered" label={`Fix on a runner once answered for ${row.fullName}`} on={fixWhenAnsweredOf(row)} disabled={!owner || busy} press={() => { on.setFixWhenAnswered(row.fullName, !fixWhenAnsweredOf(row)); }} />
+          <Switch name="Tracked" label={`Track ${row.fullName}`} on={row.tracked} disabled={!owner || busy} press={() => { on.setTracked(row.fullName, !row.tracked); }} />
+          {owner && <RemoveButton row={row} busy={busy} on={on} />}
+          <Skills row={row} block={skills} owner={owner} busy={busy} on={on} />
+        </li>
+      </ul>
+    </SettingsRow>
   );
 }
 
@@ -193,38 +208,44 @@ function Removed({ rows, owner, now, busy, on }: { rows: RepositoryRow[]; owner:
   );
 }
 
-export function RepositoriesView({ state, owner, access, now, on = IDLE }: RepositoriesViewProps) {
+/** The page's save bar: a save running, a refused one with its retry, one just through; none otherwise. */
+function SaveBar({ state, saved, on }: { state: RepositoriesState; saved: boolean; on: RepositoriesHandlers }) {
+  const bar = state.busy ? 'saving' : state.refusal !== null ? 'failed' : saved ? 'saved' : null;
+  return bar === null ? null : <SettingsSaveBar state={bar} onRetry={() => { on.retry?.(); }} />;
+}
+
+export function RepositoriesView({ state, owner, access, now, saved = false, on = IDLE }: RepositoriesViewProps) {
   const rows = listedOf(state.repositories);
   const removed = removedOf(state.repositories);
   const canAdd = owner && access.kind === 'installed';
   return (
     <div className="ask-col repositories">
-      <section className="ask-card repositories-head" aria-labelledby="repositories-title">
-        <h1 id="repositories-title">Repositories</h1>
-        {owner
-          ? <p className="ask-muted">Removing one keeps its history.</p>
-          : <p className="ask-muted">{ONLY_OWNER}</p>}
-        {state.refusal && <p className="repositories-refusal" role="alert">{state.refusal}</p>}
-        {canAdd && !state.picking && <button type="button" className="ask-button" onClick={() => { on.pick(); }} disabled={state.busy}>Add repository</button>}
-      </section>
+      <SettingsHeader title="Repositories" description={owner ? 'Removing one keeps its history.' : ONLY_OWNER} />
+      {state.refusal && <p className="repositories-refusal" role="alert">{state.refusal}</p>}
+      <SaveBar state={state} saved={saved} on={on} />
 
-      {access.kind === 'none' && (
-        <section className="ask-card repositories-install" aria-label="Install the Omni App">
-          <h2>The Omni App is not installed</h2>
-          <p className="ask-muted">Repositories are read through the workspace’s Omni App installation on GitHub.</p>
-          {access.installUrl && <a className="ask-button" href={access.installUrl}>Install the Omni App on GitHub →</a>}
-        </section>
-      )}
-
-      {canAdd && state.picking && <Picker state={state} access={access} on={on} />}
-
-      <section className="repositories-list" aria-label="The workspace’s repositories">
+      <SettingsSection title="Tracked" description="The repositories of the workspace, and what each one does.">
         {rows.length === 0
           ? <p className="repositories-empty">No repositories yet. {owner ? 'Add one from the repositories the Omni App can see.' : 'The workspace’s owner adds them.'}</p>
-          : <ul>{rows.map((r) => <Row key={r.fullName} row={r} owner={owner} access={access} now={now} busy={state.busy} skills={state.skills[r.fullName.toLowerCase()]} on={on} />)}</ul>}
+          : rows.map((r) => <Row key={r.fullName} row={r} owner={owner} access={access} now={now} busy={state.busy} skills={state.skills[r.fullName.toLowerCase()]} on={on} />)}
         <Removed rows={removed} owner={owner} now={now} busy={state.busy} on={on} />
-        {access.kind === 'installed' && access.settingsUrl && <p className="repositories-missing"><a href={access.settingsUrl}>{MISSING_ONE}</a></p>}
-      </section>
+      </SettingsSection>
+
+      <SettingsSection title="Add a repository" description="Repositories are read through the workspace’s Omni App installation on GitHub.">
+        {access.kind === 'none' && (
+          <SettingsRow label="The Omni App is not installed">
+            {access.installUrl && <a className="ask-button" href={access.installUrl}>Install the Omni App on GitHub →</a>}
+          </SettingsRow>
+        )}
+        {access.kind === 'installed' && (
+          <SettingsRow label="From the Omni App" readOnly={!owner} reason={ONLY_OWNER}>
+            {canAdd && state.picking
+              ? <Picker state={state} access={access} on={on} />
+              : canAdd && <button type="button" className="ask-button" onClick={() => { on.pick(); }} disabled={state.busy}>Add repository</button>}
+            {access.settingsUrl && <p className="repositories-missing"><a href={access.settingsUrl}>{MISSING_ONE}</a></p>}
+          </SettingsRow>
+        )}
+      </SettingsSection>
     </div>
   );
 }

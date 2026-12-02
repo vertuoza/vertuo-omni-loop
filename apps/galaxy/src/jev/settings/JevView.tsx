@@ -1,4 +1,4 @@
-import { Select } from '@omni/ui';
+import { Select, SettingsHeader, SettingsRow, SettingsSection } from '@omni/ui';
 import type { SubmitEvent } from 'react';
 import type { JevDecisionSettings, JevMode } from '../store';
 import { RECORD_DAYS, type DecisionRecord, type Disagreement, type JevRecords, type RefLink } from '../record/record';
@@ -204,46 +204,39 @@ function DecisionRow({ line, state, owner, on, records }: { line: DecisionLine; 
   const refusal = refusalFor(state, row.name);
   return (
     <li className="jev-decision" data-decision={row.name}>
-      <div className="jev-decision-head">
-        <h3>{row.title}</h3>
-        {!ready && <span className="jev-coming">{COMING_LABEL}</span>}
-      </div>
-      <p className="ask-muted jev-about">{row.about}</p>
-      <p className="ask-muted jev-sends">Sends: {row.sends}</p>
-      {refusal && <p className="jev-refusal" role="alert">{refusal}</p>}
-      {owner && ready ? <DecisionForm line={line} state={state} on={on} /> : <DecisionReadOnly settings={line.settings} />}
-      <DecisionRecordBlock record={recordFor(records, row.name)} mode={line.settings.mode} />
+      <SettingsRow label={<>{row.title}{!ready && <span className="jev-coming">{COMING_LABEL}</span>}</>} readOnly={!owner || !ready}>
+        <p className="ask-muted jev-about">{row.about}</p>
+        <p className="ask-muted jev-sends">Sends: {row.sends}</p>
+        {refusal && <p className="jev-refusal" role="alert">{refusal}</p>}
+        {owner && ready ? <DecisionForm line={line} state={state} on={on} /> : <DecisionReadOnly settings={line.settings} />}
+        <DecisionRecordBlock record={recordFor(records, row.name)} mode={line.settings.mode} />
+      </SettingsRow>
     </li>
   );
 }
 
 function Decisions({ state, owner, on, records }: { state: JevState; owner: boolean; on: JevHandlers; records: JevRecords | null | undefined }) {
   return (
-    <section className="ask-card jev-decisions" aria-labelledby="jev-decisions-title">
-      <h2 id="jev-decisions-title">Decisions</h2>
-      <p className="ask-muted">{MODES_HELP}</p>
-      <p className="ask-muted">A Noul answer at or above the threshold counts as yes. Under the confidence floor, an On decision keeps today’s answer.</p>
+    <SettingsSection title="Decisions" description={`${MODES_HELP} A Noul answer at or above the threshold counts as yes. Under the confidence floor, an On decision keeps today’s answer.`}>
       {owner && !state.key.stored && <p className="ask-muted">{NEEDS_KEY}</p>}
       <ul className="jev-decision-list">
         {decisionLines(state).map((line) => <DecisionRow key={line.row.name} line={line} state={state} owner={owner} on={on} records={records} />)}
       </ul>
-    </section>
+    </SettingsSection>
   );
 }
 
 export function JevView({ state, owner, on = IDLE, records }: JevViewProps) {
   const stored = state.key.stored;
   return (
-    <div className="ask-col jev">
-      <section className="ask-card jev-head" aria-labelledby="jev-title">
-        <h1 id="jev-title">Jev</h1>
-        <p className="ask-muted">Jev, by TypeSafe AI, answers typed questions with a confidence and writes no text. Your workspace can hand it some of the loop’s decisions, one at a time.</p>
-        {!owner && <p className="ask-muted">{ONLY_OWNER}</p>}
-      </section>
+    <div className="jev">
+      <SettingsHeader
+        title="Jev"
+        description={`Jev, by TypeSafe AI, answers typed questions with a confidence and writes no text. Your workspace can hand it some of the loop’s decisions, one at a time.${owner ? '' : ` ${ONLY_OWNER}`}`}
+      />
 
-      <section className="ask-card jev-key" aria-labelledby="jev-key-title">
-        <div className="jev-key-head">
-          <h2 id="jev-key-title">Jev by TypeSafe AI</h2>
+      <SettingsSection title="Jev by TypeSafe AI">
+        <SettingsRow label="Jev for this workspace" readOnly={!owner}>
           <div className="jev-switch">
             <button
               type="button"
@@ -256,12 +249,12 @@ export function JevView({ state, owner, on = IDLE, records }: JevViewProps) {
             />
             <span>{stored ? 'On' : 'Off'}</span>
           </div>
-        </div>
+        </SettingsRow>
         {state.refusal && <p className="jev-refusal" role="alert">{state.refusal}</p>}
         {owner
-          ? <OwnerKey state={state} on={on} />
+          ? <SettingsRow label="TypeSafe API key"><OwnerKey state={state} on={on} /></SettingsRow>
           : <p className="ask-muted">{stored ? 'Jev is on for this workspace.' : 'Jev is off for this workspace.'}</p>}
-      </section>
+      </SettingsSection>
 
       <Decisions state={state} owner={owner} on={on} records={records} />
     </div>

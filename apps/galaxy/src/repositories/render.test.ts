@@ -95,6 +95,16 @@ describe('the Add list', () => {
     expect(text(html)).toContain('Couldn’t read the repositories the Omni App can see.');
   });
 
+  it('draws the save bar for each state: saving, failed with a retry, saved', () => {
+    const bar = (actions: RepositoriesAction[], saved = false) => text(renderToStaticMarkup(createElement(RepositoriesView, { state: state([APPS], ...actions), owner: true, access: INSTALLED, now: NOW, saved })));
+    expect(bar([{ type: 'busy' }])).toContain('Saving…');
+    const failed = bar([{ type: 'busy' }, { type: 'refused', message: 'No.' }]);
+    expect(failed).toContain('Not saved');
+    expect(failed).toContain('Retry');
+    expect(bar([], true)).toContain('Saved.');
+    expect(bar([])).not.toMatch(/Saved\.|Saving|Not saved/);
+  });
+
   it('shows a refusal above the list', () => {
     const html = render([APPS], { actions: [{ type: 'busy' }, { type: 'refused', message: 'Only the workspace’s owner can change its repositories.' }] });
     expect(html).toMatch(/role="alert">Only the workspace’s owner can change its repositories\.</);
