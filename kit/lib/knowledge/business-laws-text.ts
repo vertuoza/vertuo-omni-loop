@@ -2,16 +2,20 @@
 // it; with `--domain`, those of one domain; with `--spec`, what a spec is judged against and why each
 // domain was taken.
 import { businessLawDomains, type BusinessLaw, type BusinessLawSelection } from './business-laws.ts';
-import { audiencesText, freshnessOf, variantLines, type LawVariant, type LawVariants, type LawVariantsDiff } from './law-variants.ts';
+import { domainSummaries, domainSummary, domainSummaryLine, lawStatus, lawStatusText, verifiedLines, type LawChecks, type LawChecksDiff } from './law-checks.ts';
+import { audiencesText, freshnessOf, holdsLines, variantLines, type LawVariant, type LawVariants, type LawVariantsDiff } from './law-variants.ts';
 
-/** The law variants to print under the laws they name, and the clock their freshness is read on. */
-export type VariantsOf = { variants: LawVariants | null; today: Date };
+/** The law variants and the law checks to print under the laws they name (`checks` `null` when there is no such file), and the clock their freshness is read on. */
+export type VariantsOf = { variants: LawVariants | null; checks: LawChecks | null; today: Date };
 
-/** One law as two lines: its id, statement and domains (`product` for a `product/` law), then its Why, then a Differs for line per variant naming it. */
-function businessLawLines(law: BusinessLaw, { variants, today }: VariantsOf): string[] {
+/**
+ * One law as its id, statement and domains (`product` for a `product/` law), its Why, a Differs for line per
+ * variant naming it, a Holds in line when `holds` restricts it, and a Verified line when `law-checks.json` exists.
+ */
+function businessLawLines(law: BusinessLaw, { variants, checks, today }: VariantsOf): string[] {
   const domains = law.scope === 'product' ? ['product'] : businessLawDomains(law);
-  const differs = variants === null ? [] : variantLines(variants, law.id, today).map((line) => `  ${line}`);
-  return [`${law.id} — ${law.statement} (${domains.join(', ')})`, `  Why: ${law.why ?? '(none written)'}`, ...differs];
+  const more = [...(variants === null ? [] : [...variantLines(variants, law.id, today), ...holdsLines(variants, law.id)]), ...(checks === null ? [] : verifiedLines(law.id, variants, checks, today))];
+  return [`${law.id} — ${law.statement} (${domains.join(', ')})`, `  Why: ${law.why ?? '(none written)'}`, ...more.map((line) => `  ${line}`)];
 }
 
 /** The laws of one domain, by folder or `Also:`; `product` names the `product/` laws. */
@@ -73,12 +77,18 @@ function variantBlock(file: LawVariants, variant: LawVariant, today: Date): stri
   ];
 }
 
+/** The `Holds in:` section of `omni kb law-variants`: one line per id `holds` restricts, in the file's order, none when it restricts nothing. */
+function holdsBlock(file: LawVariants): string[] {
+  const lines = Object.keys(file.holds).flatMap((id) => holdsLines(file, id).map((line) => `  ${id} — ${line.replace(/^Holds in: /, '')}`));
+  return lines.length === 0 ? [] : ['', 'Holds in', ...lines];
+}
+
 /** `omni kb law-variants` as text: a block per variant (one naming no law included), or one line when there is none. */
 export function lawVariantsText(file: LawVariants | null, { today, path }: { today: Date; path: string }): string {
   if (file === null) return `kb law-variants — no law variant yet: add ${path}.`;
   if (file.variants.length === 0) return `kb law-variants — ${path} holds no variant.`;
   const about = file.about === undefined ? [] : [file.about];
-  return [`kb law-variants — ${String(file.variants.length)} variant(s)`, ...about, ...file.variants.flatMap((variant) => ['', ...variantBlock(file, variant, today)])].join('\n');
+  return [`kb law-variants — ${String(file.variants.length)} variant(s)`, ...about, ...file.variants.flatMap((variant) => ['', ...variantBlock(file, variant, today)]), ...holdsBlock(file)].join('\n');
 }
 
 /** `omni kb law-variants --base <ref>` as text: what was added, removed and changed since `ref`, the changed fields as `old → new`. */
@@ -90,5 +100,50 @@ export function lawVariantsChangeText(diff: LawVariantsDiff, ref: string): strin
     ...added.map((variant) => `added: ${variant.id} — ${variant.feature}`),
     ...removed.map((variant) => `removed: ${variant.id} — ${variant.feature}`),
     ...changed.flatMap(({ id, feature, fields }) => [`changed: ${id} — ${feature}`, ...fields.map(({ field, from, to }) => `  ${field}: ${from} → ${to}`)]),
+  ].join('\n');
+}
+
+/** The laws of `law-checks.json` that are not verified, as `BL-PLANNING-2 · never checked — France`. */
+function toVerify(laws: readonly BusinessLaw[], variants: LawVariants | null, checks: LawChecks, today: Date): string[] {
+  return laws.flatMap(({ id }) => {
+    const status = lawStatus(id, variants, checks, today);
+    return status.state === 'verified' ? [] : [`${id} · ${lawStatusText(status, variants)}`];
+  });
+}
+
+/** The Legal entries the checks and `holds` name, once each, in the order they are first named. */
+const legalIdsOf = (variants: LawVariants | null, checks: LawChecks): string[] => [...new Set([...checks.checks.map(({ id }) => id), ...Object.keys(variants?.holds ?? {})].filter((id) => id.startsWith('L-')))];
+
+/**
+ * `omni kb law-checks [--domain <key>]` as text: a line per domain with its counts (` · complete` when it is), then each
+ * law that is not verified with its status and the setup behind it, then the Legal entries the file names with theirs
+ * (not under `--domain`). With no file it names the file to add in `home`.
+ */
+export function lawChecksText(checks: LawChecks | null, { laws, variants, today, domain, home }: { laws: readonly BusinessLaw[]; variants: LawVariants | null; today: Date; domain: string | null; home: string }): string {
+  if (checks === null) return `No law check yet: add product/law-checks.json in ${home}.`;
+  const summaries = domain === null ? domainSummaries(laws, variants, checks, today) : [domainSummary(domain, laws, variants, checks, today)];
+  const shown = domain === null ? laws : lawsOfDomain(laws, domain);
+  const open = toVerify(shown, variants, checks, today);
+  const legal = domain === null ? legalIdsOf(variants, checks).map((id) => `${id} · ${lawStatusText(lawStatus(id, variants, checks, today), variants)}`) : [];
+  return [
+    ...(summaries.length === 0 ? ['no business law yet'] : summaries.map(domainSummaryLine)),
+    ...(open.length === 0 ? [] : ['', 'To verify:', ...open.map((line) => `  ${line}`)]),
+    ...(legal.length === 0 ? [] : ['', 'Legal entries:', ...legal.map((line) => `  ${line}`)]),
+  ].join('\n');
+}
+
+/** `omni kb law-checks --base <ref>` as text: the records added, removed and changed since `ref`, the changed fields as `old → new`. */
+export function lawChecksChangeText(diff: LawChecksDiff, ref: string): string {
+  const { added, removed, changed } = diff;
+  if (added.length + removed.length + changed.length === 0) return `law checks: no change since ${ref}`;
+  const named = ({ id, setup }: { id: string; setup: Readonly<Record<string, string>> }): string => {
+    const where = Object.entries(setup).map(([key, value]) => `${key} ${value}`).join(', ');
+    return where === '' ? id : `${id} (${where})`;
+  };
+  return [
+    `kb law-checks — changed since ${ref}`,
+    ...added.map((check) => `added: ${named(check)} — ${check.how} ${check.on}`),
+    ...removed.map((check) => `removed: ${named(check)} — ${check.how} ${check.on}`),
+    ...changed.flatMap((check) => [`changed: ${named(check)}`, ...check.fields.map(({ field, from, to }) => `  ${field}: ${from} → ${to}`)]),
   ].join('\n');
 }

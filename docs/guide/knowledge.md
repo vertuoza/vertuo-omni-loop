@@ -529,6 +529,77 @@ prints the whole file in words, a block per variant, and `omni kb law-variants -
 only what changed in this checkout's file since that commit (`BETA: off → on`), so a pull request that
 rewrites the file is read as words, not JSON.
 
+**Setups and verification.** One flat list of audiences does not say "on for Beta, only on the top
+pack", or that a law holds in one country only. Version 2 of `product/law-variants.json` declares
+**dimensions** (`country`, `rollout`, `pack`), each with its values, and a variant maps values per
+dimension. A variant is `on` in a setup when every dimension it names maps the setup's value to `on`,
+`off` when one maps it to `off`, unknown otherwise; a dimension it does not name allows any value.
+`holds` says where a business law, or a Legal entry (`L-<CODE>-<n>`), holds: one left out holds
+everywhere. A dimension marked `cover: true` is one a verification must cover. A version 1 file keeps
+reading, as one dimension named `audience`: upgrade the kit before a product moves to version 2.
+
+```json file=product/law-variants.json
+{
+  "version": 2,
+  "dimensions": [
+    { "id": "country", "label": "Country", "cover": true,
+      "values": [{ "id": "FR", "label": "France" }, { "id": "BE", "label": "Belgium" }] },
+    { "id": "rollout", "label": "Rollout group",
+      "values": [{ "id": "INTERNAL", "label": "Internal" }, { "id": "BETA", "label": "Beta" }] }
+  ],
+  "holds": { "BL-INVOICING-3": { "country": ["BE"] } },
+  "variants": [
+    {
+      "id": "smart-planning",
+      "condition": { "kind": "flag", "key": "smart-planning" },
+      "feature": "Planning suggests a crew",
+      "on": "The planning proposes a crew",
+      "off": "Crews are picked by hand",
+      "audiences": { "rollout": { "INTERNAL": "on", "BETA": "on" } },
+      "laws": ["BL-PLANNING-2"],
+      "legal": [],
+      "checked": { "how": "live", "on": "2026-11-27", "release": "v3.15.9", "note": null }
+    }
+  ]
+}
+```
+
+Whether a law was verified, on which setup, when and on which release, lives in a second file,
+`product/law-checks.json`, with one record per setup checked. **Never checked is the absence of a
+record**: the file never claims a check nobody made.
+
+```json file=product/law-checks.json
+{
+  "version": 1,
+  "staleAfterDays": 30,
+  "checks": [
+    { "id": "BL-INVOICING-3", "how": "live", "setup": { "country": "BE" },
+      "on": "2026-11-30", "release": "v3.16.0", "reason": null, "note": null },
+    { "id": "L-PRIVACY-2", "how": "untestable", "setup": {},
+      "on": "2026-11-28", "release": null, "reason": "Only visible in the database", "note": null }
+  ]
+}
+```
+
+`how` is `live`, `code` or `untestable` (which needs a `reason`). Each value of a covered dimension
+the law holds in needs its own fresh record; a law takes its worst value: never checked, then stale
+(older than `staleAfterDays`), then verified, and reads not testable only when every value is. A domain
+is complete when none of its laws is stale or never checked. `omni check knowledge` refuses what is
+wrong in either file, by path.
+
+- `omni kb business-laws` prints, under each law, `Holds in: Country Belgium` when it is restricted, a
+  `Differs for:` line that names its dimensions (`Rollout group Internal, Beta; Pack Enterprise — …`; a
+  one-dimension file prints exactly as before) and, only once `law-checks.json` exists, `Verified: live
+  2026-11-30 · v3.16.0`, `Verified: stale — Belgium (live 2026-10-02 · v3.14.0)`, `Verified: never
+  checked — France` or `Verified: not testable — <reason>`.
+- `omni kb law-checks [--domain <key>] [--base <ref>]` prints a line per domain
+  (`invoicing  12 laws · 9 verified · 1 stale · 1 not testable · 1 never checked`, `· complete` when it
+  is), each law that is not verified with the setup behind it, and the Legal entries the file names.
+  `--base origin/main` prints what changed in this checkout's file (`on: 2026-11-01 → 2026-11-30`).
+  `omni help kb` describes it.
+- `omni kb law-variants` prints who gets `on` and `off` dimension by dimension, and what `holds`
+  restricts; `--base` reads a move from version 1 to version 2 as cell changes (`rollout.BETA: — → on`).
+
 **What a red does.** A spec on a product PRD's page is judged against the merged laws only, and a
 phase-0 pull request gets a `business laws` check. A red shows the law, its **Why**, the spec's words
 and its owner. On the page, Approve is off and the database refuses the approval too. A model that
