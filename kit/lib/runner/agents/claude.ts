@@ -27,11 +27,14 @@
 //   a command it sent to the background (a tool result naming its ID, or a backgrounded `task_started`)
 //   never reported its end (a `task_notification`, or a `<task-notification>` naming its ID).
 // A line that does not parse is a readable line as it is and counts for nothing else.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from 'yaml';
+import type { z } from 'zod';
 import { field } from '../../ask/schema.ts';
 import type { ExecText } from '../../context.ts';
+import { designSystemSchema } from '../../design/system.ts';
 import { checkRunnerLine } from '../line.ts';
 import { checkoutPlugin } from '../plugin.ts';
 import { stepLine } from '../steps.ts';
@@ -46,6 +49,11 @@ const CLAUDE_ARGS: readonly string[] = ['--dangerously-skip-permissions', '-p', 
 
 /** The MCP servers a repository declares, in its worktree's root. */
 const MCP_CONFIG = '.mcp.json';
+
+/** The repository's Omni Loop config, whose `design.system` may let the fleet load one of those servers. */
+const CONFIG_FILE = '.omni-loop/config.yml';
+
+type DesignSystem = z.infer<typeof designSystemSchema>;
 
 /** The variable a run reads its account's token from (PRD 1894). */
 const TOKEN_VARIABLE = 'CLAUDE_CODE_OAUTH_TOKEN';
@@ -182,14 +190,49 @@ const accountArgs = (account: AgentAccount): string[] => (account.model === null
 /** The variables a run of `account` adds: its token, when it has one. */
 const accountEnv = (account: AgentAccount): Record<string, string> => (account.secret === null ? {} : { [TOKEN_VARIABLE]: account.secret });
 
+/** The parsed JSON of a file in `cwd`, or `undefined` when it is not there or does not read. */
+function readJson(cwd: string, file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(join(cwd, file), 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The `design.system` block of the worktree's config, or `null` when it is not there or does not read. */
+function designSystemOf(cwd: string): DesignSystem | null {
+  try {
+    const design = field(parse(readFileSync(join(cwd, CONFIG_FILE), 'utf8')), 'design');
+    const read = designSystemSchema.safeParse(field(design, 'system'));
+    return read.success ? read.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The one server a job of the loop's own skills loads (PRD omni-loop-38, N-PRODUCT-19 amended): the server
+ * `design.system.mcp` names, copied alone from the worktree's `.mcp.json`, when `design.system.fleet` is `allow`; none
+ * otherwise, nor when `.mcp.json` does not declare it. Every other server of the repository stays out.
+ */
+function fleetServerArgs(cwd: string): string[] {
+  const system = designSystemOf(cwd);
+  if (system?.fleet !== 'allow') return [];
+  const servers = field(readJson(cwd, MCP_CONFIG), 'mcpServers');
+  const server = field(servers, system.mcp);
+  if (typeof server !== 'object' || server === null) return [];
+  return ['--mcp-config', JSON.stringify({ mcpServers: { [system.mcp]: server } })];
+}
+
 /**
  * The arguments a job's line runs with in `cwd`. A line of a repository's own skill (PRD 2313) — any
  * line but a fixed skill's, since the runner let nothing else through — loads the repository's MCP
- * servers when the worktree holds `.mcp.json`; allowing the skill allowed them.
+ * servers when the worktree holds `.mcp.json`; allowing the skill allowed them. A line of the loop's
+ * own skills loads only the design system's server, when the repository's merged config lets the fleet.
  */
 function mcpArgs(job: AgentJob): string[] {
-  if (checkRunnerLine(job.line).ok || !existsSync(join(job.cwd, MCP_CONFIG))) return [];
-  return ['--mcp-config', MCP_CONFIG];
+  if (checkRunnerLine(job.line).ok) return fleetServerArgs(job.cwd);
+  return existsSync(join(job.cwd, MCP_CONFIG)) ? ['--mcp-config', MCP_CONFIG] : [];
 }
 
 /** The plugin the job's worktree carries, loaded for this run in place of the installed one (bug #3443). */
