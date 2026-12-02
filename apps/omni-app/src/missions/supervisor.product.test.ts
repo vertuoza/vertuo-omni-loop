@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePrd, parseProductPrdId } from 'omni-loop/kit/lib/ids.ts';
 import { MISSION_REPAIRS, NO_REPAIRS, type RepairRow, type RepairView } from './repair.ts';
-import { productStateOf, reviewNext, type Attempt, type ProductFact, type ProductRun, type ProductStepRun } from './supervisor.ts';
+import { productStateOf, reviewNext, withProducts, type Attempt, type ProductFact, type ProductRun, type ProductStepRun } from './supervisor.ts';
 
 // Bug #3287, the supervisor's reading alone: a product PRD's build that ended halfway or held is sent again as its next run, within
 // the resume step's cap at `alone` (a spend or rate limit counts none) and once below it, and any other end waits for a person when
@@ -185,5 +185,28 @@ describe("reviewNext, a product PRD's Reviewer steps (bug #3404)", () => {
     expect(reviewNext(P, 2, [step('review:1', refused), step('review:1', refused, 1)])).toEqual({ next: 'send', step: 'review:1', resume: 2 });
     expect(reviewNext(P, 2, [step('review:1', {}), step('review:1', refused, 1)])).toEqual({ next: 'send', step: 'review:1', resume: 2 });
     expect(reviewNext(P, 2, [step('review:1', refused, 1), step('review:1', refused, 2)])).toEqual({ next: 'waits', why: 'PRD omni-loop-27: round 1 of the Reviewer ended stopped; take it to the mission branch by hand' });
+  });
+});
+
+describe('withProducts, once every product PRD landed (bug #3473)', () => {
+  const NOW = Date.parse('2027-01-22T09:00:00Z');
+  const stopped = { status: 'stopped' as const, waitingOn: 'no PRD of its scope can start', nextWakeAt: null };
+  const landed = { pending: false, moving: false, waits: [], delivered: true };
+
+  it('delivers a mission whose conclusion speaks of no repository PRD left', () => {
+    expect(withProducts(stopped, landed, NOW)).toEqual({ status: 'delivered', waitingOn: null, nextWakeAt: null });
+    expect(withProducts({ status: 'waiting', waitingOn: 'x', nextWakeAt: 'later' }, landed, NOW)).toEqual({ status: 'delivered', waitingOn: null, nextWakeAt: null });
+  });
+
+  it('leaves a paused mission or a draft as it is', () => {
+    const paused = { status: 'paused' as const, waitingOn: 'a person paused it', nextWakeAt: null };
+    expect(withProducts(paused, landed, NOW)).toBe(paused);
+    const draft = { status: 'draft' as const, waitingOn: null, nextWakeAt: null };
+    expect(withProducts(draft, landed, NOW)).toBe(draft);
+  });
+
+  it('still waits for a person to land them while one is on the branch', () => {
+    const waits = { pending: false, moving: false, waits: ['every product PRD is on mission/12-faster-quotes: a person lands it'], delivered: false };
+    expect(withProducts(stopped, waits, NOW)).toEqual({ status: 'waiting', waitingOn: 'every product PRD is on mission/12-faster-quotes: a person lands it', nextWakeAt: new Date(NOW + 60_000).toISOString() });
   });
 });
