@@ -44868,10 +44868,18 @@ function proveCi({ pr: pr2, test, reproduction, fix }) {
   if ("line" in green2) return { ok: false, line: green2.line };
   return { ok: true, red: excerpt(pr2, reproduction, red2.job, test), green: excerpt(pr2, fix, green2.job, test) };
 }
+function waitingLine2(sides) {
+  const open3 = sides.filter((side) => !finished(side));
+  return open3.length === 0 ? null : `waiting: ${open3.map((side) => short2(side.sha)).join(" ")}`;
+}
+function proveRed({ pr: pr2, test, reproduction }) {
+  const red2 = redJob(reproduction, test);
+  return "line" in red2 ? { ok: false, line: red2.line } : { ok: true, red: excerpt(pr2, reproduction, red2.job, test) };
+}
 var failedNames = (side) => side.jobs.filter(failed2).map((job2) => job2.name);
 
 // kit/bin/commands/bug-ci.ts
-var USAGE12 = "usage: omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha> --test <name> --out <dir> [--wait <minutes>]";
+var USAGE12 = "usage: omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha> --test <name> --out <dir> [--wait <minutes>] [--once]";
 var DEFAULT_WAIT = 30;
 var POLL_MS = 3e4;
 var GH_ERROR = "GhError";
@@ -44886,13 +44894,13 @@ function minutes(value) {
   throw usageError(`omni bug ci: --wait ${value} is not a number of minutes.`);
 }
 function askOf2(args) {
-  const { positional, flags } = parseArgs("bug ci", args, { values: ["pr", "reproduction", "fix", "test", "out", "wait"] });
+  const { positional, flags } = parseArgs("bug ci", args, { values: ["pr", "reproduction", "fix", "test", "out", "wait"], booleans: ["once"] });
   if (positional.length !== 1) throw usageError(USAGE12);
   issueArg("bug ci", "<n>", positional[0]);
   const pr2 = PrNumberSchema.parse(positiveInt("bug ci", "--pr", flags.pr));
   const { reproduction = "", fix = "", test = "", out = "" } = flags;
   if ([reproduction, fix, test, out].includes("")) throw usageError(`${USAGE12} (--reproduction, --fix, --test and --out are needed)`);
-  return { pr: pr2, reproduction, fix, test, out, waitMinutes: minutes(flags.wait) };
+  return { pr: pr2, reproduction, fix: fix === "none" ? null : fix, test, out, waitMinutes: minutes(flags.wait), once: flags.once === true };
 }
 function ghReason(error62) {
   const written = error62 instanceof Error && "stderr" in error62 ? error62.stderr : void 0;
@@ -44930,40 +44938,60 @@ function withLogs(exec, cwd, jobs, names) {
   return jobs.map(({ id, ...job2 }) => names.includes(job2.name) ? { ...job2, log: gh(exec, cwd, ["run", "view", "--job", String(id), "--log"]) } : job2);
 }
 var wait4 = (ms) => new Promise((resolve30) => setTimeout(resolve30, ms));
+function readSides(exec, cwd, ask7) {
+  return { reproduction: jobsOf(exec, cwd, ask7.reproduction), fix: ask7.fix === null ? null : jobsOf(exec, cwd, ask7.fix) };
+}
+function waitingOf(ask7, sides) {
+  const read3 = [{ sha: ask7.reproduction, jobs: sides.reproduction }];
+  if (ask7.fix !== null && sides.fix !== null) read3.push({ sha: ask7.fix, jobs: sides.fix });
+  return waitingLine2(read3);
+}
 async function finishedSides(exec, cwd, ask7, { sleep: sleep3 = wait4, now: now2 = Date.now }) {
   const deadline2 = now2() + ask7.waitMinutes * 6e4;
   for (; ; ) {
-    const reproduction = jobsOf(exec, cwd, ask7.reproduction);
-    const fix = jobsOf(exec, cwd, ask7.fix);
-    if (finished({ sha: ask7.reproduction, jobs: reproduction }) && finished({ sha: ask7.fix, jobs: fix })) return [reproduction, fix];
-    if (now2() >= deadline2) return null;
+    const sides = readSides(exec, cwd, ask7);
+    const waiting2 = waitingOf(ask7, sides);
+    if (waiting2 === null) return sides;
+    if (ask7.once) return waiting2;
+    if (now2() >= deadline2) return `the runs did not finish within ${ask7.waitMinutes} minutes`;
     await sleep3(POLL_MS);
   }
 }
-async function ci(args, io) {
+function proofFiles(exec, cwd, ask7, sides) {
+  const names = failedNames({ sha: ask7.reproduction, jobs: sides.reproduction });
+  const reproduction = { sha: ask7.reproduction, jobs: withLogs(exec, cwd, sides.reproduction, names) };
+  if (ask7.fix === null || sides.fix === null) {
+    const proof3 = proveRed({ pr: ask7.pr, test: ask7.test, reproduction });
+    return proof3.ok ? { files: { "red.txt": proof3.red } } : proof3;
+  }
+  const fix = { sha: ask7.fix, jobs: withLogs(exec, cwd, sides.fix, names) };
+  const proof2 = proveCi({ pr: ask7.pr, test: ask7.test, reproduction, fix });
+  return proof2.ok ? { files: { "red.txt": proof2.red, "green.txt": proof2.green } } : proof2;
+}
+async function prove(ask7, io) {
   const { cwd, stdout, stderr, exec } = io;
+  const sides = await finishedSides(exec, cwd, ask7, io);
+  if (typeof sides === "string") {
+    println(ask7.once ? stdout : stderr, sides);
+    return ask7.once ? 3 : 1;
+  }
+  const proof2 = proofFiles(exec, cwd, ask7, sides);
+  if ("line" in proof2) {
+    println(stderr, proof2.line);
+    return 1;
+  }
+  const out = isAbsolute6(ask7.out) ? ask7.out : join63(cwd, ask7.out);
+  mkdirSync21(out, { recursive: true });
+  for (const [name3, text23] of Object.entries(proof2.files)) writeFileSync29(join63(out, name3), text23);
+  println(stdout, out);
+  return 0;
+}
+async function ci(args, io) {
+  const { cwd, stderr, exec } = io;
   const given = askOf2(args);
-  const ask7 = { ...given, reproduction: fullSha(exec, cwd, given.reproduction), fix: fullSha(exec, cwd, given.fix) };
+  const ask7 = { ...given, reproduction: fullSha(exec, cwd, given.reproduction), fix: given.fix === null ? null : fullSha(exec, cwd, given.fix) };
   try {
-    const sides = await finishedSides(exec, cwd, ask7, io);
-    if (sides === null) {
-      println(stderr, `the runs did not finish within ${ask7.waitMinutes} minutes`);
-      return 1;
-    }
-    const names = failedNames({ sha: ask7.reproduction, jobs: sides[0] });
-    const reproduction = { sha: ask7.reproduction, jobs: withLogs(exec, cwd, sides[0], names) };
-    const fix = { sha: ask7.fix, jobs: withLogs(exec, cwd, sides[1], names) };
-    const proof2 = proveCi({ pr: ask7.pr, test: ask7.test, reproduction, fix });
-    if (!proof2.ok) {
-      println(stderr, proof2.line);
-      return 1;
-    }
-    const out = isAbsolute6(ask7.out) ? ask7.out : join63(cwd, ask7.out);
-    mkdirSync21(out, { recursive: true });
-    writeFileSync29(join63(out, "red.txt"), proof2.red);
-    writeFileSync29(join63(out, "green.txt"), proof2.green);
-    println(stdout, out);
-    return 0;
+    return await prove(ask7, io);
   } catch (error62) {
     if (error62 instanceof SyntaxError || error62 instanceof external_exports.ZodError) {
       println(stderr, "gh failed: its answer was not the JSON asked for");
@@ -60187,7 +60215,7 @@ function orderOf(step4, plan3, done) {
   const other = plan3.steps.find((candidate) => candidate.step === before2);
   return { prd: step4.prd, why: `waits on PRD ${other?.prd ?? step4.prd}: step ${step4.step} comes after step ${before2}` };
 }
-function waitingOf(plan3, live, holds2) {
+function waitingOf2(plan3, live, holds2) {
   return plan3.prds.flatMap((prd2) => {
     const verdict2 = verdictOf2(prd2, live);
     if (verdict2?.verdict === "done") return [];
@@ -60221,7 +60249,7 @@ function followPlan(plan3, live) {
     }
   }
   if (waiting2 !== null) return { state: "step", ...waiting2 };
-  return { state: "stop", waiting: waitingOf(plan3, live, walk3.holds) };
+  return { state: "stop", waiting: waitingOf2(plan3, live, walk3.holds) };
 }
 function stepRef({ step: step4, running }) {
   return `step ${step4.step} (${stepWhat(step4)}, ${running ? "running" : "starting"})`;
@@ -62341,6 +62369,11 @@ function jobQuestionsApi(wiring2) {
     async answers(job2) {
       const reply = jsonObject(await json4(await call("GET", route(job2), { words: true })));
       if (reply === null || !Array.isArray(reply["questions"])) throw new RunnerRefused("refused (the app answered no questions)");
+      return reply;
+    },
+    async ciWait(job2) {
+      const reply = jsonObject(await json4(await call("GET", `/api/runners/jobs/${segment(job2)}/ci-wait`, { words: true })));
+      if (reply === null || jsonObject(reply["ciWait"]) === null || typeof reply["minutes"] !== "number") throw new RunnerRefused("refused (the app answered no park)");
       return reply;
     }
   };
@@ -71610,9 +71643,13 @@ var PRS_MAX = 50;
 var FOLLOW_UPS_MAX = 5;
 var FOLLOW_UP_SUMMARY_MAX = 300;
 var FOLLOW_UP_REPOS_MAX = 10;
+var WAITING_CI = "waiting-ci";
+var CI_WAIT_TEST_MAX = 300;
 var OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
 var FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
 var FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
+var WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
+var CI_WAIT = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<pr>\d+) · wait (?<wait>red|green) · reproduction (?<reproduction>[0-9a-f]{7,40}) · fix (?<fix>[0-9a-f]{7,40}|none) · test (?<test>.*\S.*) · attempt (?<attempt>\d+)\s*$/;
 var REPOSITORY2 = /^[\w.-]+\/[\w.-]+$/;
 var PULL_REQUEST_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i;
 var isOutcome = (word2) => BUG_FIX_OUTCOMES.some((known2) => known2 === word2);
@@ -71624,6 +71661,15 @@ function followUpOf(text23) {
   const summary2 = text23.slice(at2 + 3).trim();
   if (summary2 === "" || repos.length > FOLLOW_UP_REPOS_MAX || !repos.every((repo) => REPOSITORY2.test(repo))) return null;
   return { repos, summary: summary2.slice(0, FOLLOW_UP_SUMMARY_MAX) };
+}
+function ciWaitOf(text23) {
+  const groups = CI_WAIT.exec(text23)?.groups;
+  if (!groups) return null;
+  const part = (name3) => groups[name3] ?? "";
+  const pr2 = PrNumberSchema.safeParse(Number(part("pr")));
+  if (!pr2.success) return null;
+  const fix = part("fix");
+  return { repo: part("repo"), pr: pr2.data, wait: part("wait") === "green" ? "green" : "red", reproduction: part("reproduction"), fix: fix === "none" ? null : fix, test: part("test").trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(part("attempt")) };
 }
 function bugFixReading(log) {
   const lines5 = log.split("\n");
@@ -71638,7 +71684,11 @@ function bugFixReading(log) {
     seen.add(found3.summary);
     return [found3];
   });
-  return { outcome: isOutcome(word2) ? word2 : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX) };
+  const reading = { outcome: isOutcome(word2) ? word2 : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX) };
+  if (word2 !== WAITING_CI) return reading;
+  const waiting2 = valuesOf(WAITING_FOR_CI_LINE).at(-1);
+  const ciWait = waiting2 === void 0 ? null : ciWaitOf(waiting2);
+  return ciWait === null ? { ...reading, outcome: "blocked" } : { ...reading, outcome: WAITING_CI, ciWait };
 }
 var OUTCOMES = { "yolo-fix": "answers", yolo: "held", "pr-care": "ready", review: "review" };
 var FOR_REVIEW_OUTCOMES = { "yolo-fix": "changes", "ultra-yolo-fix": "changes" };
@@ -71733,7 +71783,7 @@ function readJobQuestions(value) {
 function answerLink(askUrl2, job2) {
   return `${askUrl2.replace(/\/+$/, "")}/app/runners?${new URLSearchParams({ answer: job2 }).toString()}`;
 }
-function waitingLine2(askUrl2, job2) {
+function waitingLine3(askUrl2, job2) {
   return `Waiting for an answer on Omni: ${answerLink(askUrl2, job2)}`;
 }
 
@@ -72877,8 +72927,8 @@ function hideTokens(loop2, job2, update2) {
   return hidden;
 }
 async function sendNewer(loop2, job2, update2) {
-  const { released, releaseError, outcome: outcome2, slicesMerged, slicesTotal, fixedBy, prs, followUps, ...rest } = update2;
-  const newer = [released, releaseError, outcome2, slicesMerged, slicesTotal, fixedBy, prs, followUps];
+  const { released, releaseError, outcome: outcome2, slicesMerged, slicesTotal, fixedBy, prs, followUps, ciWait, ...rest } = update2;
+  const newer = [released, releaseError, outcome2, slicesMerged, slicesTotal, fixedBy, prs, followUps, ciWait];
   if (newer.every((field3) => field3 === void 0)) return sendCounted(loop2, job2, update2);
   try {
     return await sendCounted(loop2, job2, update2);
@@ -73123,8 +73173,8 @@ function bugFixOf(log, line3) {
   const checked5 = checkRunnerLine(line3);
   return checked5.ok && (checked5.skill === "bug-fix" || checked5.skill === "mega-bug-fix") ? bugFixReading(log) : null;
 }
-function bugFixFields({ outcome: outcome2, fixedBy, prs, followUps }) {
-  return { ...outcome2 === null ? {} : { outcome: outcome2 }, ...fixedBy === null ? {} : { fixedBy }, ...prs.length === 0 ? {} : { prs }, ...followUps.length === 0 ? {} : { followUps } };
+function bugFixFields({ outcome: outcome2, fixedBy, prs, followUps, ciWait }) {
+  return { ...outcome2 === null ? {} : { outcome: outcome2 }, ...fixedBy === null ? {} : { fixedBy }, ...prs.length === 0 ? {} : { prs }, ...followUps.length === 0 ? {} : { followUps }, ...ciWait === void 0 ? {} : { ciWait } };
 }
 function failedWithPrs(failed5, log, line3) {
   const reading = bugFixOf(log, line3);
@@ -73885,10 +73935,11 @@ async function followCommand(args, io) {
 }
 
 // kit/bin/commands/runner.ts
-var USAGE49 = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner log <job> | omni runner t3-signin";
+var USAGE49 = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner ci <job> | omni runner log <job> | omni runner t3-signin";
 var T3_RUN_USAGE = "usage: omni runner t3-run --instance <id> --model <model> [--thread <id>]";
 var ASK_USAGE = "usage: omni runner ask --file <file> --issue <n> --lead <file>";
 var ANSWERS_USAGE = "usage: omni runner answers <job>";
+var CI_USAGE = "usage: omni runner ci <job>";
 var LOG_USAGE = "usage: omni runner log <job>";
 var GITHUB_TOKEN_USAGE = "usage: omni runner github-token [--git get]";
 var DEFAULT_SLOTS = 4;
@@ -74175,7 +74226,7 @@ async function askOnJob(args, io) {
   if ("refusal" in page2) return refused3(stderr, page2.refusal);
   const sent2 = await throughApp(() => page2.client.ask(jobId, { issue: flags.issue, lead: lead.lead, questions: questions2.questions }));
   if ("refusal" in sent2) return refused3(stderr, sent2.refusal);
-  println(stdout, waitingLine2(page2.askUrl, jobId));
+  println(stdout, waitingLine3(page2.askUrl, jobId));
   return 0;
 }
 async function githubTokenOfJob(args, io) {
@@ -74221,6 +74272,18 @@ async function answersOfJob(args, io) {
   println(stdout, JSON.stringify(row.value));
   return 0;
 }
+async function ciOfJob(args, io) {
+  const { stdout, stderr } = io;
+  const { positional } = parseArgs("runner", args);
+  const [jobId, ...extra] = positional;
+  if (jobId === void 0 || extra.length) throw usageError(CI_USAGE);
+  const page2 = questionsPage(io);
+  if ("refusal" in page2) return refused3(stderr, page2.refusal);
+  const park2 = await throughApp(() => page2.client.ciWait(jobId));
+  if ("refusal" in park2) return refused3(stderr, park2.refusal === "refused (404)" ? `no park found for job ${jobId}.` : park2.refusal);
+  println(stdout, JSON.stringify(park2.value));
+  return 0;
+}
 async function logOfJob(args, io) {
   const { positional } = parseArgs("runner", args);
   const [jobId, ...extra] = positional;
@@ -74247,6 +74310,7 @@ var SUBCOMMANDS4 = /* @__PURE__ */ new Map([
   ["follow", followCommand],
   ["ask", askOnJob],
   ["answers", answersOfJob],
+  ["ci", ciOfJob],
   ["log", logOfJob],
   ["t3-signin", t3SignInOfRunner],
   ["t3-run", t3Run]
