@@ -20,7 +20,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const PULL = { state: 'open', merged: false, merged_at: null, head: { ref: 'fix/612-tenant-guard' }, body: 'Closes #612' };
 const RUNS = { total_count: 3, check_runs: [{ id: 1, name: 'test', status: 'completed' }, { id: 2, name: 'lint', status: 'in_progress' }, { id: 3, name: 'test', status: 'queued' }] };
 
-function fakeGithub({ installed = true, pull = PULL as unknown, runs = RUNS as unknown, status = 200 } = {}) {
+type Answers = { installed?: boolean; pull?: unknown; runs?: unknown; status?: number };
+
+function fakeGithub({ installed = true, pull = PULL, runs = RUNS, status = 200 }: Answers = {}) {
   const calls: string[] = [];
   const fetchImpl = vi.fn((href: string, init: RequestInit) => settled(() => {
     const url = new URL(href);
