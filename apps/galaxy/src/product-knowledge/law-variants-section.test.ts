@@ -141,7 +141,39 @@ describe('a version 2 file (PRD 3475 s1)', () => {
       id: 'v-two', condition: { kind: 'flag', key: 'v-two' }, feature: 'Feature of v-two', on: 'on', off: 'off',
       audiences: { rollout: { BETA: 'on' } }, laws: ['BL-PLANNING-1'], legal: [], checked: { how: 'live', on: '2026-11-18' },
     }],
+    holds: { 'BL-PLANNING-1': { rollout: ['BETA'] }, 'L-COOK-1': { pack: ['pro'] } },
   }));
+  const readOf = (): ReadOf => {
+    if (!V2.ok) throw new Error(V2.problems.join('\n'));
+    return { ...BASE, variants: { state: 'read', file: 'f.json', variants: V2.value } };
+  };
+
+  it('groups the columns by dimension and lists where each restricted id holds', () => {
+    const view = lawVariantsViewOf(readOf(), PRODUCT, []);
+    if (view.state !== 'matrix') throw new Error('not a matrix');
+    expect(view.groups.map((g) => [g.label, g.columns.map((c) => c.label)])).toEqual([['Rollout group', ['Beta', 'General']], ['Pack', ['Pro']]]);
+    expect(view.holds).toEqual([
+      { ref: { id: 'BL-PLANNING-1', href: 'https://github.com/acme/plan/blob/0123456789abcdef/.omni-loop/knowledge/domains/planning/business-laws.md' }, groups: [{ dimension: 'Rollout group', values: ['Beta'] }] },
+      { ref: { id: 'L-COOK-1', href: null }, groups: [{ dimension: 'Pack', values: ['Pro'] }] },
+    ]);
+  });
+
+  it('draws a header group per dimension over a column per value, any cells and a Holds in table', () => {
+    const html = page(readOf());
+    expect(html).toContain('data-dimension="pack"');
+    expect(html.match(/data-group-start="true"/g)).toHaveLength(2);
+    expect(text(html)).toContain('Variant Rollout group Beta General Pack Pro Laws Legal Checked');
+    expect([...html.matchAll(/data-cell="([^"]+)"/g)].map((m) => m[1])).toEqual(['on', '—', 'any']);
+    expect(text(html)).toContain('Holds in Law or entry Holds in');
+    expect(text(html)).toContain('Rollout group Beta');
+    expect(html).toContain('data-holds="L-COOK-1"');
+  });
+
+  it('draws a one-dimension file with its single header row and no Holds in table', () => {
+    const html = page(READ);
+    expect(html).not.toContain('data-dimension');
+    expect(html).not.toContain('data-holds');
+  });
 
   it('draws a column per value of each dimension, — for a value left out and any for a dimension the variant does not name', () => {
     if (!V2.ok) throw new Error(V2.problems.join('\n'));

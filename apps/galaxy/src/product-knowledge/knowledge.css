@@ -39,7 +39,11 @@
 .kn-condition { display: block; font-size: 12px; color: var(--ask-muted); }
 .kn-condition code { font-family: var(--ask-mono); overflow-wrap: anywhere; }
 .kn-cell[data-cell='on'] { color: var(--ask-ink); font-weight: 700; }
-.kn-cell[data-cell='off'], .kn-cell[data-cell='—'] { color: var(--ask-muted); }
+.kn-cell[data-cell='off'], .kn-cell[data-cell='—'], .kn-cell[data-cell='any'] { color: var(--ask-muted); }
+.kn-cell[data-cell='any'] { font-style: italic; }
+/* A header group of the matrix (one dimension) and a line of the Holds in table (one dimension's values). */
+.kn-group { display: block; min-height: 1.4em; font-size: 12px; font-weight: 700; color: var(--ask-ink); white-space: nowrap; }
+.kn-holds { display: block; }
 [data-variant-detail] summary { color: var(--ask-muted); cursor: pointer; }
 [data-variant-detail] p { margin: 4px 0; }
 /* A variants file that does not read: a notice with the first problem under it, in the warning tone. */

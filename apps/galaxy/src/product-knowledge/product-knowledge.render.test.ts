@@ -11,7 +11,7 @@ import { BusinessLawsSection } from './BusinessLawsSection';
 import { loadBusinessLaws, loadLawCount } from './business-laws-load';
 import type { LawsRead } from './business-laws-section';
 import { LawVariantsSection } from './LawVariantsSection';
-import { lawVariantsOfVersion1 } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { lawVariantsOfVersion1, parseLawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('server-only', () => ({}));
@@ -454,6 +454,33 @@ describe('the Law variants section in demo mode (PRD 3375 s5)', () => {
     expect(html).toContain('data-cell="off"');
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
     expect(view.kind === 'tab' && view.tab.lawVariants).toBe(1);
+  });
+});
+
+describe('the Law variants matrix of a version 2 file (PRD 3475 s6)', () => {
+  const parsed = parseLawVariants(JSON.stringify({
+    version: 2,
+    dimensions: [
+      { id: 'country', label: 'Country', cover: true, values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] },
+      { id: 'rollout', label: 'Rollout group', values: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }] },
+    ],
+    holds: { 'BL-INVOICING-3': { country: ['BE'] } },
+    variants: [{
+      id: 'smart-planning', condition: { kind: 'flag', key: 'smart-planning' }, feature: 'Planning suggests a crew', on: 'A crew is proposed.', off: 'Crews are picked by hand.',
+      audiences: { rollout: { INTERNAL: 'on', BETA: 'off' } }, laws: [], legal: [], checked: { how: 'live', on: '2026-11-27', release: 'v3.15.9' },
+    }],
+  }));
+
+  it('draws a header group per dimension, any for the dimension a variant does not name, and a Holds in table', async () => {
+    if (!parsed.ok) throw new Error(parsed.problems.join('\n'));
+    const base = await loadBusinessLaws(PRODUCT);
+    if (base.state !== 'read') throw new Error('no demo read');
+    const read: LawsRead = { ...base, variants: { state: 'read', file: '.omni-loop/knowledge/product/law-variants.json', variants: parsed.value } };
+    const html = screen(live(BASE), 'law-variants', (tab) => createElement(LawVariantsSection, { tab, read }));
+    expect(html).toContain('data-dimension="country"');
+    expect(text(html)).toContain('Variant Country France Belgium Rollout group Internal Beta Laws Legal Checked');
+    expect([...html.matchAll(/data-cell="([^"]+)"/g)].map((m) => m[1])).toEqual(['any', 'any', 'on', 'off']);
+    expect(text(html)).toContain('Law or entry Holds in BL-INVOICING-3 Country Belgium');
   });
 });
 

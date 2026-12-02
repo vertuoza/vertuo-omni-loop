@@ -1,4 +1,4 @@
-import { variantCell, type LawVariant, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { holdsOf, variantCell, type LawVariant, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { lawFileHref, variantCheckView, type LawsNoneWhy, type LawsRead, type VariantCheckView } from './business-laws-section';
 import { itemHref } from './knowledge-sections';
 
@@ -45,13 +45,26 @@ export interface Audience {
   note: string | null;
 }
 
+/** A header group of the matrix: one dimension and its columns, in the file's order. */
+export interface ColumnGroup {
+  id: string;
+  label: string;
+  columns: Audience[];
+}
+
+/** One row of the Holds in table: an id the file restricts, and per dimension it names the values it holds in. */
+export interface HoldsRow {
+  ref: Ref;
+  groups: { dimension: string; values: string[] }[];
+}
+
 /** What the section draws. */
 export type LawVariantsView =
   | { state: 'none'; why: LawsNoneWhy }
   | { state: 'no-file'; home: string }
   | { state: 'no-variant'; home: string; file: string }
   | { state: 'unreadable'; home: string; sha: string; file: string; problem: string }
-  | { state: 'matrix'; home: string; audiences: Audience[]; rows: VariantRow[]; fileHref: string };
+  | { state: 'matrix'; home: string; audiences: Audience[]; groups: ColumnGroup[]; rows: VariantRow[]; holds: HoldsRow[]; fileHref: string };
 
 /** The sub-menu's count of the variants: none when the pack could not be read or its file does not read; zero without a file. */
 export function lawVariantCountOf(read: LawsRead): number | null {
@@ -85,9 +98,22 @@ function columnsOf(file: LawVariants): (Column & { audience: Audience })[] {
   );
 }
 
+/** The header groups: one per dimension, its columns as `columnsOf` names them. */
+function groupsOf(file: LawVariants): ColumnGroup[] {
+  const columns = columnsOf(file);
+  return file.dimensions.map(({ id, label }) => ({ id, label, columns: columns.filter((column) => column.dimension === id).map(({ audience }) => audience) }));
+}
+
 function cellOf(variant: LawVariant, { dimension, value }: Column): Cell {
   const cell = variantCell(variant, dimension, value);
   return cell === 'unknown' ? '—' : cell;
+}
+
+/** An id of `holds` with where it holds, a link to its law's file or its Legal entry when either exists. */
+function holdsRowOf(file: LawVariants, id: string, links: Links): HoldsRow {
+  const lawPath = links.lawFiles.get(id);
+  const href = lawPath !== undefined ? lawFileHref(links.home, links.sha, lawPath) : links.legalIds.has(id) ? itemHref(links.product, 'legal', id) : null;
+  return { ref: { id, href }, groups: holdsOf(file, id).map(({ dimension, values }) => ({ dimension: dimension.label, values: values.map(({ label }) => label) })) };
 }
 
 function rowOf(file: LawVariants, variant: LawVariant, links: Links, today: Date): VariantRow {
@@ -125,7 +151,9 @@ export function lawVariantsViewOf(read: LawsRead, product: string, legalIds: rea
     state: 'matrix',
     home,
     audiences: columnsOf(file).map(({ audience }) => audience),
+    groups: groupsOf(file),
     rows: file.variants.map((variant) => rowOf(file, variant, links, today)),
+    holds: Object.keys(file.holds).map((id) => holdsRowOf(file, id, links)),
     fileHref: lawFileHref(home, sha, variants.file),
   };
 }
