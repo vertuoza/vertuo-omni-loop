@@ -141,6 +141,10 @@ a runner to a fleet here, and places the Supervisor's seat on a runner, or moves
   pull request link, and its action is Send again, which an API key may also press on a job a key sent.
   A queued job that no runner took in 48 h reads `Failed` with `Expired: no runner took it in 48 h` under
   it, `Any runner` (or where it was sent) as its Where, and Send again; no runner ever held it.
+- **A bug fix parked on CI** (PRD 3480, before/after 1.A): a bug fix that ended `waiting-ci` reads
+  **Waiting for CI** in the waiting tone, in the Jobs list under Running, never under Needs you, with
+  its pull request link and `continues by <time> at the latest` (two hours after it parked, sooner when its checks finish); its action is
+  Terminal. Once continued it reads Done.
 - **A runner keeping a local save** (PRD 2809): `Keeps <size> until <day time>` under its name.
 
 ## Words
@@ -189,3 +193,4 @@ health · no tokens left · until · out of tokens · usage limit · since · us
 /omni:brainstorm, PRD 2482: .omni-loop/delivery/shipped/2482-runner-cannot-run/before-after.html
 /omni:brainstorm, PRD 2573: .omni-loop/delivery/shipped/2573-runner-jobs-as-omni-app/before-after.html
 /omni:brainstorm, PRD 2809: .omni-loop/delivery/shipped/2809-unlosable-jobs/before-after.html
+/omni:brainstorm, PRD 3480: .omni-loop/delivery/inbox/3480-bug-fix-parks-for-ci/before-after.html
