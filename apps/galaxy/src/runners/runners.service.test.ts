@@ -4,7 +4,7 @@ import type { OutboxStand } from '../dossier/page/stage';
 import { canResume, canSendAgain } from './page/model';
 import { ENDED_JOBS_SHOWN, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
 import type { ContinuationsRepository, JobLineRow, JobRow, QuestionsRow, RunnerRow, SampleRow } from './runners.repository';
-import { continuationsService, cutLogTail, NEXT_POLL_MS, runnersService, runnerState } from './runners.service';
+import { continuationsService, cutLogTail, jobOf, NEXT_POLL_MS, runnersService, runnerState } from './runners.service';
 import {
   API_KEY, CIA_BOX, ELSEWHERE, EVE, fakeStore, jobRow, KEY_APP, lineRows, MO, OLGA, OTHER, OTHER_KEY, PIA, QUESTION, questionsRow, runnerRow, RUNNERS, SAM, SHARED, T0, WORKSPACE,
   type AllowedSkillRow,
@@ -955,6 +955,13 @@ describe('a bug fix parked for CI (PRD 3480)', () => {
     expect(await w.service.ciWait(MO, w.state.jobs[2]?.id ?? '')).toMatchObject({ ok: false, kind: 'missing', error: 'This job did not park for CI.' });
     expect(await w.service.ciWait(EVE, parked.id)).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
     expect(await w.service.ciWait(MO, '00000000-0000-4000-8000-000003480fff')).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
+  });
+
+  it('AC-9: the board carries a parked job as waiting-ci with its ciWait, and any other bug fix end as none', () => {
+    const parked = jobRow({ status: 'done', ended_at: T0.toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+    expect(jobOf(parked, new Map())).toMatchObject({ outcome: 'waiting-ci', ciWait: PARK });
+    expect(jobOf(jobRow({ status: 'done', outcome: 'pr-opened' }), new Map())).toMatchObject({ outcome: null, ciWait: null });
+    expect(jobOf(jobRow({ status: 'done', outcome: 'held' }), new Map())).toMatchObject({ outcome: 'held', ciWait: null });
   });
 });
 

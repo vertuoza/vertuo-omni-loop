@@ -352,6 +352,10 @@ export const JOB_OUTCOMES = ['answers', 'held', 'ready', 'human', 'stopped', 're
 export const STORED_OUTCOMES = [...JOB_OUTCOMES, 'pr-opened', 'already-fixed', 'needs-brainstorm', 'not-a-bug', 'stuck', 'blocked', WAITING_CI] as const satisfies readonly (Exclude<BugFixOutcome, 'need-human'> | (typeof JOB_OUTCOMES)[number] | typeof WAITING_CI)[];
 export type StoredOutcome = (typeof STORED_OUTCOMES)[number];
 
+/** What the board's jobs carry as an outcome (PRD 3480 s4): the words above and `waiting-ci`, a bug fix parked for CI, which the
+ * page draws as Waiting for CI; every other bug fix end reads as none there. */
+const BOARD_OUTCOMES = [...JOB_OUTCOMES, WAITING_CI] as const;
+
 /** What a runner's report may say: the yolo words, the Reviewer's two (PRD 2871), and the seven a bug fix's hand-off ends on
  * (PRD 2425, `BUG_FIX_OUTCOMES`). The server alone sets `human`, from the questions a job stored: a bug fix's `need-human` is
  * stored as `human`. A bug fix parked for CI says `waiting-ci` (PRD 3480), always with its `ciWait`. */
@@ -516,7 +520,9 @@ const JobSchema = z.object({
   /** Why its runner could not release its claims (PRD 2175); null when nothing failed. */
   releaseError: z.string().nullable().optional(),
   /** What it ended on (PRD 2223, 2255); null for a job without one, and for one whose questions were answered or dismissed. */
-  outcome: z.enum(JOB_OUTCOMES).nullable().optional(),
+  outcome: z.enum(BOARD_OUTCOMES).nullable().optional(),
+  /** What a bug fix parked for CI waits on (PRD 3480 s4), with the outcome `waiting-ci` only; null for any other job. */
+  ciWait: CiWaitSchema.nullable().optional(),
   /** The PRD's slices merged out of all when it ended `stopped` (PRD 2375); null when its runner could not read the board. */
   slicesMerged: z.number().int().nullable().optional(),
   slicesTotal: z.number().int().nullable().optional(),
