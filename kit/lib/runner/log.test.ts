@@ -433,6 +433,7 @@ describe('a bug fix parked for CI (PRD 3480)', () => {
   it.each([
     ['no Waiting for CI line', ''],
     ['no pull request', waiting.replace('#42', '')],
+    ['pull request 0, which no pull request is', waiting.replace('#42', '#0')],
     ['a repository that is no owner/name', waiting.replace('demo-org/widgets', 'widgets')],
     ['a wait that is neither red nor green', waiting.replace('wait red', 'wait amber')],
     ['a reproduction that is no commit', waiting.replace('reproduction 1a2b3c4', 'reproduction HEAD')],

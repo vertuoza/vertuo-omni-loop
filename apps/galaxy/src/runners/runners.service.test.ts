@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseIssue, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
+import { parseIssue, parsePr, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
 import type { OutboxStand } from '../dossier/page/stage';
 import { canResume, canSendAgain } from './page/model';
 import { ENDED_JOBS_SHOWN, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
@@ -926,7 +926,7 @@ describe('reading a job\'s live lines (PRD 1904)', () => {
 // A bug fix parked for CI (PRD 3480 s2): the done report's waiting-ci and ciWait are stored together, and a member reads
 // the park back with the minutes since the job ended.
 describe('a bug fix parked for CI (PRD 3480)', () => {
-  const PARK = { repo: 'demo-org/widgets', pr: 42, wait: 'red' as const, reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 };
+  const PARK = { repo: 'demo-org/widgets', pr: parsePr(42), wait: 'red' as const, reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 };
   const running = () => jobRow({ status: 'running', line: '/omni:bug-fix #42', runner_id: SHARED, claimed_at: T0.toISOString(), running_at: T0.toISOString() });
 
   it('AC-8: stores a done report ending waiting-ci with its ciWait, and neither of a failed one', async () => {

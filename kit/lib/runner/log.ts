@@ -5,8 +5,8 @@
 // lines and 256 KB per report. And how a bug fix ended (PRD 2425): its `Outcome:` word, the pull request
 // it proved had fixed the bug and every pull request it opened.
 
-import { parseIssue, parsePrd } from '../ids.ts';
-import type { IssueNumber, PrdNumber } from '../ids.ts';
+import { parseIssue, parsePrd, PrNumberSchema } from '../ids.ts';
+import type { IssueNumber, PrdNumber, PrNumber } from '../ids.ts';
 
 /** The most lines a log tail carries. */
 export const TAIL_LINES = 200;
@@ -126,7 +126,7 @@ export const CI_WAIT_TEST_MAX = 300;
  * which side it waits on (`red`, the reproduction's; `green`, the fix's), the reproduction commit, the fix commit
  * (`null` before any fix), the test that proves the bug, and how many red runs on fix commits it has seen.
  */
-export type CiWait = { repo: string; pr: number; wait: 'red' | 'green'; reproduction: string; fix: string | null; test: string; attempt: number };
+export type CiWait = { repo: string; pr: PrNumber; wait: 'red' | 'green'; reproduction: string; fix: string | null; test: string; attempt: number };
 
 /**
  * What a bug fix's log says of how it ended: its outcome, the pull request it proved had already fixed the bug, the
@@ -139,7 +139,7 @@ const OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
 const FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
 const FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
 const WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
-const CI_WAIT = /^([\w.-]+\/[\w.-]+)#(\d+) · wait (red|green) · reproduction ([0-9a-f]{7,40}) · fix ([0-9a-f]{7,40}|none) · test (.*\S.*) · attempt (\d+)\s*$/;
+const CI_WAIT = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<pr>\d+) · wait (?<wait>red|green) · reproduction (?<reproduction>[0-9a-f]{7,40}) · fix (?<fix>[0-9a-f]{7,40}|none) · test (?<test>.*\S.*) · attempt (?<attempt>\d+)\s*$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const PULL_REQUEST_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i;
 
@@ -158,11 +158,14 @@ function followUpOf(text: string): FollowUp | null {
 
 /** What a `Waiting for CI:` line's text reads as (PRD 3480), or `null` when any of its parts does not read. */
 function ciWaitOf(text: string): CiWait | null {
-  const parts = CI_WAIT.exec(text)?.slice(1);
-  if (parts?.length !== 7) return null;
+  const groups = CI_WAIT.exec(text)?.groups;
+  if (!groups) return null;
   // Every group of CI_WAIT is required: a match holds all seven.
-  const [repo, pr, wait, reproduction, fix, test, attempt] = parts as [string, string, string, string, string, string, string];
-  return { repo, pr: Number(pr), wait: wait === 'green' ? 'green' : 'red', reproduction, fix: fix === 'none' ? null : fix, test: test.trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(attempt) };
+  const part = (name: string): string => groups[name] ?? '';
+  const pr = PrNumberSchema.safeParse(Number(part('pr')));
+  if (!pr.success) return null;
+  const fix = part('fix');
+  return { repo: part('repo'), pr: pr.data, wait: part('wait') === 'green' ? 'green' : 'red', reproduction: part('reproduction'), fix: fix === 'none' ? null : fix, test: part('test').trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(part('attempt')) };
 }
 
 /**

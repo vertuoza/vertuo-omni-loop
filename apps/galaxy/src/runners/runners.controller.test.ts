@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parsePr } from 'omni-loop/kit/lib/ids.ts';
 import type { TokenCheck } from '../ask/auth';
 import {
   answerQuestions, askQuestions, cancelJob, dismissQuestions, jobLines, listRunners, nextJob, prdJobs, readCiWait, readQuestions, refreshGithubToken, registerRunner, reportHealth, reportJob, sendJob, setRunnerFleet, type RunnersDeps,
@@ -739,7 +740,7 @@ describe('a job\'s questions (PRD 2255)', () => {
   });
 
   describe('GET /api/runners/jobs/<id>/ci-wait (PRD 3480)', () => {
-    const PARK = { repo: 'demo-org/widgets', pr: 42, wait: 'green' as const, reproduction: '1a2b3c4', fix: '9f8e7d6', test: 'parses an empty basket', attempt: 1 };
+    const PARK = { repo: 'demo-org/widgets', pr: parsePr(42), wait: 'green' as const, reproduction: '1a2b3c4', fix: '9f8e7d6', test: 'parses an empty basket', attempt: 1 };
     const parked = () => jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
 
     it('answers a runner\'s owner with the kit\'s sign-in, and a member in the browser, the park and the minutes since', async () => {

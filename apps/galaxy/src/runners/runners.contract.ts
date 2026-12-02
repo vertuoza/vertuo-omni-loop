@@ -30,7 +30,7 @@
 // runs as no App, or whose key's App no longer works (its words say which), 503 no database here
 // (or GitHub could not be reached for a token), 500 the database failed.
 import { z } from 'zod';
-import { IssueNumberSchema, PrdNumberSchema, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
+import { IssueNumberSchema, PrdNumberSchema, PrNumberSchema, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, PRS_MAX, WAITING_CI, type BugFixOutcome, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
 import { CheckpointManifestSchema } from 'omni-loop/kit/lib/runner/checkpoint.manifest.ts';
 import { ResumeClaimSchema } from 'omni-loop/kit/lib/runner/resume.claim.ts';
@@ -298,7 +298,7 @@ const ShaSchema = z.string().regex(/^[0-9a-f]{7,40}$/);
  * pull request, red (the reproduction) or green (the fix), the two commits, the test and the attempt. Stored in `runner_jobs.ci_wait`. */
 export const CiWaitSchema = z.object({
   repo: RepoSchema,
-  pr: z.number().int().positive(),
+  pr: PrNumberSchema,
   wait: z.enum(['red', 'green']),
   reproduction: ShaSchema,
   fix: ShaSchema.nullable(),

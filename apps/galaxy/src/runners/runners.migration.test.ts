@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PRS_MAX } from 'omni-loop/kit/lib/runner/log.ts';
+import { PRS_MAX, WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
 import { JobUpdateSchema, PARTS_MAX, STORED_OUTCOMES } from './runners.contract';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(`../../../../${path}`, import.meta.url)), 'utf8');
@@ -158,7 +158,7 @@ describe('the runner outcome migration (PRD 2223)', () => {
   });
 
   it('allows the words the contract lets a report carry', () => {
-    expect(read('apps/galaxy/src/runners/runners.contract.ts')).toContain("const REPORTED_OUTCOMES = ['answers', 'held', 'ready', 'stopped', 'review', 'changes', ...BUG_FIX_OUTCOMES] as const;");
+    expect(read('apps/galaxy/src/runners/runners.contract.ts')).toContain("const REPORTED_OUTCOMES = ['answers', 'held', 'ready', 'stopped', 'review', 'changes', ...BUG_FIX_OUTCOMES, WAITING_CI] as const;");
   });
 
   it('is named in the database\'s types', () => {
@@ -170,19 +170,27 @@ describe('the runner outcome migration (PRD 2223)', () => {
 /** The words a migration's runner_jobs_outcome_check allows, sorted. */
 const outcomeCheck = (code: string) => /check \(outcome in \(([^)]*)\)\)/.exec(code)?.[1]?.split(',').map((word) => word.trim().replaceAll("'", '')).sort();
 
-// PRD 2871: the Reviewer's migration let the column hold every word the server stored then, all but `expired`.
+// PRD 2871: the Reviewer's migration let the column hold every word the server stored then, all but `expired` and `waiting-ci`.
 describe('the Reviewer migration\'s outcome check (PRD 2871)', () => {
-  it('lets the outcome column hold each word the server stored then, `expired` (PRD omni-loop-35) excepted, and no other', () => {
+  it('lets the outcome column hold each word the server stored then, `expired` (PRD omni-loop-35) and `waiting-ci` (PRD 3480) excepted, and no other', () => {
     const reviewer = read('supabase/migrations/20270122122000_reviewer.sql').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
-    expect(outcomeCheck(reviewer)).toEqual(STORED_OUTCOMES.filter((word) => word !== 'expired').sort());
+    expect(outcomeCheck(reviewer)).toEqual(STORED_OUTCOMES.filter((word) => word !== 'expired' && word !== WAITING_CI).sort());
   });
 });
 
-// PRD omni-loop-35: the expire migration, the newest to set the check, lets the column hold every word the server stores.
+// PRD omni-loop-35: the expire migration let the column hold every word the server stored then, all but `waiting-ci`.
 describe('the expire migration\'s outcome check (PRD omni-loop-35)', () => {
-  it('lets the outcome column hold each word the server stores, and no other', () => {
+  it('lets the outcome column hold each word the server stored then, `waiting-ci` (PRD 3480) excepted, and no other', () => {
     const expire = read('supabase/migrations/20270129200000_runner_jobs_expire.sql').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
-    expect(outcomeCheck(expire)).toEqual([...STORED_OUTCOMES].sort());
+    expect(outcomeCheck(expire)).toEqual(STORED_OUTCOMES.filter((word) => word !== WAITING_CI).sort());
+  });
+});
+
+// PRD 3480: the ci-wait migration, the newest to set the check, lets the column hold every word the server stores.
+describe('the ci-wait migration\'s outcome check (PRD 3480)', () => {
+  it('lets the outcome column hold each word the server stores, and no other', () => {
+    const ciWait = read('supabase/migrations/20270130090000_runner_jobs_ci_wait.sql').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
+    expect(outcomeCheck(ciWait)).toEqual([...STORED_OUTCOMES].sort());
   });
 });
 
@@ -190,8 +198,8 @@ const KEY_CONTROL = read('supabase/migrations/20261229090000_api_key_job_control
 
 // PRD 2425: what the server stores of a bug fix's report is what the migration's columns and check hold.
 describe('the API key job control migration (PRD 2425)', () => {
-  it('lets the outcome column hold each word the server stored then, the Reviewer\'s two (PRD 2871) and `expired` (PRD omni-loop-35) excepted, and no other', () => {
-    expect(outcomeCheck(KEY_CONTROL)).toEqual(STORED_OUTCOMES.filter((word) => word !== 'review' && word !== 'changes' && word !== 'expired').sort());
+  it('lets the outcome column hold each word the server stored then, the Reviewer\'s two (PRD 2871), `expired` (PRD omni-loop-35) and `waiting-ci` (PRD 3480) excepted, and no other', () => {
+    expect(outcomeCheck(KEY_CONTROL)).toEqual(STORED_OUTCOMES.filter((word) => word !== 'review' && word !== 'changes' && word !== 'expired' && word !== WAITING_CI).sort());
   });
 
   it('adds the columns the server stores and a key reads, and keeps what the contract lets a report carry in them: 50 pull requests, a link', () => {
@@ -231,7 +239,7 @@ describe('the fix-when-answered migration (PRD 2270)', () => {
 
   it('is named in the database\'s types: both columns and the switch\'s function', () => {
     // Any column a later migration adds may sit between them, in the generator's alphabetical order (PRD 2809's `attempt`).
-    expect(TYPES).toMatch(/runner_jobs: \{\n\s+Row: \{\n\s+acting_for: string \| null\n(?:[^}\n]*\n)*?\s+cancel_requested: boolean\n\s+cancelled_by_key: string \| null\n\s+cancelled_for: string \| null\n\s+claimed_at: string \| null\n\s+continues: string \| null\n/);
+    expect(TYPES).toMatch(/runner_jobs: \{\n\s+Row: \{\n\s+acting_for: string \| null\n(?:[^}\n]*\n)*?\s+cancel_requested: boolean\n\s+cancelled_by_key: string \| null\n\s+cancelled_for: string \| null\n(\s+ci_wait: Json \| null\n)?\s+claimed_at: string \| null\n\s+continues: string \| null\n/);
     expect(TYPES).toContain('foreignKeyName: "runner_jobs_continues_fkey"');
     expect(TYPES).toMatch(/repositories: \{\n\s+Row: \{[^}]*collected_until: string \| null\n\s+fix_when_answered: boolean\n/);
     expect(TYPES).toContain('set_repository_fix_when_answered: {\n        Args: { p_full_name: string; p_on: boolean; p_workspace: string }');
