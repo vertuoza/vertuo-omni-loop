@@ -18,6 +18,11 @@
 // repositories cannot be listed likewise. Only the workspaces themselves failing to read fails the run
 // (500), so the workflow goes red.
 //
+// PRD 3480 (s3): each run also asks the runners, once, to continue the bug fixes parked for CI in the last 48 hours
+// (../../runners/continue-ci.ts decides): the safety net of a touch that never came, and what continues a park two
+// hours after it ended whatever its runs say. Each one queued is one `ci-continue` line; a failure is logged, and the
+// run goes on.
+//
 // PRD 657 (s5): once a repository's stages are recorded, the open outbox questions of each of its PRDs
 // seen (every folder, and every issue read) are recounted into prd_outbox (../outbox/recount.ts), so /prd
 // and the waiting outbox never read GitHub. A recount that fails is logged; the stages still land. PRD 1794
@@ -74,6 +79,7 @@ import type { ConceptFactsStore, FixFactsStore } from '../../fixes/facts/store';
 import { recountOutboxes, type RecountDeps } from '../outbox/recount';
 import type { StageStore } from '../store';
 import type { MilestoneStore } from '../../timeline/store';
+import type { CiContinued } from '../../runners/continue-ci';
 import { changedPrds, foldersOf, stagesOfRepo, type RepoSnapshot, type ServerBorn } from './core';
 import type { DossierTimes } from './dossier-times.repository';
 import { dossierMilestones, milestonesOfRepo, targetMilestones, type SeenMilestone } from './milestones';
@@ -110,6 +116,8 @@ export type SyncDeps = {
   snapshots?: SnapshotSyncDeps;
   /** Where the waits are kept (PRD 2377); none, the sync records none. */
   waits?: WaitStore;
+  /** Asks the runners to continue the bug fixes parked for CI (PRD 3480, s3): what became of each. None, nothing is asked. */
+  continueCi?: () => Promise<CiContinued[]>;
   now(): string;
   log(line: string): void;
   /** A stopwatch started for each step; a step that takes SLOW_STEP_MS or more is logged with how long it took
@@ -513,6 +521,22 @@ function stopwatch(runLog: Logger): () => number {
   }
 }
 
+/** Asks the runners to continue the bug fixes parked for CI (PRD 3480, s3), and logs each one queued; a failure is logged. */
+async function continueParked(deps: SyncDeps): Promise<void> {
+  const { continueCi } = deps;
+  if (!continueCi) return;
+  try {
+    for (const continued of await timed(deps, 'the jobs parked for CI', continueCi)) {
+      if (continued.queued === null) continue;
+      quietly(() => {
+        deps.runLog.info({ event: 'ci-continue', outcome: 'ok', repo: continued.repo, message: `job ${continued.job} was parked for CI, continued as job ${continued.queued ?? ''}` });
+      });
+    }
+  } catch (error) {
+    deps.log(`stages sync: the jobs parked for CI were not continued — ${why(error)}`);
+  }
+}
+
 /** The `/api/stages/sync` run (PRD 587), logged as one `stages-sync` line at its end (PRD 1723, s7). */
 export async function syncStages(request: Request, deps: SyncDeps): Promise<Response> {
   const elapsed = stopwatch(deps.runLog);
@@ -554,6 +578,7 @@ async function runSync(request: Request, deps: SyncDeps): Promise<SyncRun> {
   await deps.snapshots?.dropEtags(before(syncedAt, ETAG_MAX_IDLE_MS)).catch((error: unknown) => {
     deps.log(`stages sync: the idle ETags were not dropped — ${why(error)}`);
   });
+  await continueParked(deps);
   const listed: { workspace: SyncWorkspace; repositories: string[] }[] = [];
   for (const workspace of workspaces) {
     await deps.snapshots?.markOld(workspace, before(syncedAt, SNAPSHOT_MAX_AGE_MS), syncedAt).catch((error: unknown) => {

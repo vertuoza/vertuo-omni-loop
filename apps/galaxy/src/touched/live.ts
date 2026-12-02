@@ -11,6 +11,7 @@ import { conceptFactsStore } from '../fixes/facts/store';
 import { refreshConceptFacts } from '../fixes/facts/refresh';
 import { continuationsRepository, runnersRepository } from '../runners/runners.repository';
 import { continuationsService } from '../runners/runners.service';
+import { continueCiLive } from '../runners/continue-ci.live';
 import { conceptOf, snapshotsOf } from './store';
 import type { TouchedDeps } from './touched';
 
@@ -19,7 +20,8 @@ import type { TouchedDeps } from './touched';
 // GitHub reader, and Next's after() for the refreshes that run once the response is sent. A concept's
 // issue (PRD 2213, s2) refreshes the concept's stored facts through the same reader. A PRD whose asked
 // items are all answered after the read (PRD 2270, s1) is continued by the runners' rules, over the same
-// service role's client.
+// service role's client. A touch on a pull request asks the runners to continue the bug fixes parked for CI on it
+// (PRD 3480 s3, ../runners/continue-ci.live.ts).
 
 const NO_READER: SnapshotDeps['reader'] = { summary: () => Promise.resolve(null), forget: () => {} };
 
@@ -29,6 +31,7 @@ export function touchedDeps(): TouchedDeps {
   return {
     continueAnswered: async ({ workspace, repository, prd, stand }) =>
       (await continuations.continueAnswered({ workspaceId: workspace, repo: repository, prd, stand })).queued?.id ?? null,
+    continueCi: (pull) => continueCiLive(pull),
     secret: serverEnv().stageEventSecret ?? undefined,
     workspacesOf: (repository) => workspacesOwning(db, repository),
     prdByTopic: (workspace, repository, topic) => stageStore(db).prdByTopic(workspace, repository, topic),

@@ -106,6 +106,7 @@ import type { OutboxStand } from '../dossier/page/stage';
 import type { AppCredentials, AppInstallation, MintedToken } from '../public-api/keys/github-app';
 import { missionJobRole } from './mission-role';
 import { shouldContinue, unansweredWhy } from './continue';
+import { CI_PARK_LOOKBACK_MS, ciLine, commitToRead, issueOf, parkWhy, shouldContinueCi, type CiContinued, type CiGithub, type CiScope } from './continue-ci';
 import { childFromPlan, leadRefusal, type ChildSendRequest, type Lead } from './runners.parent';
 import type { AppOfJob, ProductPlanReads, CheckpointRow, CheckpointsRepository, ContinuationsRepository, JobPatch, JobRow, JobRowStatus, KeyStart, NewJob, NewRelaunch, QuestionsRefusal, QuestionsRow, RunnerRow, RunnersRepository, SampleRow } from './runners.repository';
 
@@ -1604,8 +1605,65 @@ export function continuationsService(store: RunnersRepository, continuations: Co
       const keys = row.sent_by_key === null ? new Map<string, string>() : await store.keyNames(workspaceId, [row.sent_by_key]);
       return { queued: jobOf(row, await store.logins(workspaceId, sendersOf([row])), keys), why: null };
     },
+
+    /**
+     * Continues the bug fixes parked for CI (PRD 3480 s3) that a trigger asks about: those of one pull request (a touch), or
+     * every one that ended in the last 48 hours (the sync). Each is decided by ./continue-ci.ts on what is read of it, GitHub
+     * read only when the job alone does not hold it back; one that continues is queued as a relaunch that carries it on. One
+     * park that cannot be decided (GitHub or the database failing) is answered with why, and the others still are.
+     */
+    async continueCi(scope: CiScope, github: CiGithub, now: Date): Promise<CiContinued[]> {
+      const parks = await continuations.parkedJobs(scope === 'all'
+        ? { endedSince: new Date(now.getTime() - CI_PARK_LOOKBACK_MS).toISOString() }
+        : { repo: scope.repository.toLowerCase(), pr: scope.pr });
+      const results: CiContinued[] = [];
+      for (const job of parks) {
+        const answered = (queued: string | null, why: string | null): CiContinued => ({ job: job.id, repo: job.repo, queued, why });
+        try {
+          const continued = await continueParked(job, github, now);
+          results.push(answered(continued.queued, continued.why));
+        } catch (error) {
+          results.push(answered(null, `job ${job.id} could not be decided: ${error instanceof Error ? error.message : String(error)}`));
+        }
+      }
+      return results;
+    },
   };
+
+  /** Decides one parked job, reading of GitHub only what the decision needs: its pull request, then the check runs of the
+   * commit it waits on while they can still hold it back. */
+  async function continueParked(job: JobRow, github: CiGithub, now: Date): Promise<ParkAnswer> {
+    const continuedBy = await store.continuedBy(job.id);
+    const held = parkWhy(job, continuedBy);
+    if (held !== null || !job.ci_wait) return heldBack(held ?? `job ${job.id} is not parked for CI`);
+    // BR-PRODUCT-63: the job's own repository is the one read, the park having been checked to name it.
+    const pull = await github.pull(job.repo, job.ci_wait.pr);
+    const commit = commitToRead(job, pull, now);
+    const checks = commit === null ? null : await github.checks(job.repo, commit);
+    const decision = shouldContinueCi({ job, continuedBy, pull, checks, now });
+    if (!decision.continue) return heldBack(decision.why);
+    const issue = pull === null ? null : issueOf(job.line, pull);
+    return issue === null ? heldBack(`job ${job.id} names no issue, and its pull request closes none`) : queueCi(job, issue);
+  }
+
+  /** Queues `/omni:bug-fix #<issue> --ci <job>` in the parked job's sender's name, with its key, its target, whom it acts for
+   * and its link (BR-PRODUCT-125); the unique runner_jobs.continues lets two triggers queue one. */
+  async function queueCi(job: JobRow, issue: IssueNumber): Promise<ParkAnswer> {
+    const placed = await memberOf(store, job.workspace_id, job.sent_by);
+    if (!placed) return heldBack(senderGone(undefined));
+    const target = await mayTarget(store, job.workspace_id, placed.sender, targetOf(job));
+    if (!target.ok) return heldBack(target.error);
+    const row = await store.insertRelaunch({
+      workspaceId: job.workspace_id, line: ciLine(issue, job.id), repo: job.repo, ...target.value, sentBy: placed.person, sentByKey: job.sent_by_key,
+      continues: job.id, actingFor: job.acting_for ?? null, notifyUrl: job.notify_url ?? null,
+    });
+    return row ? { queued: row.id, why: null } : heldBack(`job ${job.id} was continued already`);
+  }
 }
+
+/** What became of one park: the job queued to continue it, or why none was. */
+type ParkAnswer = { queued: string | null; why: string | null };
+const heldBack = (why: string): ParkAnswer => ({ queued: null, why });
 
 /** How long a signed upload link works: the storage gives every one 2 hours, which no option shortens (PRD 2809, s4). */
 export const SIGNED_UPLOAD_MS = 2 * 60 * 60 * 1000;

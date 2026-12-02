@@ -1126,6 +1126,8 @@ describe('a continuation', () => {
         state.jobs.push(row);
         return Promise.resolve({ ...row });
       },
+      // The parks of PRD 3480 s3 are proven in ./runners.continue-ci.test.ts: none here.
+      parkedJobs: () => Promise.resolve([]),
     };
   }
 
