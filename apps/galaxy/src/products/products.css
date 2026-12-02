@@ -121,6 +121,9 @@ textarea.pitch-input { width: 100%; resize: vertical; }
 .links-consumes { display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .links-consumes legend { padding: 0; margin-bottom: 4px; font-size: 14px; color: var(--ask-muted); }
 .links-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* A card's own row of actions (Product settings' Set key, Copy, Turn on, bug 3477) is an item of the card's
+   grid, where `margin-left: auto` sends it to the card's far right edge: it starts under what it acts on. */
+.ask-card > .links-actions { margin-left: 0; }
 
 /* Products in the sidebar (PRD 1364 s8; drawn again by #1598, pick D): /app/products, a plain heading,
    four totals, then one tile per product, all of one height, never stretched to the longest list: its
