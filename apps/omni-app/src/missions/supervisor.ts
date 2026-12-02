@@ -1632,15 +1632,22 @@ export function reviewNext(prd: ProductPrdId, run: number, steps: readonly Produ
   return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 
-/** What the product PRDs left for the mission: whether one is not on the branch yet, one moved or is at work, and what they wait on. */
-export type ProductsRun = { pending: boolean; moving: boolean; waits: readonly string[] };
+/**
+ * What the product PRDs left for the mission: whether one is not on the branch yet, one moved or is at work, and what they wait on;
+ * `delivered` once every one landed on the default branch and every repository PRD is merged (bug #3473).
+ */
+export type ProductsRun = { pending: boolean; moving: boolean; waits: readonly string[]; delivered?: boolean };
 
 /**
  * The mission's conclusion once its product PRDs are read (PRD omni-loop-21 s9b): never delivered while one is not on the branch,
- * running while one moved or is at work, else waiting on what they wait on. Paused or a draft: as it is.
+ * delivered once every one landed (bug #3473), running while one moved or is at work, else waiting on what they wait on. Paused or a
+ * draft: as it is.
  */
 export function withProducts(next: Concluded, products: ProductsRun, now: number): Concluded {
-  if (next.status === 'paused' || next.status === 'draft' || (!products.pending && products.waits.length === 0)) return next;
+  if (next.status === 'paused' || next.status === 'draft') return next;
+  // Every product PRD landed, and every repository PRD merged (bug #3473): the mission is delivered, as ./supervisor.ts › conclude says.
+  if (products.delivered === true) return { status: 'delivered', waitingOn: null, nextWakeAt: null };
+  if (!products.pending && products.waits.length === 0) return next;
   const wake = new Date(now + WAKE_MS).toISOString();
   // Every product PRD on the branch: a mission that would stop for want of a PRD to start waits for a person to land it instead.
   if (!products.pending) return next.status === 'stopped' ? { status: 'waiting', waitingOn: fitted(products.waits, ' · '), nextWakeAt: wake } : next;

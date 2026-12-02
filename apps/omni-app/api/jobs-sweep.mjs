@@ -22500,6 +22500,16 @@ function landedBy(pulls, features) {
     return pull === void 0 ? [] : [{ prd, pr: pull.number, url: pull.url }];
   });
 }
+function productLandedBy(targets, merged) {
+  if (targets.length === 0) return null;
+  const landed = [];
+  for (const { repo, pr: pr2 } of targets) {
+    const pull = merged.get(repo.toLowerCase())?.find((one) => one.merged && one.carried.includes(pr2));
+    if (pull === void 0) return null;
+    landed.push({ repo, pr: pull.number, url: pull.url });
+  }
+  return landed;
+}
 var missionPullTitle = (mission) => `Mission #${String(mission.number)}: ${mission.title}`;
 var cell2 = (text21) => text21.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 function passWords(pass2) {
@@ -25656,7 +25666,9 @@ function reviewNext(prd, run, steps, { stale = false, unposted = false } = {}) {
   return { next: "waits", why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 function withProducts(next, products, now) {
-  if (next.status === "paused" || next.status === "draft" || !products.pending && products.waits.length === 0) return next;
+  if (next.status === "paused" || next.status === "draft") return next;
+  if (products.delivered === true) return { status: "delivered", waitingOn: null, nextWakeAt: null };
+  if (!products.pending && products.waits.length === 0) return next;
   const wake = new Date(now + WAKE_MS).toISOString();
   if (!products.pending) return next.status === "stopped" ? { status: "waiting", waitingOn: fitted(products.waits, " \xB7 "), nextWakeAt: wake } : next;
   const status2 = products.moving || next.status === "running" ? "running" : "waiting";
@@ -27681,6 +27693,47 @@ function productsJoined(events) {
   }
   return on;
 }
+function productsLanded(events) {
+  return new Set(events.flatMap(({ kind, product }) => kind === "prd-merged" && product !== void 0 ? [product] : []));
+}
+async function productLanding(at4, facts, joined2, branch) {
+  const landed = await productLandings(at4, facts.filter((fact) => joined2.has(fact.prd)));
+  const events = landed.map(({ prd, pulls }) => productMerged(at4.mission.repo, prd, pulls));
+  const on = [...joined2].filter((prd) => !landed.some((one) => one.prd === prd));
+  const merged = [...at4.states.values()].every((state) => state.state === "merged");
+  if (on.length === 0) return { ...NO_PRODUCTS, rows: facts, events, delivered: merged };
+  return { ...NO_PRODUCTS, rows: facts, on, events, waits: [`every product PRD is on ${branch}: a person lands it`] };
+}
+async function productLandings(at4, facts) {
+  const where2 = landingReads(at4);
+  if (where2 === null) return [];
+  const merged = await mergedPulls(where2, facts);
+  if ([...merged.values()].every((pulls) => pulls.length === 0)) return [];
+  const landed = [];
+  for (const fact of facts) {
+    const pulls = productLandedBy(await where2.targets({ installation: where2.installation, repos: fact.targets, prd: fact.prd, branch: where2.branch }), merged);
+    if (pulls !== null) landed.push({ prd: fact.prd, pulls });
+  }
+  return landed;
+}
+function landingReads(at4) {
+  const branch = baseOf(at4.mission, at4.inPlan);
+  const { landings, joins } = at4.github;
+  if (branch === null || at4.installation === null || landings === null || joins?.targets === void 0) return null;
+  return { branch, installation: at4.installation, landings, targets: joins.targets };
+}
+async function mergedPulls(where2, facts) {
+  const merged = /* @__PURE__ */ new Map();
+  for (const repo of facts.flatMap((fact) => fact.targets)) {
+    if (merged.has(repo.toLowerCase())) continue;
+    merged.set(repo.toLowerCase(), (await where2.landings.landings({ installation: where2.installation, repo, branch: where2.branch })).pulls.filter((one) => one.merged));
+  }
+  return merged;
+}
+function productMerged(home, prd, pulls) {
+  const named = pulls.map(({ repo, pr: pr2 }) => sameRepo2(repo, home) ? `#${String(pr2)}` : `${repo} #${String(pr2)}`).join(", ");
+  return { kind: "prd-merged", role: "supervisor", prd, job: null, link: pulls[0]?.url ?? null, sentence: cut3(`PRD ${String(prd)} landed on the default branch with ${named}: shipped.`) };
+}
 function answeredOf(decisions) {
   const answered = /* @__PURE__ */ new Map();
   for (const one of decisions) {
@@ -27716,9 +27769,10 @@ async function productAll(at4) {
   const facts = await products.facts(at4.mission);
   const recorded = await at4.store.events(at4.mission.id);
   const joined2 = productsJoined(recorded);
+  const shipped = productsLanded(recorded);
   if (facts.length === 0) return NO_PRODUCTS;
   const branch = baseOf(at4.mission, at4.inPlan) ?? "the mission branch";
-  if (facts.every((fact) => joined2.has(fact.prd))) return { ...NO_PRODUCTS, rows: facts, on: [...joined2], waits: [`every product PRD is on ${branch}: a person lands it`] };
+  if (facts.every((fact) => joined2.has(fact.prd) || shipped.has(fact.prd))) return productLanding(at4, facts, joined2, branch);
   const ready = await productBranch(at4, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined2], pending: true, waits: [ready.why], events: reviews.events };
   const runs = await products.runs(at4.mission.id);
