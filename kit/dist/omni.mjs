@@ -45462,30 +45462,56 @@ var CheckedSchema = external_exports.strictObject({
 }).superRefine((checked5, issues) => {
   if (checked5.how !== "unchecked" && checked5.on === null) issues.addIssue({ code: "custom", path: ["on"], message: "a live or code check needs its day" });
 });
-var AudienceSchema = external_exports.strictObject({ id: text11, label: text11, note: external_exports.string().optional() });
-var VariantSchema = external_exports.strictObject({
+var ValueSchema = external_exports.strictObject({ id: text11, label: text11, note: external_exports.string().optional() });
+var onOff = external_exports.enum(["on", "off"]);
+var nonEmpty = (map2) => Object.keys(map2).length > 0;
+var about = external_exports.string().refine((line3) => !line3.includes("\n"), "must be one line").optional();
+var staleAfterDays = external_exports.int().min(1).default(DEFAULT_STALE_AFTER_DAYS);
+var variantSchema = (audiences) => external_exports.strictObject({
   id: text11,
   condition: external_exports.strictObject({ kind: text11, key: text11 }),
   feature: text11,
   on: text11,
   off: text11,
-  audiences: external_exports.record(external_exports.string(), external_exports.enum(["on", "off"])).refine((map2) => Object.keys(map2).length > 0, "must map at least one audience"),
+  audiences,
   laws: external_exports.array(text11),
   legal: external_exports.array(legalId),
   checked: CheckedSchema
 });
-var LawVariantsSchema = external_exports.strictObject({
+var LawVariantsVersion1Schema = external_exports.strictObject({
   version: external_exports.literal(1),
-  about: external_exports.string().refine((about) => !about.includes("\n"), "must be one line").optional(),
-  staleAfterDays: external_exports.int().min(1).default(DEFAULT_STALE_AFTER_DAYS),
-  audiences: external_exports.array(AudienceSchema).min(1),
-  variants: external_exports.array(VariantSchema)
+  about,
+  staleAfterDays,
+  audiences: external_exports.array(ValueSchema).min(1),
+  variants: external_exports.array(variantSchema(external_exports.record(external_exports.string(), onOff).refine(nonEmpty, "must map at least one audience")))
 });
+var DimensionSchema = external_exports.strictObject({ id: text11, label: text11, cover: external_exports.boolean().default(false), values: external_exports.array(ValueSchema).min(1) });
+var LawVariantsVersion2Schema = external_exports.strictObject({
+  version: external_exports.literal(2),
+  about,
+  staleAfterDays,
+  dimensions: external_exports.array(DimensionSchema).min(1),
+  holds: external_exports.record(external_exports.string(), external_exports.record(external_exports.string(), external_exports.array(text11).min(1)).refine(nonEmpty, "must name at least one dimension")).default({}),
+  variants: external_exports.array(
+    variantSchema(external_exports.record(external_exports.string(), external_exports.record(external_exports.string(), onOff).refine(nonEmpty, "must map at least one value")).refine(nonEmpty, "must map at least one dimension"))
+  )
+});
+var VERSION_1_DIMENSION = "audience";
+function lawVariantsOfVersion1(file2) {
+  const { audiences, variants, ...rest } = file2;
+  return {
+    ...rest,
+    dimensions: [{ id: VERSION_1_DIMENSION, label: "Audience", cover: false, values: audiences }],
+    holds: {},
+    variants: variants.map(({ audiences: map2, ...variant }) => ({ ...variant, audiences: { [VERSION_1_DIMENSION]: map2 } }))
+  };
+}
+var LawVariantsSchema = external_exports.union([LawVariantsVersion2Schema, LawVariantsVersion1Schema.transform(lawVariantsOfVersion1)]);
 function pathText(path) {
   return path.reduce((at2, key2) => typeof key2 === "number" ? `${at2}[${String(key2)}]` : at2 === "" ? String(key2) : `${at2}.${String(key2)}`, "");
 }
 var problem = (path, why3) => path.length === 0 ? why3 : `${pathText(path)} \u2014 ${why3}`;
-var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object" };
+var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object", boolean: "true or false" };
 function choices(values) {
   const quoted5 = values.map((value) => JSON.stringify(value));
   return quoted5.length < 2 ? quoted5.join("") : `${quoted5.slice(0, -1).join(", ")} or ${quoted5.at(-1) ?? ""}`;
@@ -45504,6 +45530,10 @@ function issueProblems(issue2) {
   if (issue2.code === "unrecognized_keys") return issue2.keys.map((key2) => problem([...issue2.path, key2], "not a known field"));
   return [problem(issue2.path, whyOf3(issue2))];
 }
+function readWith2(parsed3, model) {
+  return parsed3.success ? { ok: true, value: model(parsed3.data) } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+}
+var declaresDimensions = (json4) => typeof json4 === "object" && json4 !== null && !Array.isArray(json4) && "dimensions" in json4;
 function parseLawVariants(source2) {
   let json4;
   try {
@@ -45511,8 +45541,7 @@ function parseLawVariants(source2) {
   } catch (error62) {
     return { ok: false, problems: [`does not parse as JSON: ${error62 instanceof Error ? error62.message : String(error62)}`] };
   }
-  const parsed3 = LawVariantsSchema.safeParse(json4, { reportInput: true });
-  return parsed3.success ? { ok: true, value: parsed3.data } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+  return declaresDimensions(json4) ? readWith2(LawVariantsVersion2Schema.safeParse(json4, { reportInput: true }), (value) => value) : readWith2(LawVariantsVersion1Schema.safeParse(json4, { reportInput: true }), lawVariantsOfVersion1);
 }
 function firstIndexes(ids2) {
   const first = /* @__PURE__ */ new Map();
@@ -45523,31 +45552,75 @@ function firstIndexes(ids2) {
 }
 function duplicateAt(first, list8, id, at2, said2) {
   const seen = first.get(id) ?? at2;
-  return seen === at2 ? [] : [problem([list8, at2, "id"], said2(`${list8}[${String(seen)}]`))];
+  return seen === at2 ? [] : [problem([...list8, at2, "id"], said2(pathText([...list8, seen])))];
+}
+var declaredAt = (id) => (earlier) => `${id} is already declared at ${earlier}`;
+function duplicates(items, list8) {
+  const first = firstIndexes(items.map(({ id }) => id));
+  return items.flatMap(({ id }, at2) => duplicateAt(first, list8, id, at2, declaredAt(id)));
+}
+function dimensionsById(file2) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const dimension of file2.dimensions) if (!byId.has(dimension.id)) byId.set(dimension.id, dimension);
+  return byId;
+}
+var hasValue = (dimension, value) => dimension.values.some(({ id }) => id === value);
+function declarationProblems(file2) {
+  if (file2.version === 1) return file2.dimensions.flatMap(({ values }) => duplicates(values, ["audiences"]));
+  const firstDimension = firstIndexes(file2.dimensions.map(({ id }) => id));
+  return file2.dimensions.flatMap(({ id, values }, at2) => [
+    ...duplicateAt(firstDimension, ["dimensions"], id, at2, declaredAt(id)),
+    ...duplicates(values, ["dimensions", at2, "values"])
+  ]);
+}
+function holdsProblems(file2, known2) {
+  const byId = dimensionsById(file2);
+  return Object.entries(file2.holds).flatMap(([id, restriction]) => [
+    ...LEGAL_ID_SHAPE.test(id) || known2 === null || known2.has(id) ? [] : [problem(["holds", id], `${id} is none of this knowledge folder's business laws, nor shaped L-<CODE>-<n>`)],
+    ...Object.entries(restriction).flatMap(([key2, values]) => {
+      const dimension = byId.get(key2);
+      if (dimension === void 0) return [problem(["holds", id, key2], "not a declared dimension")];
+      return values.flatMap((value, n) => hasValue(dimension, value) ? [] : [problem(["holds", id, key2, n], `${value} is not a value of ${key2}`)]);
+    })
+  ]);
+}
+function audienceProblems(file2, variant, at2) {
+  const byId = dimensionsById(file2);
+  return Object.entries(variant.audiences).flatMap(([key2, map2]) => {
+    const dimension = byId.get(key2);
+    const undeclared = Object.keys(map2).filter((value) => dimension === void 0 || !hasValue(dimension, value));
+    if (file2.version === 1) return undeclared.map((value) => problem(["variants", at2, "audiences", value], "not a declared audience"));
+    if (dimension === void 0) return [problem(["variants", at2, "audiences", key2], "not a declared dimension")];
+    return undeclared.map((value) => problem(["variants", at2, "audiences", key2, value], `not a value of ${key2}`));
+  });
 }
 function lawVariantProblems(file2, { laws: laws2, today: today2 }) {
-  const declared = new Set(file2.audiences.map(({ id }) => id));
   const known2 = laws2 === null ? null : new Set(laws2);
-  const firstAudience = firstIndexes(file2.audiences.map(({ id }) => id));
   const firstVariant = firstIndexes(file2.variants.map(({ id }) => id));
   const ofVariant = (variant, at2) => [
-    ...duplicateAt(firstVariant, "variants", variant.id, at2, (earlier) => `${variant.id} is already the id of ${earlier}`),
-    ...Object.keys(variant.audiences).filter((id) => !declared.has(id)).map((id) => problem(["variants", at2, "audiences", id], "not a declared audience")),
+    ...duplicateAt(firstVariant, ["variants"], variant.id, at2, (earlier) => `${variant.id} is already the id of ${earlier}`),
+    ...audienceProblems(file2, variant, at2),
     ...variant.laws.flatMap((id, n) => known2 === null || known2.has(id) ? [] : [problem(["variants", at2, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
     ...variant.checked.on !== null && variant.checked.on > dayOf2(today2) ? [problem(["variants", at2, "checked", "on"], `${variant.checked.on} is after today, ${dayOf2(today2)}`)] : []
   ];
-  return [
-    ...file2.audiences.flatMap(({ id }, at2) => duplicateAt(firstAudience, "audiences", id, at2, (earlier) => `${id} is already declared at ${earlier}`)),
-    ...file2.variants.flatMap(ofVariant)
-  ];
+  return [...declarationProblems(file2), ...holdsProblems(file2, known2), ...file2.variants.flatMap(ofVariant)];
 }
-function freshnessOf(checked5, staleAfterDays, today2) {
+function variantCell(variant, dimension, value) {
+  const map2 = variant.audiences[dimension];
+  return map2 === void 0 ? "any" : map2[value] ?? "unknown";
+}
+function freshnessOf(checked5, staleAfterDays2, today2) {
   if (checked5.how === "unchecked" || checked5.on === null) return { state: "unchecked" };
   const days = Math.floor((Date.parse(`${dayOf2(today2)}T00:00:00Z`) - Date.parse(`${checked5.on}T00:00:00Z`)) / DAY_MS);
-  return { state: days > staleAfterDays ? "stale" : "fresh", days };
+  return { state: days > staleAfterDays2 ? "stale" : "fresh", days };
 }
-function onLabels(file2, variant) {
-  return file2.audiences.filter(({ id }) => variant.audiences[id] === "on").map(({ label: label2 }) => label2);
+function audiencesIn(file2, variant, state) {
+  return file2.dimensions.filter(({ id }) => variant.audiences[id] !== void 0).map((dimension) => ({ dimension, labels: dimension.values.filter(({ id }) => variantCell(variant, dimension.id, id) === state).map(({ label: label2 }) => label2) })).filter(({ labels: labels2 }) => labels2.length > 0);
+}
+function audiencesText(file2, variant, state) {
+  const groups = audiencesIn(file2, variant, state);
+  if (file2.dimensions.length === 1) return groups.flatMap(({ labels: labels2 }) => labels2).join(", ");
+  return groups.map(({ dimension, labels: labels2 }) => `${dimension.label} ${labels2.join(", ")}`).join("; ");
 }
 function checkText(file2, checked5, today2) {
   const freshness = freshnessOf(checked5, file2.staleAfterDays, today2);
@@ -45556,21 +45629,21 @@ function checkText(file2, checked5, today2) {
 }
 function variantLines(file2, id, today2) {
   return file2.variants.filter((variant) => variant.laws.includes(id) || variant.legal.includes(id)).map((variant) => {
-    const labels2 = onLabels(file2, variant);
-    const who2 = labels2.length === 0 ? "none" : labels2.join(", ");
+    const who2 = audiencesText(file2, variant, "on") || "none";
     return `Differs for: ${who2} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file2, variant.checked, today2)}`;
   });
 }
 var NOTHING2 = "\u2014";
 var listText = (ids2) => ids2.length === 0 ? NOTHING2 : ids2.join(", ");
 var checkedText = ({ how, on: on2 }) => on2 === null ? how : `${how} ${on2}`;
-function fieldsOf(variant, audiences) {
+var cellField = ({ dimension, value }) => dimension === VERSION_1_DIMENSION ? value : `${dimension}.${value}`;
+function fieldsOf(variant, cells4) {
   return [
     ["feature", variant.feature],
     ["condition", `${variant.condition.kind} ${variant.condition.key}`],
     ["on", variant.on],
     ["off", variant.off],
-    ...audiences.map((id) => [id, variant.audiences[id] ?? NOTHING2]),
+    ...cells4.map((cell2) => [cellField(cell2), variant.audiences[cell2.dimension]?.[cell2.value] ?? NOTHING2]),
     ["laws", listText(variant.laws)],
     ["legal", listText(variant.legal)],
     ["checked", checkedText(variant.checked)],
@@ -45578,15 +45651,17 @@ function fieldsOf(variant, audiences) {
     ["checked.note", variant.checked.note ?? NOTHING2]
   ];
 }
-function audienceIds(base, head) {
-  const declared = [head, base].flatMap((file2) => file2?.audiences.map(({ id }) => id) ?? []);
-  const mapped = [head, base].flatMap((file2) => file2?.variants.flatMap((variant) => Object.keys(variant.audiences)) ?? []);
-  return [.../* @__PURE__ */ new Set([...declared, ...mapped])];
+function cellsOf(base, head) {
+  const declared = [head, base].flatMap((file2) => file2?.dimensions.flatMap(({ id, values }) => values.map(({ id: value }) => ({ dimension: id, value }))) ?? []);
+  const mapped = [head, base].flatMap(
+    (file2) => file2?.variants.flatMap((variant) => Object.entries(variant.audiences).flatMap(([dimension, map2]) => Object.keys(map2).map((value) => ({ dimension, value })))) ?? []
+  );
+  return [...new Map([...declared, ...mapped].map((cell2) => [cellField(cell2), cell2])).values()];
 }
 function lawVariantsDiff(base, head) {
   const before2 = new Map((base?.variants ?? []).map((variant) => [variant.id, variant]));
   const after2 = new Map((head?.variants ?? []).map((variant) => [variant.id, variant]));
-  const audiences = audienceIds(base, head);
+  const audiences = cellsOf(base, head);
   const changed = [...after2.values()].flatMap((variant) => {
     const old = before2.get(variant.id);
     if (old === void 0) return [];
@@ -46275,7 +46350,10 @@ async function verifyServedLegal({ ctx, entries: entries4, cwd, exec, reach: rea
   const variants = readLawVariants({ ctx });
   const named5 = [
     ...servedLegalIds(entries4).map(({ id, entry: entry3 }) => ({ id, where: `${entry3.file}: ${entry3.id}`, verb: "serves" })),
-    ...variants.state === "read" ? variants.variants.variants.flatMap(({ legal }, at2) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at2)}].legal[${String(n)}]`, verb: "names" }))) : []
+    ...variants.state === "read" ? [
+      ...variants.variants.variants.flatMap(({ legal }, at2) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at2)}].legal[${String(n)}]`, verb: "names" }))),
+      ...Object.keys(variants.variants.holds).filter((id) => LEGAL_ID_SHAPE.test(id)).map((id) => ({ id, where: `${variants.file}: holds.${id}`, verb: "names" }))
+    ] : []
   ];
   const verdict2 = await verifyOnline({ ctx, named: named5, cwd, exec, reach: reach7 });
   const big = variants.state !== "none" && (variants.bytes ?? 0) > LAW_VARIANTS_WARN_BYTES;
@@ -56516,14 +56594,14 @@ function checkLine2(file2, { checked: checked5 }, today2) {
   return [`${checked5.how} ${checked5.on ?? ""}`, checked5.release, age, checked5.note].filter((part) => part !== null).join(" \xB7 ");
 }
 function variantBlock(file2, variant, today2) {
-  const of = (state) => file2.audiences.filter(({ id }) => variant.audiences[id] === state).map(({ label: label2 }) => label2);
-  const unknown2 = file2.audiences.filter(({ id }) => variant.audiences[id] === void 0).map(({ label: label2 }) => label2);
+  const of = (state) => audiencesText(file2, variant, state) || NOTHING3;
+  const unknown2 = audiencesText(file2, variant, "unknown");
   return [
     `${variant.id} \u2014 ${variant.feature}`,
     `  Condition: ${variant.condition.kind} ${variant.condition.key}`,
-    `  On for: ${list6(of("on"))}`,
-    `  Off for: ${list6(of("off"))}`,
-    ...unknown2.length === 0 ? [] : [`  Not known for: ${unknown2.join(", ")}`],
+    `  On for: ${of("on")}`,
+    `  Off for: ${of("off")}`,
+    ...unknown2 === "" ? [] : [`  Not known for: ${unknown2}`],
     `  On: ${variant.on}`,
     `  Off: ${variant.off}`,
     `  Laws: ${list6(variant.laws)}`,
@@ -56534,8 +56612,8 @@ function variantBlock(file2, variant, today2) {
 function lawVariantsText(file2, { today: today2, path }) {
   if (file2 === null) return `kb law-variants \u2014 no law variant yet: add ${path}.`;
   if (file2.variants.length === 0) return `kb law-variants \u2014 ${path} holds no variant.`;
-  const about = file2.about === void 0 ? [] : [file2.about];
-  return [`kb law-variants \u2014 ${String(file2.variants.length)} variant(s)`, ...about, ...file2.variants.flatMap((variant) => ["", ...variantBlock(file2, variant, today2)])].join("\n");
+  const about2 = file2.about === void 0 ? [] : [file2.about];
+  return [`kb law-variants \u2014 ${String(file2.variants.length)} variant(s)`, ...about2, ...file2.variants.flatMap((variant) => ["", ...variantBlock(file2, variant, today2)])].join("\n");
 }
 function lawVariantsChangeText(diff, ref2) {
   const { added, removed, changed } = diff;

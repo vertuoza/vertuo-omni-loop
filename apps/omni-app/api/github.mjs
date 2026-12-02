@@ -15909,30 +15909,56 @@ var CheckedSchema = z70.strictObject({
 }).superRefine((checked2, issues) => {
   if (checked2.how !== "unchecked" && checked2.on === null) issues.addIssue({ code: "custom", path: ["on"], message: "a live or code check needs its day" });
 });
-var AudienceSchema = z70.strictObject({ id: text15, label: text15, note: z70.string().optional() });
-var VariantSchema = z70.strictObject({
+var ValueSchema = z70.strictObject({ id: text15, label: text15, note: z70.string().optional() });
+var onOff = z70.enum(["on", "off"]);
+var nonEmpty = (map) => Object.keys(map).length > 0;
+var about = z70.string().refine((line3) => !line3.includes("\n"), "must be one line").optional();
+var staleAfterDays = z70.int().min(1).default(DEFAULT_STALE_AFTER_DAYS);
+var variantSchema = (audiences) => z70.strictObject({
   id: text15,
   condition: z70.strictObject({ kind: text15, key: text15 }),
   feature: text15,
   on: text15,
   off: text15,
-  audiences: z70.record(z70.string(), z70.enum(["on", "off"])).refine((map) => Object.keys(map).length > 0, "must map at least one audience"),
+  audiences,
   laws: z70.array(text15),
   legal: z70.array(legalId),
   checked: CheckedSchema
 });
-var LawVariantsSchema = z70.strictObject({
+var LawVariantsVersion1Schema = z70.strictObject({
   version: z70.literal(1),
-  about: z70.string().refine((about) => !about.includes("\n"), "must be one line").optional(),
-  staleAfterDays: z70.int().min(1).default(DEFAULT_STALE_AFTER_DAYS),
-  audiences: z70.array(AudienceSchema).min(1),
-  variants: z70.array(VariantSchema)
+  about,
+  staleAfterDays,
+  audiences: z70.array(ValueSchema).min(1),
+  variants: z70.array(variantSchema(z70.record(z70.string(), onOff).refine(nonEmpty, "must map at least one audience")))
 });
+var DimensionSchema = z70.strictObject({ id: text15, label: text15, cover: z70.boolean().default(false), values: z70.array(ValueSchema).min(1) });
+var LawVariantsVersion2Schema = z70.strictObject({
+  version: z70.literal(2),
+  about,
+  staleAfterDays,
+  dimensions: z70.array(DimensionSchema).min(1),
+  holds: z70.record(z70.string(), z70.record(z70.string(), z70.array(text15).min(1)).refine(nonEmpty, "must name at least one dimension")).default({}),
+  variants: z70.array(
+    variantSchema(z70.record(z70.string(), z70.record(z70.string(), onOff).refine(nonEmpty, "must map at least one value")).refine(nonEmpty, "must map at least one dimension"))
+  )
+});
+var VERSION_1_DIMENSION = "audience";
+function lawVariantsOfVersion1(file) {
+  const { audiences, variants, ...rest } = file;
+  return {
+    ...rest,
+    dimensions: [{ id: VERSION_1_DIMENSION, label: "Audience", cover: false, values: audiences }],
+    holds: {},
+    variants: variants.map(({ audiences: map, ...variant }) => ({ ...variant, audiences: { [VERSION_1_DIMENSION]: map } }))
+  };
+}
+var LawVariantsSchema = z70.union([LawVariantsVersion2Schema, LawVariantsVersion1Schema.transform(lawVariantsOfVersion1)]);
 function pathText(path) {
   return path.reduce((at4, key) => typeof key === "number" ? `${at4}[${String(key)}]` : at4 === "" ? String(key) : `${at4}.${String(key)}`, "");
 }
 var problem = (path, why) => path.length === 0 ? why : `${pathText(path)} \u2014 ${why}`;
-var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object" };
+var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object", boolean: "true or false" };
 function choices(values) {
   const quoted4 = values.map((value) => JSON.stringify(value));
   return quoted4.length < 2 ? quoted4.join("") : `${quoted4.slice(0, -1).join(", ")} or ${quoted4.at(-1) ?? ""}`;
@@ -15951,6 +15977,10 @@ function issueProblems(issue) {
   if (issue.code === "unrecognized_keys") return issue.keys.map((key) => problem([...issue.path, key], "not a known field"));
   return [problem(issue.path, whyOf(issue))];
 }
+function readWith(parsed3, model) {
+  return parsed3.success ? { ok: true, value: model(parsed3.data) } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+}
+var declaresDimensions = (json2) => typeof json2 === "object" && json2 !== null && !Array.isArray(json2) && "dimensions" in json2;
 function parseLawVariants(source) {
   let json2;
   try {
@@ -15958,8 +15988,7 @@ function parseLawVariants(source) {
   } catch (error) {
     return { ok: false, problems: [`does not parse as JSON: ${error instanceof Error ? error.message : String(error)}`] };
   }
-  const parsed3 = LawVariantsSchema.safeParse(json2, { reportInput: true });
-  return parsed3.success ? { ok: true, value: parsed3.data } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+  return declaresDimensions(json2) ? readWith(LawVariantsVersion2Schema.safeParse(json2, { reportInput: true }), (value) => value) : readWith(LawVariantsVersion1Schema.safeParse(json2, { reportInput: true }), lawVariantsOfVersion1);
 }
 function firstIndexes(ids) {
   const first = /* @__PURE__ */ new Map();
@@ -15970,31 +15999,75 @@ function firstIndexes(ids) {
 }
 function duplicateAt(first, list2, id, at4, said5) {
   const seen = first.get(id) ?? at4;
-  return seen === at4 ? [] : [problem([list2, at4, "id"], said5(`${list2}[${String(seen)}]`))];
+  return seen === at4 ? [] : [problem([...list2, at4, "id"], said5(pathText([...list2, seen])))];
+}
+var declaredAt = (id) => (earlier) => `${id} is already declared at ${earlier}`;
+function duplicates(items, list2) {
+  const first = firstIndexes(items.map(({ id }) => id));
+  return items.flatMap(({ id }, at4) => duplicateAt(first, list2, id, at4, declaredAt(id)));
+}
+function dimensionsById(file) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const dimension of file.dimensions) if (!byId.has(dimension.id)) byId.set(dimension.id, dimension);
+  return byId;
+}
+var hasValue = (dimension, value) => dimension.values.some(({ id }) => id === value);
+function declarationProblems(file) {
+  if (file.version === 1) return file.dimensions.flatMap(({ values }) => duplicates(values, ["audiences"]));
+  const firstDimension = firstIndexes(file.dimensions.map(({ id }) => id));
+  return file.dimensions.flatMap(({ id, values }, at4) => [
+    ...duplicateAt(firstDimension, ["dimensions"], id, at4, declaredAt(id)),
+    ...duplicates(values, ["dimensions", at4, "values"])
+  ]);
+}
+function holdsProblems(file, known) {
+  const byId = dimensionsById(file);
+  return Object.entries(file.holds).flatMap(([id, restriction]) => [
+    ...LEGAL_ID_SHAPE.test(id) || known === null || known.has(id) ? [] : [problem(["holds", id], `${id} is none of this knowledge folder's business laws, nor shaped L-<CODE>-<n>`)],
+    ...Object.entries(restriction).flatMap(([key, values]) => {
+      const dimension = byId.get(key);
+      if (dimension === void 0) return [problem(["holds", id, key], "not a declared dimension")];
+      return values.flatMap((value, n) => hasValue(dimension, value) ? [] : [problem(["holds", id, key, n], `${value} is not a value of ${key}`)]);
+    })
+  ]);
+}
+function audienceProblems(file, variant, at4) {
+  const byId = dimensionsById(file);
+  return Object.entries(variant.audiences).flatMap(([key, map]) => {
+    const dimension = byId.get(key);
+    const undeclared = Object.keys(map).filter((value) => dimension === void 0 || !hasValue(dimension, value));
+    if (file.version === 1) return undeclared.map((value) => problem(["variants", at4, "audiences", value], "not a declared audience"));
+    if (dimension === void 0) return [problem(["variants", at4, "audiences", key], "not a declared dimension")];
+    return undeclared.map((value) => problem(["variants", at4, "audiences", key, value], `not a value of ${key}`));
+  });
 }
 function lawVariantProblems(file, { laws, today: today2 }) {
-  const declared = new Set(file.audiences.map(({ id }) => id));
   const known = laws === null ? null : new Set(laws);
-  const firstAudience = firstIndexes(file.audiences.map(({ id }) => id));
   const firstVariant = firstIndexes(file.variants.map(({ id }) => id));
   const ofVariant = (variant, at4) => [
-    ...duplicateAt(firstVariant, "variants", variant.id, at4, (earlier) => `${variant.id} is already the id of ${earlier}`),
-    ...Object.keys(variant.audiences).filter((id) => !declared.has(id)).map((id) => problem(["variants", at4, "audiences", id], "not a declared audience")),
+    ...duplicateAt(firstVariant, ["variants"], variant.id, at4, (earlier) => `${variant.id} is already the id of ${earlier}`),
+    ...audienceProblems(file, variant, at4),
     ...variant.laws.flatMap((id, n) => known === null || known.has(id) ? [] : [problem(["variants", at4, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
     ...variant.checked.on !== null && variant.checked.on > dayOf(today2) ? [problem(["variants", at4, "checked", "on"], `${variant.checked.on} is after today, ${dayOf(today2)}`)] : []
   ];
-  return [
-    ...file.audiences.flatMap(({ id }, at4) => duplicateAt(firstAudience, "audiences", id, at4, (earlier) => `${id} is already declared at ${earlier}`)),
-    ...file.variants.flatMap(ofVariant)
-  ];
+  return [...declarationProblems(file), ...holdsProblems(file, known), ...file.variants.flatMap(ofVariant)];
 }
-function freshnessOf(checked2, staleAfterDays, today2) {
+function variantCell(variant, dimension, value) {
+  const map = variant.audiences[dimension];
+  return map === void 0 ? "any" : map[value] ?? "unknown";
+}
+function freshnessOf(checked2, staleAfterDays2, today2) {
   if (checked2.how === "unchecked" || checked2.on === null) return { state: "unchecked" };
   const days2 = Math.floor((Date.parse(`${dayOf(today2)}T00:00:00Z`) - Date.parse(`${checked2.on}T00:00:00Z`)) / DAY_MS4);
-  return { state: days2 > staleAfterDays ? "stale" : "fresh", days: days2 };
+  return { state: days2 > staleAfterDays2 ? "stale" : "fresh", days: days2 };
 }
-function onLabels(file, variant) {
-  return file.audiences.filter(({ id }) => variant.audiences[id] === "on").map(({ label: label2 }) => label2);
+function audiencesIn(file, variant, state) {
+  return file.dimensions.filter(({ id }) => variant.audiences[id] !== void 0).map((dimension) => ({ dimension, labels: dimension.values.filter(({ id }) => variantCell(variant, dimension.id, id) === state).map(({ label: label2 }) => label2) })).filter(({ labels }) => labels.length > 0);
+}
+function audiencesText(file, variant, state) {
+  const groups = audiencesIn(file, variant, state);
+  if (file.dimensions.length === 1) return groups.flatMap(({ labels }) => labels).join(", ");
+  return groups.map(({ dimension, labels }) => `${dimension.label} ${labels.join(", ")}`).join("; ");
 }
 function checkText(file, checked2, today2) {
   const freshness = freshnessOf(checked2, file.staleAfterDays, today2);
@@ -16003,8 +16076,7 @@ function checkText(file, checked2, today2) {
 }
 function variantLines(file, id, today2) {
   return file.variants.filter((variant) => variant.laws.includes(id) || variant.legal.includes(id)).map((variant) => {
-    const labels = onLabels(file, variant);
-    const who = labels.length === 0 ? "none" : labels.join(", ");
+    const who = audiencesText(file, variant, "on") || "none";
     return `Differs for: ${who} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file, variant.checked, today2)}`;
   });
 }
@@ -20395,7 +20467,7 @@ function decisionFacts({ prd, config, links }) {
     drifts
   };
   const findings = drifts.map((drift) => {
-    const about = [drift.rank && `rank ${drift.rank}`, drift.slice && `slice ${drift.slice}`].filter(Boolean).join(", ");
+    const about2 = [drift.rank && `rank ${drift.rank}`, drift.slice && `slice ${drift.slice}`].filter(Boolean).join(", ");
     const rework = drift.reworkedBy ? `${drift.reworkedBy.startsWith("#") ? `rework ${drift.reworkedBy}` : "a rework"} brought the build back in line` : "no rework had closed it at the merge";
     const evidence = [{ label: SETTLED_FILE, url: links.blob(file) }];
     if (drift.reworkedBy) evidence.push({ label: drift.reworkedBy.startsWith("#") ? drift.reworkedBy : "rework", url: links.ref(drift.reworkedBy) });
@@ -20403,7 +20475,7 @@ function decisionFacts({ prd, config, links }) {
       id: `drift:${drift.id}`,
       kind: "drift",
       title: drift.slice ? `A decision of slice ${drift.slice} drifted` : "A decision drifted",
-      happened: `The answer to decision \`${drift.id}\`${about ? ` (${about})` : ""} disagreed with what was built; ${rework}.`,
+      happened: `The answer to decision \`${drift.id}\`${about2 ? ` (${about2})` : ""} disagreed with what was built; ${rework}.`,
       evidence: withUrls(evidence)
     };
   });
