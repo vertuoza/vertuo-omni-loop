@@ -1022,6 +1022,12 @@ describe('a runner\'s health (PRD 2102)', () => {
       expect(board.runners.find((r) => r.id === SHARED)?.designHolds).toEqual([HOLD]);
       expect(board.runners.find((r) => r.id === CIA_BOX)?.designHolds).toEqual([]);
     });
+
+    it('reads the board\'s design holds from runners.design_holds, which wins over the last health', async () => {
+      const w = world({ runners: [runnerRow({ id: SHARED, name: 'shared', design_holds: [HOLD], health: { ...REPORT, at: at(-15).toISOString() } })] });
+      const board = value(await w.service.board(MO, RUNNERS[0]?.workspace_id ?? ''));
+      expect(board.runners.find((r) => r.id === SHARED)?.designHolds).toEqual([HOLD]);
+    });
   });
 });
 

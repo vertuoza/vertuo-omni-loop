@@ -276,7 +276,7 @@ describe('a key\'s GitHub App (PRD 2433)', () => {
     const runner = runnerRow({ id: SHARED, name: 'shared', github_app: false });
     const { db, lines } = fakeDb([{ data: runner, error: null }]);
     await runnersRepository(db).updateRunner(SHARED, { github_app: false });
-    expect(lines).toEqual([`from("runners").update({"github_app":false}).eq("id","${SHARED}").select("id, workspace_id, owner, name, fleet, slots, repos, version, last_seen_at, health, github_app, registered_at").single()`]);
+    expect(lines).toEqual([`from("runners").update({"github_app":false}).eq("id","${SHARED}").select("id, workspace_id, owner, name, fleet, slots, repos, version, last_seen_at, health, design_holds, github_app, registered_at").single()`]);
   });
 });
 

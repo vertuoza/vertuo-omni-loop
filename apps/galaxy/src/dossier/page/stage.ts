@@ -265,6 +265,8 @@ export type StageViewInput = {
   slices?: number | null;
   /** The PRD's fix job while it is queued or running (PRD 2270): the caption reads `fixing on <runner>` once answered. */
   fixing?: Fixing | null | undefined;
+  /** Why a queued job of the PRD waits, its design system unreachable on every runner able to take it (PRD omni-loop-38): said last in the progress. */
+  held?: string | null | undefined;
 };
 
 /** `2 of 5 slices`, or `2 slices merged` when the plan's slice count is not known: the track's words. */
@@ -288,14 +290,14 @@ function progressOf(id: CurrentStage['id'], github: GithubSummary | null, slices
 const reachedOf = (rows: readonly StageRow[]): Partial<Record<StageId, string>> =>
   Object.fromEntries(rows.map((row) => [row.stage, row.reached_at]));
 
-export function stageView({ prd, answered = false, rows, github = null, slices = null, fixing = null }: StageViewInput): StageView {
+export function stageView({ prd, answered = false, rows, github = null, slices = null, fixing = null, held = null }: StageViewInput): StageView {
   const stage = storedStageOf({ prd, answered, rows, openOutbox: openOutboxOf(github) });
   return {
     ...stage,
     ...actionOf(stage.id, prd, github, slices, fixing),
     links: prd === null ? [] : linksOf(github),
     synced: prd === null ? null : syncedWords(stage.syncedAt),
-    progress: progressOf(stage.id, github, slices, fixing),
+    progress: [progressOf(stage.id, github, slices, fixing), held].filter((words): words is string => words !== null).join(' · ') || null,
     reached: reachedOf(rows),
   };
 }

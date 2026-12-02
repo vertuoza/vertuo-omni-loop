@@ -52,6 +52,7 @@ import { approvalOf } from '../review/approval-read';
 import { attestationOf } from './Attestation.service';
 import { liveSendSetup } from '../../runners/send/send.live';
 import { continuationsRepository, runnersRepository } from '../../runners/runners.repository';
+import { designHeldOf } from './held';
 import { fixingOf, type Fixing } from './stage';
 import type { PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 
@@ -151,6 +152,25 @@ async function fixingRead(dossier: DossierRead['dossier'], prd: PrdNumber): Prom
     const ids = [...new Set(jobs.flatMap((job) => (job.runner_id === null ? [] : [job.runner_id])))];
     const names = new Map((await runnersRepository(db).runnersByIds(ids)).map((runner): [string, string] => [runner.id, runner.name]));
     return fixingOf(prd, jobs.map((job) => ({ ...job, runner: job.runner_id === null ? null : names.get(job.runner_id) ?? null })));
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
+/** The reason a queued job of the PRD waits on, when every runner able to take it holds its repository back, the design system
+ * unreachable (PRD omni-loop-38, s7); null when none does, or the jobs or runners could not be read. */
+async function designHeldRead(dossier: DossierRead['dossier'], prd: PrdNumber): Promise<string | null> {
+  try {
+    const db = serviceDb();
+    const [jobs, runners] = await Promise.all([
+      continuationsRepository(db).prdJobs(dossier.workspace_id, dossier.home_repo, prd),
+      runnersRepository(db).runners(dossier.workspace_id),
+    ]);
+    return designHeldOf(
+      jobs.map((job) => ({ status: job.status === 'queued' ? 'queued' : 'running', toRunner: job.to_runner, toFleet: job.to_fleet, repo: job.repo })),
+      runners.map((runner) => ({ id: runner.id, name: runner.name, fleet: runner.fleet, repos: runner.repos, designHolds: runner.design_holds ?? runner.health?.designHolds ?? [] })),
+    );
   } catch (error) {
     console.error(error);
     return null;
@@ -375,6 +395,7 @@ export async function dossierRoute(route: WorkKind, { params, searchParams }: Do
       timings.time('approval', approvalOf(db, read, user.id)),
       timings.time('send', liveSendSetup(user.id, dossier.workspace_id, dossier.home_repo)),
       timings.time('fixing', fixingRead(dossier, prd)),
+      timings.time('held', designHeldRead(dossier, prd)),
     ]);
     read = { ...read, proofs: await timings.time('proofs', proofs), pitches: await timings.time('pitches', pitches) };
     // A numbered PRD streams: the page as the database has it at once, then with its GitHub summary.
@@ -388,7 +409,7 @@ export async function dossierRoute(route: WorkKind, { params, searchParams }: Do
     const base = read;
     return (
       <WithLateParts late={late} shell={page(shellOf(base), null, null)} live={live} read={base}>
-        {([approval, send, fixing]) => page({ ...base, ...approval, fixing }, send, <ServerTimingMark timings={timings} />)}
+        {([approval, send, fixing, designHeld]) => page({ ...base, ...approval, fixing, designHeld }, send, <ServerTimingMark timings={timings} />)}
       </WithLateParts>
     );
   }

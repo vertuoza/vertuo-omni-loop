@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Runner } from '../runners.contract';
-import { accountChips, asOfWords, gaugesOf, gbWords, jobTokensWords, sparkPoints, stateTone, tokenFigure, tokenSplit, tokenTotal, waitingWords } from './health';
+import { accountChips, asOfWords, designHoldWords, gaugesOf, gbWords, jobTokensWords, sparkPoints, stateTone, tokenFigure, tokenSplit, tokenTotal, waitingWords } from './health';
 import { stateWords } from './model';
 
 // The health line's words and numbers (PRD 2102 s3): each gauge, each state of the line, the paused state and both
@@ -276,5 +276,21 @@ describe('a queued job when every runner is out of tokens (PRD 2537 s6)', () => 
   it('says it without a time when no runner reported a reset', () => {
     const bare = { ...out('a', 'x'), health: health({ paused: 'no tokens left' }) };
     expect(waitingWords(queued, [bare])).toBe('Waiting: every runner out of tokens');
+  });
+});
+
+describe('designHoldWords (PRD omni-loop-38, s7)', () => {
+  const hold = (repo: string) => ({ repo, check: 'the tool server did not answer in 10 s', fix: 'run the setup from the installed package' });
+
+  it('names the repository a runner holds back, and each check and fix in its title', () => {
+    expect(designHoldWords({ designHolds: [hold('acme/widgets')] })).toEqual({
+      text: 'Design system unreachable: acme/widgets', title: 'acme/widgets · the tool server did not answer in 10 s · run the setup from the installed package',
+    });
+  });
+
+  it('counts the repositories past one, and reads nothing for a runner that holds none', () => {
+    expect(designHoldWords({ designHolds: [hold('acme/a'), hold('acme/b')] })?.text).toBe('Design system unreachable: 2 repositories');
+    expect(designHoldWords({ designHolds: [] })).toBeNull();
+    expect(designHoldWords({})).toBeNull();
   });
 });
