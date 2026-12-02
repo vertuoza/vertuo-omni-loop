@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TokenCheck } from '../ask/auth';
 import {
-  answerQuestions, askQuestions, cancelJob, dismissQuestions, jobLines, listRunners, nextJob, prdJobs, readQuestions, refreshGithubToken, registerRunner, reportHealth, reportJob, sendJob, setRunnerFleet, type RunnersDeps,
+  answerQuestions, askQuestions, cancelJob, dismissQuestions, jobLines, listRunners, nextJob, prdJobs, readCiWait, readQuestions, refreshGithubToken, registerRunner, reportHealth, reportJob, sendJob, setRunnerFleet, type RunnersDeps,
 } from './runners.controller';
 import { ANSWER_CHARS } from './runners.contract';
 import type { JobLineRow, JobRow, QuestionsRow, RunnerRow } from './runners.repository';
@@ -735,6 +735,29 @@ describe('a job\'s questions (PRD 2255)', () => {
       const w = world({ jobs: [job], questions: [questionsRow({ job_id: job.id })], viewer: null });
       expect(await read(await readQuestions(new Request(`${URL_BASE}/jobs/${job.id}/questions`), job.id, w.deps))).toEqual({ status: 401, body: { error: 'Sign in first.' } });
       expect((await readQuestions(kit(`/jobs/${job.id}/questions`, 'stolen-token'), job.id, w.deps)).status).toBe(401);
+    });
+  });
+
+  describe('GET /api/runners/jobs/<id>/ci-wait (PRD 3480)', () => {
+    const PARK = { repo: 'demo-org/widgets', pr: 42, wait: 'green' as const, reproduction: '1a2b3c4', fix: '9f8e7d6', test: 'parses an empty basket', attempt: 1 };
+    const parked = () => jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+
+    it('answers a runner\'s owner with the kit\'s sign-in, and a member in the browser, the park and the minutes since', async () => {
+      const job = parked();
+      const w = world({ jobs: [job], viewer: PIA });
+      const body = { job: job.id, ciWait: PARK, parkedAt: T0.toISOString(), minutes: 0 };
+      expect(await read(await readCiWait(kit(`/jobs/${job.id}/ci-wait`, 'olga-token'), job.id, w.deps))).toEqual({ status: 200, body });
+      expect(await read(await readCiWait(new Request(`${URL_BASE}/jobs/${job.id}/ci-wait`), job.id, w.deps))).toEqual({ status: 200, body });
+    });
+
+    it('answers 404 for a job that did not park, to another workspace and for an id that is none; 401 signed out', async () => {
+      const job = parked();
+      const done = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'pr-opened' });
+      const w = world({ jobs: [job, done], viewer: null });
+      expect(await read(await readCiWait(kit(`/jobs/${done.id}/ci-wait`, 'olga-token'), done.id, w.deps))).toEqual({ status: 404, body: { error: 'This job did not park for CI.' } });
+      expect(await read(await readCiWait(kit(`/jobs/${job.id}/ci-wait`, 'eve-token'), job.id, w.deps))).toEqual({ status: 404, body: { error: 'No such job.' } });
+      expect((await readCiWait(kit('/jobs/nope/ci-wait', 'olga-token'), 'nope', w.deps)).status).toBe(404);
+      expect(await read(await readCiWait(new Request(`${URL_BASE}/jobs/${job.id}/ci-wait`), job.id, w.deps))).toEqual({ status: 401, body: { error: 'Sign in first.' } });
     });
   });
 
