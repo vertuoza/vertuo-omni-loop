@@ -149,17 +149,19 @@ describe('a product-PRD mission whose mission pull requests a person merged (bug
       { prd: P16, link: 'https://github.com/acme/api/pull/61', sentence: 'PRD demo-16 landed on the default branch with acme/api #61: shipped.' },
     ]);
     expect(fake.mission()).toMatchObject({ status: 'delivered', waitingOn: null });
+    expect(fake.events().filter((event) => event.kind === 'delivered')).toHaveLength(1);
     await run();
     expect(merges()).toHaveLength(2);
   });
 
-  it('lands no PRD whose plan names a repository whose mission pull request is not merged yet', async () => {
+  it('lands, once, only the PRDs whose every repository landed them; one with a repository not landed yet stays on its branch', async () => {
     const { fake, gh, run, merges, joinedAll } = setup();
     await joinedAll();
     await run();
-    gh.land('acme/widgets');
+    gh.land('acme/api');
     await run();
-    expect(merges()).toEqual([]);
+    await run();
+    expect(merges().map(({ prd, sentence }) => ({ prd, sentence }))).toEqual([{ prd: P16, sentence: 'PRD demo-16 landed on the default branch with acme/api #61: shipped.' }]);
     expect(fake.mission()).toMatchObject({ status: 'waiting', waitingOn: `every product PRD is on ${BRANCH}: a person lands it` });
   });
 });

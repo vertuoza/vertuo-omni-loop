@@ -123,6 +123,7 @@ import { careLine, keptWaits, type FeatureAt, type MissionKeepUps } from './keep
 import {
   answerLinks,
   landedBy,
+  productLandedBy,
   missionPullBody,
   missionPullTitle,
   type BranchCommit,
@@ -131,6 +132,7 @@ import {
   type MissionLandings,
   type MissionPull,
   type OtherPull,
+  type ProductLanded,
   type Proof,
   type Retest,
 } from './landing.ts';
@@ -1389,6 +1391,66 @@ function productsJoined(events: readonly StoredEvent[]): Set<MissionPrd> {
   return on;
 }
 
+/** The product PRDs the mission recorded landed on the default branch (bug #3473): each its `prd-merged`. */
+function productsLanded(events: readonly StoredEvent[]): Set<MissionPrd> {
+  return new Set(events.flatMap(({ kind, product }) => (kind === 'prd-merged' && product !== undefined ? [product] : [])));
+}
+
+/**
+ * Every product PRD on the mission branch or landed (bug #3473): the mission pull requests of the repositories their plans name are
+ * read, and each PRD whose every target pull request a merged one carried records its `prd-merged`, once. Once none is left on the
+ * branch, and every repository PRD is merged, the mission is delivered; until then it waits for a person to land the rest.
+ */
+async function productLanding(at: ProductAt, facts: readonly StoredProduct[], joined: ReadonlySet<MissionPrd>, branch: string): Promise<ProductsDone> {
+  const landed = await productLandings(at, facts.filter((fact) => joined.has(fact.prd)));
+  const events = landed.map(({ prd, pulls }) => productMerged(at.mission.repo, prd, pulls));
+  const on = [...joined].filter((prd) => !landed.some((one) => one.prd === prd));
+  const merged = [...at.states.values()].every((state) => state.state === 'merged');
+  if (on.length === 0) return { ...NO_PRODUCTS, rows: facts, events, delivered: merged };
+  return { ...NO_PRODUCTS, rows: facts, on, events, waits: [`every product PRD is on ${branch}: a person lands it`] };
+}
+
+/** Each of `facts` that a merged mission pull request carried to the default branch of every repository its plan names, with those pull requests. */
+async function productLandings(at: ProductAt, facts: readonly StoredProduct[]): Promise<{ prd: MissionPrd; pulls: ProductLanded[] }[]> {
+  const where = landingReads(at);
+  if (where === null) return [];
+  const merged = await mergedPulls(where, facts);
+  // No mission pull request merged yet: the target pull requests are not asked.
+  if ([...merged.values()].every((pulls) => pulls.length === 0)) return [];
+  const landed: { prd: MissionPrd; pulls: ProductLanded[] }[] = [];
+  for (const fact of facts) {
+    const pulls = productLandedBy(await where.targets({ installation: where.installation, repos: fact.targets, prd: fact.prd, branch: where.branch }), merged);
+    if (pulls !== null) landed.push({ prd: fact.prd, pulls });
+  }
+  return landed;
+}
+
+/** What a product landing is read through: the mission branch, the installation, the mission pull requests and the target pull requests; null without one. */
+type LandingReads = { branch: string; installation: number; landings: MissionLandings; targets: NonNullable<MissionJoins['targets']> };
+
+function landingReads(at: ProductAt): LandingReads | null {
+  const branch = baseOf(at.mission, at.inPlan);
+  const { landings, joins } = at.github;
+  if (branch === null || at.installation === null || landings === null || joins?.targets === undefined) return null;
+  return { branch, installation: at.installation, landings, targets: joins.targets };
+}
+
+/** The merged mission pull requests of each repository the plans of `facts` name, keyed by `owner/name` in lower case. */
+async function mergedPulls(where: LandingReads, facts: readonly StoredProduct[]): Promise<Map<string, MissionPull[]>> {
+  const merged = new Map<string, MissionPull[]>();
+  for (const repo of facts.flatMap((fact) => fact.targets)) {
+    if (merged.has(repo.toLowerCase())) continue;
+    merged.set(repo.toLowerCase(), (await where.landings.landings({ installation: where.installation, repo, branch: where.branch })).pulls.filter((one) => one.merged));
+  }
+  return merged;
+}
+
+/** A product PRD's `prd-merged` (bug #3473): the mission pull requests that landed it, the mission's own repository's named by number alone. */
+function productMerged(home: string, prd: MissionPrd, pulls: readonly ProductLanded[]): NewStoredEvent {
+  const named = pulls.map(({ repo, pr }) => (sameRepo(repo, home) ? `#${String(pr)}` : `${repo} #${String(pr)}`)).join(', ');
+  return { kind: 'prd-merged', role: 'supervisor', prd, job: null, link: pulls[0]?.url ?? null, sentence: cut(`PRD ${String(prd)} landed on the default branch with ${named}: shipped.`) };
+}
+
 /** The ids of each product PRD's items the fleet's committee carried or deferred (PRD omni-loop-21 s8): answered for the mission branch only. */
 function answeredOf(decisions: readonly StoredDecision[]): Map<MissionPrd, Set<string>> {
   const answered = new Map<MissionPrd, Set<string>>();
@@ -1447,9 +1509,10 @@ async function productAll(at: ProductAt): Promise<ProductsDone> {
   const facts = await products.facts(at.mission);
   const recorded = await at.store.events(at.mission.id);
   const joined = productsJoined(recorded);
+  const shipped = productsLanded(recorded);
   if (facts.length === 0) return NO_PRODUCTS;
   const branch = baseOf(at.mission, at.inPlan) ?? 'the mission branch';
-  if (facts.every((fact) => joined.has(fact.prd))) return { ...NO_PRODUCTS, rows: facts, on: [...joined], waits: [`every product PRD is on ${branch}: a person lands it`] };
+  if (facts.every((fact) => joined.has(fact.prd) || shipped.has(fact.prd))) return productLanding(at, facts, joined, branch);
   const ready = await productBranch(at, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined], pending: true, waits: [ready.why], events: reviews.events };
   const runs = await products.runs(at.mission.id);
