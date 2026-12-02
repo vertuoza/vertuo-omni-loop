@@ -4091,7 +4091,11 @@ var AFFIRMATIONS = /* @__PURE__ */ new Set([
   "that is right",
   "thats right"
 ]);
-var STATED_VERDICT_LINE = /^[ \t]*verdict:[ \t]*(agreed|drifted)[ \t]*$/im;
+var STATED_VERDICT_LINE = /(?:^|\s)verdict:[ \t]*(agreed|drifted)[ \t]*\.?[ \t]*$/im;
+var SAY_IT_OUTRIGHT = 'Say it outright: end the answer with "Verdict: agreed" or "Verdict: drifted".';
+function undeterminedError(ref, reason2) {
+  return `${ref}: the verdict is undetermined \u2014 ${reason2}. ${SAY_IT_OUTRIGHT}`;
+}
 function normalizeApostrophes(text21) {
   return text21.replace(/[‘’ʼ]/g, "'");
 }
@@ -4309,9 +4313,7 @@ function settleItem({
   if (judgement.verdict === null) {
     return {
       ok: false,
-      errors: [
-        `${relativeFile}: the verdict is undetermined \u2014 ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`
-      ]
+      errors: [undeterminedError(relativeFile, judgement.reason)]
     };
   }
   const entry = renderSettledEntry({
@@ -9649,6 +9651,8 @@ var ANSWERED_REFUSALS = /* @__PURE__ */ new Set([400, 409, 422]);
 var SettlementSchema = z33.object({
   verdict: z33.enum(["agreed", "drifted", ADOPTED_VERDICT]),
   basis: z33.string(),
+  /** Bug #3468: the answer as given, read back so a drifted one can be reworked; none for an adoption, nor from an older page. */
+  answer: z33.string().nullable().optional(),
   settledAt: z33.string()
 });
 var RowSchema = z33.object({
@@ -9679,8 +9683,8 @@ function parsedRow(prd, row) {
 }
 function settledEntriesOf(row) {
   if (row.settlement === null) return [];
-  const { verdict, basis } = row.settlement;
-  return [{ id: row.item, verdict, closed: true, fields: { Verdict: verdict, Basis: basis }, answerText: "", itemText: row.body, became: [] }];
+  const { verdict, basis, answer } = row.settlement;
+  return [{ id: row.item, verdict, closed: true, fields: { Verdict: verdict, Basis: basis }, answerText: answer ?? "", itemText: row.body, became: [] }];
 }
 function serverOutboxStore({ ctx, connect, now }) {
   const repo = ctx.config.repo.slug;
@@ -9759,7 +9763,7 @@ function serverOutboxStore({ ctx, connect, now }) {
       const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text21, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
-        return { ok: false, errors: [`${ref}: the verdict is undetermined \u2014 ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`] };
+        return { ok: false, errors: [undeterminedError(ref, judgement.reason)] };
       }
       const { key, seq } = productPrdParts(named.prd);
       return answered(async () => {
@@ -24347,7 +24351,7 @@ function redGate(fact, own, latest, last, { alone, asks }) {
   const mine = asks.filter((one) => one.prd === fact.prd);
   const answered = fleetAnswered2(mine);
   const open = stillOpenOf(items?.open ?? [], answered);
-  return open.length === 0 ? redCleared(fact.prd, own, latest, answeredSince(mine)) : redOpen(fact.prd, open, alone ? mine : null);
+  return open.length === 0 ? redCleared(fact, own, latest, answeredSince(mine)) : redOpen(fact.prd, open, alone ? mine : null);
 }
 function redOpen(prd, open, asks) {
   const ids = open.map(({ id }) => id ?? "an item that does not read").join(", ");
@@ -24365,10 +24369,18 @@ function answeredSince(asks) {
   return sent.some(Number.isNaN) ? void 0 : Math.max(...sent);
 }
 var FLEET_RED_MAX = 2;
-function redCleared(prd, own, latest, since) {
+function redCleared(fact, own, latest, since) {
   const reds = own.filter((one) => one.attempts.at(-1)?.gateRed === true && (typeof since !== "number" || one.sentAt === void 0 || Date.parse(one.sentAt) > since)).length;
-  if (since !== null && reds >= (since === void 0 ? FLEET_RED_MAX : 1)) return { state: "waits", why: `PRD ${prd}: its gate stayed red once the fleet answered its items, and its build was sent again once already` };
-  return { state: "startable", run: latest.run + 1 };
+  const person = answeredAfter(fact.settled ?? [], latest);
+  if (person === null && since !== null && reds >= (since === void 0 ? FLEET_RED_MAX : 1)) return { state: "waits", why: `PRD ${fact.prd}: its gate stayed red once the fleet answered its items, and its build was sent again once already` };
+  return person === "drifted" ? { state: "startable", run: latest.run + 1, fix: true } : { state: "startable", run: latest.run + 1 };
+}
+function answeredAfter(settled2, latest) {
+  const ended7 = latest.attempts.at(-1)?.endedAt ?? latest.sentAt;
+  if (ended7 === void 0) return null;
+  const after2 = settled2.filter((one) => Date.parse(one.at) > Date.parse(ended7));
+  if (after2.length === 0) return null;
+  return after2.some((one) => one.verdict === "drifted") ? "drifted" : "agreed";
 }
 function productStateOf(fact, runs, { joined: joined2, done, branch, resumes = null, repairs = NO_REPAIRS, scope, early = /* @__PURE__ */ new Set(), landed = /* @__PURE__ */ new Set(), answers = { alone: false, asks: [] } }) {
   if (joined2.has(fact.prd)) return { state: "joined" };
@@ -26688,7 +26700,7 @@ async function productStep(at4, fact, state, step) {
   else if (state.state === "running") step.moving = true;
   else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at4.branch));
   else if (state.state === "waits") step.waits.push(state.why);
-  else if (state.state === "startable") await startStep(at4, fact, state.run, step);
+  else if (state.state === "startable") await startStep(at4, fact, state, step);
   else if (state.state === "ready") await joinStep(at4, fact, state.run.run, step);
 }
 async function askProduct(at4, prd, state, step) {
@@ -26807,19 +26819,20 @@ async function repairProduct(at4, fact, state, step) {
   const next = repairNext(step.repairs, fact.prd, state.failedJob, state.why);
   if (next?.next === "repairing") step.waits.push(`PRD ${fact.prd}: ${repairingWords(next)}`);
 }
-async function startStep(at4, fact, run, step) {
+async function startStep(at4, fact, startable2, step) {
   if (fact.targets.length === 0) {
     await reviewStep(at4, fact, unnamedStateOf(fact.prd, reviewViewOf(at4, fact)), step);
     return;
   }
   if (step.room <= 0) return;
-  const sent = await sendProduct(at4, fact, run);
+  const sent = await sendProduct(at4, fact, startable2);
   if (sent !== null) step.events.push(sent);
   step.moving = true;
   step.room -= 1;
 }
-async function sendProduct(at4, fact, run) {
-  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+async function sendProduct(at4, fact, { run, fix }) {
+  const bases = basesOf(fact.targets, at4.branch);
+  const line3 = fix === true ? reworkLine(fact.prd, { bases }) : lineOf5(fact.prd, "build", "ultra-yolo", bases);
   const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet });
   if (job === null) return null;
   return { kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}).`) };
@@ -27309,7 +27322,7 @@ var OVERTURN2 = "prd_id, at";
 var FLEET_EVENT = "kind, prd_id, sentence, link, actor";
 var VOID3 = "approval_id";
 var PLAN = "content";
-var JOB2 = "id, mission_key, resumes, status, outcome, reason, pr_url, limited_until, parts";
+var JOB2 = "id, mission_key, resumes, status, outcome, reason, pr_url, limited_until, parts, ended_at";
 var JOB_LOG = "id, log_tail";
 var CARE = "id";
 var EVENT = "kind, prd_id, job_id";
@@ -27379,7 +27392,9 @@ var JobRowSchema2 = z111.object({
   pr_url: z111.string().nullable(),
   limited_until: z111.string().nullable().default(null),
   /** The job's parts, read only for whether the runner guessed the reset (PRD 2949). */
-  parts: z111.array(z111.looseObject({ guessed: z111.boolean().optional() })).nullable().default(null)
+  parts: z111.array(z111.looseObject({ guessed: z111.boolean().optional() })).nullable().default(null),
+  /** When it ended (bug #3463): a product PRD's person answers count after its red build's end. */
+  ended_at: z111.string().nullable().default(null)
 });
 var JobLogRowSchema = z111.object({ id: text20, log_tail: z111.string() });
 var ASK2 = `${JOB2}, line, queued_at`;
@@ -27402,8 +27417,8 @@ var RoomJobRowSchema = z111.object({ runner_id: z111.string().nullable() });
 var CHAIN_MAX = 9;
 var ProductRowSchema3 = z111.object({ plan_repository: z111.string().nullable() });
 var IdRowSchema2 = z111.object({ id: text20 });
-var PRODUCT_ITEM = "item, rank, outbox_settlements(verdict)";
-var ProductItemRowSchema = z111.object({ item: text20, rank: text20, outbox_settlements: z111.array(z111.looseObject({})) });
+var PRODUCT_ITEM = "item, rank, outbox_settlements(verdict, settled_at)";
+var ProductItemRowSchema = z111.object({ item: text20, rank: text20, outbox_settlements: z111.array(z111.looseObject({ verdict: z111.enum(["agreed", "drifted", "adopted"]).optional(), settled_at: z111.string().optional() })) });
 var RepairRowSchema = z111.object({
   id: text20,
   /** None only for a stuck repair whose cause is the mission's own (PRD 3065); a product PRD's id (PRD omni-loop-21 s3b). */
@@ -27531,7 +27546,8 @@ var attemptOf = (row) => ({
   outcome: row.outcome,
   reason: row.reason,
   prUrl: row.pr_url,
-  ...row.limited_until === null ? {} : { limitedUntil: row.limited_until, guessed: row.parts?.at(-1)?.guessed === true }
+  ...row.limited_until === null ? {} : { limitedUntil: row.limited_until, guessed: row.parts?.at(-1)?.guessed === true },
+  ...row.ended_at === null ? {} : { endedAt: row.ended_at }
 });
 var sentOf = (row) => row.queued_at === null ? {} : { sentAt: row.queued_at };
 var isVerdict = (step, attempt3) => step.startsWith("review:") && attempt3.status === "done" && (attempt3.outcome === "changes" || attempt3.outcome === "ready");
@@ -27741,10 +27757,13 @@ function missionStore(connection) {
     return version?.sha256 ?? null;
   }
   async function productItems(dossier) {
-    if (dossier === null) return { notRead: "its page is not found on the Omni page" };
+    if (dossier === null) return { items: { notRead: "its page is not found on the Omni page" } };
     const rows = rowsOf(ProductItemRowSchema, await db.from("outbox_items").select(PRODUCT_ITEM).eq("dossier_id", dossier).order("raised_at").order("item"));
     const open = rows.filter((row) => row.outbox_settlements.length === 0).map(({ item, rank }) => ({ id: item, rank }));
-    return { ranks: open.map(({ rank }) => rank), open };
+    const settled2 = rows.flatMap(
+      ({ item, outbox_settlements: settlements }) => settlements.flatMap(({ verdict, settled_at: at4 }) => (verdict === "agreed" || verdict === "drifted") && at4 !== void 0 ? [{ item, verdict, at: at4 }] : [])
+    );
+    return { items: { ranks: open.map(({ rank }) => rank), open }, settled: settled2 };
   }
   async function productScope(mission, named) {
     const roadmaps = [];
@@ -27769,7 +27788,7 @@ function missionStore(connection) {
         const plan = await latestOf4(page, "plan");
         const declared = specBlockersOf(await latestOf4(page, "spec"), prd).filter((one) => named.has(one));
         const waits = [.../* @__PURE__ */ new Set([...blockers, ...declared])];
-        out.push({ prd, approval: approvalOf(page === null ? null : approved.get(page) ?? null), blockers: waits, targets: plan === null ? [] : planTargets(plan, owner), items: await productItems(page), plan: await latestPlanSha(page) });
+        out.push({ prd, approval: approvalOf(page === null ? null : approved.get(page) ?? null), blockers: waits, targets: plan === null ? [] : planTargets(plan, owner), ...await productItems(page), plan: await latestPlanSha(page) });
       }
       return out;
     },

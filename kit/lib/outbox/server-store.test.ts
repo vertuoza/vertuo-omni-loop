@@ -209,6 +209,12 @@ describe('the server store reads the Omni page\'s answers', () => {
     expect(entries).toEqual([{ id: ID, verdict: 'adopted', closed: true, fields: { Verdict: 'adopted', Basis: 'adopted-when-raised' }, answerText: '', itemText: itemText({ rank: 'medium' }), became: [] }]);
   });
 
+  it('reads a settled row\'s answer back as its entry\'s answer, so a drifted one can be reworked (bug #3468)', async () => {
+    const drifted = { ...open(), settlement: { verdict: 'drifted', basis: 'objection', answer: 'B. Wait one second — because stuck calls hurt', settledAt: 't' } };
+    const [entry] = await store(client({ items: [drifted] }).fake).store.settledEntries(PRD);
+    expect(entry).toMatchObject({ id: ID, verdict: 'drifted', answerText: 'B. Wait one second — because stuck calls hurt', itemText: itemText() });
+  });
+
   it('counts the open rows on the comments it skips', async () => {
     const { store: server } = store(client({ items: [open()] }).fake);
     const none = { listComments: () => [], createComment: () => null, updateComment: () => null };

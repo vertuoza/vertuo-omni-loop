@@ -1,4 +1,6 @@
+'use client';
 import type { SubmitEvent } from 'react';
+import { Button, Field as SettingsField, Input, SettingsRow, SettingsSaveBar, SettingsSection } from '@omni/ui';
 import { NEVER_MAX, STATEMENT_MAX, type Constituent, type ConstituentEvent } from '../constituents/model';
 import { PersonChip } from '../people/PersonChip';
 import type { Person } from '../people/types';
@@ -59,6 +61,8 @@ export interface ConstituentsPanelProps {
   people: Readonly<Record<string, Person>>;
   /** The constituents could not be read: the panel says so, and the page carries on. */
   unreadable?: boolean;
+  /** The last save went through: the save bar says Saved. A save in flight (`state.busy`) says Saving, a refused one Not saved. */
+  saved?: boolean;
   /** The id of the one constituent to draw alone, with its own history (the Knowledge home's item page, PRD 2240 s4); left out, all of them. */
   focus?: string;
   on?: ConstituentHandlers;
@@ -70,23 +74,18 @@ function Field({ kind, state, on }: { kind: 'statement' | 'never'; state: Consti
     e.preventDefault();
     on.save();
   };
-  const id = `constituent-field-${kind}`;
   return (
     <form className="constituents-field" onSubmit={submit}>
-      <label htmlFor={id} className="ask-muted">{kind === 'statement' ? STATEMENT_FIELD : NEVER_FIELD}</label>
-      <input
-        id={id}
-        type="text"
-        value={state.text}
-        maxLength={kind === 'statement' ? STATEMENT_MAX : NEVER_MAX}
-        onChange={(e) => { on.text(e.target.value); }}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        disabled={state.busy}
-      />
-      {hint && <p id={`${id}-hint`} className="constituents-hint" role="status">{hint}</p>}
+      <SettingsField label={kind === 'statement' ? STATEMENT_FIELD : NEVER_FIELD} {...(hint ? { hint } : {})}>
+        <Input
+          value={state.text}
+          onChange={(e) => { on.text(e.target.value.slice(0, kind === 'statement' ? STATEMENT_MAX : NEVER_MAX)); }}
+          disabled={state.busy}
+        />
+      </SettingsField>
       <div className="constituents-actions">
-        <button type="submit" className="ask-button" disabled={state.busy || state.text.trim() === ''}>{SAVE}</button>
-        <button type="button" className="ask-button quiet" onClick={on.cancel} disabled={state.busy}>{CANCEL}</button>
+        <Button type="submit" variant="primary" disabled={state.busy || state.text.trim() === ''}>{SAVE}</Button>
+        <Button variant="quiet" onClick={on.cancel} disabled={state.busy}>{CANCEL}</Button>
       </div>
     </form>
   );
@@ -96,16 +95,15 @@ function StatementBlock({ statement, state, owner, on }: { statement: Constituen
   const editing = owner && state.editing?.kind === 'statement';
   return (
     <div className="constituents-statement" id="statement" data-constituent="statement">
-      <h3>{STATEMENT_TITLE}</h3>
       {editing
         ? <Field kind="statement" state={state} on={on} />
         : (
           <div className="constituents-row">
             {statement ? <p className="constituents-text">{statement.text}</p> : <p className="ask-muted">{NO_STATEMENT}</p>}
             {owner && (
-              <button type="button" className="ask-button quiet" onClick={() => { on.editStatement(statement); }} disabled={state.busy}>
+              <Button variant="quiet" onClick={() => { on.editStatement(statement); }} disabled={state.busy}>
                 {statement ? EDIT_STATEMENT : ADD_STATEMENT}
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -116,7 +114,6 @@ function StatementBlock({ statement, state, owner, on }: { statement: Constituen
 function NeverList({ lines, state, owner, adding, on }: { lines: readonly Constituent[]; state: ConstituentsState; owner: boolean; adding: boolean; on: ConstituentHandlers }) {
   return (
     <div className="constituents-never">
-      <h3>{NEVER_LIST_TITLE}</h3>
       {lines.length === 0
         ? <p className="ask-muted">{NO_NEVER}</p>
         : (
@@ -126,9 +123,9 @@ function NeverList({ lines, state, owner, adding, on }: { lines: readonly Consti
                 <code>{line.displayId}</code>
                 <span className="constituents-text">{line.text}</span>
                 {owner && (
-                  <button type="button" className="ask-button quiet" aria-label={`${REMOVE} ${line.displayId}: ${line.text}`} onClick={() => { on.remove(line); }} disabled={state.busy}>
-                    {REMOVE}
-                  </button>
+                  <Button variant="quiet" title={`${REMOVE} ${line.displayId}: ${line.text}`} onClick={() => { on.remove(line); }} disabled={state.busy}>
+                    {REMOVE}<span className="constituents-sr"> {line.displayId}: {line.text}</span>
+                  </Button>
                 )}
               </li>
             ))}
@@ -136,7 +133,7 @@ function NeverList({ lines, state, owner, adding, on }: { lines: readonly Consti
         )}
       {owner && adding && (state.editing?.kind === 'never'
         ? <Field kind="never" state={state} on={on} />
-        : <button type="button" className="ask-button quiet" onClick={on.addNever} disabled={state.busy}>{ADD_NEVER_LINE}</button>)}
+        : <Button variant="quiet" onClick={on.addNever} disabled={state.busy}>{ADD_NEVER_LINE}</Button>)}
     </div>
   );
 }
@@ -158,34 +155,48 @@ function HistoryEntry({ event, state, people }: { event: ConstituentEvent; state
   );
 }
 
-export function ConstituentsPanel({ state, product, owner, people, unreadable = false, focus, on = IDLE }: ConstituentsPanelProps) {
+/** What the save bar says: a save running, a refused one, or one just through; no bar otherwise. */
+const saveStateOf = (state: ConstituentsState, saved: boolean) => (state.busy ? 'saving' : state.refusal ? 'failed' : saved ? 'saved' : null);
+
+function History({ history, state, people }: { history: readonly ConstituentEvent[]; state: ConstituentsState; people: Readonly<Record<string, Person>> }) {
+  return (
+    <details className="constituents-history">
+      <summary>{HISTORY} · {history.length}</summary>
+      {history.length === 0
+        ? <p className="ask-muted">{NO_HISTORY}</p>
+        : <ol>{history.map((e) => <HistoryEntry key={e.id} event={e} state={state} people={people} />)}</ol>}
+    </details>
+  );
+}
+
+export function ConstituentsPanel({ state, product, owner, people, unreadable = false, saved = false, focus, on = IDLE }: ConstituentsPanelProps) {
   if (product === null) return null;
   const whole = panelOf(state, product);
-  const { statement } = whole;
   const alone = focus !== undefined;
   const never = alone ? whole.never.filter((l) => l.id === focus) : whole.never;
   const history = alone ? whole.history.filter((e) => e.constituent === focus) : whole.history;
+  const saving = saveStateOf(state, saved);
   return (
-    <section className="ask-card business-constituents" aria-labelledby="constituents-title" data-product={product}>
-      <header className="constituents-head">
-        <h2 id="constituents-title">{CONSTITUENTS_TITLE}</h2>
-        <p className="ask-muted">{CONSTITUENTS_LEAD}{owner ? '' : ` ${OWNERS_ONLY}`}</p>
-      </header>
-      {unreadable
-        ? <p className="business-refusal" role="alert">{UNREADABLE}</p>
-        : (
+    <div className="business-constituents" data-product={product}>
+      <SettingsSection title={CONSTITUENTS_TITLE} description={CONSTITUENTS_LEAD}>
+        {unreadable ? <p className="business-refusal" role="alert">{UNREADABLE}</p> : (
           <>
-            {(!alone || statement?.id === focus) && <StatementBlock statement={statement} state={state} owner={owner} on={on} />}
-            {(!alone || never.length > 0) && <NeverList lines={never} state={state} owner={owner} adding={!alone} on={on} />}
+            {(!alone || whole.statement?.id === focus) && (
+              <SettingsRow label={STATEMENT_TITLE} readOnly={!owner} reason={OWNERS_ONLY}>
+                <StatementBlock statement={whole.statement} state={state} owner={owner} on={on} />
+              </SettingsRow>
+            )}
+            {(!alone || never.length > 0) && (
+              <SettingsRow label={NEVER_LIST_TITLE} readOnly={!owner} reason={OWNERS_ONLY}>
+                <NeverList lines={never} state={state} owner={owner} adding={!alone} on={on} />
+              </SettingsRow>
+            )}
+            {saving && <SettingsSaveBar state={saving} onSave={on.save} onRetry={on.save} />}
             {state.refusal && <p className="business-refusal" role="alert">{state.refusal}</p>}
-            <details className="constituents-history">
-              <summary>{HISTORY} · {history.length}</summary>
-              {history.length === 0
-                ? <p className="ask-muted">{NO_HISTORY}</p>
-                : <ol>{history.map((e) => <HistoryEntry key={e.id} event={e} state={state} people={people} />)}</ol>}
-            </details>
+            <History history={history} state={state} people={people} />
           </>
         )}
-    </section>
+      </SettingsSection>
+    </div>
   );
 }

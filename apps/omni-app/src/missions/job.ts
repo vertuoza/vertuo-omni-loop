@@ -1559,7 +1559,7 @@ async function productStep(at: ProductSteps, fact: StoredProduct, state: ReturnT
   else if (state.state === 'running') step.moving = true;
   else if (state.state === 'blocked') step.waits.push(heldWords(fact.prd, state.by, at.branch));
   else if (state.state === 'waits') step.waits.push(state.why);
-  else if (state.state === 'startable') await startStep(at, fact, state.run, step);
+  else if (state.state === 'startable') await startStep(at, fact, state, step);
   else if (state.state === 'ready') await joinStep(at, fact, state.run.run, step);
 }
 
@@ -1747,21 +1747,25 @@ async function repairProduct(at: ProductSteps, fact: StoredProduct, state: Extra
 }
 
 /** A product PRD's build sent while a slot is left; back to the PM, or to a person, when its plan names no repository (bug #3304). */
-async function startStep(at: ProductSteps, fact: StoredProduct, run: number, step: ProductStep): Promise<void> {
+async function startStep(at: ProductSteps, fact: StoredProduct, startable: Extract<ProductState, { state: 'startable' }>, step: ProductStep): Promise<void> {
   if (fact.targets.length === 0) {
     await reviewStep(at, fact, unnamedStateOf(fact.prd, reviewViewOf(at, fact)), step);
     return;
   }
   if (step.room <= 0) return;
-  const sent = await sendProduct(at, fact, run);
+  const sent = await sendProduct(at, fact, startable);
   if (sent !== null) step.events.push(sent);
   step.moving = true;
   step.room -= 1;
 }
 
-/** A product PRD's build sent under its key, and its dispatch; null when its key was held already. */
-async function sendProduct(at: ProductSteps, fact: StoredProduct, run: number): Promise<NewStoredEvent | null> {
-  const line = lineOf(fact.prd, 'build', 'ultra-yolo', basesOf(fact.targets, at.branch));
+/**
+ * A product PRD's build sent under its key, and its dispatch; null when its key was held already. Bug #3463: once a person's answer
+ * drifted after its red build (`fix`), the run is `/omni:ultra-yolo-fix <id> --base-of …`, the red build's own last line.
+ */
+async function sendProduct(at: ProductSteps, fact: StoredProduct, { run, fix }: Extract<ProductState, { state: 'startable' }>): Promise<NewStoredEvent | null> {
+  const bases = basesOf(fact.targets, at.branch);
+  const line = fix === true ? reworkLine(fact.prd, { bases }) : lineOf(fact.prd, 'build', 'ultra-yolo', bases);
   const job = await at.products.send({ mission: at.mission, prd: fact.prd, run, line, toFleet: at.toFleet });
   if (job === null) return null;
   return { kind: 'dispatched', role: 'supervisor', prd: fact.prd, job, link: null, sentence: cut(`Sent ${line} to ${whereOf(at.mission, at.toFleet)} (run ${String(run)}).`) };

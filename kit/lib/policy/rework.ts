@@ -40,7 +40,7 @@ import { COMMANDS } from '../commands.ts';
 import type { makeMarkers } from '../markers.ts';
 import type { Config, OutboxItem, OutboxOption } from '../types.ts';
 import { WorkSliceIdSchema } from '../ids.ts';
-import type { OutboxItemId, PrdNumber, WorkSliceId } from '../ids.ts';
+import type { OutboxItemId, PrdNumber, ProductPrdId, WorkSliceId } from '../ids.ts';
 
 /** The markers this module reads: a settled entry's opening and closing lines. */
 export type ReworkMarkers = Pick<ReturnType<typeof makeMarkers>, 'settledOpen' | 'settledOpenRe' | 'settledClose'>;
@@ -90,7 +90,7 @@ export type Rework = {
 
 /** What {@link planRework} returns: the reworks to run, and the report that names them. */
 export type ReworkPlan = {
-  prd: PrdNumber;
+  prd: PrdNumber | ProductPrdId;
   /** `null` when the PRD's folder names no topic: every rework then reads its branch as unknown. */
   featureBranch: string | null;
   settledCount: number;
@@ -276,9 +276,14 @@ export function assignWaves<R extends { territory: string[] }>(reworks: readonly
  *
  * `branches` is `ctx.config.branches`; omitted, config's defaults apply. `planRepository` is
  * whether this runs in a plan repository (PRD 563): see {@link deriveRework}.
+ *
+ * `entries` (bug #3468) are a product PRD's settlements, read from the Omni page in place of a
+ * ledger file: every one settled `drifted` is reworked, since the server keeps no `Closed:` line —
+ * a rework already merged is found by its own branch, as the skill says.
  */
 export function planRework({
   settledText = '',
+  entries,
   planMarkdown = null,
   prd,
   featureBranch,
@@ -287,15 +292,16 @@ export function planRework({
   planRepository = false,
 }: {
   settledText?: string;
+  entries?: readonly ReworkEntry[];
   planMarkdown?: string | null;
-  prd: PrdNumber;
+  prd: PrdNumber | ProductPrdId;
   featureBranch: string | null;
   markers: ReworkMarkers;
   branches?: ReworkBranches;
   planRepository?: boolean;
 }): ReworkPlan {
-  const settledCount = settledEntries(settledText, markers).length;
-  const drifted = driftedEntries(settledText, markers);
+  const settledCount = entries === undefined ? settledEntries(settledText, markers).length : entries.length;
+  const drifted = entries === undefined ? driftedEntries(settledText, markers) : entries.filter((entry) => entry.verdict === 'drifted');
   const planSlices: ReworkPlanSlice[] = planMarkdown ? parsePlanSlices(planMarkdown) : [];
 
   const reworks = assignWaves(
@@ -316,15 +322,16 @@ export function planRework({
 
 function reportLines({ prd, featureBranch, settledCount, reworks }: Pick<ReworkPlan, 'prd' | 'featureBranch' | 'settledCount' | 'reworks'>): string[] {
   const settled = `${settledCount} settled item${settledCount === 1 ? '' : 's'}`;
+  const named = typeof prd === 'number' ? `#${String(prd)}` : prd;
   if (reworks.length === 0) {
     return [
-      `Nothing drifted — every one of the ${settled} of PRD #${prd} agreed with what was built.`,
+      `Nothing drifted — every one of the ${settled} of PRD ${named} agreed with what was built.`,
       'No rework slice was derived and no pull request was opened.',
     ];
   }
 
   const lines = [
-    `${reworks.length} drifted item${reworks.length === 1 ? '' : 's'} of ${settled} on PRD #${prd}.`,
+    `${reworks.length} drifted item${reworks.length === 1 ? '' : 's'} of ${settled} on PRD ${named}.`,
     `One rework slice each, as sub-PRs into \`${featureBranch}\`:`,
     '',
   ];

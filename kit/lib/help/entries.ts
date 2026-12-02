@@ -1091,6 +1091,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       '  [--excuses <path>]… [--adopt | --out <dir>] [--json]',
       'omni item relay <dir> --prd <n>',
       'omni item new --prd <key>-<n> … · omni item relay <dir> --prd <key>-<n>',
+      'omni item asked --prd <n>|<key>-<n> --slice <id>',
     ],
     summary: 'record a decision an agent took alone',
     detail:
@@ -1104,7 +1105,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "account of such a folder into PRD n's outbox, checked as new items are; a refused file " +
       'stays in the folder with its reason, exit 2. On a product PRD (--prd <key>-<n>) the outbox is ' +
       'its rows on the Omni page: a checked item becomes a row, and while the server cannot be reached ' +
-      'it holds, exit 1.',
+      'it holds, exit 1. asked lists every question a slice already raised, open or settled, with the ' +
+      'answer a settled one got, so a rebuild asks none twice.',
   },
   {
     name: 'plan',
@@ -1172,12 +1174,13 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'rework',
     kind: 'command',
     who: 'skills',
-    usage: ['omni rework plan <prd> [--json]', 'omni rework close <id> --prd <n> --pr <n>'],
+    usage: ['omni rework plan <prd> [--json]', 'omni rework plan <key>-<n> --plan <file> [--json]', 'omni rework close <id> --prd <n> --pr <n>'],
     summary: 'what a drifted PRD needs reworked',
     detail:
       "The terminal half of /omni:yolo-fix. plan derives, from the PRD's settled ledger, every " +
       'decision a person disagreed with that still needs reworking, each as a slice; close records ' +
-      'that a sub-PR reworked one.',
+      "that a sub-PR reworked one. For a product PRD, plan reads its answers on the Omni page and the " +
+      'plan omni dossier get wrote to <file>.',
   },
   {
     name: 'phase0',

@@ -164,6 +164,15 @@ describe('omni rework plan', () => {
     const s = io();
     expect(await main(['rework', 'plan', String(PRD), '--nope'], { cwd: root, ...s })).toBe(2);
   });
+
+  it('takes --plan for a product PRD only, whose plan is on its page (bug #3468), exit 2', async () => {
+    const { root } = makeRepo({ git: true, files: baseFiles() });
+    const product = io();
+    expect(await main(['rework', 'plan', 'mobile-12'], { cwd: root, ...product })).toBe(2);
+    expect(product.err.join('')).toContain('--plan <file> names the one omni dossier get mobile-12 plan wrote');
+    const repository = io();
+    expect(await main(['rework', 'plan', String(PRD), '--plan', 'plan.md'], { cwd: root, ...repository })).toBe(2);
+  });
 });
 
 describe('omni rework plan — in a plan repository (PRD 563, s3)', () => {
