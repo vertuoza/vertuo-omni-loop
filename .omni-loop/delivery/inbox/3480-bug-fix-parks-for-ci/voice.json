@@ -4,16 +4,58 @@
       "stage": "design",
       "date": "2026-12-02",
       "personas": [
-        {"name": "F-E Developer", "stance": "skeptical", "score": 2, "reaction": "My bugs are component bugs, and their storybook job is skipped on a draft: this park waits on a CI that will never prove anything for me.", "citations": ["persona:F-E Developer"]},
-        {"name": "B-E DEv", "stance": "skeptical", "score": 4, "reaction": "The kernel tests only run in CI, so a proof from CI is the one I trust. I want the runner to stop burning an hour to show it.", "citations": ["persona:B-E DEv"]},
-        {"name": "Paul - Product Manager", "stance": "enthusiastic", "score": 4, "reaction": "A slot freed while CI runs means my next bug starts sooner. A label that says Waiting for CI tells me nothing is stuck.", "citations": ["persona:Paul - Product Manager"]},
-        {"name": "Lead Engineer", "stance": "neutral", "score": 4, "reaction": "Bounding the CI rounds by the attempts limit and expiring a park after two hours keeps a fix from looping on its own.", "citations": ["persona:Lead Engineer"]},
-        {"name": "Irisa", "stance": "neutral", "score": 3, "reaction": "I send bugs and read the result. Three jobs for one fix is fine as long as the page shows they belong together.", "citations": ["persona:Irisa"]}
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 2,
+          "reaction": "My bugs are component bugs, and their storybook job is skipped on a draft: this park waits on a CI that will never prove anything for me.",
+          "citations": [
+            "persona:F-E Developer"
+          ]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "The kernel tests only run in CI, so a proof from CI is the one I trust. I want the runner to stop burning an hour to show it.",
+          "citations": [
+            "persona:B-E DEv"
+          ]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 4,
+          "reaction": "A slot freed while CI runs means my next bug starts sooner. A label that says Waiting for CI tells me nothing is stuck.",
+          "citations": [
+            "persona:Paul - Product Manager"
+          ]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Bounding the CI rounds by the attempts limit and expiring a park after two hours keeps a fix from looping on its own.",
+          "citations": [
+            "persona:Lead Engineer"
+          ]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "I send bugs and read the result. Three jobs for one fix is fine as long as the page shows they belong together.",
+          "citations": [
+            "persona:Irisa"
+          ]
+        }
       ],
       "objection": {
         "persona": "F-E Developer",
         "text": "My bugs are component bugs, and their storybook job is skipped on a draft: this park waits on a CI that will never prove anything for me.",
-        "citations": ["persona:F-E Developer"],
+        "citations": [
+          "persona:F-E Developer"
+        ],
         "settled": "accepted"
       },
       "fit": "fits persona:B-E DEv ✓ · persona:Paul - Product Manager ✓ · persona:Lead Engineer ✓ · persona:F-E Developer ✗ (accepted: a skipped job ends the park fast and goes to level C, never parking twice)"
@@ -22,11 +64,104 @@
       "stage": "spec",
       "date": "2026-12-02",
       "personas": [
-        {"name": "F-E Developer", "stance": "skeptical", "score": 3, "reaction": "A skipped job now costs one short park and goes on to level C. The storybook condition is named as nimbus-apps' change, which is honest.", "citations": ["persona:F-E Developer"]},
-        {"name": "B-E DEv", "stance": "skeptical", "score": 4, "reaction": "The reproduction's red is parked before the fix is pushed, so cancel-in-progress no longer eats it. That is what failed on the kernel.", "citations": ["persona:B-E DEv"]},
-        {"name": "Paul - Product Manager", "stance": "enthusiastic", "score": 4, "reaction": "The continuation keeps my key and my notify link, so I am told when the fix is ready as before.", "citations": ["persona:Paul - Product Manager"]},
-        {"name": "Lead Engineer", "stance": "neutral", "score": 4, "reaction": "Each condition of the continuation fails alone in a test, and the migration only adds a column and a word.", "citations": ["persona:Lead Engineer"]},
-        {"name": "Irisa", "stance": "neutral", "score": 3, "reaction": "Nothing changes for me in a terminal, and the page names the parked job.", "citations": ["persona:Irisa"]}
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "A skipped job now costs one short park and goes on to level C. The storybook condition is named as nimbus-apps' change, which is honest.",
+          "citations": [
+            "persona:F-E Developer"
+          ]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "The reproduction's red is parked before the fix is pushed, so cancel-in-progress no longer eats it. That is what failed on the kernel.",
+          "citations": [
+            "persona:B-E DEv"
+          ]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 4,
+          "reaction": "The continuation keeps my key and my notify link, so I am told when the fix is ready as before.",
+          "citations": [
+            "persona:Paul - Product Manager"
+          ]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Each condition of the continuation fails alone in a test, and the migration only adds a column and a word.",
+          "citations": [
+            "persona:Lead Engineer"
+          ]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "Nothing changes for me in a terminal, and the page names the parked job.",
+          "citations": [
+            "persona:Irisa"
+          ]
+        }
+      ],
+      "objection": null,
+      "fit": "fits persona:B-E DEv ✓ · persona:Paul - Product Manager ✓ · persona:Lead Engineer ✓ · persona:F-E Developer ~ · persona:Irisa ~"
+    },
+    {
+      "stage": "shipped",
+      "date": "2026-12-02",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "A skipped storybook job still ends the park quickly and moves on to level C, so my component fixes do not wait for a proof that never comes.",
+          "citations": [
+            "persona:F-E Developer"
+          ]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "The reproduction's red is now read from CI while the runner is free, which is the proof I trust for kernel bugs.",
+          "citations": [
+            "persona:B-E DEv"
+          ]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 4,
+          "reaction": "The continuation acts for me and keeps my notify link, so I hear when the fix is ready, and the page says Waiting for CI meanwhile.",
+          "citations": [
+            "persona:Paul - Product Manager"
+          ]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "One continuation per park, guarded at the database, and a two-hour bound: nothing loops on its own.",
+          "citations": [
+            "persona:Lead Engineer"
+          ]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "The Jobs list names the parked job and its continuation, so the three jobs of one fix read as one.",
+          "citations": [
+            "persona:Irisa"
+          ]
+        }
       ],
       "objection": null,
       "fit": "fits persona:B-E DEv ✓ · persona:Paul - Product Manager ✓ · persona:Lead Engineer ✓ · persona:F-E Developer ~ · persona:Irisa ~"
