@@ -14,13 +14,14 @@
 // - The law variants (PRD 3375) ride it too: each `legal` id of `product/law-variants.json` is verified as
 //   a served one is, named by the file and its JSON path. A file that does not read is the offline grade's
 //   to refuse, so its ids are not asked. A file over 512 KiB is a warning among the notes, read or not.
+//   Each Legal id its `holds` restricts (version 2, PRD 3475) is verified the same way, named `holds.<id>`.
 import { signedInClient } from '../ask/credentials.ts';
 import { mainCheckout } from '../dossier/local.ts';
 import { messageOf } from '../narrow.ts';
 import { NOTHING_READ, productKnowledge, type ProductKnowledge } from '../product/knowledge.ts';
 import type { Fetch, TokenStore } from '../ask/client.ts';
 import type { Context, ExecText } from '../context.ts';
-import type { KnowledgeEntry } from './registers.ts';
+import { LEGAL_ID_SHAPE, type KnowledgeEntry } from './registers.ts';
 import { servedLegalIds } from './check-knowledge.ts';
 import { readBusinessLaws, type BusinessLaw } from './business-laws.ts';
 import { verifyBusinessLaws } from './check-knowledge-business.ts';
@@ -57,7 +58,10 @@ export async function verifyServedLegal({ ctx, entries, cwd, exec, reach }: {
   const named: NamedLegal[] = [
     ...servedLegalIds(entries).map(({ id, entry }) => ({ id, where: `${entry.file}: ${entry.id}`, verb: 'serves' as const })),
     ...(variants.state === 'read'
-      ? variants.variants.variants.flatMap(({ legal }, at) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at)}].legal[${String(n)}]`, verb: 'names' as const })))
+      ? [
+          ...variants.variants.variants.flatMap(({ legal }, at) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at)}].legal[${String(n)}]`, verb: 'names' as const }))),
+          ...Object.keys(variants.variants.holds).filter((id) => LEGAL_ID_SHAPE.test(id)).map((id) => ({ id, where: `${variants.file}: holds.${id}`, verb: 'names' as const })),
+        ]
       : []),
   ];
   const verdict = await verifyOnline({ ctx, named, cwd, exec, reach });

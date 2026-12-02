@@ -1,4 +1,4 @@
-import type { LawVariant, LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { variantCell, type LawVariant, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { lawFileHref, variantCheckView, type LawsNoneWhy, type LawsRead, type VariantCheckView } from './business-laws-section';
 import { itemHref } from './knowledge-sections';
 
@@ -10,8 +10,8 @@ import { itemHref } from './knowledge-sections';
 export const NO_LAW_VARIANTS = 'No law variant yet.';
 export const LAW_VARIANTS_FILE_HINT = 'product/law-variants.json';
 
-/** A cell of the matrix: what the variant says for one audience, `—` when it leaves that audience out. */
-export type Cell = 'on' | 'off' | '—';
+/** A cell of the matrix: what the variant says for one value, `—` when it leaves that value out, `any` when it names no such dimension. */
+export type Cell = 'on' | 'off' | '—' | 'any';
 
 /** An id the row names, a link when the page it points to exists. */
 export interface Ref {
@@ -26,7 +26,7 @@ export interface VariantRow {
   /** `flag remove-absences-sidebar-rh`, the kind then the key. */
   conditionKind: string;
   conditionKey: string;
-  /** One cell per declared audience, in the file's order. */
+  /** One cell per declared value (an audience, in version 1), every dimension's in the file's order. */
   cells: Cell[];
   laws: Ref[];
   legal: Ref[];
@@ -74,7 +74,21 @@ interface Links {
   sha: string;
 }
 
-const cellOf = (variant: LawVariant, audience: string): Cell => variant.audiences[audience] ?? '—';
+/** A column of the matrix: one value of one dimension, every dimension's in the file's order. */
+type Column = { dimension: string; value: string };
+
+/** The matrix's columns, one per value of each dimension, as `Audience`s: by the value's id in a file of one dimension (as version 1 drew it), by `<dimension>.<value>` in one of several. */
+function columnsOf(file: LawVariants): (Column & { audience: Audience })[] {
+  const several = file.dimensions.length > 1;
+  return file.dimensions.flatMap((dimension) =>
+    dimension.values.map(({ id, label, note }) => ({ dimension: dimension.id, value: id, audience: { id: several ? `${dimension.id}.${id}` : id, label, note: note ?? null } })),
+  );
+}
+
+function cellOf(variant: LawVariant, { dimension, value }: Column): Cell {
+  const cell = variantCell(variant, dimension, value);
+  return cell === 'unknown' ? '—' : cell;
+}
 
 function rowOf(file: LawVariants, variant: LawVariant, links: Links, today: Date): VariantRow {
   const lawFile = (id: string): string | null => {
@@ -86,7 +100,7 @@ function rowOf(file: LawVariants, variant: LawVariant, links: Links, today: Date
     feature: variant.feature,
     conditionKind: variant.condition.kind,
     conditionKey: variant.condition.key,
-    cells: file.audiences.map(({ id }) => cellOf(variant, id)),
+    cells: columnsOf(file).map((column) => cellOf(variant, column)),
     laws: variant.laws.map((id) => ({ id, href: lawFile(id) })),
     legal: variant.legal.map((id) => ({ id, href: links.legalIds.has(id) ? itemHref(links.product, 'legal', id) : null })),
     check: variantCheckView(variant.checked, file.staleAfterDays, today),
@@ -110,7 +124,7 @@ export function lawVariantsViewOf(read: LawsRead, product: string, legalIds: rea
   return {
     state: 'matrix',
     home,
-    audiences: file.audiences.map(({ id, label, note }) => ({ id, label, note: note ?? null })),
+    audiences: columnsOf(file).map(({ audience }) => audience),
     rows: file.variants.map((variant) => rowOf(file, variant, links, today)),
     fileHref: lawFileHref(home, sha, variants.file),
   };

@@ -1,5 +1,5 @@
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
-import { freshnessOf, type LawVariantCheck, type LawVariants, type LawVariantsFound } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { audiencesIn, freshnessOf, type LawVariantCheck, type LawVariants, type LawVariantsFound } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import type { Query } from '../nav/query';
 import { domainFilterOf } from './knowledge-sections';
 import { knowledgeTabHref } from './product-knowledge.contract';
@@ -90,7 +90,7 @@ export const variantHref = (product: string, id: string): string => `${knowledge
 /** One variant naming a law, as the Differs for column draws it. */
 export interface VariantView {
   id: string;
-  /** The labels of the audiences it is `on` for, in the file's order. */
+  /** The labels of the values it is `on` for, dimension after dimension, each in the file's order. */
   audiences: string[];
   feature: string;
   condition: string;
@@ -104,7 +104,7 @@ function variantsOfLaw(variants: LawVariants, lawId: string, { product, today }:
     .filter((variant) => variant.laws.includes(lawId) || variant.legal.includes(lawId))
     .map((variant) => ({
       id: variant.id,
-      audiences: variants.audiences.filter(({ id }) => variant.audiences[id] === 'on').map(({ label }) => label),
+      audiences: audiencesIn(variants, variant, 'on').flatMap(({ labels }) => labels),
       feature: variant.feature,
       condition: variant.condition.key,
       check: variantCheckView(variant.checked, variants.staleAfterDays, today),

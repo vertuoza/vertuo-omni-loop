@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { log } from 'omni-loop/kit/lib/log/log.ts';
 import { lawOwnerParts, parseConfig } from 'omni-loop/kit/lib/config.ts';
-import { lawVariantsOfPackFiles, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { lawVariantsOfPackFiles, lawVariantsOfVersion1, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { lawsOfPackFiles } from '../business-laws/law-home';
 import { knowledgePacksRepository, type FileRow, type KnowledgePacksDb } from '../knowledge-packs/knowledge-packs.repository';
 import { knowledgeReader } from './constituents/knowledge-reader';
@@ -43,8 +43,8 @@ export async function readLawsOf(db: KnowledgePacksDb, home: string): Promise<La
   return { state: 'read', home, sha: pack.value.sha, laws: lawsOfPackFiles(files.value, knowledgeRoot), owners, variants: lawVariantsOfPackFiles(files.value, knowledgeRoot), today: new Date() };
 }
 
-/** A fictional variant on the fictional law, checked ten days before the demo's day, so the column can be seen without a database. */
-const DEMO_VARIANTS: LawVariants = {
+/** A fictional variant on the fictional law, checked ten days before the demo's day, so the column can be seen without a database; a version 1 file, in the model. */
+const DEMO_VARIANTS: LawVariants = lawVariantsOfVersion1({
   version: 1, about: 'What differs between user types in the demo.', staleAfterDays: 30,
   audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
   variants: [{
@@ -53,7 +53,7 @@ const DEMO_VARIANTS: LawVariants = {
     audiences: { INTERNAL: 'on', BETA: 'on', GENERAL: 'off' }, laws: ['BL-INVOICING-1'], legal: [],
     checked: { how: 'live', on: '2026-11-20', release: 'v1.4.0', note: null },
   }],
-};
+});
 
 /** A fictional law for the demo, so the section can be seen without a database. */
 const DEMO: LawsRead = {

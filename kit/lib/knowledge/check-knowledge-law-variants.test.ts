@@ -210,4 +210,80 @@ describe('omni check knowledge — law variants, through the command (PRD 3375)'
     const small = await check(naming('L-COOK-1'), page());
     expect(small.out).not.toContain('KiB');
   });
+
+  it('refuses a Legal id holds restricts that the product does not hold, and only notes it signed out (PRD 3475)', async () => {
+    const holding = { ...exampleV2(), holds: { 'L-COOK-1': { country: ['FR'] }, 'L-COOK-9': { country: ['BE'] } } };
+    const result = await check(holding, page());
+    expect(result.code).toBe(1);
+    expect(result.out).toContain(`${VARIANTS}: holds.L-COOK-9 — names L-COOK-9, which product Builder does not hold.`);
+    expect(result.out).not.toContain('holds.L-COOK-1');
+    const signedOutRun = await check(holding, page(), signedOut);
+    expect(signedOutRun.code).toBe(0);
+    expect(signedOutRun.out).toContain('Legal not verified: not signed in');
+  });
+});
+
+/** A version 2 file as a test writes it, loose enough to be made wrong. */
+type ExampleV2 = {
+  version: number;
+  staleAfterDays: number;
+  dimensions: { id: string; label: string; cover?: boolean; values: { id: string; label: string }[] }[];
+  holds: Record<string, Record<string, string[]>>;
+  variants: (Omit<Example['variants'][number], 'audiences'> & { audiences: Record<string, Record<string, string>> })[];
+};
+
+/** The spec's version 2 example (PRD 3475) on this folder's laws: two dimensions, a hold, a variant mapped by dimension. */
+function exampleV2(): ExampleV2 {
+  return {
+    version: 2,
+    staleAfterDays: 30,
+    dimensions: [
+      { id: 'country', label: 'Country', cover: true, values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] },
+      { id: 'rollout', label: 'Rollout group', values: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }] },
+    ],
+    holds: { 'BL-PLANNINGANDTIMETRACKING-6': { country: ['BE'] } },
+    variants: example().variants.map((variant) => ({ ...variant, audiences: { rollout: { INTERNAL: 'on', BETA: 'on' } } })),
+  };
+}
+
+describe('omni check knowledge — law variants version 2, offline (PRD 3475)', () => {
+  const VARIANTS = 'docs/knowledge/product/law-variants.json';
+  const PLANNING = 'docs/knowledge/domains/planning-and-time-tracking/business-laws.md';
+  const PRODUCT_LAYERS = Object.fromEntries(['principles.md', 'rules.md', 'invariants.md'].map((name) => [`docs/knowledge/product/${name}`, '# Product\n']));
+
+  /** The violations of a knowledge folder holding the laws and `variants` as the file. */
+  function grade(variants: unknown): string[] {
+    const root = mkdtempSync(join(tmpdir(), 'check-law-variants-v2-'));
+    roots.push(root);
+    const files: Record<string, string> = { ...PRODUCT_LAYERS, [PLANNING]: LAWS, [VARIANTS]: JSON.stringify(variants, null, 2) };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    const ctx = flatCtx(root, { laws: { source: 'knowledge', owners: ['pm-login'] } }) as Parameters<typeof gradeKnowledge>[0]['ctx'];
+    return gradeKnowledge({ ctx, files: [], glossaryText: '', now: () => TODAY }).violations;
+  }
+
+  /** The version 2 example with `change` made to it. */
+  function withV2(change: (file: ReturnType<typeof exampleV2>) => void): ReturnType<typeof exampleV2> {
+    const file = exampleV2();
+    change(file);
+    return file;
+  }
+
+  it('passes the spec example', () => {
+    expect(grade(exampleV2())).toEqual([]);
+  });
+
+  it.each([
+    ['a value its dimension does not declare (acceptance 2)', withV2((f) => { if (f.variants[0]) f.variants[0].audiences = { rollout: { INTERNAL: 'on', BETTA: 'on' } }; }), 'variants[0].audiences.rollout.BETTA — not a value of rollout'],
+    ['a dimension the file does not declare', withV2((f) => { if (f.variants[0]) f.variants[0].audiences = { region: { north: 'on' } }; }), 'variants[0].audiences.region — not a declared dimension'],
+    ['a holds value its dimension does not declare (acceptance 2)', withV2((f) => { f.holds = { 'BL-PLANNINGANDTIMETRACKING-6': { country: ['ES'] } }; }), 'holds.BL-PLANNINGANDTIMETRACKING-6.country[0] — ES is not a value of country'],
+    ['a holds dimension the file does not declare', withV2((f) => { f.holds = { 'BL-PLANNINGANDTIMETRACKING-6': { region: ['north'] } }; }), 'holds.BL-PLANNINGANDTIMETRACKING-6.region — not a declared dimension'],
+    ['a holds id that is no law of the folder nor a Legal id', withV2((f) => { f.holds = { 'BL-QUOTES-9': { country: ['BE'] } }; }), 'holds.BL-QUOTES-9 — BL-QUOTES-9 is none of this knowledge folder\'s business laws, nor shaped L-<CODE>-<n>'],
+    ['a dimension id used twice', withV2((f) => { f.dimensions.push({ id: 'rollout', label: 'Again', values: [{ id: 'x', label: 'X' }] }); }), 'dimensions[2].id — rollout is already declared at dimensions[1]'],
+    ['a value id used twice', withV2((f) => { f.dimensions[0]?.values.push({ id: 'BE', label: 'Again' }); }), 'dimensions[0].values[2].id — BE is already declared at dimensions[0].values[1]'],
+  ])('refuses %s, by path', (_, file, problem) => {
+    expect(grade(file)).toEqual([`${VARIANTS}: ${problem}`]);
+  });
 });

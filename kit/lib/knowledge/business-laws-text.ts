@@ -2,7 +2,7 @@
 // it; with `--domain`, those of one domain; with `--spec`, what a spec is judged against and why each
 // domain was taken.
 import { businessLawDomains, type BusinessLaw, type BusinessLawSelection } from './business-laws.ts';
-import { freshnessOf, variantLines, type LawVariant, type LawVariants, type LawVariantsDiff } from './law-variants.ts';
+import { audiencesText, freshnessOf, variantLines, type LawVariant, type LawVariants, type LawVariantsDiff } from './law-variants.ts';
 
 /** The law variants to print under the laws they name, and the clock their freshness is read on. */
 export type VariantsOf = { variants: LawVariants | null; today: Date };
@@ -52,16 +52,19 @@ function checkLine(file: LawVariants, { checked }: LawVariant, today: Date): str
   return [`${checked.how} ${checked.on ?? ''}`, checked.release, age, checked.note].filter((part) => part !== null).join(' · ');
 }
 
-/** One variant as a block: its feature, condition, who gets `on`, `off` and who is unknown, the on and off text, laws, Legal entries and check. */
+/**
+ * One variant as a block: its feature, condition, who gets `on`, `off` and who is unknown (by dimension in a
+ * file of several, as `audiencesText` writes it), the on and off text, laws, Legal entries and check.
+ */
 function variantBlock(file: LawVariants, variant: LawVariant, today: Date): string[] {
-  const of = (state: 'on' | 'off'): string[] => file.audiences.filter(({ id }) => variant.audiences[id] === state).map(({ label }) => label);
-  const unknown = file.audiences.filter(({ id }) => variant.audiences[id] === undefined).map(({ label }) => label);
+  const of = (state: 'on' | 'off'): string => audiencesText(file, variant, state) || NOTHING;
+  const unknown = audiencesText(file, variant, 'unknown');
   return [
     `${variant.id} — ${variant.feature}`,
     `  Condition: ${variant.condition.kind} ${variant.condition.key}`,
-    `  On for: ${list(of('on'))}`,
-    `  Off for: ${list(of('off'))}`,
-    ...(unknown.length === 0 ? [] : [`  Not known for: ${unknown.join(', ')}`]),
+    `  On for: ${of('on')}`,
+    `  Off for: ${of('off')}`,
+    ...(unknown === '' ? [] : [`  Not known for: ${unknown}`]),
     `  On: ${variant.on}`,
     `  Off: ${variant.off}`,
     `  Laws: ${list(variant.laws)}`,

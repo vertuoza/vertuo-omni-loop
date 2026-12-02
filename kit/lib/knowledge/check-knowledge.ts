@@ -44,7 +44,9 @@
  *   is a contradiction, naming both entries and their levels (`knowledge-tree/product.ts`). A
  *   repository with no level above it grades as before;
  * - **law variants** (PRD 3375) — `product/law-variants.json`, when there is one, reads (`law-variants.ts`),
- *   declares every audience it maps, names only the folder's business laws, and dates no check after today.
+ *   declares every audience it maps, names only the folder's business laws, and dates no check after today;
+ *   in version 2 (PRD 3475), declares every dimension and value a variant or `holds` names, uses no
+ *   dimension or value id twice, and restricts in `holds` only the folder's laws or ids shaped `L-<CODE>-<n>`.
  *
  * In an imported copy's context (`ctx.copyOf`, PRD 522, `copies.mjs`) every path names a file of
  * the target, so none is looked up: the honesty checks on paths and the owning libraries are skipped.
@@ -717,8 +719,9 @@ function findBusinessLawViolations(ctx: CheckCtx): Violation[] {
 
 /**
  * The law variants (PRD 3375), when the folder holds `product/law-variants.json`: each problem the file has,
- * named by its path and the JSON path at fault, its laws looked up among the folder's business laws and its
- * days against `today`. Whether a `legal` id is one the product holds is asked online, never here.
+ * named by its path and the JSON path at fault, its laws and the ids `holds` restricts (PRD 3475) looked up
+ * among the folder's business laws and its days against `today`. Whether a `legal` id, or a Legal id in
+ * `holds`, is one the product holds is asked online, never here.
  */
 function findLawVariantViolations(ctx: CheckCtx, today: Date): Violation[] {
   const read = readLawVariants({ ctx });

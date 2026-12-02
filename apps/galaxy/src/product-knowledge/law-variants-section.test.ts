@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
-import type { LawVariant, LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { lawVariantsOfVersion1, parseLawVariants, type LawVariants, type LawVariantsVersion1 } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import type { LawsRead } from './business-laws-section';
 import { LawVariantsSection } from './LawVariantsSection';
 import { demoKnowledgeTab } from './KnowledgeTab';
@@ -19,12 +19,13 @@ const PRODUCT = 'demo-product-1';
 const TAB = demoKnowledgeTab(PRODUCT) as KnowledgeTab;
 const TODAY = new Date('2026-11-30T12:00:00Z');
 const law = (id: string): BusinessLaw => ({ id, statement: `The rule ${id}.`, why: null, also: [], scope: 'domain', domain: 'planning', file: '.omni-loop/knowledge/domains/planning/business-laws.md', problems: [] });
+type LawVariant = LawVariantsVersion1['variants'][number];
 const variant = (id: string, over: Partial<LawVariant> = {}): LawVariant => ({
   id, condition: { kind: 'flag', key: `${id}-flag` }, feature: `Feature of ${id}`, on: `on text of ${id}`, off: `off text of ${id}`,
   audiences: { INTERNAL: 'on', BETA: 'off' }, laws: ['BL-PLANNING-1'], legal: ['L-INVOICING-1', 'L-COOK-1'],
   checked: { how: 'live', on: '2026-11-18', release: 'v3.15.9', note: 'seen on QA' }, ...over,
 });
-const FILE: LawVariants = {
+const FILE: LawVariants = lawVariantsOfVersion1({
   version: 1, staleAfterDays: 30,
   audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta', note: 'the opt-in group' }, { id: 'new-tenants', label: 'New tenants' }],
   variants: [
@@ -32,7 +33,7 @@ const FILE: LawVariants = {
     variant('v-stale', { checked: { how: 'code', on: '2026-10-01', release: null, note: null }, laws: [], legal: [], audiences: { 'new-tenants': 'off' } }),
     variant('v-unchecked', { checked: { how: 'unchecked', on: null, release: null, note: null }, laws: ['BL-GONE-1'] }),
   ],
-};
+});
 const BASE: LawsRead = { state: 'read', home: 'acme/plan', sha: '0123456789abcdef', laws: [law('BL-PLANNING-1')], owners: [], variants: { state: 'none' }, today: TODAY };
 type ReadOf = Extract<LawsRead, { state: 'read' }>;
 const READ = { ...BASE, variants: { state: 'read', file: '.omni-loop/knowledge/product/law-variants.json', variants: FILE } } as ReadOf;
@@ -126,5 +127,31 @@ describe('the page', () => {
     expect(text(html)).toContain('The law home has no knowledge pack yet');
     expect(html).toContain('data-law-variants-none="no-pack"');
     expect(text(html)).not.toContain('Read from');
+  });
+});
+
+describe('a version 2 file (PRD 3475 s1)', () => {
+  const V2 = parseLawVariants(JSON.stringify({
+    version: 2,
+    dimensions: [
+      { id: 'rollout', label: 'Rollout group', values: [{ id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }] },
+      { id: 'pack', label: 'Pack', values: [{ id: 'pro', label: 'Pro', note: 'the middle pack' }] },
+    ],
+    variants: [{
+      id: 'v-two', condition: { kind: 'flag', key: 'v-two' }, feature: 'Feature of v-two', on: 'on', off: 'off',
+      audiences: { rollout: { BETA: 'on' } }, laws: ['BL-PLANNING-1'], legal: [], checked: { how: 'live', on: '2026-11-18' },
+    }],
+  }));
+
+  it('draws a column per value of each dimension, — for a value left out and any for a dimension the variant does not name', () => {
+    if (!V2.ok) throw new Error(V2.problems.join('\n'));
+    const view = lawVariantsViewOf({ ...BASE, variants: { state: 'read', file: 'f.json', variants: V2.value } }, PRODUCT, []);
+    if (view.state !== 'matrix') throw new Error('not a matrix');
+    expect(view.audiences).toEqual([
+      { id: 'rollout.BETA', label: 'Beta', note: null },
+      { id: 'rollout.GENERAL', label: 'General', note: null },
+      { id: 'pack.pro', label: 'Pro', note: 'the middle pack' },
+    ]);
+    expect(view.rows.map((row) => row.cells)).toEqual([['on', '—', 'any']]);
   });
 });
