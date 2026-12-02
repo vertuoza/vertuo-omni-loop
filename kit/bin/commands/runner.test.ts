@@ -1770,6 +1770,48 @@ describe('omni runner ask and omni runner answers (PRD 2255, s2)', () => {
       expect((await run(f, ['answers'])).err).toBe('usage: omni runner answers <job>\n');
     });
   });
+
+  // `omni runner ci <job>` (PRD 3480): what a parked bug fix waits on, read back by the run that continues it.
+  describe('ci', () => {
+    const PARK = {
+      job: 'job-7',
+      ciWait: { repo: 'acme/widgets', pr: 42, wait: 'red', reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 },
+      parkedAt: '2027-01-30T10:00:00.000Z',
+      minutes: 14,
+    };
+
+    it("prints the job's park and the minutes since it as one line of JSON, and exits 0", async () => {
+      const stub = app(() => new Response(JSON.stringify(PARK), { status: 200 }));
+      const result = await run(fixture(), ['ci', 'job-7'], { stub });
+      expect(result).toMatchObject({ code: 0, err: '' });
+      expect(JSON.parse(result.out)).toEqual(PARK);
+      expect(result.out.trim().split('\n')).toHaveLength(1);
+      expect(result.calls).toEqual([{ method: 'GET', path: '/api/runners/jobs/job-7/ci-wait', authorization: 'Bearer access-1', body: null }]);
+    });
+
+    it('exits 1 with one line when the job did not park, with the app\'s words or without', async () => {
+      const f = fixture();
+      const words = await run(f, ['ci', 'job-7'], { stub: app(refusal(404, 'This job did not park for CI.')) });
+      expect(words).toMatchObject({ code: 1, out: '', err: 'omni runner: This job did not park for CI.\n' });
+      const none = await run(f, ['ci', 'job-7'], { stub: app(refusal(404)) });
+      expect(none).toMatchObject({ code: 1, out: '', err: 'omni runner: no park found for job job-7.\n' });
+    });
+
+    it('exits 1 with one line when the app answers something that is no park', async () => {
+      const result = await run(fixture(), ['ci', 'job-7'], { stub: app() });
+      expect(result).toMatchObject({ code: 1, out: '', err: 'omni runner: refused (the app answered no park)\n' });
+    });
+
+    it('is a usage error, exit 2, without a job or with two', async () => {
+      const f = fixture();
+      for (const args of [['ci'], ['ci', 'job-7', 'job-8'], ['ci', 'job-7', '--file', 'x']]) {
+        const result = await run(f, args);
+        expect(result, args.join(' ')).toMatchObject({ code: 2, out: '', calls: [] });
+        expect(result.err).toMatch(/^(usage: )?omni runner/);
+      }
+      expect((await run(f, ['ci'])).err).toBe('usage: omni runner ci <job>\n');
+    });
+  });
 });
 
 /**
