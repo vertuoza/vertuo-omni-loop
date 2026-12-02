@@ -91,5 +91,20 @@ export function proveCi({ pr, test, reproduction, fix }: { pr: PrNumber; test: s
   return { ok: true, red: excerpt(pr, reproduction, red.job, test), green: excerpt(pr, fix, green.job, test) };
 }
 
+/**
+ * The line `omni bug ci --once` prints when a side has not finished (PRD 3480): `waiting:` and the short
+ * sha of each side not finished, or null when every side has.
+ */
+export function waitingLine(sides: readonly CiSide[]): string | null {
+  const open = sides.filter((side) => !finished(side));
+  return open.length === 0 ? null : `waiting: ${open.map((side) => short(side.sha)).join(' ')}`;
+}
+
+/** The red alone (`--fix none`): the excerpt of the reproduction commit's job, or the one line saying why there is none. */
+export function proveRed({ pr, test, reproduction }: { pr: PrNumber; test: string; reproduction: CiSide }): { ok: true; red: string } | { ok: false; line: string } {
+  const red = redJob(reproduction, test);
+  return 'line' in red ? { ok: false, line: red.line } : { ok: true, red: excerpt(pr, reproduction, red.job, test) };
+}
+
 /** The names of the jobs that failed on a side: the ones whose logs the red may need. */
 export const failedNames = (side: CiSide): string[] => side.jobs.filter(failed).map((job) => job.name);
