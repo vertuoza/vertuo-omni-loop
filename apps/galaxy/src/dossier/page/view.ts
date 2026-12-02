@@ -316,6 +316,8 @@ export type DossierRead = {
   stages?: readonly StageRow[] | null | undefined;
   /** The PRD's fix job while it is queued or running (PRD 2270); null or left out when none is, or it could not be read. */
   fixing?: Fixing | null | undefined;
+  /** Why a queued job of the PRD waits when every able runner holds its repository back, its design system unreachable (PRD omni-loop-38); null or left out when none does. */
+  designHeld?: string | null | undefined;
   /** The PRD's stored milestones (PRD 2370, s5): null when they could not be read, left out when not asked for. */
   milestones?: readonly MilestoneRow[] | null | undefined;
   /** The PRD's watch on main (PRD 2410, s3): null when it could not be read, left out when not asked for. */
@@ -829,10 +831,10 @@ const headingOf = (prd: PrdNumber | null, work: WorkKind) => (prd === null ? 'DR
 
 /** A PRD's stage: a draft's from its questions, a numbered one's from its stored stages when they were
  * asked for; none for a fix. */
-function stageOf({ dossier, stages, github, slices = null, fixing = null }: DossierRead, work: WorkKind, questions: QuestionsView): StageView | null {
+function stageOf({ dossier, stages, github, slices = null, fixing = null, designHeld = null }: DossierRead, work: WorkKind, questions: QuestionsView): StageView | null {
   if (work !== 'prd') return null;
   if (dossier.prd === null) return stageView({ prd: null, answered: questions.answered > 0, rows: [] });
-  return stages !== undefined ? stageView({ prd: dossier.prd, rows: stages ?? [], github, slices, fixing }) : null;
+  return stages !== undefined ? stageView({ prd: dossier.prd, rows: stages ?? [], github, slices, fixing, held: designHeld }) : null;
 }
 
 type DossierHeader = Pick<DossierView,

@@ -40,6 +40,17 @@ function WaitingNow({ line, wait }: { line: RoomView['now'][number]; wait: NonNu
   );
 }
 
+/** A hero whose PRD's queued job is held back by a design system no runner can reach (PRD omni-loop-38): the reason, titled with each check and fix, its job and the doctor to run. */
+function HeldNow({ line, held }: { line: RoomView['now'][number]; held: NonNullable<RoomView['now'][number]['held']> }) {
+  return (
+    <span className="room-wait">
+      <span className="room-hero">{line.heading}</span>
+      <span className="room-doing" title={held.title}>{held.reason}.<small><a href={held.job.href}>{held.job.label}</a> queued · {held.fix}</small></span>
+      <span className="room-state">{held.chip}</span>
+    </span>
+  );
+}
+
 /** A hero whose PRD repairs or waits on an Omni Loop bug (PRD 2980): who, the headline, its cause and link, and the state chip. */
 function RepairingNow({ line, repair }: { line: RoomView['now'][number]; repair: NonNullable<RoomView['now'][number]['repair']> }) {
   return (
@@ -112,7 +123,7 @@ export function RoomTab({ view, keep, refresh }: RoomTabProps) {
         <h2 className="room-title">{ROOM_WORDS.now}</h2>
         <ul className="room-nows">
           {view.now.map((line) => (
-            <li key={line.id} data-state={line.state}>{line.repair !== undefined ? <RepairingNow line={line} repair={line.repair} /> : line.wait !== undefined ? <WaitingNow line={line} wait={line.wait} /> : line.state === 'working' ? line.words : <><span className="room-hero">{line.heading}</span>: {line.words}</>}</li>
+            <li key={line.id} data-state={line.state}>{line.repair !== undefined ? <RepairingNow line={line} repair={line.repair} /> : line.wait !== undefined ? <WaitingNow line={line} wait={line.wait} /> : line.held !== undefined ? <HeldNow line={line} held={line.held} /> : line.state === 'working' ? line.words : <><span className="room-hero">{line.heading}</span>: {line.words}</>}</li>
           ))}
           {view.bugs.map((bug) => (
             <li key={`bug-${String(bug.issue)}`} data-state="bug">

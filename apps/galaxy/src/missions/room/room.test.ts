@@ -137,7 +137,7 @@ describe('roomService', () => {
       kept: () => Promise.resolve([]),
       tokens: () => Promise.resolve(new Map([[JOB, null]])),
       qaJobs: () => Promise.resolve([]), decisions: () => Promise.resolve([]),
-      waits: () => Promise.resolve({ queued: [], limited: [], waitingOn: new Map() }),
+      waits: () => Promise.resolve({ queued: [], limited: [], waitingOn: new Map() }), queuedJobs: () => Promise.resolve([]), runners: () => Promise.resolve([]),
       repairs: () => Promise.resolve({ rows: [], events: [], statuses: new Map() }),
     };
     const view = await roomService(repository).view('w', 'night', null, { role: 'engineer' }, new Date());
@@ -150,7 +150,7 @@ describe('roomService', () => {
       heroes: () => Promise.resolve(HEROES), missions: () => Promise.resolve([{ id: M1, title: 'Pay online' }]),
       events: () => Promise.resolve([event({ kind: 'job-ended', sentence: 'Ended.' }), event({ kind: 'dispatched', sentence: 'Sent.' })]),
       kept: () => Promise.resolve([]), tokens: () => Promise.resolve(new Map()), qaJobs: () => Promise.resolve([]), decisions: () => Promise.resolve([]),
-      waits: () => Promise.resolve({ queued: [], limited: [], waitingOn: new Map() }), repairs: () => Promise.resolve({ rows: [], events: [], statuses: new Map() }),
+      waits: () => Promise.resolve({ queued: [], limited: [], waitingOn: new Map() }), queuedJobs: () => Promise.resolve([]), runners: () => Promise.resolve([]), repairs: () => Promise.resolve({ rows: [], events: [], statuses: new Map() }),
     };
     const view = await roomService(repository).view('w', 'night', null, {}, new Date());
     expect(view.ledger.map((r) => r.sentence).toSorted()).toEqual(['Ended. · tokens unknown', 'Sent.']);

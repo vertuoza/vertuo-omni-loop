@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { IssueNumberSchema, type IssueNumber, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { CheckpointManifestSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
+import { CheckpointManifestSchema, DesignHoldSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
 
 /** What the reads and writes need: the tables, and the database's functions. */
 export type RunnersDb = Pick<SupabaseClient, 'from' | 'rpc'>;
@@ -29,6 +29,8 @@ const RunnerRow = z.object({
   last_seen_at: z.string(),
   /** Its last health report (PRD 2102); one out of shape reads as none, as a runner that never sent one. */
   health: RunnerHealthSchema.nullable().catch(null),
+  /** The repositories it holds back, written by runner_report_health() into runners.design_holds (PRD omni-loop-38); one out of shape reads as none. */
+  design_holds: z.array(DesignHoldSchema).catch([]).optional(),
   /** Whether it registered able to run a job as an API key's GitHub App (PRD 2433). */
   github_app: z.boolean(),
   /** When it last registered: a check-in claims only for the registration it began under (bug #2593). */
@@ -106,7 +108,7 @@ const JobRow = z.object({
 export type JobRow = z.infer<typeof JobRow>;
 export type JobRowStatus = JobRow['status'];
 
-const RUNNER_COLUMNS = 'id, workspace_id, owner, name, fleet, slots, repos, version, last_seen_at, health, github_app, registered_at';
+const RUNNER_COLUMNS = 'id, workspace_id, owner, name, fleet, slots, repos, version, last_seen_at, health, design_holds, github_app, registered_at';
 /** A mission's mandate, as far as a runner's job reads it: its level, none for a mission made before PRD 2896. */
 const MissionMandateRow = z.object({ mandate: z.object({ level: z.string().optional() }).loose() });
 

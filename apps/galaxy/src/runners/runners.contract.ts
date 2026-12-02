@@ -413,7 +413,7 @@ const AccountReportSchema = z.object({
 
 /** A repository a runner holds back because its design doctor is red (PRD omni-loop-38): the repository, the failing check and
  * its fix, each 160 characters at most, secrets masked by the runner. runner_claim() hands the runner none of its jobs. */
-const DesignHoldSchema = z.object({
+export const DesignHoldSchema = z.object({
   repo: RepoSchema,
   check: z.string().min(1).max(160),
   fix: z.string().min(1).max(160),

@@ -7,10 +7,10 @@ import type { Board, Job, Runner } from '../runners.contract';
 import { CancelButton, CopyFixButton, FixWithAnswersButton, FleetPicker, Refresh, ResumeButton, SendAgainButton, SendToAnyButton, ShowFleetButton } from './actions';
 import { cannotRunFix } from './cannot-run-fix';
 import {
-  afterAnswersWords, answeredOf, bucketCounts, bucketsOf, cancelledByWords, canAnswer, canCancel, canResume, canSendAgain, cannotRunReason, expiredWhy, failedWhy, fixLineOf, fleetCell, JOB_TABS, jobTabOf, lastJobWords, madeByWords, prdLineOf, prdPageLink, prWords, releaseNotes, repoName, retroLineOf, senderWords, slicesWords, START_COMMAND, stateWords, statusTone, statusWords, targetOf, whereWords,
+  afterAnswersWords, answeredOf, bucketCounts, bucketsOf, cancelledByWords, canAnswer, canCancel, canResume, canSendAgain, cannotRunReason, cannotRunTitle, DOCTOR_COMMAND, expiredWhy, failedWhy, fixLineOf, fleetCell, JOB_TABS, jobTabOf, lastJobWords, madeByWords, prdLineOf, prdPageLink, prWords, releaseNotes, repoName, retroLineOf, senderWords, slicesWords, START_COMMAND, stateWords, statusTone, statusWords, targetOf, whereWords,
   type Answered, type Fleet, type JobBucket, type JobTab, type PrdTitles, type ReleaseNote, type RetroPrds, type RunnersPageView,
 } from './model';
-import { accountChips, asOfWords, gaugesOf, jobTokensWords, kitBlocks, OLD_RUNNER_WORDS, slotFleets, stateTone, summaryWords, UPDATE_COMMAND, waitingWords, type Gauge } from './health';
+import { accountChips, asOfWords, designHoldWords, gaugesOf, jobTokensWords, kitBlocks, OLD_RUNNER_WORDS, slotFleets, stateTone, summaryWords, UPDATE_COMMAND, waitingWords, type Gauge } from './health';
 import { listedAnswer } from './need-human';
 import { NeedHumanButton, NeedHumanProvider, type NeedJob } from './NeedHuman';
 import { cameBackWords, keepsWords, lossOf, lostThrice, resumeWords, type Loss } from './loss';
@@ -143,6 +143,18 @@ function SlotsLine({ runner, board, fleets, now, kept }: { runner: Runner; board
   );
 }
 
+/** Under a runner's state, the repositories it holds back because its design system is unreachable (PRD omni-loop-38), with the doctor to copy. */
+function DesignHoldLine({ runner }: { runner: Runner }) {
+  const hold = designHoldWords(runner);
+  if (hold === null) return null;
+  return (
+    <div className="runners-design-hold">
+      <span className="runners-why" title={hold.title} data-content>{hold.text}</span>
+      <CopyCommand command={DOCTOR_COMMAND} id={`runners-doctor-${runner.id}`} />
+    </div>
+  );
+}
+
 /** The foot of a runner card: its repositories, then its kit, in red with what it blocks only when a queued job waits on it. */
 function CardFoot({ runner, blocks, rows }: { runner: Runner; blocks: number; rows: readonly RepoRow[] }) {
   return (
@@ -192,6 +204,7 @@ function RunnerRow({ runner, board, fleets, now, supervisor }: { runner: Runner;
     <div className="runners-row runners-card">
       <CardHead runner={runner} board={board} fleets={fleets} />
       <SlotsLine runner={runner} board={board} fleets={fleets} now={now} kept={keptSlots(runner, supervisor?.seat)} />
+      <DesignHoldLine runner={runner} />
       {supervisor !== null && <SeatStrip runner={runner} board={board} supervisor={supervisor} now={now} />}
       {supervisor?.seat === null && board.viewer.owner && <PlaceSeatButton workspace={supervisor.workspace} runner={runner.id} />}
       <HealthLine runner={runner} now={now} />
@@ -305,8 +318,8 @@ function CancelledBy({ job }: { job: Job }) {
 }
 
 /** Under Cannot run, why no runner can take the job (PRD 2482); nothing for any other job. */
-function CannotRunWhy({ reason }: { reason: string | null }) {
-  return reason === null ? null : <span className="runners-why" data-content>{reason}</span>;
+function CannotRunWhy({ reason, title }: { reason: string | null; title: string | null }) {
+  return reason === null ? null : <span className="runners-why" {...(title === null ? {} : { title })} data-content>{reason}</span>;
 }
 
 /** Under a job that turned over to another account, one line per part (PRD 2537); nothing for a job that ran on one. */
@@ -353,7 +366,7 @@ function JobRow({ job, board, fleets, prds, retros, now, primary, answeredIds, b
       <span>
         <StatusWords job={job} now={now} answered={answered} cannotRun={cannotRun !== null} loss={loss} />
         <LossLine loss={loss} />
-        <CannotRunWhy reason={cannotRun} />
+        <CannotRunWhy reason={cannotRun} title={cannotRunTitle(job, board.runners)} />
         <FailedWhy job={job} lost={loss !== null} />
         <ExpiredWhy job={job} />
         <CancelledBy job={job} />

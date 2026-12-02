@@ -418,7 +418,7 @@ function boardSaveOf(row: CheckpointRow): BoardSave[] {
 function runnerOf(row: RunnerRow, used: number, now: Date, samples?: RunnerSample[]): Runner {
   return {
     id: row.id, name: row.name, owner: row.owner, fleet: row.fleet, slots: row.slots, used, repos: row.repos, version: row.version,
-    lastSeenAt: row.last_seen_at, state: runnerState(row, used, now), health: row.health, designHolds: row.health?.designHolds ?? [],
+    lastSeenAt: row.last_seen_at, state: runnerState(row, used, now), health: row.health, designHolds: row.design_holds ?? row.health?.designHolds ?? [],
     ...(samples ? { samples } : {}),
   };
 }
