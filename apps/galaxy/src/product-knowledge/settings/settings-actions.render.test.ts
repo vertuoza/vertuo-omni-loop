@@ -78,5 +78,5 @@ describe.skipIf(!browserHere)('the settings cards\' buttons in a browser (bug 34
     } finally {
       await browser.close();
     }
-  }, 60_000);
+  });
 });
