@@ -118,3 +118,15 @@ Stated: 2026-11-13
 Decided: nobody — adopted when raised (medium), 2026-11-13
 Merged: @pierrederval, 2026-11-13, PR #2781
 Proposed: harvest 2026-11-13
+
+## BR-PRODUCTKNOWLEDGE-6
+
+A product-wide law counts in every domain's verification summary, as the business laws table lists it under every domain. A product whose only laws are product-wide gets one summary row of its own, named product.
+
+Serves: P-PRODUCTKNOWLEDGE-6
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-02-product-wide-laws-count-in-every-domain, PRD #3475
+Enforced by: kit/lib/knowledge/law-checks.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02

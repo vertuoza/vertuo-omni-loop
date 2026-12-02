@@ -18,6 +18,7 @@ and the verdict. Nothing here is ever rewritten — see `.omni-loop/delivery/REA
 - Raised: 2026-12-02
 - Slice: s1
 - Wave: 1
+- Stays here: A one-off adjustment to how one test builds its fixture; it states no product behaviour or lasting build choice worth keeping beyond the ledger.
 
 ### The answer, as it was given
 
@@ -97,6 +98,7 @@ Undoing it is reverting two lines of one test file; the later slices that own th
 - Raised: 2026-12-02
 - Slice: s1
 - Wave: 1
+- Became: ADR-0175
 
 ### The answer, as it was given
 
@@ -175,6 +177,7 @@ Switching to the version number is one condition in parseLawVariants and the exp
 - Raised: 2026-12-02
 - Slice: s2
 - Wave: 2
+- Became: BR-PRODUCT-180, P-PRODUCT-135
 
 ### The answer, as it was given
 
@@ -254,6 +257,7 @@ A constant: one filter in valueStatus. Letting an untestable record with no valu
 - Raised: 2026-12-02
 - Slice: s2
 - Wave: 2
+- Became: BR-PRODUCTKNOWLEDGE-6, P-PRODUCTKNOWLEDGE-6
 
 ### The answer, as it was given
 
@@ -332,6 +336,7 @@ A constant: one predicate in domainSummary. Counting product laws in no domain, 
 - Raised: 2026-12-02
 - Slice: s2
 - Wave: 2
+- Became: BR-PRODUCT-181, P-PRODUCT-136
 
 ### The answer, as it was given
 
@@ -410,6 +415,7 @@ A constant each: a reduce in lawStatusText and a comparison in freshest. No file
 - Raised: 2026-12-02
 - Slice: s2
 - Wave: 2
+- Became: BR-PRODUCT-182
 
 ### The answer, as it was given
 
@@ -487,6 +493,7 @@ A constant: adding a default to one schema field. Accepting a missing setup late
 - Raised: 2026-12-02
 - Slice: s6
 - Wave: 2
+- Stays here: A purely visual, local layout choice worked around a component limit; it changes no behaviour and is cheap to redo in its own slice.
 
 ### The answer, as it was given
 
@@ -564,6 +571,7 @@ Adding a header-groups option to the shared table component is a small change in
 - Raised: 2026-12-02
 - Slice: s3
 - Wave: 3
+- Stays here: A local documentation placement choice forced by the help table's one-entry-per-command guard; nothing lasting about product behaviour to keep.
 
 ### The answer, as it was given
 
@@ -642,6 +650,7 @@ A separate help law-checks entry would need a top-level law-checks command in th
 - Raised: 2026-12-02
 - Slice: s7
 - Wave: 4
+- Stays here: A local choice about demo data, outside this slice's territory, with nothing lasting the product guarantees; it stays in the ledger.
 
 ### The answer, as it was given
 

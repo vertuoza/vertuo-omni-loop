@@ -1103,3 +1103,39 @@ Stated: 2026-11-30
 Decided: nobody — adopted when raised (medium), 2026-11-27
 Merged: @BounoiderThomas, 2026-11-30, PR #3376
 Proposed: harvest 2026-11-30
+
+## BR-PRODUCT-180
+
+For a law covered by a dimension such as country, a check counts for a value only when its setup names that value, an untestable check included. With only checks naming no value, each value reads never checked.
+
+Serves: P-PRODUCT-135
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-01-a-check-covers-only-the-value-its-setup-names, PRD #3475
+Enforced by: kit/lib/knowledge/law-checks.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02
+
+## BR-PRODUCT-181
+
+A law verified on several values names, as its verification, the oldest of the checks that keep it verified, the one that goes stale first. Of two checks on the same value and day, the one written later in the file decides.
+
+Serves: P-PRODUCT-136
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-03-a-verified-law-shows-its-oldest-check, PRD #3475
+Enforced by: kit/lib/knowledge/law-checks.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02
+
+## BR-PRODUCT-182
+
+In a law's verification file, every check must write its setup, an empty one when nothing is to be named. A check that leaves it out is refused, naming where. Its release, reason and note may be left out and read as empty.
+
+Serves: P-PRODUCT-7
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-04-a-check-always-writes-its-setup, PRD #3475
+Enforced by: kit/lib/knowledge/law-checks.test.ts, kit/lib/knowledge/check-knowledge-law-checks.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02
