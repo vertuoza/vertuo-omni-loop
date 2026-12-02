@@ -547,3 +547,84 @@ Option B means the page asks the server whether the pull request is still open f
 ```
 
 <!-- /omni-outbox-settled: s4-02-park-reads-done-after-two-hours -->
+
+<!-- omni-outbox-settled: s3-03-the-continuation-acts-for-the-same-person -->
+
+## s3-03-the-continuation-acts-for-the-same-person — agreed
+
+- Verdict: agreed
+- Approved by: rossitto23
+- Approved at: 2026-12-02T19:46:17Z
+- Channel: feature pull request #3483
+- Channel URL: https://github.com/vertuoza/vertuo-omni-loop/pull/3483#issuecomment-7356695284
+- Basis: stated — the answer is settled as "agreed" because a human said so, not because a comparison read it
+- Closed: yes — the answer matches what was built, so there is nothing to rework
+- Rank: high
+- Bears on: BR-PRODUCT-125
+- Raised: 2026-12-02
+- Slice: s3
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+A. Keep whom the parked job acted for.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s3-03-the-continuation-acts-for-the-same-person
+prd: 3480
+slice: s3
+rank: high
+bears-on: BR-PRODUCT-125
+raised: 2026-12-02
+wave: 2
+---
+
+## The question, in plain words
+
+When a parked bug fix is carried on, the spec lists what the new job keeps: its key, who made it, where it runs and its link. Should it also keep whom the job was acting for?
+
+## The decision, in plain words
+
+Yes: the new job acts for the same person the parked one did, so it is still credited and shown to them. It is the same fix carried on, not a new request.
+
+## The intro, for fun
+
+The bug fix took a coffee break while CI ran.
+
+## The punchline, for fun
+
+It came back still working for the same boss.
+
+## The options, in plain words
+
+A. Keep whom the parked job acted for.
+B. Keep only what the spec lists, and let the continuation act for nobody.
+
+## What I had to decide
+
+The spec names the key, the maker, the target, the notify link and continues. A key's job can also act for someone (acting_for). Dropping it would make the continuation read as the key's own work on the page.
+
+## What I did meanwhile
+
+The continuation copies acting_for from the parked job, beside the key, the maker, the target and the link, as the relaunch of a key's job does (BR-PRODUCT-125: a job that resumes on a key stays the key's).
+
+## What it costs to change later
+
+One field in the insert. No data to migrate.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- Whether the page shows a continuation's acting-for any differently from a relaunch's (author)
+
+```
+
+- Became: BR-PRODUCT-183
+
+<!-- /omni-outbox-settled: s3-03-the-continuation-acts-for-the-same-person -->
