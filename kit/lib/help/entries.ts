@@ -172,7 +172,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     detail:
       "state prints PRD n's feature PR as one document: its checks, whether it conflicts, each review " +
       'thread with its verdict, whether a wave holds claims, and the next actions of a round; with ' +
-      "--repo and --pr, in a plan repository, a target's PR read against that target. list, in a plan " +
+      "--repo and --pr, in a plan repository, a target's PR read against that target; --pr with no PRD, a mission pull request, its CI only. list, in a plan " +
       'repository, names every pull request /omni:mega-pr-care looks after, in merge order. reply ' +
       'writes a reply ending with the care marker; with --thread it posts it and resolves the thread ' +
       'unless the verdict is asked. Needs gh logged in.',

@@ -61,8 +61,11 @@
 //                  ready for review is then sent to QA, each bug of its round 1 to the Engineer one at a time, and its round 2,
 //                  before the Reviewer
 //   red            a mission branch whose own checks go red once a PRD joined holds every further join: the mission waits on a
-//                  person, naming the PRD that joined last and the drop line (`omni mission drop <mission> <prd>`)
-//   each run       reads the mission (./store.ts); a draft runs nothing, delivered is done. Then, in order: check
+//                  person, naming the PRD that joined last and the drop line (`omni mission drop <mission> <prd>`). Once every
+//                  row joined, at `alone`, a check that failed on the mission pull request goes to the fleet first (bug #3471):
+//                  one `/omni:pr-care --pr <n> --once` job per head of the branch, three at most, which reruns or fixes it; the
+//                  drop line is left out while it works
+//   each run      reads the mission (./store.ts); a draft runs nothing, delivered is done. Then, in order: check
 //                  first (its jobs and their resumes, each PRD's approval, stage, blockers and plan), pick
 //                  (./supervisor.ts), send each pick to the mission's AI Fleet (its runners when one holds the
 //                  repository, else any runner of the workspace) under its mission key (the build, `/omni:ultra-yolo`
@@ -117,7 +120,7 @@ import { planJobLine } from 'omni-loop/kit/lib/virtual-fleet/pm.ts';
 import { retroSkillLine } from './milestone.ts';
 import type { MissionAgrees, MissionAnswers } from './settle.ts';
 import type { MissionDrops, Reopened } from './drop.ts';
-import { checksOf, judge, type OpenItems } from './gate.ts';
+import { checksOf, failedChecks, judge, type OpenItems } from './gate.ts';
 import { joinProduct, type FailedTarget, type MissionJoins, type ProductJoin, type TargetPull } from './join.ts';
 import { careLine, keptWaits, type FeatureAt, type MissionKeepUps } from './keep-up.ts';
 import {
@@ -275,7 +278,8 @@ async function supervise(store: MissionStore, sought: MissionRecord, now: number
   const { facts, joined } = afterLanding(read, dropped.recorded, landing.landed);
   const off = droppedOf(dropped.recorded);
   const kept = await keepUp({ store, mission, inPlan, facts, runs, joined, off, toFleet, installation: ready.installation, keepUps: github.keepUps });
-  const held = holdOf(kept, await redBranch({ mission, at, joined, joins: github.joins }));
+  const red = await redBranch({ mission, at, joined, joins: github.joins });
+  const held = holdOf(kept, red);
   const { branch, joins } = await joinAll({ mission, inPlan, facts, runs, joined, off, installation: ready.installation, joins: github.joins, hold: held.hold });
   const { products: productAsks, ...answered } = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
   const view: CommitteeView = { alone: mission.level === 'alone', committees: decided, answers: answered, resumes: resumeCap(mission) };
@@ -304,9 +308,9 @@ async function supervise(store: MissionStore, sought: MissionRecord, now: number
   const repairs: RepairView = { ...sentRepairs, jobs: [...sentRepairs.jobs, ...products.repaired] };
   // The mission pull requests, then the landing once every row joined (PRD omni-loop-21 s15), and the person's Agree and Overturn.
   const landed = await landingStep({ store, mission, at, landing, hold: kept.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now, github });
-  const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now, branch: branch.branch }), [...dropped.waits, ...held.waits, ...landed.waits]);
+  const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now, branch: branch.branch }), [...dropped.waits, ...kept.waits, ...landingWaits(landed, red)]);
   // A goal-only mission whose PM wrote no PRD, its jobs spent, waits on a person with that line (PRD omni-loop-24, ./pm.ts › pmWait).
-  const concluded = withProducts(withPm(waited, pm.writing || pmSent.length > 0, new Date(now + WAKE_MS).toISOString(), pmWait(pmView(mission, pm, inPlan))), products, now);
+  const concluded = fleetAtWork(withProducts(withPm(waited, pm.writing || pmSent.length > 0, new Date(now + WAKE_MS).toISOString(), pmWait(pmView(mission, pm, inPlan))), products, now), landed.moving);
   const finished: Concluded = budget.finish(unready === null || concluded.status === 'delivered' || concluded.status === 'paused' ? concluded : { ...concluded, status: 'waiting', waitingOn: unready });
   const events = eventsOf({ mission: { ...mission, status: budget.said }, facts, states, runs: all, next: finished, toFleet, skill, recorded: recordedKeys(dropped.recorded), joins, landings: landing.landed, committees, asks, repairs, qa, resumes: resumeCap(mission) });
   // A product PRD's repair events (bug #3302) name its id: recorded beside the repository PRDs', each once.
@@ -317,7 +321,7 @@ async function supervise(store: MissionStore, sought: MissionRecord, now: number
   const next = retro.next;
   await store.record(mission.id, [...pmSent, ...budget.events, ...outside.events, ...products.events, ...productRepairs, ...productAnswers, ...landed.events, ...events, ...retro.events], new Date(now));
   const moved = await store.update(mission.id, budget.from, next);
-  const running = atWork(states, retro.running) || products.moving;
+  const running = atWork(states, retro.running) || anyMoving(products, landed);
   return { next, running, moved, sent: sent.length + repaired.length + products.sent + landed.events.length, events: events.length + retro.events.length + products.events.length + productRepairs.length + productAnswers.length + landed.events.length };
 }
 
@@ -1064,10 +1068,10 @@ type LandingStep = {
   github: GitHubDeps;
 };
 
-/** What the landing step leaves for the run: the reworks sent, and what a person must do. */
-type LandingDone = { events: NewStoredEvent[]; waits: string[] };
+/** What the landing step leaves for the run: the reworks and the mission pull request's fix sent, what a person must do, and whether the fleet works on it. */
+type LandingDone = { events: NewStoredEvent[]; waits: string[]; moving: boolean };
 
-const NOT_LANDED: LandingDone = { events: [], waits: [] };
+const NOT_LANDED: LandingDone = { events: [], waits: [], moving: false };
 
 /** What the deferred decisions are read from at `alone`: the store's decisions and the fleet's and people's events. */
 type DecisionsRead = { deferred: readonly DeferredDecision[]; fleet: readonly FleetDecision[] };
@@ -1081,12 +1085,66 @@ async function landingStep(at: LandingStep): Promise<LandingDone> {
   const read = await decisionsRead(at.store, at.mission);
   const waits = await agreeAll(at, at.at, read.deferred);
   const events = await reworkAll(at, at.at, read.deferred);
-  if (at.hold === null) {
-    if (everyRowJoined(at)) await landEvery(at, at.at, read);
-    else await missionPull({ store: at.store, at: at.at, mission: at.mission, landing: at.landing, on: at.on, facts: at.facts, runs: at.runs, github: at.github });
+  if (at.hold !== null) return { events, waits, moving: false };
+  if (!everyRowJoined(at)) {
+    await missionPull({ store: at.store, at: at.at, mission: at.mission, landing: at.landing, on: at.on, facts: at.facts, runs: at.runs, github: at.github });
+    return { events, waits, moving: false };
   }
-  return { events, waits };
+  const red = await redMissionPull(at, at.at, await landEvery(at, at.at, read));
+  return { events: [...events, ...red.events], waits: [...red.waits, ...waits], moving: red.moving };
 }
+
+/** What the landing leaves a person (bug #3471): its waits, then the red branch's drop line, left out while the fleet works on the mission pull request. */
+const landingWaits = (landed: LandingDone, red: Kept): string[] => [...landed.waits, ...(landed.moving ? [] : red.waits)];
+
+/** Whether the product PRDs or the landing moved this run: the mission runs. */
+const anyMoving = (...parts: readonly { moving: boolean }[]): boolean => parts.some((part) => part.moving);
+
+/** The mission's conclusion while the fleet works on its mission pull request (bug #3471): running, not waiting on a person. */
+const fleetAtWork = (next: Concluded, moving: boolean): Concluded => (moving && next.status === 'waiting' ? { ...next, status: 'running' } : next);
+
+/**
+ * A red check on the mission pull request once every row joined, at `alone` (bug #3471): the fleet's own pull request, so the fleet
+ * fixes it, as it does a red check on a PRD's target pull request (bug #3452, `redStep`). A check of the mission branch's head that
+ * ended `failure` sends `/omni:pr-care --pr <n> --once`, which reads the CI page and reruns or fixes it on the mission branch: a care
+ * job, once per head of the branch and `RED_TRIES` times in all, a job of it at work holding the next. Only then does it wait on a
+ * person, saying why. A check still running, cancelled or neutral sends nothing (BL-GATE-1), and below `alone` nothing changes: a
+ * person lands it.
+ */
+async function redMissionPull(at: LandingStep, where: LandingAt, open: RepoLanding['open']): Promise<LandingDone> {
+  const red = open === null || at.mission.level !== 'alone' ? null : await missionRed(at, where);
+  return red === null || open === null ? NOT_LANDED : careMissionPull(at, where, open, red);
+}
+
+/** The checks that failed on the mission branch's head, joined, and when that head was committed; null when none failed or none can be read. */
+async function missionRed(at: LandingStep, where: LandingAt): Promise<{ checks: string; since: string } | null> {
+  const joins = at.github.joins;
+  if (joins?.checks === undefined) return null;
+  const read = await joins.checks(where);
+  const failed = failedChecks(read.runs);
+  if (failed.length === 0) return null;
+  const since = (await joins.committedAt?.({ installation: where.installation, repo: where.repo, ref: read.head })) ?? SINCE_EVER;
+  return { checks: failed.join(', '), since };
+}
+
+/** The fleet's care job sent for the red mission pull request `open` (bug #3471), or what the mission waits on: its job at work, or a person. */
+async function careMissionPull(at: LandingStep, where: LandingAt, open: NonNullable<RepoLanding['open']>, { checks, since }: { checks: string; since: string }): Promise<LandingDone> {
+  const line = `/omni:pr-care --pr ${String(open.number)} --once`;
+  const pull = `the mission pull request ${where.repo} #${String(open.number)}`;
+  const sent = await at.store.cared(at.mission.id, line, SINCE_EVER);
+  const why = redWaits(sent, since, { checks, line });
+  if (why !== null) return { events: [], waits: [cut(`${pull}: ${why}`)], moving: atWorkOf(sent) };
+  const job = await at.store.care({ mission: at.mission, line, since, toFleet: at.toFleet });
+  if (job === null) return NOT_LANDED;
+  const sentence = `${pull}: ${checks} failed on its head: sent ${line} to ${whereOf(at.mission, at.toFleet)}, which follows its CI and reruns or fixes it (try ${String(sent.length + 1)} of ${String(RED_TRIES)}).`;
+  return { events: [{ kind: 'dispatched', role: 'supervisor', prd: null, job, link: open.url, sentence: cut(sentence) }], waits: [], moving: true };
+}
+
+/** Whether the last care job of `sent` is still at work. */
+const atWorkOf = (sent: readonly CareSent[]): boolean => {
+  const last = sent.at(-1);
+  return last !== undefined && endOf(last.attempt) === null;
+};
 
 /** The deferred decisions and the fleet's decisions, at `alone` only: none below it. */
 async function decisionsRead(store: MissionStore, mission: MissionRecord): Promise<DecisionsRead> {
@@ -1157,9 +1215,9 @@ type RepoLanding = {
  * The landing (PRD omni-loop-21 s15): one mission pull request per repository, each opened when none is open, then each rewritten
  * once every one is known, naming the others, its Deferred decisions and its Re-test; one whose body did not change is not written.
  */
-async function landEvery(at: LandingStep, where: LandingAt, read: DecisionsRead): Promise<void> {
+async function landEvery(at: LandingStep, where: LandingAt, read: DecisionsRead): Promise<RepoLanding['open']> {
   const landings = at.github.landings;
-  if (landings === null) return;
+  if (landings === null) return null;
   const repos: RepoLanding[] = [];
   for (const plan of repoPlans(at)) repos.push(await repoLanding(at, landings, { ...where, repo: plan.repo }, plan.prds));
   const title = missionPullTitle(at.mission);
@@ -1175,7 +1233,11 @@ async function landEvery(at: LandingStep, where: LandingAt, read: DecisionsRead)
     await landings.write({ ...one.at, defaultBranch: one.defaultBranch, pull: one.open.number, title, body });
     one.open = { ...one.open, title, body };
   }
+  return homeOpen(repos, at.mission.repo);
 }
+
+/** The mission's own repository's open mission pull request, which a red check sends the fleet to (bug #3471); null when none is open. */
+const homeOpen = (repos: readonly RepoLanding[], home: string): RepoLanding['open'] => repos.find((one) => sameRepo(one.at.repo, home))?.open ?? null;
 
 /** What one repository's mission pull request is written from: its open one, its table (the mission's own repository's only), its Re-test. */
 async function repoLanding(at: LandingStep, landings: MissionLandings, where: LandingAt, prds: readonly DecisionPrd[]): Promise<RepoLanding> {
