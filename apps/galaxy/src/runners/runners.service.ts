@@ -96,9 +96,10 @@
 //   job's own runner while the job is claimed or running, and refuses one that ended, whatever its status (PRD 2809 s3).
 import type { IssueNumber, PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { missionRefusal } from 'omni-loop/kit/lib/runner/line.ts';
+import { WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
 import {
   CHECKPOINT_BYTES_MAX, type FleetMessageClaim, MAX_FLEET_MESSAGES, type CheckpointLinkReply, type CheckpointManifest, type CheckpointRecordReply, type CheckpointRequest, type ResumeClaim, type ResumeSave, checkLine, checkLineShape, ENDED_JOBS_SHOWN, isAppLine, JOB_LINES_KEPT, JOB_LINES_PAGE, JOB_OUTCOMES, linePrd, LOG_TAIL_BYTES, LOG_TAIL_LINES, LOST_AFTER_MS, NEXT_HOLD_MS, SAMPLES_KEPT_MS, STARTING_LOST_AFTER_MS,
-  type StoredOutcome, type AnswerRequest, type AskRequest, type Board, type BoardSave, type GithubGrant, type GithubTokenReply, type HealthReport, type Job, type JobLines, type JobQuestions, type JobUpdate, type LineCheck, type RegisterReply, type RegisterRequest,
+  type StoredOutcome, type AnswerRequest, type AskRequest, type Board, type BoardSave, type GithubGrant, type GithubTokenReply, type HealthReport, type Job, type JobCiWait, type JobLines, type JobQuestions, type JobUpdate, type LineCheck, type RegisterReply, type RegisterRequest,
   type Runner, type RunnerJob, RunnerJobSchema, type RunnerRefusal, type RunnerSample, type KeyCloser, type KeyJob, type KeySend, type KitRunner, type Notifier, type PingEvent, type PrdJob, type RunnerState, type Target,
 } from './runners.contract';
 import type { OutboxStand } from '../dossier/page/stage';
@@ -472,11 +473,12 @@ function reportRefusal(job: JobRow, report: JobUpdate): Served<never> | null {
 const storedOutcome = (word: JobUpdate['outcome']): JobPatch['outcome'] => (word === 'need-human' ? 'human' : word);
 
 /** The columns only a done report writes: its outcome (PRD 2223), the proved pull request (PRD 2425), the follow-ups it saw
- * and left alone (PRD 2508) and the slice count of a stopped job (PRD 2375). A failed or cancelled report's are never stored. */
+ * and left alone (PRD 2508), what a bug fix parked for CI waits on (PRD 3480) and the slice count of a stopped job (PRD 2375).
+ * A failed or cancelled report's are never stored. */
 function doneColumns(report: JobUpdate): JobPatch {
   if (report.status !== 'done') return {};
   return {
-    outcome: storedOutcome(report.outcome), fixed_by: report.fixedBy, follow_ups: report.followUps,
+    outcome: storedOutcome(report.outcome), fixed_by: report.fixedBy, follow_ups: report.followUps, ci_wait: report.ciWait,
     slices_merged: report.slicesMerged, slices_total: report.slicesTotal,
   };
 }
@@ -1364,6 +1366,18 @@ export function runnersService(
       const [read, first] = await Promise.all([store.lines(jobId, after, JOB_LINES_PAGE + 1), store.firstLine(jobId)]);
       const logTail = first === null && job.log_tail !== '' ? job.log_tail : null;
       return ok({ status: job.status, line: job.line, reason: job.reason, lines: read.slice(0, JOB_LINES_PAGE), more: read.length > JOB_LINES_PAGE, first, logTail });
+    },
+
+    /** What a bug fix parked for CI waits on (PRD 3480), for a member of its workspace: the park, when the job parked (its
+     * end) and the whole minutes since. A job that did not park answers 404, as one of another workspace does. */
+    async ciWait(caller: string, jobId: string): Promise<Served<JobCiWait>> {
+      const job = await store.job(jobId);
+      const member = job ? await store.member(job.workspace_id, caller) : null;
+      if (!job || !member) return no('missing', 'No such job.');
+      const park = job.outcome === WAITING_CI ? job.ci_wait : null;
+      if (!park || job.ended_at === null) return no('missing', 'This job did not park for CI.');
+      const minutes = Math.max(0, Math.floor((clock.now().getTime() - Date.parse(job.ended_at)) / 60_000));
+      return ok({ job: job.id, ciWait: park, parkedAt: job.ended_at, minutes });
     },
 
     /** The terminal's read of the runners (PRD 2251): every runner of the workspace the repository belongs

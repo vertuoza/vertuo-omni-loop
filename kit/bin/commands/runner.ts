@@ -10,6 +10,7 @@
 //   omni runner job --line <file> --log <file> --exit <file> [--account <id>]
 //   omni runner ask --file <file> --issue <n> --lead <file>
 //   omni runner answers <job>
+//   omni runner ci <job>
 //   omni runner log <job>
 //   omni runner t3-signin
 //   omni runner t3-run --instance <id> --model <model> [--thread <id>]
@@ -76,6 +77,11 @@
 // as it always did). `answers <job>` prints that job's row as the app holds it, questions and answers, as
 // one line of JSON, and exits 1 with one line when it cannot be read: the resumed run reads it from there.
 //
+// `ci <job>` (PRD 3480) prints what a bug fix that parked for CI waits on, as the app holds it (`GET
+// /api/runners/jobs/<job>/ci-wait`): the job's `ciWait` and the minutes since it parked, as one line of JSON. It
+// exits 1 with one line when the job did not park or the park cannot be read: the run that continues it
+// (`/omni:bug-fix --ci <job>`) reads it from there, and stops blocked on that exit.
+//
 // `log <job>` (bug #3330) prints a job of the workspace as the app holds it, from any runner: its status and why it ended, its line
 // and its log's last lines, every secret masked (`../../lib/runner/job-log.ts`). `/omni:repair` reads the job it repairs with it,
 // whichever runner ran it. It exits 1 with one line when the job cannot be read.
@@ -129,10 +135,11 @@ import type { Exec, FreeCommand, FreeIo, Out } from '../io.ts';
 import { boardCount, followCommand, interrupts, send } from './runner-follow.ts';
 import type { FollowOptions } from './runner-follow.ts';
 
-const USAGE = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner log <job> | omni runner t3-signin";
+const USAGE = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner ci <job> | omni runner log <job> | omni runner t3-signin";
 const T3_RUN_USAGE = 'usage: omni runner t3-run --instance <id> --model <model> [--thread <id>]';
 const ASK_USAGE = 'usage: omni runner ask --file <file> --issue <n> --lead <file>';
 const ANSWERS_USAGE = 'usage: omni runner answers <job>';
+const CI_USAGE = 'usage: omni runner ci <job>';
 const LOG_USAGE = 'usage: omni runner log <job>';
 const GITHUB_TOKEN_USAGE = 'usage: omni runner github-token [--git get]';
 const DEFAULT_SLOTS = 4;
@@ -573,6 +580,20 @@ async function answersOfJob(args: string[], io: FreeIo & RunnerCommandOptions): 
   return 0;
 }
 
+/** `ci <job>`: what a parked bug fix waits on and the minutes since it parked, as one line of JSON, for the run that continues it (PRD 3480). */
+async function ciOfJob(args: string[], io: FreeIo & RunnerCommandOptions): Promise<number> {
+  const { stdout, stderr } = io;
+  const { positional } = parseArgs('runner', args);
+  const [jobId, ...extra] = positional;
+  if (jobId === undefined || extra.length) throw usageError(CI_USAGE);
+  const page = questionsPage(io);
+  if ('refusal' in page) return refused(stderr, page.refusal);
+  const park = await throughApp(() => page.client.ciWait(jobId));
+  if ('refusal' in park) return refused(stderr, park.refusal === 'refused (404)' ? `no park found for job ${jobId}.` : park.refusal);
+  println(stdout, JSON.stringify(park.value));
+  return 0;
+}
+
 /** `log <job>`: the job's status, reason, line and log tail as the app holds them, for `/omni:repair` on any runner (bug #3330). */
 async function logOfJob(args: string[], io: FreeIo & RunnerCommandOptions): Promise<number> {
   const { positional } = parseArgs('runner', args);
@@ -604,6 +625,7 @@ const SUBCOMMANDS = new Map<string, (args: string[], io: FreeIo & RunnerCommandO
   ['follow', followCommand],
   ['ask', askOnJob],
   ['answers', answersOfJob],
+  ['ci', ciOfJob],
   ['log', logOfJob],
   ['t3-signin', t3SignInOfRunner],
   ['t3-run', t3Run],

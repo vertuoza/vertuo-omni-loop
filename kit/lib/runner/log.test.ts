@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseIssue, parsePrd } from '../ids.ts';
-import { BUG_FIX_OUTCOMES, fixIssueOf, fixOutcome, handOffPrd, LINE_CHARS, PRS_MAX, bugFixReading, lastPullRequest, linesAfter, logTail, parseDuration, reportBatch, runOutcome, REPORT_BYTES, REPORT_LINES, TAIL_BYTES, TAIL_LINES } from './log.ts';
+import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, WAITING_CI, fixIssueOf, fixOutcome, handOffPrd, LINE_CHARS, PRS_MAX, bugFixReading, lastPullRequest, linesAfter, logTail, parseDuration, reportBatch, runOutcome, REPORT_BYTES, REPORT_LINES, TAIL_BYTES, TAIL_LINES } from './log.ts';
 
 describe('logTail', () => {
   it('keeps the last 200 lines', () => {
@@ -394,6 +394,70 @@ describe('bugFixReading (PRD 2425)', () => {
       const log = `Outcome: pr-opened\n${line}\nPR: ${pr('acme/widgets', 3)}\n`;
       expect(bugFixReading(log)).toEqual({ outcome: 'pr-opened', fixedBy: null, prs: [pr('acme/widgets', 3)], followUps: [first] });
     });
+  });
+});
+
+describe('a bug fix parked for CI (PRD 3480)', () => {
+  const waiting = 'Waiting for CI: demo-org/widgets#42 · wait red · reproduction 1a2b3c4 · fix none · test parses an empty basket · attempt 0';
+  const parked = { repo: 'demo-org/widgets', pr: 42, wait: 'red', reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 };
+
+  it('AC-3: reads Outcome: waiting-ci and the Waiting for CI line into the outcome and its ciWait', () => {
+    const log = `10:00:00 Done: ok · 9 turns · $0.40 · 6m\n10:00:01 Outcome: waiting-ci\n10:00:01 ${waiting}\n10:00:01 > Omni continues it once CI has run.\n`;
+    expect(bugFixReading(log)).toEqual({ outcome: WAITING_CI, fixedBy: null, prs: [], followUps: [], ciWait: parked });
+  });
+
+  it('AC-3: reads a green wait on both commits, the fix commit a sha, and the attempt it counts', () => {
+    const line = 'Waiting for CI: demo-org/widgets#42 · wait green · reproduction 1a2b3c4 · fix 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 · test Basket · totals stay exact · attempt 2';
+    expect(bugFixReading(`Outcome: waiting-ci\n${line}\n`).ciWait).toEqual({
+      repo: 'demo-org/widgets', pr: 42, wait: 'green', reproduction: '1a2b3c4', fix: '9f8e7d6c5b4a39281706f5e4d3c2b1a098765432', test: 'Basket · totals stay exact', attempt: 2,
+    });
+  });
+
+  it('lets the last Waiting for CI line win, as the last Outcome line does', () => {
+    const later = waiting.replace('attempt 0', 'attempt 1');
+    expect(bugFixReading(`Outcome: waiting-ci\n${waiting}\n${later}\n`).ciWait?.attempt).toBe(1);
+  });
+
+  it(`cuts a test name over ${String(CI_WAIT_TEST_MAX)} characters to ${String(CI_WAIT_TEST_MAX)}`, () => {
+    const long = waiting.replace('parses an empty basket', 'x'.repeat(CI_WAIT_TEST_MAX + 50));
+    expect(bugFixReading(`Outcome: waiting-ci\n${long}\n`).ciWait?.test).toHaveLength(CI_WAIT_TEST_MAX);
+  });
+
+  it('AC-4: reads a Waiting for CI line missing its test as blocked, with no ciWait', () => {
+    const broken = waiting.replace(' · test parses an empty basket', '');
+    const reading = bugFixReading(`Outcome: waiting-ci\n${broken}\n`);
+    expect(reading.outcome).toBe('blocked');
+    expect(reading.ciWait).toBeUndefined();
+  });
+
+  it.each([
+    ['no Waiting for CI line', ''],
+    ['no pull request', waiting.replace('#42', '')],
+    ['pull request 0, which no pull request is', waiting.replace('#42', '#0')],
+    ['a repository that is no owner/name', waiting.replace('demo-org/widgets', 'widgets')],
+    ['a wait that is neither red nor green', waiting.replace('wait red', 'wait amber')],
+    ['a reproduction that is no commit', waiting.replace('reproduction 1a2b3c4', 'reproduction HEAD')],
+    ['a fix that is neither a commit nor none', waiting.replace('fix none', 'fix later')],
+    ['an empty test', waiting.replace('test parses an empty basket', 'test ')],
+    ['no attempt', waiting.replace(' · attempt 0', '')],
+    ['an attempt that is no count', waiting.replace('attempt 0', 'attempt -1')],
+    ['the line quoted in a sentence', `- ${waiting}`],
+  ])('AC-4: reads waiting-ci as blocked with no ciWait when the line has %s', (_, line) => {
+    const reading = bugFixReading(`Outcome: waiting-ci\n${line}\n`);
+    expect(reading.outcome).toBe('blocked');
+    expect(reading).not.toHaveProperty('ciWait');
+  });
+
+  it('reads a Waiting for CI line only beside the outcome waiting-ci', () => {
+    for (const word of BUG_FIX_OUTCOMES) {
+      expect(bugFixReading(`Outcome: ${word}\n${waiting}\n`)).toEqual({ outcome: word, fixedBy: null, prs: [], followUps: [] });
+    }
+    expect(bugFixReading(`${waiting}\n`)).toEqual({ outcome: null, fixedBy: null, prs: [], followUps: [] });
+  });
+
+  it('keeps waiting-ci out of the skills\' stop-rule words', () => {
+    expect(BUG_FIX_OUTCOMES).not.toContain(WAITING_CI);
+    expect(WAITING_CI).toBe('waiting-ci');
   });
 });
 

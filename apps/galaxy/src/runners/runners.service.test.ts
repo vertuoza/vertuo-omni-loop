@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseIssue, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
+import { parseIssue, parsePr, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
 import type { OutboxStand } from '../dossier/page/stage';
 import { canResume, canSendAgain } from './page/model';
 import { ENDED_JOBS_SHOWN, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
@@ -920,6 +920,41 @@ describe('reading a job\'s live lines (PRD 1904)', () => {
     const w = world({ jobs: [job], lines: lineRows(job, 1, 2) });
     expect(await w.service.lines(EVE, job.id, 0)).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
     expect(await w.service.lines(MO, '00000000-0000-4000-8000-000001830fff', 0)).toMatchObject({ ok: false, kind: 'missing' });
+  });
+});
+
+// A bug fix parked for CI (PRD 3480 s2): the done report's waiting-ci and ciWait are stored together, and a member reads
+// the park back with the minutes since the job ended.
+describe('a bug fix parked for CI (PRD 3480)', () => {
+  const PARK = { repo: 'demo-org/widgets', pr: parsePr(42), wait: 'red' as const, reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 };
+  const running = () => jobRow({ status: 'running', line: '/omni:bug-fix #42', runner_id: SHARED, claimed_at: T0.toISOString(), running_at: T0.toISOString() });
+
+  it('AC-8: stores a done report ending waiting-ci with its ciWait, and neither of a failed one', async () => {
+    const job = running();
+    const w = world({ jobs: [job] });
+    value(await w.service.update(OLGA, job.id, JobUpdateSchema.parse({ status: 'done', exitCode: 0, outcome: 'waiting-ci', ciWait: PARK })));
+    expect(w.state.jobs[0]).toMatchObject({ status: 'done', outcome: 'waiting-ci', ci_wait: PARK });
+    const failed = running();
+    const f = world({ jobs: [failed] });
+    value(await f.service.update(OLGA, failed.id, { status: 'failed', exitCode: 1, outcome: 'waiting-ci', ciWait: PARK }));
+    expect(f.state.jobs[0]).not.toHaveProperty('ci_wait');
+    expect(f.state.jobs[0]).not.toHaveProperty('outcome');
+  });
+
+  it('answers the park, when the job parked and the whole minutes since, to a member', async () => {
+    const parked = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: at(-12 * 60 - 59).toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+    const w = world({ jobs: [parked] });
+    expect(value(await w.service.ciWait(PIA, parked.id))).toEqual({ job: parked.id, ciWait: PARK, parkedAt: parked.ended_at, minutes: 12 });
+  });
+
+  it('is refused, as missing, for a job that did not park, outside the workspace and for an unknown job', async () => {
+    const parked = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+    const done = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'pr-opened' });
+    const w = world({ jobs: [parked, done, running()] });
+    expect(await w.service.ciWait(MO, done.id)).toMatchObject({ ok: false, kind: 'missing', error: 'This job did not park for CI.' });
+    expect(await w.service.ciWait(MO, w.state.jobs[2]?.id ?? '')).toMatchObject({ ok: false, kind: 'missing', error: 'This job did not park for CI.' });
+    expect(await w.service.ciWait(EVE, parked.id)).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
+    expect(await w.service.ciWait(MO, '00000000-0000-4000-8000-000003480fff')).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
   });
 });
 

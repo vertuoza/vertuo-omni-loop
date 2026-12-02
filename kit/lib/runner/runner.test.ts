@@ -592,6 +592,32 @@ describe('the bug fix report (PRD 2425, s2)', () => {
     expect(await last('/omni:yolo 7', `${log}/omni:yolo 7\n`)).not.toHaveProperty('followUps');
   });
 
+  it('AC-3: sends a done bug fix parked for CI its outcome waiting-ci and its ciWait (PRD 3480)', async () => {
+    const waiting = 'Waiting for CI: acme/widgets#42 · wait red · reproduction 1a2b3c4 · fix none · test parses an empty basket · attempt 0';
+    const report = await last('/omni:bug-fix 612', handOff('Outcome: waiting-ci', waiting));
+    expect(report).toMatchObject({
+      status: 'done', outcome: 'waiting-ci',
+      ciWait: { repo: 'acme/widgets', pr: 42, wait: 'red', reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 },
+    });
+  });
+
+  it('AC-4: sends a park whose Waiting for CI line does not read as blocked, with no ciWait (PRD 3480)', async () => {
+    const report = await last('/omni:bug-fix 612', handOff('Outcome: waiting-ci', 'Waiting for CI: acme/widgets#42 · wait red · reproduction 1a2b3c4 · fix none · attempt 0'));
+    expect(report).toMatchObject({ status: 'done', outcome: 'blocked' });
+    expect(report).not.toHaveProperty('ciWait');
+    expect(await last('/omni:bug-fix 612', handOff('Outcome: pr-opened'))).not.toHaveProperty('ciWait');
+  });
+
+  it('sends a park an older app refuses again without its outcome and its ciWait, and the job still ends done (PRD 3480)', async () => {
+    const waiting = 'Waiting for CI: acme/widgets#42 · wait green · reproduction 1a2b3c4 · fix 9f8e7d6 · test parses an empty basket · attempt 1';
+    const sent = await jobEnding('/omni:bug-fix 612', handOff('Outcome: waiting-ci', waiting), '0\n', { refusing: (update) => update.ciWait !== undefined });
+    const ends = sent.filter((update) => update.status === 'done');
+    expect(ends).toHaveLength(2);
+    expect(ends[0]).toMatchObject({ outcome: 'waiting-ci', ciWait: { wait: 'green', fix: '9f8e7d6', attempt: 1 } });
+    expect(ends[1]).toMatchObject({ status: 'done', exitCode: 0 });
+    for (const field of ['outcome', 'ciWait']) expect(ends[1]).not.toHaveProperty(field);
+  });
+
   it('sends a report an app refusing followUps again without them, its other fields kept', async () => {
     const log = `10:00:00 PR: ${pr('acme/widgets', 31)}\n${handOff('Outcome: pr-opened', 'Follow-up: acme/api · A thing.')}`;
     const sent = await jobEnding('/omni:bug-fix 612', log, '0\n', { refusing: (update) => update.followUps !== undefined });

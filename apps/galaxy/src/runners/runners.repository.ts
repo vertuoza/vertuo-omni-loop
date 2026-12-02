@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { IssueNumberSchema, type IssueNumber, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { CheckpointManifestSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
+import { CheckpointManifestSchema, CiWaitSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
 
 /** What the reads and writes need: the tables, and the database's functions. */
 export type RunnersDb = Pick<SupabaseClient, 'from' | 'rpc'>;
@@ -70,6 +70,8 @@ const JobRow = z.object({
   prs: z.array(z.string()).catch([]).optional(),
   /** The problems a bug fix saw and did not fix (PRD 2508), in order; a list out of shape reads as none. */
   follow_ups: z.array(z.object({ repos: z.array(z.string()), summary: z.string() })).catch([]).optional(),
+  /** What a bug fix parked for CI waits on (PRD 3480), set with the outcome waiting-ci only; one out of shape reads as none. */
+  ci_wait: CiWaitSchema.nullable().catch(null).optional(),
   /** Whom the app said it acted for when it queued the job (PRD 2425). */
   acting_for: z.string().nullable().catch(null).optional(),
   /** The https link its changes are pinged to, which a relaunch and a resume of it keep (PRD 2425); one out of shape reads as none. */
@@ -110,7 +112,7 @@ const RUNNER_COLUMNS = 'id, workspace_id, owner, name, fleet, slots, repos, vers
 /** A mission's mandate, as far as a runner's job reads it: its level, none for a mission made before PRD 2896. */
 const MissionMandateRow = z.object({ mandate: z.object({ level: z.string().optional() }).loose() });
 
-const JOB_COLUMNS = 'id, workspace_id, line, repo, to_runner, to_fleet, sent_by, sent_by_app, sent_by_key, status, runner_id, cancel_requested, log_tail, pr_url, exit_code, reason, tokens, parts, released, release_error, outcome, fixed_by, prs, follow_ups, acting_for, notify_url, cancelled_by_key, cancelled_for, slices_merged, slices_total, mission_id, mission_key, continues, resumes, attempt, resume_after, limited_until, waits, queued_at, claimed_at, running_at, ended_at, parent_job_id';
+const JOB_COLUMNS = 'id, workspace_id, line, repo, to_runner, to_fleet, sent_by, sent_by_app, sent_by_key, status, runner_id, cancel_requested, log_tail, pr_url, exit_code, reason, tokens, parts, released, release_error, outcome, fixed_by, prs, follow_ups, ci_wait, acting_for, notify_url, cancelled_by_key, cancelled_for, slices_merged, slices_total, mission_id, mission_key, continues, resumes, attempt, resume_after, limited_until, waits, queued_at, claimed_at, running_at, ended_at, parent_job_id';
 
 /** A job's questions (PRD 2255), as runner_job_questions holds a row: open while `closed_at` is null; closed
  * with answers it was answered, without them dismissed. */
@@ -210,7 +212,7 @@ export type KeyStart = { actingFor?: string | undefined; notifyUrl?: string | un
 export type NewRelaunch = NewJob & { continues: string; actingFor: string | null; notifyUrl: string | null };
 
 /** What a job's update may change. */
-export type JobPatch = Partial<Pick<JobRow, 'status' | 'cancel_requested' | 'cancelled_by_key' | 'cancelled_for' | 'log_tail' | 'pr_url' | 'exit_code' | 'reason' | 'tokens' | 'parts' | 'released' | 'release_error' | 'outcome' | 'fixed_by' | 'prs' | 'follow_ups' | 'slices_merged' | 'slices_total' | 'limited_until' | 'running_at' | 'ended_at'>>;
+export type JobPatch = Partial<Pick<JobRow, 'status' | 'cancel_requested' | 'cancelled_by_key' | 'cancelled_for' | 'log_tail' | 'pr_url' | 'exit_code' | 'reason' | 'tokens' | 'parts' | 'released' | 'release_error' | 'outcome' | 'fixed_by' | 'prs' | 'follow_ups' | 'ci_wait' | 'slices_merged' | 'slices_total' | 'limited_until' | 'running_at' | 'ended_at'>>;
 
 type Raw = { data: unknown; error: { code?: string; message?: string } | null };
 
