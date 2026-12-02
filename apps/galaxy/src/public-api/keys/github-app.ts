@@ -9,7 +9,8 @@ import { appJwt, REPO, type AppCredentials } from '../../signup/github-app';
 //                                          for the bot's id
 //   appInstallation(pair, repo)            GET /repos/{owner}/{repo}/installation: its id, owner, permissions
 //   mintToken(pair, installation, repos)   POST /app/installations/{id}/access_tokens: a token for those
-//                                          repositories and APP_PERMISSIONS, nothing more
+//                                          repositories and APP_PERMISSIONS, plus actions: read when the
+//                                          installation holds actions (#3401), nothing more
 //
 // GitHub takes the App's JWT on the App's own routes only (`/app…`, its installation on a repository): any
 // other route, the bot's among them, is asked with no token (#2528).
@@ -29,6 +30,13 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** What a job's token may do on its repositories, and nothing more (spec §6): no workflows, no admin. */
 export const APP_PERMISSIONS = { contents: 'write', pull_requests: 'write', issues: 'write', metadata: 'read' } as const;
+
+/**
+ * What a job's token reads beyond APP_PERMISSIONS when its installation holds it, and only then (#3401): its CI runs
+ * (`actions: read`), which `omni bug ci` reads for a bug fix's proof. GitHub refuses a token that asks a permission the
+ * installation lacks, so an installation without it is asked APP_PERMISSIONS alone, as before.
+ */
+const READ_WHEN_HELD = ['actions'] as const;
 
 /** The permissions an installation must hold at write for a job to run as the App (spec §4). */
 const WRITE_PERMISSIONS = ['contents', 'pull_requests', 'issues'] as const;
@@ -162,15 +170,23 @@ export function missingPermission(installation: Pick<AppInstallation, 'permissio
   return WRITE_PERMISSIONS.find((permission) => !held(installation.permissions[permission])) ?? null;
 }
 
+/** APP_PERMISSIONS, and `read` on each of READ_WHEN_HELD the installation holds at read or above: never more than read. */
+function permissionsFor(installation: Pick<AppInstallation, 'permissions'>): Record<string, string> {
+  const held = (level: string | undefined) => level === 'read' || level === 'write' || level === 'admin';
+  const extra = READ_WHEN_HELD.filter((permission) => held(installation.permissions[permission]));
+  return { ...APP_PERMISSIONS, ...Object.fromEntries(extra.map((permission) => [permission, 'read'])) };
+}
+
 /**
- * A token for `repositories` (`owner/name`) on `installation`, with exactly APP_PERMISSIONS (spec §6).
+ * A token for `repositories` (`owner/name`) on `installation`, with APP_PERMISSIONS (spec §6) and `actions: read` when
+ * the installation holds actions (#3401).
  * Throws, naming the status, when GitHub answers an error or an odd shape. It refuses before asking:
  * - no repository, which GitHub reads as every repository of the installation;
  * - a repository whose owner is not the installation's account, since GitHub takes only names and would
  *   look each one up in the account that holds the installation, giving access to a namesake.
  */
 export async function mintToken(
-  creds: AppCredentials, installation: Pick<AppInstallation, 'id' | 'account'>, repositories: readonly string[],
+  creds: AppCredentials, installation: Pick<AppInstallation, 'id' | 'account' | 'permissions'>, repositories: readonly string[],
   fetchImpl: Fetch = fetch, clock: () => number = Date.now,
 ): Promise<MintedToken> {
   const names = new Map<string, string>();
@@ -183,7 +199,7 @@ export async function mintToken(
   const path = `/app/installations/${installation.id}/access_tokens`;
   const jwt = signed(creds, clock());
   if (jwt === null) throw new Error('The App\'s private key signs nothing');
-  const res = await asApp(fetchImpl, jwt, path, { repositories: [...names.values()], permissions: APP_PERMISSIONS });
+  const res = await asApp(fetchImpl, jwt, path, { repositories: [...names.values()], permissions: permissionsFor(installation) });
   if (!res.ok) throw new Error(status(res, `POST ${path}`));
   const parsed = TokenAnswer.safeParse(await bodyOf(res));
   if (!parsed.success) throw new Error(odd(`POST ${path}`));
