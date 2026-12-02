@@ -1033,3 +1033,21 @@ Why: People rely on a mission's retros to learn from it, so a missing retro must
 Source: .omni-loop/delivery/shipped/3065-mission-retros/outbox/settled.md, entry s4-03-milestone-retros-run-and-shape, PRD #3065
 Merged: @pierrederval, 2026-11-19, PR #3066
 Proposed: harvest 2026-11-19
+
+## P-PRODUCT-135
+
+A law is shown as checked for a value only when a check actually covered that value; coverage is never assumed from a check that left it out.
+
+Why: Assuming coverage would hide laws that were never verified for a given country, misleading the people who rely on them.
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-01-a-check-covers-only-the-value-its-setup-names, PRD #3475
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02
+
+## P-PRODUCT-136
+
+A law's verified status never looks fresher than its weakest check; it names the check that will go stale first.
+
+Why: Naming the newest check would hide that part of the law's coverage is about to lapse, giving false confidence in its verification.
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-03-a-verified-law-shows-its-oldest-check, PRD #3475
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02

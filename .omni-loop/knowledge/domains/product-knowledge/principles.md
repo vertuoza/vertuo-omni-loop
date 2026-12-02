@@ -44,3 +44,12 @@ Why: Readers trust the changed date to show human edits, while the history must 
 Source: .omni-loop/delivery/shipped/2779-open-personas/outbox/settled.md, entry s1-04-rename-keeps-changed-date, PRD #2779
 Merged: @pierrederval, 2026-11-13, PR #2781
 Proposed: harvest 2026-11-13
+
+## P-PRODUCTKNOWLEDGE-6
+
+A domain's verification never reads complete while a law that governs it is still unverified.
+
+Why: A law of the whole product binds every domain, so leaving it out would show a domain as verified when it is not.
+Source: .omni-loop/delivery/shipped/3475-law-setups-verification/outbox/settled.md, entry s2-02-product-wide-laws-count-in-every-domain, PRD #3475
+Merged: @BounoiderThomas, 2026-12-02, PR #3476
+Proposed: harvest 2026-12-02
