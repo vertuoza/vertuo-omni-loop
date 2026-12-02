@@ -9,7 +9,7 @@ describe('a design system declaration (PRD omni-loop-38)', () => {
   });
 
   it.each(['name', 'setup', 'check', 'mcp', 'manifest'] as const)('refuses a missing %s, naming the field', (field) => {
-    const { [field]: _left, ...rest } = declared;
+    const rest = Object.fromEntries(Object.entries(declared).filter(([key]) => key !== field));
     expect(parseDeclaration(rest)).toEqual({ kind: 'refused', refusals: [expect.stringContaining(`omni.design.${field}:`)] });
   });
 
