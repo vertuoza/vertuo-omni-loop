@@ -13,6 +13,11 @@
 // With `plan: { product }` (PRD 1548, s10), `state` and `list` read the product's targets from the
 // Omni page (`contextWithTargets`, `./board.ts`); `reply` reads none.
 //
+// Bug #3471: `omni care state --pr <n>` with no PRD reads a mission pull request (a mission branch into the default branch), which
+// a mission at `alone` sends `/omni:pr-care --pr <n> --once` for when one of its checks is red: that pull request alone, with no
+// board, wave or landing, and a round of its CI only. The App keeps the mission branch up and a person answers its review threads,
+// so the round never lists `merge-base`, `judge` or `mark-asked`.
+//
 // Issue #1178: when `--pr` names a sub-PR, one of the board's slice PRs, the state carries its `slice`
 // and the round is a sub-PR's (`decideSubPrRound`): its review threads only, which `/omni:wave` judges
 // before it merges the sub-PR, whatever the wave's own claims, its CI and its conflict say.
@@ -76,6 +81,7 @@ import type { IssueNumber, PrNumber, PrdNumber, WorkSliceId } from '../../lib/id
 
 const USAGE =
   'usage: omni care state <prd> [--pr <n>] [--repo <owner/name>]\n' +
+  '       omni care state --pr <n>\n' +
   '       omni care list <prd> [--json]\n' +
   '       omni care reply --verdict <fixed|pushed-back|asked|later> (--body <text> | --file <path>) [--thread <id>] [--repo <owner/name>] [--prd <n>]';
 
@@ -227,7 +233,7 @@ function scopeOf(prd: PrdNumber, flag: string | undefined, { ctx, exec, env }: {
 }
 
 /** The care state of the pull request `number` in `scope`, its round's inputs all read. */
-async function readCare(prd: PrdNumber, number: PrNumber, { scope, ctx, reads }: { scope: Scope; ctx: Context; reads: LoopReads }) {
+async function readCare(prd: PrdNumber | null, number: PrNumber, { scope, ctx, reads }: { scope: Scope; ctx: Context; reads: LoopReads }) {
   const [change, comments] = await Promise.all([reads.change(scope.repo, number), reads.comments(scope.repo, number)]);
   const state = careState({ change, comments }, {
     statusMarker: `<!-- ${ctx.config.markers.prefix}-status -->`,
@@ -265,8 +271,22 @@ async function printFeature(flag: string | undefined, run: StateRun & { stderr: 
   return 0;
 }
 
+/** The CI actions of a mission pull request's round (bug #3471): its base is never merged in, nor its threads judged. */
+const MISSION_ACTIONS: ReadonlySet<string> = new Set(['fix-ci', 'rerun', 'status']);
+
+/** Bug #3471: a mission pull request's care state, `--pr` with no PRD: that pull request alone, its round its CI and its status. */
+async function printMissionPull(flag: string, { ctx, reads, stdout }: Pick<Io, 'ctx' | 'reads' | 'stdout'>): Promise<number> {
+  const scope: Scope = { repo: repoSlug('care', ctx, undefined), defaultBranch: ctx.config.repo.defaultBranch, branch: '', target: null };
+  const { waitsOn, ...state } = await readCare(null, prArg('care', '--pr', flag), { scope, ctx, reads });
+  const full = { ...state, wave: { holdsClaims: false, claimed: [] }, ...(waitsOn === undefined ? {} : { waitsOn }) };
+  const round = decideRound(full);
+  println(stdout, JSON.stringify({ ...full, round: { ...round, actions: round.actions.filter((action) => MISSION_ACTIONS.has(action.kind)) } }, null, 2));
+  return 0;
+}
+
 async function runState(args: string[], { ctx, stdout, stderr, exec, env, reads }: Io): Promise<number> {
   const { positional, flags } = parseArgs('care', args, { values: ['pr', 'repo'] });
+  if (positional.length === 0 && flags.pr !== undefined && flags.repo === undefined) return printMissionPull(flags.pr, { ctx, reads, stdout });
   if (positional.length !== 1) throw usageError(USAGE);
   const prd = prdArg('care', '<prd>', positional[0]);
   const scope = scopeOf(prd, flags.repo, { ctx, exec, env });

@@ -26280,7 +26280,8 @@ async function supervise(store, sought, now2, github) {
   const { facts, joined: joined2 } = afterLanding(read2, dropped.recorded, landing.landed);
   const off = droppedOf(dropped.recorded);
   const kept3 = await keepUp({ store, mission, inPlan, facts, runs, joined: joined2, off, toFleet, installation: ready.installation, keepUps: github.keepUps });
-  const held2 = holdOf(kept3, await redBranch({ mission, at: at4, joined: joined2, joins: github.joins }));
+  const red = await redBranch({ mission, at: at4, joined: joined2, joins: github.joins });
+  const held2 = holdOf(kept3, red);
   const { branch, joins } = await joinAll({ mission, inPlan, facts, runs, joined: joined2, off, installation: ready.installation, joins: github.joins, hold: held2.hold });
   const { products: productAsks, ...answered } = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now: now2, github });
   const view = { alone: mission.level === "alone", committees: decided, answers: answered, resumes: resumeCap(mission) };
@@ -26305,8 +26306,8 @@ async function supervise(store, sought, now2, github) {
   const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early, landed: productRead.landed, asks: productAsks });
   const repairs = { ...sentRepairs, jobs: [...sentRepairs.jobs, ...products.repaired] };
   const landed = await landingStep({ store, mission, at: at4, landing, hold: kept3.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now: now2, github });
-  const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now: now2, branch: branch.branch }), [...dropped.waits, ...held2.waits, ...landed.waits]);
-  const concluded = withProducts(withPm(waited, pm.writing || pmSent.length > 0, new Date(now2 + WAKE_MS).toISOString(), pmWait(pmView(mission, pm, inPlan))), products, now2);
+  const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now: now2, branch: branch.branch }), [...dropped.waits, ...kept3.waits, ...landingWaits(landed, red)]);
+  const concluded = fleetAtWork(withProducts(withPm(waited, pm.writing || pmSent.length > 0, new Date(now2 + WAKE_MS).toISOString(), pmWait(pmView(mission, pm, inPlan))), products, now2), landed.moving);
   const finished = budget.finish(unready === null || concluded.status === "delivered" || concluded.status === "paused" ? concluded : { ...concluded, status: "waiting", waitingOn: unready });
   const events = eventsOf({ mission: { ...mission, status: budget.said }, facts, states, runs: all, next: finished, toFleet, skill, recorded: recordedKeys(dropped.recorded), joins, landings: landing.landed, committees, asks, repairs, qa, resumes: resumeCap(mission) });
   const productRepairs = unrecorded(repairEvents(repairs, { where: whereOf2(mission, toFleet), mission: mission.number }).filter((one) => !ofRepository(one)), recordedKeys(dropped.recorded));
@@ -26315,7 +26316,7 @@ async function supervise(store, sought, now2, github) {
   const next = retro2.next;
   await store.record(mission.id, [...pmSent, ...budget.events, ...outside.events, ...products.events, ...productRepairs, ...productAnswers, ...landed.events, ...events, ...retro2.events], new Date(now2));
   const moved = await store.update(mission.id, budget.from, next);
-  const running = atWork3(states, retro2.running) || products.moving;
+  const running = atWork3(states, retro2.running) || anyMoving(products, landed);
   return { next, running, moved, sent: sent.length + repaired2.length + products.sent + landed.events.length, events: events.length + retro2.events.length + products.events.length + productRepairs.length + productAnswers.length + landed.events.length };
 }
 async function landedOutside(runs, scope, repos, { joins, installation, branch }) {
@@ -26694,18 +26695,51 @@ function rowsOf3({ on, commits, facts, runs, galaxyUrl }) {
 }
 var NO_RETEST = { criteria: [], proofs: [] };
 var SINCE_EVER = (/* @__PURE__ */ new Date(0)).toISOString();
-var NOT_LANDED = { events: [], waits: [] };
+var NOT_LANDED = { events: [], waits: [], moving: false };
 async function landingStep(at4) {
   if (at4.at === null) return NOT_LANDED;
   const read2 = await decisionsRead(at4.store, at4.mission);
   const waits = await agreeAll(at4, at4.at, read2.deferred);
   const events = await reworkAll(at4, at4.at, read2.deferred);
-  if (at4.hold === null) {
-    if (everyRowJoined(at4)) await landEvery(at4, at4.at, read2);
-    else await missionPull({ store: at4.store, at: at4.at, mission: at4.mission, landing: at4.landing, on: at4.on, facts: at4.facts, runs: at4.runs, github: at4.github });
+  if (at4.hold !== null) return { events, waits, moving: false };
+  if (!everyRowJoined(at4)) {
+    await missionPull({ store: at4.store, at: at4.at, mission: at4.mission, landing: at4.landing, on: at4.on, facts: at4.facts, runs: at4.runs, github: at4.github });
+    return { events, waits, moving: false };
   }
-  return { events, waits };
+  const red = await redMissionPull(at4, at4.at, await landEvery(at4, at4.at, read2));
+  return { events: [...events, ...red.events], waits: [...red.waits, ...waits], moving: red.moving };
 }
+var landingWaits = (landed, red) => [...landed.waits, ...landed.moving ? [] : red.waits];
+var anyMoving = (...parts) => parts.some((part) => part.moving);
+var fleetAtWork = (next, moving2) => moving2 && next.status === "waiting" ? { ...next, status: "running" } : next;
+async function redMissionPull(at4, where2, open) {
+  const red = open === null || at4.mission.level !== "alone" ? null : await missionRed(at4, where2);
+  return red === null || open === null ? NOT_LANDED : careMissionPull(at4, where2, open, red);
+}
+async function missionRed(at4, where2) {
+  const joins = at4.github.joins;
+  if (joins?.checks === void 0) return null;
+  const read2 = await joins.checks(where2);
+  const failed3 = failedChecks(read2.runs);
+  if (failed3.length === 0) return null;
+  const since = await joins.committedAt?.({ installation: where2.installation, repo: where2.repo, ref: read2.head }) ?? SINCE_EVER;
+  return { checks: failed3.join(", "), since };
+}
+async function careMissionPull(at4, where2, open, { checks, since }) {
+  const line3 = `/omni:pr-care --pr ${String(open.number)} --once`;
+  const pull = `the mission pull request ${where2.repo} #${String(open.number)}`;
+  const sent = await at4.store.cared(at4.mission.id, line3, SINCE_EVER);
+  const why = redWaits(sent, since, { checks, line: line3 });
+  if (why !== null) return { events: [], waits: [cut3(`${pull}: ${why}`)], moving: atWorkOf(sent) };
+  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  if (job === null) return NOT_LANDED;
+  const sentence2 = `${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which follows its CI and reruns or fixes it (try ${String(sent.length + 1)} of ${String(RED_TRIES)}).`;
+  return { events: [{ kind: "dispatched", role: "supervisor", prd: null, job, link: open.url, sentence: cut3(sentence2) }], waits: [], moving: true };
+}
+var atWorkOf = (sent) => {
+  const last = sent.at(-1);
+  return last !== void 0 && endOf(last.attempt) === null;
+};
 async function decisionsRead(store, mission) {
   if (mission.level !== "alone") return { deferred: [], fleet: [] };
   const [decisions, events] = await Promise.all([store.decisions(mission.id), store.fleetEvents(mission.id)]);
@@ -26746,7 +26780,7 @@ function repoPlans(at4) {
 }
 async function landEvery(at4, where2, read2) {
   const landings = at4.github.landings;
-  if (landings === null) return;
+  if (landings === null) return null;
   const repos = [];
   for (const plan of repoPlans(at4)) repos.push(await repoLanding(at4, landings, { ...where2, repo: plan.repo }, plan.prds));
   const title = missionPullTitle(at4.mission);
@@ -26762,7 +26796,9 @@ async function landEvery(at4, where2, read2) {
     await landings.write({ ...one.at, defaultBranch: one.defaultBranch, pull: one.open.number, title, body });
     one.open = { ...one.open, title, body };
   }
+  return homeOpen(repos, at4.mission.repo);
 }
+var homeOpen = (repos, home) => repos.find((one) => sameRepo2(one.at.repo, home))?.open ?? null;
 async function repoLanding(at4, landings, where2, prds) {
   const home = sameRepo2(where2.repo, at4.mission.repo);
   const known = home && at4.landing.defaultBranch !== null ? { defaultBranch: at4.landing.defaultBranch, open: at4.landing.open } : await openOf(landings, where2);
