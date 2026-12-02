@@ -1,0 +1,95 @@
+{
+  "rounds": [
+    {
+      "stage": "design",
+      "date": "2026-12-02",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "A two-row matrix header and a new section are more UI than the last PRD. I want the any cells and the empty and unreadable states drawn, not described.",
+          "citations": ["persona:F-E Developer"]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "Still no table and no route, and never checked is the absence of a record, so the file cannot fake a check. That is the opposite of fluff.",
+          "citations": ["persona:B-E DEv"]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 5,
+          "reaction": "A summary per domain that says complete or what blocks it is exactly what I need to call a knowledge base done.",
+          "citations": ["persona:Paul - Product Manager"]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 2,
+          "reaction": "A law now spreads over three files and the rollup is a rule nobody sees. A bare stale badge does not tell me which setup to check again.",
+          "citations": ["persona:Lead Engineer"]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Seeing that a rule holds only in one country before I promise a customer a quick win saves me a wrong answer.",
+          "citations": ["persona:Irisa"]
+        }
+      ],
+      "objection": {
+        "persona": "Lead Engineer",
+        "text": "I keep the teams on one way of working, and a law now spreads over the markdown, the variants and the checks, with a rollup rule nobody sees. If the page only says stale, I cannot tell which setup to check again, so I will not trust it.",
+        "citations": ["persona:Lead Engineer"],
+        "settled": "accepted"
+      },
+      "fit": "fits persona:Paul - Product Manager ✓ · persona:Irisa ✓ · persona:B-E DEv ✓ · persona:Lead Engineer ✗ (accepted: every status names the setup behind it)"
+    },
+    {
+      "stage": "spec",
+      "date": "2026-12-02",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "Every state of the Verification section is a sentence with an acceptance criterion, and demo mode shows it without a database.",
+          "citations": ["persona:F-E Developer"]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "Version 1 is read into the version 2 model and the 3375 tests stay untouched as the guard. The clock is passed in, so day 30 and 31 will not flake.",
+          "citations": ["persona:B-E DEv"]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 5,
+          "reaction": "Dimensions, where a law holds and its verification, on the page, the terminal and for agents, in one PRD.",
+          "citations": ["persona:Paul - Product Manager"]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Every status names its setup, and kb law-checks --base turns a QA run's rewrite into a short list I can review.",
+          "citations": ["persona:Lead Engineer"]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "A product that has not adopted the checks file sees no wall of never checked, so nothing gets noisier for teams that are not there yet.",
+          "citations": ["persona:Irisa"]
+        }
+      ],
+      "objection": null,
+      "fit": "fits persona:Paul - Product Manager ✓ · persona:Lead Engineer ✓ · persona:Irisa ✓ · persona:B-E DEv ✓ · persona:F-E Developer ✓"
+    }
+  ]
+}
