@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { isOneOf, messageOf } from './narrow.ts';
+import { designSystemSchema } from './design/system.ts';
 import { parseSelector } from './design/words/selector.ts';
 import { FlowSchema, hooksByMode, regexSource } from './flow/schema.ts';
 import { CANONICAL_LAYERS, layerList, layerOf } from './layers/layers.ts';
@@ -632,6 +633,8 @@ export const ConfigSchema = z
       screens: nullableText.default(null),
       // PRD omni-loop-13: the generated design manifest (`kit/lib/design/manifest.ts`), a path or none.
       manifest: nullableText.optional(),
+      // PRD omni-loop-38: the design system plugged in (`kit/lib/design/system.ts`); none when unset.
+      system: designSystemSchema.optional(),
       words: section({
         sentence: z.number().int().positive().default(7),
         screen: wordSelector.default('[data-screen]'),
