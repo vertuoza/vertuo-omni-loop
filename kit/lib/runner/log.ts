@@ -109,13 +109,37 @@ const FOLLOW_UP_REPOS_MAX = 10;
 /** A problem a bug fix saw and did not fix (PRD 2508): the repositories it lives in, as `owner/name`, and one sentence of what the run saw. */
 export type FollowUp = { repos: string[]; summary: string };
 
-/** What a bug fix's log says of how it ended: its outcome, the pull request it proved had already fixed the bug, the pull requests it opened, and the follow-ups it wrote. */
-export type BugFixReading = { outcome: BugFixOutcome | null; fixedBy: string | null; prs: string[]; followUps: FollowUp[] };
+/**
+ * The word a bug fix ends on when it parks for CI (PRD 3480): it stopped on a run CI has not finished, and
+ * Omni continues it once CI has run. No stop rule ends on it, so it stays out of {@link BUG_FIX_OUTCOMES}.
+ */
+export const WAITING_CI = 'waiting-ci';
+
+/** How a bug fix's log says it ended: a stop rule's word, or parked for CI. */
+export type BugFixEnding = BugFixOutcome | typeof WAITING_CI;
+
+/** The most characters of a parked job's test name (PRD 3480). */
+export const CI_WAIT_TEST_MAX = 300;
+
+/**
+ * What a parked bug fix waits on (PRD 3480), from its `Waiting for CI:` line: the repository and pull request,
+ * which side it waits on (`red`, the reproduction's; `green`, the fix's), the reproduction commit, the fix commit
+ * (`null` before any fix), the test that proves the bug, and how many red runs on fix commits it has seen.
+ */
+export type CiWait = { repo: string; pr: number; wait: 'red' | 'green'; reproduction: string; fix: string | null; test: string; attempt: number };
+
+/**
+ * What a bug fix's log says of how it ended: its outcome, the pull request it proved had already fixed the bug, the
+ * pull requests it opened, the follow-ups it wrote and, only when it parked for CI, what it waits on.
+ */
+export type BugFixReading = { outcome: BugFixEnding | null; fixedBy: string | null; prs: string[]; followUps: FollowUp[]; ciWait?: CiWait };
 
 /** The hand-off's `Outcome: <word>` and `Fixed by: <link>` lines, each a line of its own, as a `PR: <link>` line is. */
 const OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
 const FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
 const FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
+const WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
+const CI_WAIT = /^([\w.-]+\/[\w.-]+)#(\d+) · wait (red|green) · reproduction ([0-9a-f]{7,40}) · fix ([0-9a-f]{7,40}|none) · test (.*\S.*) · attempt (\d+)\s*$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const PULL_REQUEST_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i;
 
@@ -132,6 +156,15 @@ function followUpOf(text: string): FollowUp | null {
   return { repos, summary: summary.slice(0, FOLLOW_UP_SUMMARY_MAX) };
 }
 
+/** What a `Waiting for CI:` line's text reads as (PRD 3480), or `null` when any of its parts does not read. */
+function ciWaitOf(text: string): CiWait | null {
+  const parts = CI_WAIT.exec(text)?.slice(1);
+  if (parts?.length !== 7) return null;
+  // Every group of CI_WAIT is required: a match holds all seven.
+  const [repo, pr, wait, reproduction, fix, test, attempt] = parts as [string, string, string, string, string, string, string];
+  return { repo, pr: Number(pr), wait: wait === 'green' ? 'green' : 'red', reproduction, fix: fix === 'none' ? null : fix, test: test.trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(attempt) };
+}
+
 /**
  * What a bug fix's or a mega bug fix's readable log says of its end (PRD 2425). The `outcome` is the word
  * of the last `Outcome:` line, `null` when that word is none of {@link BUG_FIX_OUTCOMES} or no line is
@@ -140,6 +173,9 @@ function followUpOf(text: string): FollowUp | null {
  * in order and once each, at most {@link PRS_MAX}: a link the job only read is no `PR:` line, and the
  * proved one is left out, since the job opened no pull request for it. `followUps` is every `Follow-up:`
  * line that reads (PRD 2508), in order, a summary seen twice kept once, the first {@link FOLLOW_UPS_MAX} kept.
+ * The outcome {@link WAITING_CI} (PRD 3480) comes with `ciWait`, read from the last `Waiting for CI:` line; when that
+ * line is missing or does not read, the outcome is `blocked` with no `ciWait`: a park Omni cannot continue is never
+ * reported as one. Beside any other outcome, a `Waiting for CI:` line is not read.
  */
 export function bugFixReading(log: string): BugFixReading {
   const lines = log.split('\n');
@@ -154,7 +190,11 @@ export function bugFixReading(log: string): BugFixReading {
     seen.add(found.summary);
     return [found];
   });
-  return { outcome: isOutcome(word) ? word : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX) };
+  const reading: BugFixReading = { outcome: isOutcome(word) ? word : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX) };
+  if (word !== WAITING_CI) return reading;
+  const waiting = valuesOf(WAITING_FOR_CI_LINE).at(-1);
+  const ciWait = waiting === undefined ? null : ciWaitOf(waiting);
+  return ciWait === null ? { ...reading, outcome: 'blocked' } : { ...reading, outcome: WAITING_CI, ciWait };
 }
 
 /**

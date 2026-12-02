@@ -317,3 +317,28 @@ describe('jobQuestionsApi().answers()', () => {
     await expect(questionsApi(reply(404, { error: 'No questions on this job.' })).client.answers('job-7')).rejects.toThrow(new RunnerRefused('No questions on this job.'));
   });
 });
+
+describe('jobQuestionsApi().ciWait() (PRD 3480)', () => {
+  const park = {
+    job: 'job-7',
+    ciWait: { repo: 'demo-org/widgets', pr: 42, wait: 'red', reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 },
+    parkedAt: '2027-01-30T10:00:00.000Z',
+    minutes: 14,
+  };
+
+  it("reads the job's ci-wait route as the app answers it, with the sign-in", async () => {
+    const { client, calls } = questionsApi(reply(200, park));
+    await expect(client.ciWait('job 7')).resolves.toEqual(park);
+    expect(calls[0]?.url).toBe('https://omni.test/api/runners/jobs/job%207/ci-wait');
+    expect(calls[0]?.init).toMatchObject({ method: 'GET', headers: { authorization: 'Bearer access-1' } });
+    expect(calls[0]?.init.body).toBeUndefined();
+  });
+
+  it('refuses a reply that holds no park or no minutes, and carries the not-found words', async () => {
+    const none = new RunnerRefused('refused (the app answered no park)');
+    await expect(questionsApi(reply(200, {})).client.ciWait('job-7')).rejects.toThrow(none);
+    await expect(questionsApi(reply(200, { ...park, ciWait: null })).client.ciWait('job-7')).rejects.toThrow(none);
+    await expect(questionsApi(reply(200, { ...park, minutes: '14' })).client.ciWait('job-7')).rejects.toThrow(none);
+    await expect(questionsApi(reply(404, { error: 'This job did not park for CI.' })).client.ciWait('job-7')).rejects.toThrow(new RunnerRefused('This job did not park for CI.'));
+  });
+});
