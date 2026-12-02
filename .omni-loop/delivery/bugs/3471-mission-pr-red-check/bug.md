@@ -18,7 +18,7 @@ Once every row joined the mission branch, the supervisor only wrote the mission 
 
 ## Guard
 
-The reproduction is the guard: `job.mission-red-check.test.ts` pins the job sent, its bound, a pending check and the level below `alone`, and `kit/bin/care.test.ts` pins the PRD-less care state.
+The reproduction is the guard: `job.mission-red-check.test.ts` pins the job sent, its bound, a pending check and the level below `alone`, and `kit/bin/care-mission.test.ts` pins the PRD-less care state.
 
 ## Mutation
 

@@ -305,21 +305,6 @@ describe('omni care state', () => {
     const root = repo();
     expect((await run(['care', 'state'], root, widgets())).code).toBe(2);
   });
-
-  // Bug #3471: a mission sends `/omni:pr-care --pr <n> --once` for a red check on its mission pull request, which belongs to no PRD.
-  it('reads a mission pull request with --pr and no PRD: its CI only, no merge-base, no thread, no board', async () => {
-    const root = repo();
-    const reads = widgets({ features: [pr(60, 'open', { head: 'mission/12-faster-quotes' })], watched: [60] });
-    const { code, out } = await run(['care', 'state', '--pr', '60'], root, reads);
-    expect(code).toBe(0);
-    const state: unknown = JSON.parse(out);
-    expect(dig(state, 'prd')).toBeNull();
-    expect(dig(state, 'pr')).toMatchObject({ number: 60, head: 'mission/12-faster-quotes' });
-    expect(dig(state, 'wave')).toEqual({ holdsClaims: false, claimed: [] });
-    expect(dig(state, 'round')).toEqual({ mode: 'act', actions: [{ kind: 'fix-ci', failed: [{ name: 'test', url: null }] }, { kind: 'status' }] });
-    expect(changeReads(reads.reads)).toEqual(['acme/widgets#60']);
-    expect(reads.reads.some((read) => read.read === 'changes')).toBe(false);
-  });
 });
 
 describe('omni care reply', () => {
