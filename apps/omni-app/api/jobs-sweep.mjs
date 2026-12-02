@@ -529,7 +529,7 @@ async function recordAppError(error, sink) {
 
 // apps/omni-app/src/jobs/sweep.ts
 import { timingSafeEqual } from "node:crypto";
-import { z as z132 } from "zod";
+import { z as z133 } from "zod";
 
 // kit/lib/log/log.ts
 var LOG_FIELDS = [
@@ -884,21 +884,21 @@ var split = (repo) => {
   return { owner, repo: name };
 };
 var repoClientOf = ({ octokitFor, app }) => async (repo) => {
-  const at4 = split(repo);
-  const { data } = await (await app()).request("GET /repos/{owner}/{repo}/installation", at4);
-  return { at: at4, octokit: await octokitFor(InstallationSchema.parse(data).id) };
+  const at5 = split(repo);
+  const { data } = await (await app()).request("GET /repos/{owner}/{repo}/installation", at5);
+  return { at: at5, octokit: await octokitFor(InstallationSchema.parse(data).id) };
 };
 function bugIssues(deps) {
   const clientFor = repoClientOf(deps);
   return {
     create: async ({ repo, title, body, labels }) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const { data } = await octokit.request("POST /repos/{owner}/{repo}/issues", { ...at4, title, body, labels: [...labels] });
+      const { at: at5, octokit } = await clientFor(repo);
+      const { data } = await octokit.request("POST /repos/{owner}/{repo}/issues", { ...at5, title, body, labels: [...labels] });
       return IssueCreatedSchema.parse(data).number;
     },
     comment: async ({ repo, issue, body }) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at4, issue_number: issue, body });
+      const { at: at5, octokit } = await clientFor(repo);
+      await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at5, issue_number: issue, body });
     }
   };
 }
@@ -906,23 +906,23 @@ function bugGithub(deps) {
   const clientFor = repoClientOf(deps);
   return {
     issue: async (repo, issue) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = IssueReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { ...at4, issue_number: issue })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = IssueReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { ...at5, issue_number: issue })).data);
       return { open: read2.state === "open", notPlanned: read2.state_reason === "not_planned" };
     },
     pull: async (repo, pr2) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = PullReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { ...at4, pull_number: pr2 })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = PullReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { ...at5, pull_number: pr2 })).data);
       return { merged: read2.merged === true, open: read2.state === "open", mergeCommit: read2.merge_commit_sha ?? null };
     },
     releases: async (repo) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = ReleasesSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/releases", { ...at4, per_page: RELEASES_READ })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = ReleasesSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/releases", { ...at5, per_page: RELEASES_READ })).data);
       return read2.filter((one) => one.draft !== true && one.prerelease !== true).map((one) => one.tag_name);
     },
     holds: async (repo, sha, tag) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = CompareSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { ...at4, basehead: `${sha}...${tag}` })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = CompareSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { ...at5, basehead: `${sha}...${tag}` })).data);
       return read2.status === "ahead" || read2.status === "identical";
     }
   };
@@ -1049,9 +1049,9 @@ async function saysSpent(res) {
   return SECONDARY.test(await res.clone().text().catch(() => ""));
 }
 var belowFloor = (remaining, limit) => remaining < limit * BACKGROUND_FLOOR;
-function worthWriting(known, reported, at4) {
+function worthWriting(known, reported, at5) {
   if (!known || known.limit !== reported.limit || known.resetAt !== reported.resetAt) return true;
-  return at4 - known.updatedAt >= BUDGET_FRESH_MS || Math.abs(known.remaining - reported.remaining) >= reported.limit * BUDGET_STEP || belowFloor(known.remaining, known.limit) !== belowFloor(reported.remaining, reported.limit);
+  return at5 - known.updatedAt >= BUDGET_FRESH_MS || Math.abs(known.remaining - reported.remaining) >= reported.limit * BUDGET_STEP || belowFloor(known.remaining, known.limit) !== belowFloor(reported.remaining, reported.limit);
 }
 function refusal(budget, priority, now) {
   if (!budget) return null;
@@ -1086,14 +1086,14 @@ function githubClient({ store, fetch: send = (url, init) => globalThis.fetch(url
       return null;
     }
   }
-  async function record(installation, resource, known, res, at4) {
+  async function record(installation, resource, known, res, at5) {
     const reported = budgetOf(res.headers);
     const answeredResource = res.headers.get("x-ratelimit-resource") || resource;
     const stale = answeredResource === resource ? known : null;
-    if (reported?.limit && worthWriting(stale, reported, at4)) await stored((s) => s.saveBudget(installation, answeredResource, { ...reported, at: at4 }));
-    const pauseUntil = await pauseOf(res, at4);
+    if (reported?.limit && worthWriting(stale, reported, at5)) await stored((s) => s.saveBudget(installation, answeredResource, { ...reported, at: at5 }));
+    const pauseUntil = await pauseOf(res, at5);
     if (pauseUntil === null) return;
-    await stored((s) => s.pause(installation, answeredResource, pauseUntil, at4));
+    await stored((s) => s.pause(installation, answeredResource, pauseUntil, at5));
     log2(`GitHub paused installation ${installation} (${answeredResource}) until ${new Date(pauseUntil).toISOString()}: answered ${res.status}, rate limit spent`);
     throw new GithubPaused(pauseUntil);
   }
@@ -1101,16 +1101,16 @@ function githubClient({ store, fetch: send = (url, init) => globalThis.fetch(url
     const conditional = (method ?? "GET").toUpperCase() === "GET" && resource === "core";
     return { conditional, kept: conditional ? await stored((s) => s.etag(installation, url)) : null };
   }
-  async function answerOf2(installation, url, res, { conditional, kept: kept3 }, at4) {
+  async function answerOf2(installation, url, res, { conditional, kept: kept3 }, at5) {
     if (res.status === 304 && kept3) {
-      if (at4 - kept3.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at4));
+      if (at5 - kept3.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at5));
       return fromStore(res, kept3);
     }
     const etag = res.headers.get("etag");
     if (!conditional || res.status !== 200 || !etag) return res;
     const body = await res.clone().text();
     if (body.length > MAX_STORED_BODY) return res;
-    await stored((s) => s.saveEtag(installation, url, { etag, body, contentType: res.headers.get("content-type"), at: at4 }));
+    await stored((s) => s.saveEtag(installation, url, { etag, body, contentType: res.headers.get("content-type"), at: at5 }));
     return res;
   }
   async function githubFetch(url, init) {
@@ -1119,8 +1119,8 @@ function githubClient({ store, fetch: send = (url, init) => globalThis.fetch(url
     const resource = resourceOf(url);
     const etag = await conditionalOf(installation, url, resource, rest.method);
     if (etag.kept && isGitObject(url)) {
-      const at4 = clock();
-      if (at4 - etag.kept.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at4));
+      const at5 = clock();
+      if (at5 - etag.kept.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at5));
       return storedObject(etag.kept);
     }
     const known = await stored((s) => s.budget(installation, resource));
@@ -1188,21 +1188,21 @@ function rememberingGithubStore(shared, memory = etagMemory()) {
       memory.set(key, copy(read2));
       return read2;
     },
-    async saveEtag(installation, url, { etag, body, contentType = null, at: at4 }) {
+    async saveEtag(installation, url, { etag, body, contentType = null, at: at5 }) {
       const key = keyOf2(installation, url);
       const known = memory.get(key);
-      if (known && known.body === body && known.contentType === contentType && at4 - known.readAt < TOUCH_EVERY_MS) {
+      if (known && known.body === body && known.contentType === contentType && at5 - known.readAt < TOUCH_EVERY_MS) {
         memory.set(key, { etag, body, contentType, readAt: known.readAt });
         return;
       }
-      await shared.saveEtag(installation, url, { etag, body, contentType, at: at4 });
-      memory.set(key, { etag, body, contentType, readAt: at4 });
+      await shared.saveEtag(installation, url, { etag, body, contentType, at: at5 });
+      memory.set(key, { etag, body, contentType, readAt: at5 });
     },
-    async touchEtag(installation, url, at4) {
-      await shared.touchEtag(installation, url, at4);
+    async touchEtag(installation, url, at5) {
+      await shared.touchEtag(installation, url, at5);
       const key = keyOf2(installation, url);
       const known = memory.get(key);
-      if (known) memory.set(key, { ...known, readAt: at4 });
+      if (known) memory.set(key, { ...known, readAt: at5 });
     },
     budget: (...args) => shared.budget(...args),
     saveBudget: (...args) => shared.saveBudget(...args),
@@ -1242,15 +1242,15 @@ function supabaseGithubStore(db) {
       const row = rowOf(StoredEtagRow, data, "github_etags");
       return row ? { etag: row.etag, body: row.body, contentType: row.content_type, readAt: ms(row.read_at) } : null;
     },
-    async saveEtag(installation, url, { etag, body, contentType = null, at: at4 }) {
+    async saveEtag(installation, url, { etag, body, contentType = null, at: at5 }) {
       const { error } = await db.etags().upsert(
-        { installation_id: installation, url, etag, body, content_type: contentType, read_at: iso(at4) },
+        { installation_id: installation, url, etag, body, content_type: contentType, read_at: iso(at5) },
         { onConflict: "installation_id,url" }
       );
       refused("store an ETag", error);
     },
-    async touchEtag(installation, url, at4) {
-      const { error } = await db.etags().update({ read_at: iso(at4) }).eq("installation_id", installation).eq("url", url).select("url");
+    async touchEtag(installation, url, at5) {
+      const { error } = await db.etags().update({ read_at: iso(at5) }).eq("installation_id", installation).eq("url", url).select("url");
       refused("mark an ETag read", error);
     },
     async budget(installation, resource) {
@@ -1260,19 +1260,19 @@ function supabaseGithubStore(db) {
       return row ? { limit: row.limit, remaining: row.remaining, resetAt: ms(row.reset_at), pausedUntil: row.paused_until === null ? null : ms(row.paused_until), updatedAt: ms(row.updated_at) } : null;
     },
     /** What an answer reported; the columns it leaves out (paused_until) keep their value. */
-    async saveBudget(installation, resource, { limit, remaining, resetAt, at: at4 }) {
+    async saveBudget(installation, resource, { limit, remaining, resetAt, at: at5 }) {
       const { error } = await db.budget().upsert(
-        { installation_id: installation, resource, limit, remaining, reset_at: iso(resetAt), updated_at: iso(at4) },
+        { installation_id: installation, resource, limit, remaining, reset_at: iso(resetAt), updated_at: iso(at5) },
         { onConflict: "installation_id,resource" }
       );
       refused("store the GitHub budget", error);
     },
-    async pause(installation, resource, until, at4) {
-      const { data, error } = await db.budget().update({ paused_until: iso(until), updated_at: iso(at4) }).eq("installation_id", installation).eq("resource", resource).select("resource");
+    async pause(installation, resource, until, at5) {
+      const { data, error } = await db.budget().update({ paused_until: iso(until), updated_at: iso(at5) }).eq("installation_id", installation).eq("resource", resource).select("resource");
       refused("pause the GitHub budget", error);
       if ((rowOf(PausedRows, data, "github_budget") ?? []).length > 0) return;
       const inserted = await db.budget().upsert(
-        { installation_id: installation, resource, limit: 0, remaining: 0, reset_at: iso(until), paused_until: iso(until), updated_at: iso(at4) },
+        { installation_id: installation, resource, limit: 0, remaining: 0, reset_at: iso(until), paused_until: iso(until), updated_at: iso(at5) },
         { onConflict: "installation_id,resource" }
       );
       refused("pause the GitHub budget", inserted.error);
@@ -1757,9 +1757,9 @@ function readHeading(rest) {
   if (known === void 0) return { number, problem: `${name} has the kind "${word}": its kind is ${AC_KINDS.join(" or ")}` };
   return { number, kind: known };
 }
-function readBody(lines2, at4, { number, kind }) {
+function readBody(lines2, at5, { number, kind }) {
   const name = `AC-${number}`;
-  const block = gherkinBlock(lines2, at4 + 1);
+  const block = gherkinBlock(lines2, at5 + 1);
   if (block === null) return `${name} has no gherkin scenario: a \`\`\`gherkin block under its heading`;
   const { scenario, steps } = readScenario(block);
   const missing = REQUIRED_STEPS.filter((keyword) => !steps.some((step) => step.keyword === keyword));
@@ -1770,11 +1770,11 @@ function criterionName(rest) {
   const numbered = NUMBERED.exec(rest);
   return numbered ? `AC-${Number(numbered[1])}` : "AC";
 }
-function readCriterion(lines2, at4, rest, seen) {
+function readCriterion(lines2, at5, rest, seen) {
   const read2 = readHeading(rest);
   if (read2.number !== null && seen.has(read2.number)) return `AC-${read2.number} is written twice`;
   if (read2.number !== null) seen.add(read2.number);
-  return "problem" in read2 ? read2.problem : readBody(lines2, at4, read2);
+  return "problem" in read2 ? read2.problem : readBody(lines2, at5, read2);
 }
 function parseCriteria(spec) {
   const lines2 = readLines(spec);
@@ -1904,8 +1904,8 @@ function checkTargets(targets, issues) {
   targets.forEach(({ repo, knowledge, readAt, consumes = [] }, index) => {
     const own = targetShortName(repo);
     const others = names.filter((name) => name !== own);
-    consumes.forEach((name, at4) => {
-      const path = ["targets", index, "consumes", at4];
+    consumes.forEach((name, at5) => {
+      const path = ["targets", index, "consumes", at5];
       if (name === own) issues.addIssue({ code: "custom", path, message: `${name} is this target itself \u2014 a target never consumes itself` });
       else if (!others.includes(name)) {
         issues.addIssue({ code: "custom", path, message: `${name} names no other target of plan.targets by its short name (${others.join(", ") || "none"})` });
@@ -2345,12 +2345,12 @@ function dropUnrecognized(raw, issues) {
   let dropped = false;
   for (const issue of issues) {
     if (issue.code !== "unrecognized_keys") continue;
-    let at4 = raw;
-    for (const step of issue.path) at4 = isRecord(at4) ? at4[String(step)] : void 0;
-    if (!isRecord(at4)) continue;
+    let at5 = raw;
+    for (const step of issue.path) at5 = isRecord(at5) ? at5[String(step)] : void 0;
+    if (!isRecord(at5)) continue;
     for (const key of issue.keys) {
-      if (Object.hasOwn(at4, key)) {
-        Reflect.deleteProperty(at4, key);
+      if (Object.hasOwn(at5, key)) {
+        Reflect.deleteProperty(at5, key);
         dropped = true;
       }
     }
@@ -2465,7 +2465,7 @@ async function postDelayed({
 }
 
 // apps/omni-app/src/jobs/gaps.ts
-import { z as z46 } from "zod";
+import { z as z47 } from "zod";
 
 // apps/omni-app/src/knowledge-pack/github.ts
 import { mkdtempSync as mkdtempSync3, readdirSync, readFileSync as readFileSync3, rmSync as rmSync2, statSync as statSync2 } from "node:fs";
@@ -3232,10 +3232,10 @@ function splitSections(lines2) {
   return { head, sections };
 }
 function readHead(head) {
-  const at4 = head.findIndex((line3) => TITLE2.test(line3));
-  if (at4 === -1) return { title: null, opener: null };
-  const opener = head.slice(at4 + 1).map((line3) => line3.trim()).find((line3) => line3 !== "" && !line3.startsWith("<!--"));
-  return { title: head[at4]?.match(TITLE2)?.[1] ?? null, opener: opener ?? null };
+  const at5 = head.findIndex((line3) => TITLE2.test(line3));
+  if (at5 === -1) return { title: null, opener: null };
+  const opener = head.slice(at5 + 1).map((line3) => line3.trim()).find((line3) => line3 !== "" && !line3.startsWith("<!--"));
+  return { title: head[at5]?.match(TITLE2)?.[1] ?? null, opener: opener ?? null };
 }
 function readBody2(raw) {
   const text21 = raw.replace(COMMENT, "").trim();
@@ -3248,8 +3248,8 @@ function readBody2(raw) {
   return { kind: "text", text: text21, see: null, questions };
 }
 function readSection(heading, lines2) {
-  const at4 = lines2.findIndex((line3) => line3.trim() !== "");
-  const first = at4 === -1 ? "" : (lines2[at4] ?? "").trim();
+  const at5 = lines2.findIndex((line3) => line3.trim() !== "");
+  const first = at5 === -1 ? "" : (lines2[at5] ?? "").trim();
   if (!MARKER_START.test(first)) return { kind: "unmarked" };
   const marker2 = first.match(MARKER);
   if (!marker2) return { kind: "malformed", first };
@@ -3260,7 +3260,7 @@ function readSection(heading, lines2) {
     required: need === "required",
     by: by === OLD_BY ? "invade" : by ?? null,
     verified: verified ?? null,
-    body: readBody2(lines2.slice(at4 + 1).join("\n"))
+    body: readBody2(lines2.slice(at5 + 1).join("\n"))
   };
   return { kind: "slot", slot, oldBy: by === OLD_BY };
 }
@@ -4902,9 +4902,9 @@ function ownersBlock(paths, owners) {
   return lines2.join("\n");
 }
 function blockSpan(lines2) {
-  const at4 = (marker2) => lines2.flatMap((line3, index) => line3.trim() === marker2 ? [index] : []);
-  const begins = at4(OWNERS_BEGIN);
-  const ends = at4(OWNERS_END);
+  const at5 = (marker2) => lines2.flatMap((line3, index) => line3.trim() === marker2 ? [index] : []);
+  const begins = at5(OWNERS_BEGIN);
+  const ends = at5(OWNERS_END);
   if (begins.length === 0 && ends.length === 0) return null;
   const [begin] = begins;
   const [end] = ends;
@@ -4970,12 +4970,12 @@ function readBody3(raw) {
   return { statement: statement2, why: fieldValue(lines2, "Why") || null, also: fieldValue(lines2, "Also") };
 }
 function fieldValue(lines2, name) {
-  const at4 = lines2.findIndex((line3) => line3.match(FIELD)?.[1] === name);
-  if (at4 === -1) return null;
-  const rest = lines2.slice(at4 + 1);
+  const at5 = lines2.findIndex((line3) => line3.match(FIELD)?.[1] === name);
+  if (at5 === -1) return null;
+  const rest = lines2.slice(at5 + 1);
   const end = rest.findIndex((line3) => line3 === "" || FIELD.test(line3));
   const continued = end === -1 ? rest : rest.slice(0, end);
-  return [lines2[at4]?.match(FIELD)?.[2] ?? "", ...continued].join(" ").trim();
+  return [lines2[at5]?.match(FIELD)?.[2] ?? "", ...continued].join(" ").trim();
 }
 function idProblem(file, id, place2) {
   const code2 = place2.scope === "product" ? PRODUCT_CODE : codeOf(place2.domain);
@@ -5644,9 +5644,9 @@ function parseNumbersMarker(body, markers) {
   if (value === "") return [];
   return value.split(",").flatMap((entry) => {
     const [numberPart, rest = ""] = entry.split(/=(.*)/s);
-    const at4 = rest.lastIndexOf("@");
-    const id = OutboxItemIdSchema.safeParse(rest.slice(0, at4));
-    return id.success ? [{ number: Number(numberPart), id: id.data, since: rest.slice(at4 + 1) }] : [];
+    const at5 = rest.lastIndexOf("@");
+    const id = OutboxItemIdSchema.safeParse(rest.slice(0, at5));
+    return id.success ? [{ number: Number(numberPart), id: id.data, since: rest.slice(at5 + 1) }] : [];
   });
 }
 function assignNumbers({
@@ -6228,8 +6228,8 @@ function decodeEntities(text21) {
   return text21.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref) => (ref.startsWith("#") ? numericReference(ref) : NAMED[ref.toLowerCase()]) ?? whole);
 }
 function past(html, marker2, from) {
-  const at4 = html.indexOf(marker2, from);
-  return at4 === -1 ? html.length : at4 + marker2.length;
+  const at5 = html.indexOf(marker2, from);
+  return at5 === -1 ? html.length : at5 + marker2.length;
 }
 var top = ({ root, stack }) => stack[stack.length - 1] ?? root;
 function addText(reader, text21) {
@@ -6249,15 +6249,15 @@ function readEndTag(reader, lt) {
 }
 function readAttributes(html, cursor) {
   const attributes = /* @__PURE__ */ new Map();
-  let at4 = cursor;
-  let attribute = ATTRIBUTE.exec(html.slice(at4));
+  let at5 = cursor;
+  let attribute = ATTRIBUTE.exec(html.slice(at5));
   while (attribute?.[1]) {
     const name = attribute[1].toLowerCase();
     if (!attributes.has(name)) attributes.set(name, decodeEntities(attribute[2] ?? attribute[3] ?? attribute[4] ?? ""));
-    at4 += attribute[0].length;
-    attribute = ATTRIBUTE.exec(html.slice(at4));
+    at5 += attribute[0].length;
+    attribute = ATTRIBUTE.exec(html.slice(at5));
   }
-  return { attributes, end: at4 };
+  return { attributes, end: at5 };
 }
 function readRawBody(reader, element, from) {
   const closeAt = reader.html.toLowerCase().indexOf(`</${element.tag}`, from);
@@ -6286,11 +6286,11 @@ function readMarkup(reader, lt) {
 function parseHtml(html, { templates = false } = {}) {
   const root = { kind: "element", tag: "#document", attributes: /* @__PURE__ */ new Map(), children: [] };
   const reader = { html, root, stack: [], templates };
-  let at4 = 0;
-  while (at4 < html.length) {
-    const lt = html.indexOf("<", at4);
-    addText(reader, html.slice(at4, lt === -1 ? void 0 : lt));
-    at4 = lt === -1 ? html.length : readMarkup(reader, lt);
+  let at5 = 0;
+  while (at5 < html.length) {
+    const lt = html.indexOf("<", at5);
+    addText(reader, html.slice(at5, lt === -1 ? void 0 : lt));
+    at5 = lt === -1 ? html.length : readMarkup(reader, lt);
   }
   return root;
 }
@@ -7078,10 +7078,10 @@ function prdFacts(ctx, prd) {
   return parsed3.ok ? { blockedBy: parsed3.record.blockedBy } : "unreadable";
 }
 function gradeRoadmapFile(ctx, entry) {
-  const at4 = (message) => `${entry.file}: ${message}`;
-  if (!existsSync16(join21(ctx.root, entry.file))) return { ...entry, roadmap: null, violations: [at4("roadmap.md is missing.")] };
+  const at5 = (message) => `${entry.file}: ${message}`;
+  if (!existsSync16(join21(ctx.root, entry.file))) return { ...entry, roadmap: null, violations: [at5("roadmap.md is missing.")] };
   const parsed3 = parseRoadmap(readRepoFile(ctx, entry.file));
-  if (!parsed3.ok) return { ...entry, roadmap: null, violations: parsed3.errors.map(at4) };
+  if (!parsed3.ok) return { ...entry, roadmap: null, violations: parsed3.errors.map(at5) };
   const { roadmap } = parsed3;
   const violations = [];
   if (roadmap.roadmap !== entry.number) {
@@ -7089,7 +7089,7 @@ function gradeRoadmapFile(ctx, entry) {
   }
   const targets = ctx.config.plan?.targets ?? null;
   violations.push(...gradeRoadmap(roadmap, { prdFacts: (prd) => prdFacts(ctx, prd), targets }));
-  return { ...entry, roadmap, violations: violations.map(at4) };
+  return { ...entry, roadmap, violations: violations.map(at5) };
 }
 function gradeRoadmaps(ctx) {
   return roadmapFiles(ctx).map((entry) => gradeRoadmapFile(ctx, entry));
@@ -7145,17 +7145,17 @@ function lineProblems(text21, field4) {
   return count4 > MAX_SENTENCES ? [`${field4} holds ${count4} sentences; two at most.`] : [];
 }
 function personaProblems(persona, i) {
-  const at4 = `personas[${i}]`;
-  if (!isRecord2(persona)) return [`${at4} must be an object.`];
+  const at5 = `personas[${i}]`;
+  if (!isRecord2(persona)) return [`${at5} must be an object.`];
   const problems = [];
-  if (!isText(persona.name)) problems.push(`${at4}.name must be a name.`);
-  if (!KNOWN_STANCES.includes(persona.stance)) problems.push(`${at4}.stance must be one of ${STANCES.join(", ")}.`);
+  if (!isText(persona.name)) problems.push(`${at5}.name must be a name.`);
+  if (!KNOWN_STANCES.includes(persona.stance)) problems.push(`${at5}.stance must be one of ${STANCES.join(", ")}.`);
   const { score } = persona;
   if (typeof score !== "number" || !Number.isInteger(score) || score < 1 || score > 5) {
-    problems.push(`${at4}.score must be a whole number from 1 to 5.`);
+    problems.push(`${at5}.score must be a whole number from 1 to 5.`);
   }
-  problems.push(...lineProblems(persona.reaction, `${at4}.reaction`));
-  problems.push(...citationProblems(persona.citations, `${at4}.citations`));
+  problems.push(...lineProblems(persona.reaction, `${at5}.reaction`));
+  problems.push(...citationProblems(persona.citations, `${at5}.citations`));
   return problems;
 }
 function objectionProblems(objection, names) {
@@ -8592,20 +8592,20 @@ function plainCell(cell4) {
 }
 function parsePlanRepositories(markdown) {
   const rows = [];
-  for (const at4 of sectionTable(markdown, "repositories")) {
-    const repo = at4("repo");
+  for (const at5 of sectionTable(markdown, "repositories")) {
+    const repo = at5("repo");
     if (!repo) continue;
-    rows.push({ repo, role: at4("role"), readAt: at4("read at"), knowledge: at4("knowledge") });
+    rows.push({ repo, role: at5("role"), readAt: at5("read at"), knowledge: at5("knowledge") });
   }
   return rows;
 }
 function parsePlanLandings(markdown) {
   const rows = [];
-  for (const at4 of sectionTable(markdown, "landings")) {
-    const landing = at4("landing");
+  for (const at5 of sectionTable(markdown, "landings")) {
+    const landing = at5("landing");
     if (!landing) continue;
-    const mergeWhen = at4("merge when");
-    rows.push({ landing: Number(landing), name: at4("name"), mergeWhen: NOTHING.test(mergeWhen) ? "" : mergeWhen });
+    const mergeWhen = at5("merge when");
+    rows.push({ landing: Number(landing), name: at5("name"), mergeWhen: NOTHING.test(mergeWhen) ? "" : mergeWhen });
   }
   return rows;
 }
@@ -8671,11 +8671,11 @@ function collisionRows(slices, generated = []) {
   const waveOf = new Map(slices.map((slice) => [slice.id, slice.wave]));
   const landingOf = new Map(slices.map((slice) => [slice.id, slice.landing ?? 1]));
   const landed = slices.some((slice) => (slice.landing ?? 1) !== 1);
-  const at4 = (id) => `${landed ? `l${landingOf.get(id)}` : ""}w${waveOf.get(id)}`;
+  const at5 = (id) => `${landed ? `l${landingOf.get(id)}` : ""}w${waveOf.get(id)}`;
   return collisions(slices, generated).map(({ left, right, shared }) => ({
     pair: `${left} \xB7 ${right}`,
     shared: shared.map((ground) => `\`${ground}\``).join(", "),
-    resolved: `${left} ${at4(left)} \xB7 ${right} ${at4(right)}`
+    resolved: `${left} ${at5(left)} \xB7 ${right} ${at5(right)}`
   }));
 }
 
@@ -9042,9 +9042,9 @@ var ReviewThreadsAnswerSchema = z30.looseObject({
 // apps/omni-app/src/retro/kinds/after-merge.reads.ts
 var FILES = "GET /repos/{owner}/{repo}/pulls/{pull_number}/files";
 var UNREADABLE = /* @__PURE__ */ new Set([403, 404, 410]);
-function within3(window, at4) {
-  if (!at4) return false;
-  const time3 = Date.parse(at4);
+function within3(window, at5) {
+  if (!at5) return false;
+  const time3 = Date.parse(at5);
   return time3 >= Date.parse(window.from) && time3 <= Date.parse(window.to);
 }
 async function listFiles(octokit, { owner, repo, number }) {
@@ -9153,14 +9153,14 @@ async function redJobsOf(octokit, lane2, run, unread2) {
   }
   return [...red.values()];
 }
-function ciBreak(lane2, { run, name, url, at: at4 }, parent) {
+function ciBreak(lane2, { run, name, url, at: at5 }, parent) {
   return {
     kind: "ci-red",
     source: `${String(run.id)}/${name}`.slice(0, 200),
     url: https(url) ?? https(run.html_url) ?? `https://github.com/${lane2.lane}/commit/${lane2.mergeSha}`,
     title: `${run.name ?? "workflow"} \u203A ${name}`.slice(0, 300),
     parent,
-    at: at4 ?? run.updated_at ?? run.created_at ?? lane2.mergedAt
+    at: at5 ?? run.updated_at ?? run.created_at ?? lane2.mergedAt
   };
 }
 var jobKey = (workflow, job) => `${workflow ?? ""}\0${job}`;
@@ -9443,7 +9443,7 @@ async function finish(watch, broke, one, read2) {
 }
 
 // apps/omni-app/src/retro/retro.ts
-import { z as z42 } from "zod";
+import { z as z43 } from "zod";
 
 // apps/omni-app/src/git-write/git-write.ts
 var FILE_MODE = "100644";
@@ -11054,7 +11054,7 @@ function frictionFacts({ subs, read: read2, config }) {
     else entry.stuck.push(...stuck.map((comment) => ({ pr: pull.number, ...comment })));
     const added = records.needsFix ?? null;
     if (added === null) counts2.eventsUnread += 1;
-    if (added && added.length > 0) entry.needsFix.push(...added.map((at4) => ({ pr: pull.number, at: at4 })));
+    if (added && added.length > 0) entry.needsFix.push(...added.map((at5) => ({ pr: pull.number, at: at5 })));
     else if (pull.labels.includes(label2)) entry.needsFix.push({ pr: pull.number, at: null });
   }
   const all = [...slices.values()];
@@ -11289,7 +11289,7 @@ var delivery = Object.freeze({
     const subs = slicePulls(pulls, config, prd.topic);
     const merged = new Set(mergedSlicePulls(subs).map(({ pull }) => pull.number));
     const read2 = {};
-    const at4 = (number) => {
+    const at5 = (number) => {
       const reads = read2[number] ?? {};
       read2[number] = reads;
       return reads;
@@ -11301,8 +11301,8 @@ var delivery = Object.freeze({
         readOrNull2(() => listStuckComments(octokit, ref)),
         readOrNull2(() => listLabelAdds(octokit, { ...ref, label: config.labels.needsFix }))
       ]);
-      if (files !== void 0) at4(pull.number).files = files;
-      Object.assign(at4(pull.number), { stuck, needsFix });
+      if (files !== void 0) at5(pull.number).files = files;
+      Object.assign(at5(pull.number), { stuck, needsFix });
     }
     for (const number of [pr2.number, ...merged]) {
       const ref = { owner, repo, number };
@@ -11310,7 +11310,7 @@ var delivery = Object.freeze({
         readOrNull2(() => listReviews(octokit, ref)),
         readOrNull2(() => listReviewThreads(octokit, ref))
       ]);
-      Object.assign(at4(number), { reviews, threads });
+      Object.assign(at5(number), { reviews, threads });
     }
     return { pulls: read2 };
   },
@@ -11510,8 +11510,8 @@ function median(values) {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  const at4 = (index) => sorted[index] ?? 0;
-  return sorted.length % 2 === 1 ? at4(middle) : Math.round((at4(middle - 1) + at4(middle)) / 2);
+  const at5 = (index) => sorted[index] ?? 0;
+  return sorted.length % 2 === 1 ? at5(middle) : Math.round((at5(middle - 1) + at5(middle)) / 2);
 }
 function statusOf8(error) {
   return typeof error === "object" && error !== null && "status" in error ? error.status : void 0;
@@ -11957,8 +11957,8 @@ function lineOf2(item) {
 }
 function rulesOf(paragraph) {
   const rows = paragraph.split("\n");
-  const starts = rows.flatMap((row, at4) => /^[-*] /.test(row) ? [at4] : []);
-  const items = starts.length > 0 ? starts.map((at4, k) => rows.slice(at4, starts[k + 1]).join(" ").slice(2)) : [paragraph];
+  const starts = rows.flatMap((row, at5) => /^[-*] /.test(row) ? [at5] : []);
+  const items = starts.length > 0 ? starts.map((at5, k) => rows.slice(at5, starts[k + 1]).join(" ").slice(2)) : [paragraph];
   return items.filter((item) => !NOT_PROSE.test(item.trim())).map(lineOf2).filter(Boolean);
 }
 function formLines(form2) {
@@ -11996,7 +11996,7 @@ import {
 } from "node:fs";
 import { tmpdir as tmpdir6 } from "node:os";
 import { dirname as dirname10, join as join40 } from "node:path";
-import { z as z38 } from "zod";
+import { z as z39 } from "zod";
 
 // kit/lib/delivery/ship.ts
 import { execFileSync as execFileSync4 } from "node:child_process";
@@ -12551,7 +12551,7 @@ function lawVariantsOfVersion1(file) {
 }
 var LawVariantsSchema = z37.union([LawVariantsVersion2Schema, LawVariantsVersion1Schema.transform(lawVariantsOfVersion1)]);
 function pathText(path) {
-  return path.reduce((at4, key) => typeof key === "number" ? `${at4}[${String(key)}]` : at4 === "" ? String(key) : `${at4}.${String(key)}`, "");
+  return path.reduce((at5, key) => typeof key === "number" ? `${at5}[${String(key)}]` : at5 === "" ? String(key) : `${at5}.${String(key)}`, "");
 }
 var problem = (path, why) => path.length === 0 ? why : `${pathText(path)} \u2014 ${why}`;
 var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object", boolean: "true or false" };
@@ -12588,19 +12588,19 @@ function parseLawVariants(source) {
 }
 function firstIndexes(ids) {
   const first = /* @__PURE__ */ new Map();
-  ids.forEach((id, at4) => {
-    if (!first.has(id)) first.set(id, at4);
+  ids.forEach((id, at5) => {
+    if (!first.has(id)) first.set(id, at5);
   });
   return first;
 }
-function duplicateAt(first, list2, id, at4, said5) {
-  const seen = first.get(id) ?? at4;
-  return seen === at4 ? [] : [problem([...list2, at4, "id"], said5(pathText([...list2, seen])))];
+function duplicateAt(first, list2, id, at5, said5) {
+  const seen = first.get(id) ?? at5;
+  return seen === at5 ? [] : [problem([...list2, at5, "id"], said5(pathText([...list2, seen])))];
 }
 var declaredAt = (id) => (earlier) => `${id} is already declared at ${earlier}`;
 function duplicates(items, list2) {
   const first = firstIndexes(items.map(({ id }) => id));
-  return items.flatMap(({ id }, at4) => duplicateAt(first, list2, id, at4, declaredAt(id)));
+  return items.flatMap(({ id }, at5) => duplicateAt(first, list2, id, at5, declaredAt(id)));
 }
 function dimensionsById(file) {
   const byId = /* @__PURE__ */ new Map();
@@ -12611,9 +12611,9 @@ var hasValue = (dimension, value) => dimension.values.some(({ id }) => id === va
 function declarationProblems(file) {
   if (file.version === 1) return file.dimensions.flatMap(({ values }) => duplicates(values, ["audiences"]));
   const firstDimension = firstIndexes(file.dimensions.map(({ id }) => id));
-  return file.dimensions.flatMap(({ id, values }, at4) => [
-    ...duplicateAt(firstDimension, ["dimensions"], id, at4, declaredAt(id)),
-    ...duplicates(values, ["dimensions", at4, "values"])
+  return file.dimensions.flatMap(({ id, values }, at5) => [
+    ...duplicateAt(firstDimension, ["dimensions"], id, at5, declaredAt(id)),
+    ...duplicates(values, ["dimensions", at5, "values"])
   ]);
 }
 function holdsProblems(file, known) {
@@ -12627,24 +12627,24 @@ function holdsProblems(file, known) {
     })
   ]);
 }
-function audienceProblems(file, variant, at4) {
+function audienceProblems(file, variant, at5) {
   const byId = dimensionsById(file);
   return Object.entries(variant.audiences).flatMap(([key, map]) => {
     const dimension = byId.get(key);
     const undeclared = Object.keys(map).filter((value) => dimension === void 0 || !hasValue(dimension, value));
-    if (file.version === 1) return undeclared.map((value) => problem(["variants", at4, "audiences", value], "not a declared audience"));
-    if (dimension === void 0) return [problem(["variants", at4, "audiences", key], "not a declared dimension")];
-    return undeclared.map((value) => problem(["variants", at4, "audiences", key, value], `not a value of ${key}`));
+    if (file.version === 1) return undeclared.map((value) => problem(["variants", at5, "audiences", value], "not a declared audience"));
+    if (dimension === void 0) return [problem(["variants", at5, "audiences", key], "not a declared dimension")];
+    return undeclared.map((value) => problem(["variants", at5, "audiences", key, value], `not a value of ${key}`));
   });
 }
 function lawVariantProblems(file, { laws, today: today2 }) {
   const known = laws === null ? null : new Set(laws);
   const firstVariant = firstIndexes(file.variants.map(({ id }) => id));
-  const ofVariant = (variant, at4) => [
-    ...duplicateAt(firstVariant, ["variants"], variant.id, at4, (earlier) => `${variant.id} is already the id of ${earlier}`),
-    ...audienceProblems(file, variant, at4),
-    ...variant.laws.flatMap((id, n) => known === null || known.has(id) ? [] : [problem(["variants", at4, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
-    ...variant.checked.on !== null && variant.checked.on > dayOf(today2) ? [problem(["variants", at4, "checked", "on"], `${variant.checked.on} is after today, ${dayOf(today2)}`)] : []
+  const ofVariant = (variant, at5) => [
+    ...duplicateAt(firstVariant, ["variants"], variant.id, at5, (earlier) => `${variant.id} is already the id of ${earlier}`),
+    ...audienceProblems(file, variant, at5),
+    ...variant.laws.flatMap((id, n) => known === null || known.has(id) ? [] : [problem(["variants", at5, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
+    ...variant.checked.on !== null && variant.checked.on > dayOf(today2) ? [problem(["variants", at5, "checked", "on"], `${variant.checked.on} is after today, ${dayOf(today2)}`)] : []
   ];
   return [...declarationProblems(file), ...holdsProblems(file, known), ...file.variants.flatMap(ofVariant)];
 }
@@ -12676,6 +12676,12 @@ function variantLines(file, id, today2) {
     return `Differs for: ${who} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file, variant.checked, today2)}`;
   });
 }
+function valuesHeldIn(file, id, dimension) {
+  const declared = file.dimensions.find((one) => one.id === dimension);
+  if (declared === void 0) return [];
+  const listed5 = file.holds[id]?.[dimension];
+  return declared.values.map((value) => value.id).filter((value) => listed5 === void 0 || listed5.includes(value));
+}
 function found(path, source) {
   const read2 = parseLawVariants(source);
   if (read2.ok) return { state: "read", file: path, variants: read2.value };
@@ -12692,6 +12698,89 @@ function readLawVariants({ ctx, source = diskSource(ctx.root) }) {
   const path = `${productDir(ctx)}/${LAW_VARIANTS_FILE}`;
   const content = source.read(path);
   return { ...found(path, content), bytes: new TextEncoder().encode(content).length };
+}
+
+// kit/lib/knowledge/law-checks.ts
+import { z as z38 } from "zod";
+var LAW_CHECKS_FILE = "law-checks.json";
+var LAW_CHECKS_WARN_BYTES = 512 * 1024;
+var DAY_MS4 = 24 * 60 * 60 * 1e3;
+var dayOf2 = (date) => date.toISOString().slice(0, 10);
+var isCalendarDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && dayOf2(/* @__PURE__ */ new Date(`${value}T00:00:00Z`)) === value;
+var nonEmpty2 = z38.string().min(1);
+var CheckSchema = z38.strictObject({
+  id: nonEmpty2,
+  how: z38.enum(["live", "code", "untestable"]),
+  setup: z38.record(z38.string(), nonEmpty2),
+  on: z38.string().refine(isCalendarDay, "must be a real day, YYYY-MM-DD"),
+  release: z38.string().nullable().default(null),
+  reason: z38.string().nullable().default(null),
+  note: z38.string().nullable().default(null)
+}).superRefine(({ how, reason: reason2 }, issues) => {
+  const untestable = how === "untestable";
+  if (untestable && (reason2 === null || reason2.trim() === "")) issues.addIssue({ code: "custom", path: ["reason"], message: "an untestable check needs its reason" });
+  if (!untestable && reason2 !== null) issues.addIssue({ code: "custom", path: ["reason"], message: "only an untestable check carries a reason" });
+});
+var LawChecksSchema = z38.strictObject({
+  version: z38.literal(1),
+  about: z38.string().refine((line3) => !line3.includes("\n"), "must be one line").optional(),
+  staleAfterDays: z38.int().min(1).default(30),
+  checks: z38.array(CheckSchema)
+});
+var jsonPath = (path) => path.map((key, at5) => typeof key === "number" ? `[${String(key)}]` : at5 === 0 ? String(key) : `.${String(key)}`).join("");
+var at2 = (path, why) => path.length === 0 ? why : `${jsonPath(path)} \u2014 ${why}`;
+var KINDS2 = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object", boolean: "true or false" };
+var oneOf2 = (values) => {
+  const words = values.map((value) => JSON.stringify(value));
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1) ?? ""}`;
+};
+var mustBe = (issue) => `must be ${issue.code === "invalid_type" ? KINDS2[issue.expected] ?? issue.expected : oneOf2(issue.values)}`;
+function whyOf2(issue) {
+  if (issue.code === "invalid_type" || issue.code === "invalid_value") return issue.input === void 0 ? "is missing" : mustBe(issue);
+  if (issue.code === "too_small") return issue.origin === "string" ? "must not be empty" : `must be ${String(issue.minimum)} or more`;
+  return issue.message;
+}
+var problemsOf = (issue) => issue.code === "unrecognized_keys" ? issue.keys.map((key) => at2([...issue.path, key], "not a known field")) : [at2(issue.path, whyOf2(issue))];
+function parseLawChecks(source) {
+  let json3;
+  try {
+    json3 = JSON.parse(source);
+  } catch (error) {
+    return { ok: false, problems: [`does not parse as JSON: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  const parsed3 = LawChecksSchema.safeParse(json3, { reportInput: true });
+  return parsed3.success ? { ok: true, value: parsed3.data } : { ok: false, problems: parsed3.error.issues.flatMap(problemsOf) };
+}
+function setupProblems(check, n, variants) {
+  if (variants.state === "unreadable") return [];
+  return Object.entries(check.setup).flatMap(([key, value]) => {
+    const path = ["checks", n, "setup", key];
+    if (variants.state === "none") return [at2(path, `not a declared dimension: there is no ${LAW_VARIANTS_FILE}`)];
+    const dimension = variants.variants.dimensions.find(({ id }) => id === key);
+    if (dimension === void 0) return [at2(path, "not a declared dimension")];
+    if (!dimension.values.some(({ id }) => id === value)) return [at2(path, `${value} is not a value of ${key}`)];
+    const held2 = valuesHeldIn(variants.variants, check.id, key);
+    return held2.includes(value) ? [] : [at2(path, `${value} is outside where ${check.id} holds: ${key} ${held2.join(", ")}`)];
+  });
+}
+function lawCheckProblems(file, { laws, variants, today: today2 }) {
+  const known = laws === null ? null : new Set(laws);
+  return file.checks.flatMap((check, n) => [
+    ...LEGAL_ID_SHAPE.test(check.id) || known === null || known.has(check.id) ? [] : [at2(["checks", n, "id"], `${check.id} is none of this knowledge folder's business laws, nor shaped L-<CODE>-<n>`)],
+    ...setupProblems(check, n, variants),
+    ...check.on > dayOf2(today2) ? [at2(["checks", n, "on"], `${check.on} is after today, ${dayOf2(today2)}`)] : []
+  ]);
+}
+function foundAt(path, source) {
+  const read2 = parseLawChecks(source);
+  if (read2.ok) return { state: "read", file: path, checks: read2.value };
+  return { state: "unreadable", file: path, problems: read2.problems, note: `law checks: ${path} does not read \u2014 ${read2.problems[0] ?? "no problem named"}` };
+}
+function readLawChecks({ ctx, source = diskSource(ctx.root) }) {
+  if (!source.files(productDir(ctx)).includes(LAW_CHECKS_FILE)) return { state: "none" };
+  const path = `${productDir(ctx)}/${LAW_CHECKS_FILE}`;
+  const content = source.read(path);
+  return { ...foundAt(path, content), bytes: new TextEncoder().encode(content).length };
 }
 
 // kit/lib/flow/resolve.ts
@@ -12811,9 +12900,9 @@ function resolveTerritory(flow, territory) {
   const hooks = {};
   const replace = [];
   for (const { point } of FLOW_POINTS) {
-    const at4 = hooksAt(touched2, point);
-    hooks[point] = at4.hooks;
-    if (at4.conflict.length > 0) replace.push({ point, hooks: at4.conflict });
+    const at5 = hooksAt(touched2, point);
+    hooks[point] = at5.hooks;
+    if (at5.conflict.length > 0) replace.push({ point, hooks: at5.conflict });
   }
   return {
     areas,
@@ -12830,14 +12919,14 @@ function combinedRules(touched2) {
 }
 var uniqueHooks = (hooks) => hooks.filter((hook, index) => hooks.findIndex(({ area: area2, path }) => area2 === hook.area && path === hook.path) === index);
 function hooksAt(touched2, point) {
-  const at4 = touched2.flatMap(({ hooks }) => hooks[point] ?? []);
-  const replaces = uniqueHooks(at4.flatMap(({ replace }) => replace ? [replace] : []));
+  const at5 = touched2.flatMap(({ hooks }) => hooks[point] ?? []);
+  const replaces = uniqueHooks(at5.flatMap(({ replace }) => replace ? [replace] : []));
   const own = replaces.filter(({ area: area2 }) => area2 !== DEFAULT_AREA);
   return {
     hooks: {
-      before: uniqueHooks(at4.flatMap(({ before: before2 }) => before2)),
+      before: uniqueHooks(at5.flatMap(({ before: before2 }) => before2)),
       replace: own[0] ?? replaces[0] ?? null,
-      after: uniqueHooks(at4.flatMap(({ after: after2 }) => after2))
+      after: uniqueHooks(at5.flatMap(({ after: after2 }) => after2))
     },
     conflict: new Set(own.map(({ path }) => path)).size > 1 ? own : []
   };
@@ -13487,6 +13576,12 @@ function findLawVariantViolations(ctx, today2) {
   const problems = read2.state === "unreadable" ? read2.problems : lawVariantProblems(read2.variants, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), today: today2 });
   return problems.map((problem2) => ({ text: `${read2.file}: ${problem2}` }));
 }
+function findLawCheckViolations(ctx, today2) {
+  const read2 = readLawChecks({ ctx });
+  if (read2.state === "none") return [];
+  const problems = read2.state === "unreadable" ? read2.problems : lawCheckProblems(read2.checks, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), variants: readLawVariants({ ctx }), today: today2 });
+  return problems.map((problem2) => ({ text: `${read2.file}: ${problem2}` }));
+}
 function findUnresolvedCitations(file, text21, resolve3) {
   return idsCitedIn(text21).filter((id) => !LEGAL_ID_SHAPE.test(id) && !resolve3(id)).map((id) => violation(file, id, `is cited in ${file} but does not resolve to any entry.`));
 }
@@ -13528,6 +13623,7 @@ function gradeKnowledge({
     ...findLevelContradictions(ctx),
     ...findBusinessLawViolations(ctx),
     ...findLawVariantViolations(ctx, now()),
+    ...findLawCheckViolations(ctx, now()),
     ...files.flatMap((file) => findUnresolvedCitations(file, readRepoFile(ctx, file), resolve3))
   ];
   return {
@@ -13754,13 +13850,13 @@ function addLedgerLine(text21, { id, line: line3, markers }) {
   if (open === -1) return null;
   const close = lines2.indexOf(markers.settledClose(id), open);
   const end = close === -1 ? lines2.length : close;
-  let at4 = -1;
+  let at5 = -1;
   for (let index = open + 1; index < end; index += 1) {
-    if (/^- [A-Za-z][A-Za-z ]*: /.test(lines2[index] ?? "")) at4 = index;
-    else if (at4 !== -1) break;
+    if (/^- [A-Za-z][A-Za-z ]*: /.test(lines2[index] ?? "")) at5 = index;
+    else if (at5 !== -1) break;
   }
-  if (at4 === -1) return null;
-  lines2.splice(at4 + 1, 0, line3);
+  if (at5 === -1) return null;
+  lines2.splice(at5 + 1, 0, line3);
   return lines2.join("\n");
 }
 function servedBy2(reply, nextPrinciple) {
@@ -13944,8 +14040,8 @@ function landLaw({
   const write2 = !yes || issue !== null;
   const entry = writeRegisterEntry({ ...run, reply, enforced: issue === null ? enforcedValue(proof.kept) : `pending #${issue}`, write: write2 });
   if (!write2) {
-    const at4 = { entry: defined(entry.landedAs[0], `the id of ${candidate.id}`), register: entry.path, statement: oneLine2(reply.statement), source };
-    return { heldBack: { id: candidate.id, ...at4, title: `Law: ${at4.statement}`, body: lawIssueBody(at4) } };
+    const at5 = { entry: defined(entry.landedAs[0], `the id of ${candidate.id}`), register: entry.path, statement: oneLine2(reply.statement), source };
+    return { heldBack: { id: candidate.id, ...at5, title: `Law: ${at5.statement}`, body: lawIssueBody(at5) } };
   }
   const extra = { enforcedBy: proof.kept, dropped: proof.dropped, ...yes ? { law: { ...chosen.worth, issue } } : {} };
   return { kind: reply.kind, touched: entry.touched, landedAs: entry.landedAs, status: null, note: null, extra };
@@ -13955,7 +14051,7 @@ function landLaw({
 var REFUSED_TWICE = "the model's reply was refused twice";
 var NO_PLACE = "this repository has no knowledge folder and no decision-record folder";
 var CLASSIFY_SYSTEM = "You place settled decisions of a software delivery loop into its knowledge base. You never invent an id, a file or a place. Reply with one JSON object.";
-var PullFilesSchema = z38.array(z38.looseObject({ filename: z38.string().min(1), status: z38.string() })).transform((files) => files.map((file) => ({ path: file.filename, status: file.status })));
+var PullFilesSchema = z39.array(z39.looseObject({ filename: z39.string().min(1), status: z39.string() })).transform((files) => files.map((file) => ({ path: file.filename, status: file.status })));
 function keptPaths(changed) {
   return changed.filter((file) => KEPT_STATUSES.includes(file.status)).map((file) => file.path);
 }
@@ -14190,23 +14286,23 @@ function noEdits(edits) {
 }
 
 // apps/omni-app/src/knowledge-harvest/schema.ts
-import { z as z39 } from "zod";
-var HarvestEventSchema = z39.looseObject({
-  installationId: z39.number(),
-  owner: z39.string(),
-  repo: z39.string(),
+import { z as z40 } from "zod";
+var HarvestEventSchema = z40.looseObject({
+  installationId: z40.number(),
+  owner: z40.string(),
+  repo: z40.string(),
   prNumber: PrNumberSchema
 });
-var PullMergeSchema = z39.looseObject({
-  merged: z39.boolean().nullish(),
-  merged_at: z39.string().nullish(),
-  merged_by: z39.looseObject({ login: z39.string().nullish() }).nullish(),
-  merge_commit_sha: z39.string().nullish(),
-  html_url: z39.string().nullish()
+var PullMergeSchema = z40.looseObject({
+  merged: z40.boolean().nullish(),
+  merged_at: z40.string().nullish(),
+  merged_by: z40.looseObject({ login: z40.string().nullish() }).nullish(),
+  merge_commit_sha: z40.string().nullish(),
+  html_url: z40.string().nullish()
 });
-var RefSchema3 = z39.looseObject({ object: z39.looseObject({ sha: z39.string() }) });
-var OpenPullSchema = z39.looseObject({ head: z39.looseObject({ ref: z39.string().nullish() }).nullish() });
-var CommitSchema2 = z39.looseObject({ message: z39.string().nullish() });
+var RefSchema3 = z40.looseObject({ object: z40.looseObject({ sha: z40.string() }) });
+var OpenPullSchema = z40.looseObject({ head: z40.looseObject({ ref: z40.string().nullish() }).nullish() });
+var CommitSchema2 = z40.looseObject({ message: z40.string().nullish() });
 function parsedOr(schema, value, context) {
   const parsed3 = schema.safeParse(value);
   if (parsed3.success) return parsed3.data;
@@ -14214,131 +14310,131 @@ function parsedOr(schema, value, context) {
   const field4 = issue && issue.path.length > 0 ? issue.path.join(".") : "(answer)";
   throw new Error(`${context}: ${field4}: ${issue?.message ?? parsed3.error.message}`);
 }
-var MergeSchema2 = z39.object({ by: z39.string(), at: z39.string(), pr: PrNumberSchema, url: z39.string().exactOptional() });
-var QualifiedSchema2 = z39.union([
-  z39.object({ skip: z39.string() }),
-  z39.object({
-    skip: z39.null(),
+var MergeSchema2 = z40.object({ by: z40.string(), at: z40.string(), pr: PrNumberSchema, url: z40.string().exactOptional() });
+var QualifiedSchema2 = z40.union([
+  z40.object({ skip: z40.string() }),
+  z40.object({
+    skip: z40.null(),
     config: ConfigSchema,
-    prd: z39.object({ number: PrdNumberSchema, topic: z39.string(), title: z39.string() }),
+    prd: z40.object({ number: PrdNumberSchema, topic: z40.string(), title: z40.string() }),
     merge: MergeSchema2
   }),
-  z39.object({
-    skip: z39.null(),
+  z40.object({
+    skip: z40.null(),
     config: ConfigSchema,
-    landing: z39.object({ branch: z39.string(), prds: z39.array(z39.object({ number: PrdNumberSchema, topic: z39.string(), title: z39.string(), pr: PrNumberSchema })).min(1) }),
+    landing: z40.object({ branch: z40.string(), prds: z40.array(z40.object({ number: PrdNumberSchema, topic: z40.string(), title: z40.string(), pr: PrNumberSchema })).min(1) }),
     merge: MergeSchema2
   })
 ]);
-var TipSchema = z39.string().min(1);
-var MoveSchema = z39.object({ from: z39.string(), to: z39.string() });
-var EditsSchema = z39.object({
-  deletes: z39.array(z39.string()),
-  moves: z39.array(MoveSchema),
-  writes: z39.array(z39.object({ path: z39.string(), text: z39.string() }))
+var TipSchema = z40.string().min(1);
+var MoveSchema = z40.object({ from: z40.string(), to: z40.string() });
+var EditsSchema = z40.object({
+  deletes: z40.array(z40.string()),
+  moves: z40.array(MoveSchema),
+  writes: z40.array(z40.object({ path: z40.string(), text: z40.string() }))
 });
-var ItemSectionsSchema = z39.object({
-  questionPlain: z39.string().nullable().exactOptional(),
-  decisionPlain: z39.string().nullable().exactOptional(),
-  options: z39.array(z39.object({ letter: z39.string(), text: z39.string() })).nullable().exactOptional(),
-  personSteps: z39.string().nullable().exactOptional(),
-  whatIHadToDecide: z39.string().nullable().exactOptional(),
-  whatIDidMeanwhile: z39.string().nullable().exactOptional(),
-  whatItCostsToChangeLater: z39.string().nullable().exactOptional()
+var ItemSectionsSchema = z40.object({
+  questionPlain: z40.string().nullable().exactOptional(),
+  decisionPlain: z40.string().nullable().exactOptional(),
+  options: z40.array(z40.object({ letter: z40.string(), text: z40.string() })).nullable().exactOptional(),
+  personSteps: z40.string().nullable().exactOptional(),
+  whatIHadToDecide: z40.string().nullable().exactOptional(),
+  whatIDidMeanwhile: z40.string().nullable().exactOptional(),
+  whatItCostsToChangeLater: z40.string().nullable().exactOptional()
 });
-var CandidateSchema = z39.object({
-  id: z39.string(),
-  verdict: z39.string().nullable(),
-  answer: z39.string(),
-  itemText: z39.string(),
-  item: z39.object({ sections: ItemSectionsSchema.nullable().exactOptional() }).nullable()
+var CandidateSchema = z40.object({
+  id: z40.string(),
+  verdict: z40.string().nullable(),
+  answer: z40.string(),
+  itemText: z40.string(),
+  item: z40.object({ sections: ItemSectionsSchema.nullable().exactOptional() }).nullable()
 });
-var SummarySchema = z39.object({
-  places: z39.object({ adr: z39.boolean(), knowledge: z39.boolean() }),
-  domains: z39.array(z39.object({ name: z39.string(), firstLine: z39.string().nullable() })),
-  principles: z39.array(z39.object({ id: z39.string(), place: z39.string(), statement: z39.string() })),
-  decisions: z39.array(z39.object({ number: z39.string(), title: z39.string().nullable() })),
-  laws: z39.array(
-    z39.object({ id: z39.string(), kind: z39.enum(["principle", "rule", "invariant"]).nullable(), place: z39.string(), statement: z39.string() })
+var SummarySchema = z40.object({
+  places: z40.object({ adr: z40.boolean(), knowledge: z40.boolean() }),
+  domains: z40.array(z40.object({ name: z40.string(), firstLine: z40.string().nullable() })),
+  principles: z40.array(z40.object({ id: z40.string(), place: z40.string(), statement: z40.string() })),
+  decisions: z40.array(z40.object({ number: z40.string(), title: z40.string().nullable() })),
+  laws: z40.array(
+    z40.object({ id: z40.string(), kind: z40.enum(["principle", "rule", "invariant"]).nullable(), place: z40.string(), statement: z40.string() })
   )
 });
-var SettledSchema = z39.object({
-  tip: z39.string(),
-  prepared: z39.object({
-    ok: z39.literal(true),
+var SettledSchema = z40.object({
+  tip: z40.string(),
+  prepared: z40.object({
+    ok: z40.literal(true),
     prd: PrdNumberSchema,
     edits: EditsSchema,
-    settled: z39.array(z39.object({ id: z39.string(), from: z39.enum(["open", "drift"]) })),
-    shipped: z39.array(MoveSchema),
-    candidates: z39.array(CandidateSchema),
+    settled: z40.array(z40.object({ id: z40.string(), from: z40.enum(["open", "drift"]) })),
+    shipped: z40.array(MoveSchema),
+    candidates: z40.array(CandidateSchema),
     summary: SummarySchema,
-    changed: z39.array(z39.object({ path: z39.string(), status: z39.string() }))
+    changed: z40.array(z40.object({ path: z40.string(), status: z40.string() }))
   })
 });
-var ClassificationOutSchema = z39.object({
-  id: z39.string(),
+var ClassificationOutSchema = z40.object({
+  id: z40.string(),
   reply: ClassificationSchema.nullable(),
-  reason: z39.string().nullable(),
-  error: z39.string().nullable()
+  reason: z40.string().nullable(),
+  error: z40.string().nullable()
 });
-var PlacedSchema = z39.object({
-  id: z39.string(),
-  kind: z39.enum(["adr", "invariant", "rule", "covered", "stays-here"]),
-  landedAs: z39.array(z39.string()),
-  files: z39.array(z39.string()),
-  ledgerFile: z39.string(),
-  ledgerLine: z39.string(),
-  decided: z39.string(),
-  status: z39.string().nullable(),
-  proposed: z39.boolean(),
-  reason: z39.string(),
-  enforcedBy: z39.array(z39.string()).exactOptional(),
-  dropped: z39.array(z39.object({ path: z39.string(), reason: z39.string() })).exactOptional(),
-  law: z39.object({ worth: z39.boolean(), decidedBy: z39.string(), confidence: z39.number().nullable(), issue: IssueNumberSchema.nullable() }).exactOptional()
+var PlacedSchema = z40.object({
+  id: z40.string(),
+  kind: z40.enum(["adr", "invariant", "rule", "covered", "stays-here"]),
+  landedAs: z40.array(z40.string()),
+  files: z40.array(z40.string()),
+  ledgerFile: z40.string(),
+  ledgerLine: z40.string(),
+  decided: z40.string(),
+  status: z40.string().nullable(),
+  proposed: z40.boolean(),
+  reason: z40.string(),
+  enforcedBy: z40.array(z40.string()).exactOptional(),
+  dropped: z40.array(z40.object({ path: z40.string(), reason: z40.string() })).exactOptional(),
+  law: z40.object({ worth: z40.boolean(), decidedBy: z40.string(), confidence: z40.number().nullable(), issue: IssueNumberSchema.nullable() }).exactOptional()
 });
-var LawIssueSchema = z39.object({
-  id: z39.string(),
-  entry: z39.string(),
-  register: z39.string(),
-  statement: z39.string(),
-  source: z39.string(),
-  title: z39.string(),
-  body: z39.string()
+var LawIssueSchema = z40.object({
+  id: z40.string(),
+  entry: z40.string(),
+  register: z40.string(),
+  statement: z40.string(),
+  source: z40.string(),
+  title: z40.string(),
+  body: z40.string()
 });
-var WrittenSchema = z39.object({
+var WrittenSchema = z40.object({
   edits: EditsSchema,
-  placed: z39.array(PlacedSchema),
-  notPlaced: z39.array(z39.object({ id: z39.string(), reason: z39.string() })),
-  checks: z39.object({ knowledge: z39.array(z39.string()), outbox: z39.array(z39.string()) }),
-  commit: z39.object({
-    files: z39.array(z39.object({ path: z39.string(), content: z39.string() })),
-    moves: z39.array(MoveSchema),
-    deletes: z39.array(z39.string())
+  placed: z40.array(PlacedSchema),
+  notPlaced: z40.array(z40.object({ id: z40.string(), reason: z40.string() })),
+  checks: z40.object({ knowledge: z40.array(z40.string()), outbox: z40.array(z40.string()) }),
+  commit: z40.object({
+    files: z40.array(z40.object({ path: z40.string(), content: z40.string() })),
+    moves: z40.array(MoveSchema),
+    deletes: z40.array(z40.string())
   }),
-  taken: z39.array(z39.string()),
-  lawIssues: z39.array(LawIssueSchema)
+  taken: z40.array(z40.string()),
+  lawIssues: z40.array(LawIssueSchema)
 });
-var LawWorthStateSchema = z39.object({
-  statement: z39.string(),
-  why: z39.string().nullable(),
-  principle: z39.string().nullable(),
-  domain: z39.string().nullable(),
-  prdTitle: z39.string().nullable()
+var LawWorthStateSchema = z40.object({
+  statement: z40.string(),
+  why: z40.string().nullable(),
+  principle: z40.string().nullable(),
+  domain: z40.string().nullable(),
+  prdTitle: z40.string().nullable()
 });
-var LawQuestionsSchema = z39.array(z39.object({ id: z39.string(), state: LawWorthStateSchema, old: z39.boolean() }));
-var LawJudgementSchema = z39.object({
-  worth: z39.object({ worth: z39.boolean(), decidedBy: z39.string(), confidence: z39.number().nullable() }).nullable(),
-  reason: z39.string().nullable()
+var LawQuestionsSchema = z40.array(z40.object({ id: z40.string(), state: LawWorthStateSchema, old: z40.boolean() }));
+var LawJudgementSchema = z40.object({
+  worth: z40.object({ worth: z40.boolean(), decidedBy: z40.string(), confidence: z40.number().nullable() }).nullable(),
+  reason: z40.string().nullable()
 });
-var LawIssueOpenedSchema = z39.object({ number: IssueNumberSchema, created: z39.boolean() });
-var ListedIssueSchema = z39.looseObject({ number: IssueNumberSchema, title: z39.string().nullish(), pull_request: z39.unknown().optional() });
-var PublishedSchema2 = z39.object({
-  branch: z39.string(),
-  commit: z39.string(),
-  committed: z39.boolean(),
-  pr: z39.object({ number: PrNumberSchema, url: z39.string(), created: z39.boolean() })
+var LawIssueOpenedSchema = z40.object({ number: IssueNumberSchema, created: z40.boolean() });
+var ListedIssueSchema = z40.looseObject({ number: IssueNumberSchema, title: z40.string().nullish(), pull_request: z40.unknown().optional() });
+var PublishedSchema2 = z40.object({
+  branch: z40.string(),
+  commit: z40.string(),
+  committed: z40.boolean(),
+  pr: z40.object({ number: PrNumberSchema, url: z40.string(), created: z40.boolean() })
 }).nullable();
-var CommentedSchema2 = z39.object({ commentId: CommentIdSchema, created: z39.boolean() });
+var CommentedSchema2 = z40.object({ commentId: CommentIdSchema, created: z40.boolean() });
 
 // apps/omni-app/src/knowledge-harvest/github.ts
 var OPEN_PULLS_UNEXPECTED = "GitHub answered the open pull requests unexpectedly";
@@ -14779,12 +14875,12 @@ function unsettledLessons(runs) {
 }
 
 // apps/omni-app/src/retro/render.ts
-import { z as z40 } from "zod";
+import { z as z41 } from "zod";
 var keptFacts = (run, id) => run.kinds?.[id];
-var TimelineFactsSchema = z40.object({
-  featurePr: z40.object({ minutes: z40.number().nullish() }).nullish(),
-  sliceCount: z40.number().exactOptional(),
-  waves: z40.object({ merged: z40.number(), planned: z40.number().nullable() })
+var TimelineFactsSchema = z41.object({
+  featurePr: z41.object({ minutes: z41.number().nullish() }).nullish(),
+  sliceCount: z41.number().exactOptional(),
+  waves: z41.object({ merged: z41.number(), planned: z41.number().nullable() })
 }).nullable();
 function mergeRuns(existing, record) {
   let doc = null;
@@ -14793,7 +14889,7 @@ function mergeRuns(existing, record) {
   } catch {
     doc = null;
   }
-  const runs = parseOrThrow(z40.array(RunRecordSchema), RetroDocSchema.parse(doc).runs, "The retro.json on the retro branch keeps a run of an unexpected shape");
+  const runs = parseOrThrow(z41.array(RunRecordSchema), RetroDocSchema.parse(doc).runs, "The retro.json on the retro branch keeps a run of an unexpected shape");
   const same2 = (run) => run.featurePr.number === record.featurePr.number && run.run === record.run;
   const index = runs.findIndex(same2);
   const next = index === -1 ? [...runs, record] : runs.map((run, i) => i === index ? withOutcomes(record, run) : run);
@@ -15166,11 +15262,11 @@ function ranked(findings) {
 }
 
 // apps/omni-app/src/retro/target-comment.ts
-import { z as z41 } from "zod";
+import { z as z42 } from "zod";
 var targetMarker = (prefix) => `<!-- ${prefix}-retro-target -->`;
-var TargetCommentedSchema = z41.union([
-  z41.object({ comments: z41.array(z41.object({ prNumber: PrNumberSchema, commentId: CommentIdSchema, created: z41.boolean() })) }),
-  z41.object({ refused: z41.number() })
+var TargetCommentedSchema = z42.union([
+  z42.object({ comments: z42.array(z42.object({ prNumber: PrNumberSchema, commentId: CommentIdSchema, created: z42.boolean() })) }),
+  z42.object({ refused: z42.number() })
 ]);
 function targetComment({
   prd,
@@ -15240,14 +15336,14 @@ var verdictMarker = (prefix) => `<!-- ${prefix}-retro-verdict -->`;
 var VERDICT_MARKER = verdictMarker(MARKER_PREFIX);
 var NO_NEW_LESSON = "no new lesson";
 var NOT_JUDGED = "not judged";
-var RetroPayloadSchema = z42.object({
-  installationId: z42.number(),
-  owner: z42.string(),
-  repo: z42.string(),
+var RetroPayloadSchema = z43.object({
+  installationId: z43.number(),
+  owner: z43.string(),
+  repo: z43.string(),
   prNumber: PrNumberSchema,
-  mergeSha: z42.string(),
-  mergedAt: z42.string().nullish(),
-  owed: z42.boolean().optional()
+  mergeSha: z43.string(),
+  mergedAt: z43.string().nullish(),
+  owed: z43.boolean().optional()
 });
 function retroJob({ installationId, owner, repo, prNumber, mergeSha, mergedAt, owed = false }) {
   const subject = `${owner}/${repo}`.toLowerCase();
@@ -15501,7 +15597,7 @@ function retroFailureHook({ octokitFor }) {
 }
 
 // apps/omni-app/src/jobs/pack.ts
-import { z as z45 } from "zod";
+import { z as z46 } from "zod";
 
 // apps/omni-app/src/knowledge-pack/files.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -15534,7 +15630,7 @@ function packFiles(read2) {
 
 // apps/omni-app/src/jobs/embed.ts
 import { createHash as createHash3 } from "node:crypto";
-import { z as z44 } from "zod";
+import { z as z45 } from "zod";
 
 // kit/lib/knowledge/entries.ts
 var DEFAULTS2 = parseConfig("kit: 1\n");
@@ -15688,13 +15784,13 @@ var EMBED_DIMENSIONS = 384;
 var EMBED_BATCH = 8;
 
 // apps/omni-app/src/jobs/search-eval-run.ts
-import { z as z43 } from "zod";
+import { z as z44 } from "zod";
 
 // kit/lib/knowledge/search-eval.ts
 var MISS_TOP = 5;
 function bestRank(ranked2, right) {
-  const at4 = ranked2.findIndex((id) => right.has(id));
-  return at4 < 0 ? null : at4 + 1;
+  const at5 = ranked2.findIndex((id) => right.has(id));
+  return at5 < 0 ? null : at5 + 1;
 }
 function recallAt(ranked2, right, k) {
   const found2 = new Set(ranked2.slice(0, k).filter((id) => right.has(id)));
@@ -15741,7 +15837,7 @@ var AGAIN_MS = 6e4;
 var PARALLEL = 4;
 var NO_CATEGORY = "other";
 var FIRST = 5;
-var PayloadSchema = z43.object({ slot: z43.string().min(1).max(80), productId: z43.string().min(1).optional() });
+var PayloadSchema = z44.object({ slot: z44.string().min(1).max(80), productId: z44.string().min(1).optional() });
 function searchEvalRunJob({ productId, slot }) {
   return { kind: SEARCH_EVAL_RUN_KIND, key: `${productId}@${slot}`, subject: productId, payload: { productId, slot }, lane: SEARCH_EVAL_RUN_KIND, maxTries: 3 };
 }
@@ -15750,9 +15846,9 @@ function ranksOf(ranked2, right) {
 }
 async function outcomesOf2(search, questions) {
   const outcomes2 = [];
-  for (let at4 = 0; at4 < questions.length; at4 += PARALLEL) {
+  for (let at5 = 0; at5 < questions.length; at5 += PARALLEL) {
     const batch = await Promise.all(
-      questions.slice(at4, at4 + PARALLEL).map(async (q) => {
+      questions.slice(at5, at5 + PARALLEL).map(async (q) => {
         const category = q.category ?? NO_CATEGORY;
         if (q.right.length === 0) return { id: q.id, category, ranked: [], right: [] };
         const ranked2 = await search({ workspaceId: q.workspaceId, productId: q.productId, question: q.question }).catch(() => null);
@@ -15825,9 +15921,9 @@ function payloadOf(raw) {
 var EMBED_KIND = "knowledge-embed";
 var EMBED_BUDGET_MS = 15e4;
 var AGAIN_MS2 = 6e4;
-var EmbedPayloadSchema = z44.object({
-  repository: z44.string().regex(/^[^/\s]+\/[^/\s]+$/),
-  sha: z44.string().regex(/^[0-9a-f]{40}$/)
+var EmbedPayloadSchema = z45.object({
+  repository: z45.string().regex(/^[^/\s]+\/[^/\s]+$/),
+  sha: z45.string().regex(/^[0-9a-f]{40}$/)
 });
 function embedJob({ repository, sha }) {
   const subject = repository.toLowerCase();
@@ -15888,12 +15984,12 @@ function embedHandler({
       const byHash = textsByHash(packEntries(repository, pack2));
       texts2 += byHash.size;
       const missing = await store.missing(pack2.workspace, EMBED_MODEL, [...byHash.keys()]);
-      for (let at4 = 0; at4 < missing.length; at4 += EMBED_BATCH) {
+      for (let at5 = 0; at5 < missing.length; at5 += EMBED_BATCH) {
         if (clock() - start >= budgetMs) {
           log2(`knowledge embed: ${what} embedded ${String(embedded)} texts, out of time: again in a minute`);
           return { outcome: "later", at: new Date(clock() + AGAIN_MS2), progress: { embedded } };
         }
-        const hashes = missing.slice(at4, at4 + EMBED_BATCH);
+        const hashes = missing.slice(at5, at5 + EMBED_BATCH);
         const vectors = await embed(hashes.map((hash) => byHash.get(hash) ?? ""));
         await store.put(pack2.workspace, EMBED_MODEL, hashes.map((sha2562, i) => ({ sha256: sha2562, vector: vectors[i] ?? [] })));
         embedded += hashes.length;
@@ -15914,12 +16010,12 @@ function payloadOf2(raw) {
 
 // apps/omni-app/src/jobs/pack.ts
 var PACK_KIND = "knowledge-pack";
-var PackPayloadSchema = z45.object({
-  installationId: z45.number(),
-  owner: z45.string().min(1),
-  repo: z45.string().min(1),
-  sha: z45.string().regex(/^[0-9a-f]{40}$/),
-  committedAt: z45.string().min(1),
+var PackPayloadSchema = z46.object({
+  installationId: z46.number(),
+  owner: z46.string().min(1),
+  repo: z46.string().min(1),
+  sha: z46.string().regex(/^[0-9a-f]{40}$/),
+  committedAt: z46.string().min(1),
   prNumber: PrNumberSchema.optional()
 });
 function packJob(input) {
@@ -16001,9 +16097,9 @@ function packLines(what, sha, packed) {
 }
 
 // apps/omni-app/src/jobs/gaps.ts
-var WatchingRowSchema = z46.object({ repository: z46.string().min(1), lane: z46.string().min(1), merge_sha: z46.string().min(1), merged_at: z46.string().min(1), watch_until: z46.string().min(1) });
-var HeldRowSchema = z46.object({ repository: z46.string().min(1) });
-var PackRowSchema = z46.object({ repository: z46.string().min(1), sha: z46.string().min(1), committed_at: z46.string().min(1) });
+var WatchingRowSchema = z47.object({ repository: z47.string().min(1), lane: z47.string().min(1), merge_sha: z47.string().min(1), merged_at: z47.string().min(1), watch_until: z47.string().min(1) });
+var HeldRowSchema = z47.object({ repository: z47.string().min(1) });
+var PackRowSchema = z47.object({ repository: z47.string().min(1), sha: z47.string().min(1), committed_at: z47.string().min(1) });
 function gapsStore(connection) {
   const db = serviceDb(connection);
   return {
@@ -16020,9 +16116,9 @@ function gapsStore(connection) {
     watching: async () => rowsOf(WatchingRowSchema, await db.from("prd_main_watch").select("repository, lane, merge_sha, merged_at, watch_until").eq("status", "watching")).filter((row) => row.lane === row.repository).map((row) => ({ repository: row.repository, mergeSha: row.merge_sha, mergedAt: row.merged_at, watchUntil: row.watch_until }))
   };
 }
-var InstallationSchema3 = z46.looseObject({ id: z46.number().int().positive() });
-var RepositorySchema = z46.looseObject({ default_branch: z46.string().min(1) });
-var CommitsSchema = z46.array(z46.looseObject({ sha: z46.string().regex(/^[0-9a-f]{40}$/), commit: z46.looseObject({ committer: z46.looseObject({ date: z46.string().min(1) }).nullish() }) }));
+var InstallationSchema3 = z47.looseObject({ id: z47.number().int().positive() });
+var RepositorySchema = z47.looseObject({ default_branch: z47.string().min(1) });
+var CommitsSchema = z47.array(z47.looseObject({ sha: z47.string().regex(/^[0-9a-f]{40}$/), commit: z47.looseObject({ committer: z47.looseObject({ date: z47.string().min(1) }).nullish() }) }));
 var INSTALLATION2 = "GET /repos/{owner}/{repo}/installation";
 var statusOf10 = (error) => {
   if (typeof error !== "object" || error === null || !("status" in error)) return null;
@@ -16095,20 +16191,20 @@ function stoppedBy(summary2, log2) {
   return { ...summary2, stopped: true };
 }
 var firstLine5 = (error) => (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
-var InstallationsSchema = z46.array(z46.looseObject({ id: z46.number().int().positive() }));
-var InstalledSchema = z46.looseObject({
-  repositories: z46.array(z46.looseObject({ name: z46.string().min(1), owner: z46.looseObject({ login: z46.string().min(1) }), default_branch: z46.string().min(1) }))
+var InstallationsSchema = z47.array(z47.looseObject({ id: z47.number().int().positive() }));
+var InstalledSchema = z47.looseObject({
+  repositories: z47.array(z47.looseObject({ name: z47.string().min(1), owner: z47.looseObject({ login: z47.string().min(1) }), default_branch: z47.string().min(1) }))
 });
-var ClosedPullsSchema = z46.array(
-  z46.looseObject({
+var ClosedPullsSchema = z47.array(
+  z47.looseObject({
     number: PrNumberSchema,
-    merged_at: z46.string().nullish(),
-    merge_commit_sha: z46.string().nullish(),
-    head: z46.looseObject({ ref: z46.string() })
+    merged_at: z47.string().nullish(),
+    merge_commit_sha: z47.string().nullish(),
+    head: z47.looseObject({ ref: z47.string() })
   })
 );
 var PER_PAGE2 = 100;
-var DAY_MS4 = 24 * 60 * 60 * 1e3;
+var DAY_MS5 = 24 * 60 * 60 * 1e3;
 async function everyPage(page) {
   const all = [];
   for (let n = 1; n <= 30; n += 1) {
@@ -16134,7 +16230,7 @@ async function addOwedRetros(summary2, { ledger, appOctokit, octokitFor, now, lo
     const repositories = await everyPage(async (page) => InstalledSchema.parse((await octokit.request("GET /installation/repositories", { per_page: PER_PAGE2, page })).data).repositories);
     for (const { name: repo, owner: { login: owner }, default_branch: branch } of repositories) {
       try {
-        summary2.added += await owedIn(octokit, { installationId, owner, repo, branch, since: now() - THRESHOLDS.afterMergeDays * DAY_MS4, ledger, log: log2 });
+        summary2.added += await owedIn(octokit, { installationId, owner, repo, branch, since: now() - THRESHOLDS.afterMergeDays * DAY_MS5, ledger, log: log2 });
         summary2.read += 1;
       } catch (error) {
         if (budgetRefused2(error)) throw error;
@@ -16179,7 +16275,7 @@ async function compareOne({ repository, pack: pack2 }, { ledger, appOctokit, oct
   const added = await ledger.add(packJob({ installationId, owner, repo, sha: latest.sha, committedAt: latest.committedAt }));
   return added ? "added" : "same";
 }
-var PullsOfCommitSchema = z46.array(z46.looseObject({ number: PrNumberSchema, merged_at: z46.string().nullish(), merge_commit_sha: z46.string().nullish() }));
+var PullsOfCommitSchema = z47.array(z47.looseObject({ number: PrNumberSchema, merged_at: z47.string().nullish(), merge_commit_sha: z47.string().nullish() }));
 async function addOwedWatches(summary2, { store, ledger, appOctokit, octokitFor, now, log: log2 }) {
   const lanes = await store.watching?.() ?? [];
   for (const watching of lanes.filter(({ watchUntil }) => Date.parse(watchUntil) > now())) {
@@ -16210,7 +16306,7 @@ import { createHmac as createHmac2 } from "node:crypto";
 // kit/lib/approval/approval.ts
 import { existsSync as existsSync35, readFileSync as readFileSync30 } from "node:fs";
 import { basename as basename7, join as join43 } from "node:path";
-import { z as z49 } from "zod";
+import { z as z50 } from "zod";
 
 // kit/lib/dossier/folder.ts
 import { createHash as createHash4 } from "node:crypto";
@@ -16218,14 +16314,14 @@ import { existsSync as existsSync34, readdirSync as readdirSync16, readFileSync 
 import { join as join42 } from "node:path";
 
 // kit/lib/concept/parse.ts
-import { z as z47 } from "zod";
+import { z as z48 } from "zod";
 var CONCEPT_KINDS = ["product", "identity", "platform"];
 var CONCEPT_SCALES = ["vast", "lite"];
-var FrontMatterSchema3 = z47.object({
-  concept: z47.string().regex(/^[1-9]\d*$/).transform(Number),
-  title: z47.string().trim().min(1),
-  kind: z47.enum(CONCEPT_KINDS),
-  scale: z47.enum(CONCEPT_SCALES)
+var FrontMatterSchema3 = z48.object({
+  concept: z48.string().regex(/^[1-9]\d*$/).transform(Number),
+  title: z48.string().trim().min(1),
+  kind: z48.enum(CONCEPT_KINDS),
+  scale: z48.enum(CONCEPT_SCALES)
 }).strict();
 
 // kit/lib/dossier/folder.ts
@@ -16241,12 +16337,12 @@ var sha256 = (content) => createHash4("sha256").update(content, "utf8").digest("
 var FIX_ROOTS = Object.freeze({ visual: "visual", bug: "bugs" });
 
 // kit/lib/approval/laws.ts
-import { z as z48 } from "zod";
-var text10 = z48.string().min(1);
-var FindingSchema2 = z48.object({ law: text10, statement: z48.string().optional(), quote: text10, broken: z48.string().optional() });
-var LawsSchema = z48.union([
-  z48.object({ state: z48.literal("pending") }),
-  z48.object({ state: z48.enum(["green", "red", "neutral"]), reason: text10, judgedAt: z48.string().optional(), findings: z48.array(FindingSchema2).catch([]) })
+import { z as z49 } from "zod";
+var text10 = z49.string().min(1);
+var FindingSchema2 = z49.object({ law: text10, statement: z49.string().optional(), quote: text10, broken: z49.string().optional() });
+var LawsSchema = z49.union([
+  z49.object({ state: z49.literal("pending") }),
+  z49.object({ state: z49.enum(["green", "red", "neutral"]), reason: text10, judgedAt: z49.string().optional(), findings: z49.array(FindingSchema2).catch([]) })
 ]);
 function parseLaws(value) {
   const parsed3 = LawsSchema.safeParse(value);
@@ -16254,17 +16350,17 @@ function parseLaws(value) {
 }
 
 // kit/lib/approval/approval.ts
-var text11 = z49.string().min(1);
-var PinnedFileSchema = z49.object({ kind: text11, path: text11, sha256: text11, versionId: text11, content: z49.string().optional() });
-var VoidSchema = z49.object({ pusher: text11, kind: text11, from: text11, to: text11, voidedAt: text11 });
-var ApprovalSchema = z49.object({
-  approver: z49.object({ login: text11, member: z49.boolean() }),
+var text11 = z50.string().min(1);
+var PinnedFileSchema = z50.object({ kind: text11, path: text11, sha256: text11, versionId: text11, content: z50.string().optional() });
+var VoidSchema = z50.object({ pusher: text11, kind: text11, from: text11, to: text11, voidedAt: text11 });
+var ApprovalSchema = z50.object({
+  approver: z50.object({ login: text11, member: z50.boolean() }),
   approvedAt: text11,
-  files: z49.array(PinnedFileSchema),
-  voids: z49.array(VoidSchema).optional()
+  files: z50.array(PinnedFileSchema),
+  voids: z50.array(VoidSchema).optional()
 });
-var TechSchema = z49.object({ login: text11, state: z49.enum(["asked", "approved", "voided"]) });
-var ApprovalReplySchema = z49.object({ url: text11, approval: ApprovalSchema.nullable(), tech: TechSchema.optional().catch(void 0), laws: z49.unknown().optional() });
+var TechSchema = z50.object({ login: text11, state: z50.enum(["asked", "approved", "voided"]) });
+var ApprovalReplySchema = z50.object({ url: text11, approval: ApprovalSchema.nullable(), tech: TechSchema.optional().catch(void 0), laws: z50.unknown().optional() });
 var techWaitsOn = (tech) => tech && tech.state !== "approved" ? tech.login : null;
 var waitingForTech = (login) => `waiting for ${login}'s tech approval`;
 var UNREACHABLE_LINE = "server unreachable \xB7 held, not failed";
@@ -16321,30 +16417,30 @@ function judgeApproval(ctx, prd, reply) {
 
 // apps/omni-app/src/stage-forward/stage-forward.ts
 import { createHmac } from "node:crypto";
-import { z as z50 } from "zod";
+import { z as z51 } from "zod";
 var STAGE_SIGNATURE_HEADER = "x-omni-signature-256";
 var DEFAULT_SHAPES = (() => {
   const { branches, prLinks, labels } = parseConfig("kit: 1");
   return Object.freeze({ branches, prLinks, approved: labels.approved });
 })();
-var PullEventSchema = z50.looseObject({
-  action: z50.unknown(),
-  repository: z50.looseObject({ full_name: z50.string().min(1), default_branch: z50.string().nullish() }),
-  pull_request: z50.looseObject({
-    head: z50.looseObject({ ref: z50.string() }),
-    base: z50.looseObject({ ref: z50.string() }),
-    merged: z50.unknown(),
-    merged_at: z50.string().nullish(),
-    created_at: z50.string().nullish(),
-    updated_at: z50.string().nullish(),
-    body: z50.unknown()
+var PullEventSchema = z51.looseObject({
+  action: z51.unknown(),
+  repository: z51.looseObject({ full_name: z51.string().min(1), default_branch: z51.string().nullish() }),
+  pull_request: z51.looseObject({
+    head: z51.looseObject({ ref: z51.string() }),
+    base: z51.looseObject({ ref: z51.string() }),
+    merged: z51.unknown(),
+    merged_at: z51.string().nullish(),
+    created_at: z51.string().nullish(),
+    updated_at: z51.string().nullish(),
+    body: z51.unknown()
   })
 });
-var LabeledEventSchema = z50.looseObject({
-  action: z50.literal("labeled"),
-  repository: z50.looseObject({ full_name: z50.string().min(1) }),
-  label: z50.looseObject({ name: z50.string() }),
-  issue: z50.looseObject({ number: PrdNumberSchema, updated_at: z50.string().min(1), pull_request: z50.unknown().optional() })
+var LabeledEventSchema = z51.looseObject({
+  action: z51.literal("labeled"),
+  repository: z51.looseObject({ full_name: z51.string().min(1) }),
+  label: z51.looseObject({ name: z51.string() }),
+  issue: z51.looseObject({ number: PrdNumberSchema, updated_at: z51.string().min(1), pull_request: z51.unknown().optional() })
 });
 function signStageEvent(secret, body) {
   return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
@@ -16388,27 +16484,27 @@ async function askJudge(repo, prd, { galaxyUrl, secret, fetch: get = fetch, time
 }
 
 // apps/omni-app/src/jobs/payloads.ts
-import { z as z51 } from "zod";
+import { z as z52 } from "zod";
 var INBOX_EXTERNAL_ID = "omni-loop/inbox";
 var APPROVED_EXTERNAL_ID = "omni-loop/approved";
 var BUDGETS_EXTERNAL_ID = "omni-loop/budgets";
-var SourceSchema = z51.looseObject({
-  installationId: z51.number(),
-  owner: z51.string(),
-  repo: z51.string(),
-  repository: z51.string()
+var SourceSchema = z52.looseObject({
+  installationId: z52.number(),
+  owner: z52.string(),
+  repo: z52.string(),
+  repository: z52.string()
 });
 var CheckRequestDataSchema = SourceSchema.extend({
   prNumber: PrNumberSchema,
-  headSha: z51.string(),
-  trigger: z51.string().optional()
+  headSha: z52.string(),
+  trigger: z52.string().optional()
 });
-var PullAtSchema = z51.object({
-  installationId: z51.number(),
-  owner: z51.string().min(1),
-  repo: z51.string().min(1),
+var PullAtSchema = z52.object({
+  installationId: z52.number(),
+  owner: z52.string().min(1),
+  repo: z52.string().min(1),
   prNumber: PrNumberSchema,
-  headSha: z51.string().min(1)
+  headSha: z52.string().min(1)
 });
 function checkPayloadOf(schema, kind, raw) {
   const parsed3 = schema.safeParse(raw);
@@ -16416,26 +16512,26 @@ function checkPayloadOf(schema, kind, raw) {
   const [issue] = parsed3.error.issues;
   throw new Error(`The ${kind} job is malformed: ${issue?.path.join(".") || "(payload)"}: ${issue?.message ?? parsed3.error.message}`);
 }
-var CanonFactsSchema = z51.object({
+var CanonFactsSchema = z52.object({
   prd: PrdNumberSchema,
-  persona: z51.string().nullable(),
-  claims: z51.array(z51.string())
+  persona: z52.string().nullable(),
+  claims: z52.array(z52.string())
 });
 var CanonActionRequestDataSchema = SourceSchema.extend({
   prNumber: PrNumberSchema,
-  headSha: z51.string().optional(),
-  checkRunId: z51.number().optional(),
-  action: z51.string(),
+  headSha: z52.string().optional(),
+  checkRunId: z52.number().optional(),
+  action: z52.string(),
   facts: CanonFactsSchema
 });
-var MissionJobDataSchema = z51.object({ mission: z51.uuid() });
-var SupervisorWatchDataSchema = z51.object({ slot: z51.string().min(1), lane: z51.uuid() });
+var MissionJobDataSchema = z52.object({ mission: z52.uuid() });
+var SupervisorWatchDataSchema = z52.object({ slot: z52.string().min(1), lane: z52.uuid() });
 
 // apps/omni-app/src/approved-check/github.ts
 import { mkdtempSync as mkdtempSync8, rmSync as rmSync9 } from "node:fs";
 import { tmpdir as tmpdir8 } from "node:os";
 import { join as join44 } from "node:path";
-import { z as z52 } from "zod";
+import { z as z53 } from "zod";
 
 // apps/omni-app/src/approved-check/subject.ts
 function partOf(body, slug) {
@@ -16504,8 +16600,8 @@ async function featurePullOf(octokit, { slug, prd }) {
   }
   return { held: `${slug} has no open feature PR for PRD ${Number(prd)}` };
 }
-var SearchSchema = z52.looseObject({
-  items: z52.array(z52.looseObject({ number: z52.number(), body: z52.string().nullish(), repository_url: z52.string(), pull_request: z52.unknown().optional() }))
+var SearchSchema = z53.looseObject({
+  items: z53.array(z53.looseObject({ number: z53.number(), body: z53.string().nullish(), repository_url: z53.string(), pull_request: z53.unknown().optional() }))
 });
 
 // apps/omni-app/src/approved-check/repo-reading.ts
@@ -16523,62 +16619,62 @@ import { homedir } from "node:os";
 import { dirname as dirname11, join as join45 } from "node:path";
 
 // kit/lib/env/read.ts
-import { z as z53 } from "zod";
+import { z as z54 } from "zod";
 var OMNI_SESSION = envGroup({
   label: "the agent session",
-  schema: z53.object({ id: z53.string() }),
+  schema: z54.object({ id: z54.string() }),
   variables: { id: "OMNI_SESSION_ID" }
 });
 var CLAUDE_SESSION = envGroup({
   label: "the Claude session",
-  schema: z53.object({ id: z53.string() }),
+  schema: z54.object({ id: z54.string() }),
   variables: { id: "CLAUDE_CODE_SESSION_ID" }
 });
 var OPENROUTER2 = envGroup({
   label: "OpenRouter",
-  schema: z53.object({ key: z53.string(), model: z53.string().optional() }),
+  schema: z54.object({ key: z54.string(), model: z54.string().optional() }),
   variables: { key: "OPENROUTER_API_KEY", model: "OPENROUTER_MODEL" }
 });
 var PROOF = envGroup({
   label: "the proof",
-  schema: z53.object({ url: z53.url().optional(), storageState: z53.string().optional() }),
+  schema: z54.object({ url: z54.url().optional(), storageState: z54.string().optional() }),
   variables: { url: "PROOF_URL", storageState: "PROOF_STORAGE_STATE" }
 });
 var TERMINAL2 = envGroup({
   label: "the terminal",
-  schema: z53.object({ columns: z53.string().optional(), noColor: z53.string().optional() }),
+  schema: z54.object({ columns: z54.string().optional(), noColor: z54.string().optional() }),
   variables: { columns: "COLUMNS", noColor: "NO_COLOR" }
 });
 var GITHUB_ACTIONS = envGroup({
   label: "the GitHub Actions step",
-  schema: z53.object({ output: z53.string().optional(), summary: z53.string().optional() }),
+  schema: z54.object({ output: z54.string().optional(), summary: z54.string().optional() }),
   variables: { output: "GITHUB_OUTPUT", summary: "GITHUB_STEP_SUMMARY" }
 });
 var WORKSPACE = envGroup({
   label: "the workspace",
-  schema: z53.object({ slug: z53.string().trim().min(1, "a workspace slug") }),
+  schema: z54.object({ slug: z54.string().trim().min(1, "a workspace slug") }),
   variables: { slug: "OMNI_LOOP_WORKSPACE" }
 });
 var SUPABASE2 = envGroup({
   label: "the Supabase pair",
-  schema: z53.object({ url: z53.url(), key: z53.string() }),
+  schema: z54.object({ url: z54.url(), key: z54.string() }),
   variables: { url: ["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"], key: "SUPABASE_SERVICE_ROLE_KEY" }
 });
 var OMNI_TOKEN_PATTERN = /^omk_[A-Za-z0-9_-]{43}$/;
 var OMNI_TOKEN = envGroup({
   label: "the kit token",
-  schema: z53.object({ token: z53.string().regex(OMNI_TOKEN_PATTERN, "it is not a kit token: make one with omni setup-token") }),
+  schema: z54.object({ token: z54.string().regex(OMNI_TOKEN_PATTERN, "it is not a kit token: make one with omni setup-token") }),
   variables: { token: "OMNI_TOKEN" }
 });
 var SESSION = envGroup({
   label: "the session",
-  schema: z53.object({
-    claudeCodeRemote: z53.string().optional(),
-    sshConnection: z53.string().optional(),
-    sshTty: z53.string().optional(),
-    codespaces: z53.string().optional(),
-    display: z53.string().optional(),
-    waylandDisplay: z53.string().optional()
+  schema: z54.object({
+    claudeCodeRemote: z54.string().optional(),
+    sshConnection: z54.string().optional(),
+    sshTty: z54.string().optional(),
+    codespaces: z54.string().optional(),
+    display: z54.string().optional(),
+    waylandDisplay: z54.string().optional()
   }),
   variables: {
     claudeCodeRemote: "CLAUDE_CODE_REMOTE",
@@ -16591,47 +16687,47 @@ var SESSION = envGroup({
 });
 var RUNNER_SENDER = envGroup({
   label: "the runner job's sender",
-  schema: z53.object({ sentBy: z53.string().optional(), sentByKey: z53.string().optional(), runner: z53.string().optional() }),
+  schema: z54.object({ sentBy: z54.string().optional(), sentByKey: z54.string().optional(), runner: z54.string().optional() }),
   variables: { sentBy: "OMNI_SENT_BY", sentByKey: "OMNI_SENT_BY_KEY", runner: "OMNI_RUNNER" }
 });
 var GITHUB_APP2 = envGroup({
   label: "the GitHub App a job runs as",
-  schema: z53.object({ login: z53.string() }),
+  schema: z54.object({ login: z54.string() }),
   variables: { login: "OMNI_GITHUB_APP" }
 });
 var CLAUDE_TOKEN = envGroup({
   label: "the Claude token",
-  schema: z53.object({ token: z53.string() }),
+  schema: z54.object({ token: z54.string() }),
   variables: { token: "CLAUDE_CODE_OAUTH_TOKEN" }
 });
 var HEARTBEAT = envGroup({
   label: "the heartbeat",
-  schema: z53.object({ switch: z53.enum(["on", "off"], "on or off") }),
+  schema: z54.object({ switch: z54.enum(["on", "off"], "on or off") }),
   variables: { switch: "OMNI_HEARTBEAT" }
 });
 var ASK = envGroup({
   label: "ask mode",
-  schema: z53.object({ switch: z53.enum(["on", "off"], "on or off") }),
+  schema: z54.object({ switch: z54.enum(["on", "off"], "on or off") }),
   variables: { switch: "OMNI_ASK" }
 });
 var UNATTENDED = envGroup({
   label: "an unattended run",
-  schema: z53.object({ flag: z53.string() }),
+  schema: z54.object({ flag: z54.string() }),
   variables: { flag: "OMNI_UNATTENDED" }
 });
 var RUNNER_JOB = envGroup({
   label: "the runner job",
-  schema: z53.object({ job: z53.string() }),
+  schema: z54.object({ job: z54.string() }),
   variables: { job: "OMNI_JOB" }
 });
 var TEST_RUNNER = envGroup({
   label: "the test runner",
-  schema: z53.object({ vitest: z53.string() }),
+  schema: z54.object({ vitest: z54.string() }),
   variables: { vitest: "VITEST" }
 });
 var PACKAGE_MANAGER = envGroup({
   label: "the package manager",
-  schema: z53.object({ execPath: z53.string() }),
+  schema: z54.object({ execPath: z54.string() }),
   variables: { execPath: "npm_execpath" }
 });
 var VARIABLES2 = variablesOf([OPENROUTER2, PROOF, WORKSPACE, SUPABASE2, OMNI_TOKEN, OMNI_SESSION, HEARTBEAT, ASK]);
@@ -16756,21 +16852,21 @@ async function targetOf(octokit, { owner, repo, prNumber }) {
   if (product) return { kind: "product", name, prd: product };
   const subject = subjectOf(pr2, config, `${owner}/${repo}`);
   if ("skip" in subject) return null;
-  let at4;
+  let at5;
   let which;
   if (subject.kind === "feature") {
-    at4 = { owner, repo, ref: pr2.headSha, config };
+    at5 = { owner, repo, ref: pr2.headSha, config };
     which = (folder2) => folder2.topic === subject.topic;
   } else {
     const feature = await featurePullOf(octokit, { slug: subject.repo, prd: subject.prd });
     if ("held" in feature) return { kind: "repo", name, prd: subject.prd, held: feature.held, head: pr2.headSha };
     const [planOwner = "", planRepo = ""] = subject.repo.split("/");
-    at4 = { owner: planOwner, repo: planRepo, ref: feature.pull.headSha, config: feature.config };
+    at5 = { owner: planOwner, repo: planRepo, ref: feature.pull.headSha, config: feature.config };
     which = (folder2) => folder2.prd === subject.prd;
   }
-  const folder = await prdFolderAt(octokit, { ...at4, which });
+  const folder = await prdFolderAt(octokit, { ...at5, which });
   if (!folder) return null;
-  const source = { owner: at4.owner, repo: at4.repo, ref: at4.ref, paths: at4.config.paths };
+  const source = { owner: at5.owner, repo: at5.repo, ref: at5.ref, paths: at5.config.paths };
   return { kind: "repo", name, prd: folder.prd, source, dir: folder.dir };
 }
 async function checkNameOf(octokit, { owner, repo, prNumber }) {
@@ -16839,9 +16935,9 @@ function approvedFailure({ octokitFor }) {
     await completeAsFailure(octokit, { owner, repo, headSha, name, reason: reason2, externalId: APPROVED_EXTERNAL_ID });
   };
 }
-async function mayBeChecked(octokit, at4) {
+async function mayBeChecked(octokit, at5) {
   try {
-    return await targetOf(octokit, at4) !== null;
+    return await targetOf(octokit, at5) !== null;
   } catch (error) {
     if (refusalIn(error)) throw error;
     return true;
@@ -16851,22 +16947,22 @@ var requestOf = (raw) => checkPayloadOf(CheckRequestDataSchema, APPROVED_KIND, r
 
 // apps/omni-app/src/approved-check/record.ts
 import { createClient as createClient3 } from "@supabase/supabase-js";
-import { z as z54 } from "zod";
-var text12 = z54.string().min(1);
-var at2 = z54.string().refine((value) => !Number.isNaN(Date.parse(value)));
-var HolderRowSchema = z54.object({ product_id: text12, workspace_id: text12 });
-var DossierRowSchema = z54.object({ id: text12 });
-var ApprovalRowSchema = z54.object({
+import { z as z55 } from "zod";
+var text12 = z55.string().min(1);
+var at3 = z55.string().refine((value) => !Number.isNaN(Date.parse(value)));
+var HolderRowSchema = z55.object({ product_id: text12, workspace_id: text12 });
+var DossierRowSchema = z55.object({ id: text12 });
+var ApprovalRowSchema = z55.object({
   id: text12,
   approved_by: text12,
   approver_login: text12,
-  approved_at: at2,
-  files: z54.array(z54.object({ kind: text12, path: text12, sha256: text12, version_id: text12 })),
+  approved_at: at3,
+  files: z55.array(z55.object({ kind: text12, path: text12, sha256: text12, version_id: text12 })),
   fleet: text12.nullable().optional()
 });
-var VoidRowSchema = z54.object({ kind: text12, from_sha256: text12, to_sha256: text12, pusher_login: text12, voided_at: at2 });
-var VersionRowSchema = z54.object({ id: text12, kind: text12, sha256: text12, commit_sha: z54.string().nullable(), created_at: at2 });
-var ContentRowSchema = z54.object({ id: text12, content: z54.string() });
+var VoidRowSchema = z55.object({ kind: text12, from_sha256: text12, to_sha256: text12, pusher_login: text12, voided_at: at3 });
+var VersionRowSchema = z55.object({ id: text12, kind: text12, sha256: text12, commit_sha: z55.string().nullable(), created_at: at3 });
+var ContentRowSchema = z55.object({ id: text12, content: z55.string() });
 var HOLDER = "product_id, workspace_id, products!inner(key)";
 var APPROVAL = "id, approved_by, approver_login, approved_at, files, fleet";
 var VOID2 = "kind, from_sha256, to_sha256, pusher_login, voided_at";
@@ -16874,7 +16970,7 @@ var VERSION = "id, kind, sha256, commit_sha, created_at";
 var refused2 = (error) => new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
 function rowsOf2(schema, answer) {
   if (answer.error) throw refused2(answer.error);
-  return z54.array(schema).parse(answer.data ?? []);
+  return z55.array(schema).parse(answer.data ?? []);
 }
 function latestByKind(rows) {
   const seen = /* @__PURE__ */ new Map();
@@ -16883,10 +16979,10 @@ function latestByKind(rows) {
 }
 async function approverCounts(db, workspace, approved) {
   if (approved.fleet) {
-    const fleets = rowsOf2(z54.object({ name: text12 }), await db.from("teams").select("name").eq("workspace_id", workspace).eq("name", approved.fleet).eq("kind", "virtual").is("retired_at", null).limit(1));
+    const fleets = rowsOf2(z55.object({ name: text12 }), await db.from("teams").select("name").eq("workspace_id", workspace).eq("name", approved.fleet).eq("kind", "virtual").is("retired_at", null).limit(1));
     return fleets.length > 0;
   }
-  const members2 = rowsOf2(z54.object({ user_id: text12 }), await db.from("workspace_members").select("user_id").eq("workspace_id", workspace).eq("user_id", approved.approved_by).limit(1));
+  const members2 = rowsOf2(z55.object({ user_id: text12 }), await db.from("workspace_members").select("user_id").eq("workspace_id", workspace).eq("user_id", approved.approved_by).limit(1));
   return members2.length > 0;
 }
 function recordReader({ url, key, fetch: fetch2 }) {
@@ -16932,8 +17028,8 @@ import { join as join61 } from "node:path";
 // kit/lib/budgets/ceilings.ts
 import { existsSync as existsSync37, mkdirSync as mkdirSync10, readFileSync as readFileSync34, writeFileSync as writeFileSync13 } from "node:fs";
 import { dirname as dirname12, join as join49 } from "node:path";
-import { z as z55 } from "zod";
-var CeilingsSchema = z55.record(z55.string().min(1), z55.number().int().nonnegative());
+import { z as z56 } from "zod";
+var CeilingsSchema = z56.record(z56.string().min(1), z56.number().int().nonnegative());
 function parseCeilings(text21, file) {
   let raw;
   try {
@@ -16960,27 +17056,27 @@ import { join as join53 } from "node:path";
 // kit/lib/design/manifest.ts
 import { readFileSync as readFileSync35 } from "node:fs";
 import { join as join50 } from "node:path";
-import { z as z56 } from "zod";
-var text13 = z56.string().min(1);
-var themes = z56.object({ omni: text13, light: text13, dark: text13 }).strict();
-var component = z56.object({
+import { z as z57 } from "zod";
+var text13 = z57.string().min(1);
+var themes = z57.object({ omni: text13, light: text13, dark: text13 }).strict();
+var component = z57.object({
   name: text13,
   import: text13,
-  variants: z56.record(z56.string(), z56.array(z56.string())).default({}),
-  usage: z56.string().optional(),
-  do: z56.array(z56.string()).default([]),
-  dont: z56.array(z56.string()).default([]),
-  replaces: z56.array(z56.string()).default([]),
+  variants: z57.record(z57.string(), z57.array(z57.string())).default({}),
+  usage: z57.string().optional(),
+  do: z57.array(z57.string()).default([]),
+  dont: z57.array(z57.string()).default([]),
+  replaces: z57.array(z57.string()).default([]),
   example: text13
 });
-var token = z56.object({ name: text13, role: text13, group: z56.string().optional(), themes });
-var pattern = z56.object({ name: text13, routes: z56.array(z56.string()).default([]), mock: z56.string().default("") });
-var surfaces = z56.union([z56.array(z56.string()), z56.object({ include: z56.array(z56.string()).default([]), exclude: z56.array(z56.string()).default([]) })]).default([]);
-var manifestSchema = z56.object({
-  "omni-design": z56.literal(1),
-  tokens: z56.array(token).default([]),
-  components: z56.array(component).default([]),
-  patterns: z56.array(pattern).default([]),
+var token = z57.object({ name: text13, role: text13, group: z57.string().optional(), themes });
+var pattern = z57.object({ name: text13, routes: z57.array(z57.string()).default([]), mock: z57.string().default("") });
+var surfaces = z57.union([z57.array(z57.string()), z57.object({ include: z57.array(z57.string()).default([]), exclude: z57.array(z57.string()).default([]) })]).default([]);
+var manifestSchema = z57.object({
+  "omni-design": z57.literal(1),
+  tokens: z57.array(token).default([]),
+  components: z57.array(component).default([]),
+  patterns: z57.array(pattern).default([]),
   surfaces
 });
 function refusals(error) {
@@ -17195,8 +17291,8 @@ ${kit.errors.join("\n")}`);
 import { readdirSync as readdirSync18, readFileSync as readFileSync37 } from "node:fs";
 import { join as join52, posix as posix3 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { z as z57 } from "zod";
-var BundledTemplatesSchema = z57.record(z57.string(), z57.string());
+import { z as z58 } from "zod";
+var BundledTemplatesSchema = z58.record(z58.string(), z58.string());
 var BUNDLED = false ? null : BundledTemplatesSchema.parse(JSON.parse("{\"README.md\":\"<!-- Ported from nimbus-brain@db67fd9da:docs/knowledge/README.md \u2014 changes in kit/porting/templates--front-door.md -->\\n\\n# Knowledge\\n\\nUse this page when you need to know what is true about the product, or how to work in this\\nrepository. Start here even when the knowledge lives elsewhere: anything kept somewhere else has a\\npointer here.\\n\\n## Two halves\\n\\n- **What is true.** The knowledge registers, in `{config:paths.knowledge}`: principles (a person's\\n  decision about what the product should be), business rules (what may or may not happen, each\\n  serving one principle) and invariants (what must always hold in the code). A fourth kind, the\\n  domain contract, says in one line how an entity is shaped or moves, and points at the schema or\\n  type file that enforces it, in an optional `contracts.md`. Decisions about how it is built are\\n  decision records, in `{config:paths.adr}`.\\n- **How we work here.** The playbook, in `{config:paths.playbook}`: one form per question an agent\\n  asks while delivering. How to set up, test, and verify; how CI works and which reds are known; what\\n  a pull request looks like; what a merge publishes; what a screen of this product looks like; the\\n  rules that cost the most when broken.\\n\\n## How a form is read\\n\\nThe skills never read a form's file: they call `omni kb show <form>`, which resolves it section by\\nsection, and says where each section came from. Top wins:\\n\\n1. **A pointer.** The whole form points at a page the repository already has, or one section does,\\n   with a `See:` line. Nothing is copied.\\n2. **The repository's section.** What only this repository knows, written from evidence, or by a\\n   person.\\n3. **The kit default.** Doctrine every repository shares. It ships with the kit, so a section left\\n   blank here improves when the kit is upgraded.\\n\\nA question nobody could answer yet is a `TODO(human)` line: the kit default applies meanwhile. Some\\nsections have no kit default, because only this repository can answer them, such as who the\\nproduct is for and where its design system lives: until a person fills one, it shows the kit's own\\nquestion.\\n`omni kb status` lists every form, its state, and its open questions.\\n\",\"before-after/page.html\":\"<!doctype html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1\\\">\\n<meta name=\\\"omni-before-after\\\" content=\\\"3\\\">\\n<title>PRD {{prd}}: before and after</title>\\n<style>\\n:root {\\n  color-scheme: light dark;\\n  --bg: #ffffff; --fg: #1b1f24; --muted: #6a737d; --line: #d8dee4; --panel: #f6f8fa;\\n  --accent: #0b5fff; --add-bg: #e6f6ea; --add-fg: #116329; --del-bg: #fdebec; --del-fg: #a40e26;\\n  --warn-bg: #fff4d6; --warn-fg: #7a4b00; --info-bg: #e7efff; --info-fg: #0b3fa8;\\n}\\n@media (prefers-color-scheme: dark) {\\n  :root {\\n    --bg: #0f1216; --fg: #e6e9ed; --muted: #9aa4af; --line: #2c333b; --panel: #171b21;\\n    --accent: #6ea1ff; --add-bg: #12301b; --add-fg: #7ee2a0; --del-bg: #3a1a1e; --del-fg: #ff9aa6;\\n    --warn-bg: #3a2c0a; --warn-fg: #ffd37a; --info-bg: #14264d; --info-fg: #a9c6ff;\\n  }\\n}\\n* { box-sizing: border-box; }\\nbody { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, \\\"Segoe UI\\\", sans-serif; }\\nh1, .tabs { max-width: 1040px; margin-left: auto; margin-right: auto; }\\nh1 { font-size: 22px; margin-top: 0; margin-bottom: 16px; }\\nh3 { font-size: 16px; margin: 16px 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }\\n.tab-input { position: absolute; opacity: 0; pointer-events: none; }\\n.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }\\n.tabs label { padding: 8px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }\\n.tabs label small { font-weight: 600; color: var(--muted); }\\n#tab-functional:checked ~ .tabs label[for=\\\"tab-functional\\\"],\\n#tab-technical:checked ~ .tabs label[for=\\\"tab-technical\\\"],\\n#tab-pixel-perfect:checked ~ .tabs label[for=\\\"tab-pixel-perfect\\\"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }\\n#tab-functional:focus-visible ~ .tabs label[for=\\\"tab-functional\\\"],\\n#tab-technical:focus-visible ~ .tabs label[for=\\\"tab-technical\\\"],\\n#tab-pixel-perfect:focus-visible ~ .tabs label[for=\\\"tab-pixel-perfect\\\"] { outline: 2px solid var(--accent); }\\n[data-tab] { display: none; max-width: 1040px; margin: 0 auto; }\\n#tab-functional:checked ~ [data-tab=\\\"functional\\\"],\\n#tab-technical:checked ~ [data-tab=\\\"technical\\\"],\\n#tab-pixel-perfect:checked ~ [data-tab=\\\"pixel-perfect\\\"] { display: block; }\\n[data-tab=\\\"pixel-perfect\\\"] { max-width: none; }\\n[data-service] { border: 1px solid var(--line); border-radius: 8px; padding: 4px 16px 16px; margin: 16px 0; }\\n[data-section] { margin: 12px 0; }\\n[data-section] > h4 { font-size: 13px; margin: 0 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }\\n[data-state=\\\"na\\\"] { color: var(--muted); }\\n[data-state=\\\"gap\\\"] > h4::after { content: \\\" \xB7 to settle\\\"; color: var(--warn-fg); }\\n.badge { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 1px 8px; border-radius: 999px; background: var(--info-bg); color: var(--info-fg); text-transform: uppercase; }\\n.badge.breaking { background: var(--del-bg); color: var(--del-fg); }\\n.badge.deploy { background: var(--warn-bg); color: var(--warn-fg); }\\n.badge.added { background: var(--add-bg); color: var(--add-fg); }\\n[data-unit] { margin: 12px 0; }\\n[data-unit] > h5 { font-size: 14px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }\\n.badge.new { background: var(--add-bg); color: var(--add-fg); }\\n.badge.changed { background: var(--warn-bg); color: var(--warn-fg); }\\n.badge.removed { background: var(--del-bg); color: var(--del-fg); }\\n.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }\\n@media (max-width: 640px) { .compare { grid-template-columns: 1fr; } }\\n.compare > div > .label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }\\npre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }\\npre { margin: 0; padding: 8px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }\\npre .line { display: block; padding: 0 12px; white-space: pre; }\\n.add { background: var(--add-bg); color: var(--add-fg); }\\n.del { background: var(--del-bg); color: var(--del-fg); text-decoration: line-through; }\\n.ctx { color: var(--muted); }\\ntable { width: 100%; border-collapse: collapse; margin: 8px 0; }\\nth, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }\\nth { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }\\n.no-change { color: var(--muted); font-style: italic; }\\n.diagram svg { max-width: 100%; height: auto; }\\ndetails > summary { cursor: pointer; color: var(--muted); }\\n.index { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; font-size: 13px; color: var(--muted); }\\n.index[hidden] { display: none; }\\n.ref { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; text-decoration: none; cursor: pointer; }\\n.ref[aria-pressed=\\\"true\\\"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }\\n.pair { --vw: 1280; display: grid; gap: 16px; margin: 10px 0 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--vw) * 0.5px)), 1fr)); align-items: start; scroll-margin-top: 48px; }\\n.shot { margin: 0; min-width: 0; }\\n.shot figcaption { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }\\n.when { font-weight: 700; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; }\\n.when.today { background: var(--panel); color: var(--fg); border-color: var(--line); }\\n.when.after { background: var(--add-bg); color: var(--add-fg); }\\n.zoom { margin-left: auto; font: 600 12px system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; }\\n.zoom[aria-pressed=\\\"true\\\"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }\\n.fit { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }\\n.fit.full { overflow: auto; }\\n.fit > [data-screen] { transform-origin: 0 0; }\\n.absent { margin: 0; padding: 28px 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 14px; }\\n</style>\\n</head>\\n<body>\\n<h1>PRD {{prd}}: before and after</h1>\\n<!-- Every section carries data-state: filled (the design covers it), na (\\\"N/A \u2014 one-line reason\\\") or gap (\\\"To settle \u2014 what is missing\\\"). -->\\n<input type=\\\"radio\\\" name=\\\"tab\\\" id=\\\"tab-functional\\\" class=\\\"tab-input\\\" checked>\\n<input type=\\\"radio\\\" name=\\\"tab\\\" id=\\\"tab-technical\\\" class=\\\"tab-input\\\">\\n<input type=\\\"radio\\\" name=\\\"tab\\\" id=\\\"tab-pixel-perfect\\\" class=\\\"tab-input\\\">\\n<div class=\\\"tabs\\\"><label for=\\\"tab-functional\\\">Functional</label><label for=\\\"tab-technical\\\">Technical</label><label for=\\\"tab-pixel-perfect\\\">Pixel perfect<small data-count></small></label></div>\\n<section data-tab=\\\"functional\\\">\\n{{functional}}\\n</section>\\n<section data-tab=\\\"technical\\\">\\n<div data-section=\\\"flow\\\" data-state=\\\"gap\\\">\\n<h4>Flow</h4>\\n<!-- FILL -->\\n</div>\\n<div data-section=\\\"deploy\\\" data-state=\\\"gap\\\">\\n<h4>Deploy order</h4>\\n<!-- FILL -->\\n</div>\\n{{technical}}\\n</section>\\n<section data-tab=\\\"pixel-perfect\\\">\\n<nav class=\\\"index\\\" aria-label=\\\"References\\\" data-index hidden></nav>\\n<!-- Pixel perfect, once for the page. Filled: the screens: line, then every state of every screen whole, each side of it one element\\n     carrying data-screen (its library name), data-ref (2.C: the screen's number, the state's letter, never renumbered),\\n     data-when (today or after) and data-viewport (its width in CSS pixels), its markup in a template element inside it,\\n     written at that width; a heading or a note may sit before a reference's screens. The page frames them: today beside after, scaled to fit, the reference opening a frame at 100 %,\\n     and the index. The screens' styles go once, in the screen-css template below; their fonts in this page's own style. -->\\n<div data-section=\\\"pixel-perfect\\\" data-state=\\\"gap\\\">\\n<h4>Pixel perfect</h4>\\n<!-- FILL -->\\n</div>\\n</section>\\n<template id=\\\"screen-css\\\"><style>\\n/* The screens' one stylesheet, written once for the page: the design system's tokens and the library mockups' rules.\\n   It reaches every marked screen and nothing else; the page's own rules never reach inside one. */\\n</style></template>\\n<script>\\n(function () {\\n  var BASE = ':host { all: initial; display: block; }';\\n  var tab = document.querySelector('[data-tab=\\\"pixel-perfect\\\"]');\\n  var sheet = document.getElementById('screen-css');\\n  var screens = tab ? Array.prototype.slice.call(tab.querySelectorAll('[data-screen]')) : [];\\n  var fits = [];\\n  function make(tag, cls, text) {\\n    var node = document.createElement(tag);\\n    if (cls) node.className = cls;\\n    if (text) node.textContent = text;\\n    return node;\\n  }\\n  function widthOf(screen) {\\n    var width = Number(screen.getAttribute('data-viewport'));\\n    return width >= 320 && width <= 2560 ? Math.round(width) : 0;\\n  }\\n  function isolate(screen) {\\n    if (!screen.attachShadow || screen.shadowRoot) return;\\n    var body = null;\\n    for (var i = 0; i < screen.children.length; i += 1) if (screen.children[i].tagName === 'TEMPLATE') body = screen.children[i];\\n    var root = screen.attachShadow({ mode: 'open' });\\n    root.appendChild(make('style', '', BASE));\\n    if (sheet && sheet.content) root.appendChild(sheet.content.cloneNode(true));\\n    if (body) root.appendChild(body.content.cloneNode(true));\\n    else while (screen.firstChild) root.appendChild(screen.firstChild);\\n    if (widthOf(screen)) screen.style.width = widthOf(screen) + 'px';\\n  }\\n  function size(fit) {\\n    var screen = fit.querySelector('[data-screen]'), width = screen ? widthOf(screen) : 0;\\n    if (!width) return;\\n    if (fit.classList.contains('full')) { screen.style.transform = 'none'; fit.style.height = ''; return; }\\n    var k = Math.min(1, fit.clientWidth / width);\\n    if (!k) return;\\n    screen.style.transform = k === 1 ? 'none' : 'scale(' + k + ')';\\n    fit.style.height = Math.ceil(screen.offsetHeight * k) + 'px';\\n  }\\n  function zoom(figure) {\\n    var fit = figure.querySelector('.fit'), on = fit.classList.toggle('full');\\n    figure.querySelectorAll('[data-zoom]').forEach(function (button) { button.setAttribute('aria-pressed', String(on)); });\\n    figure.querySelector('.zoom').textContent = on ? 'Fit' : '100 %';\\n    size(fit);\\n  }\\n  function frame(screen, ref) {\\n    var figure = make('figure', 'shot'), caption = make('figcaption'), fit = make('div', 'fit');\\n    var when = screen.getAttribute('data-when') || '', width = widthOf(screen);\\n    var button = make('button', 'ref', ref || '?'), full = make('button', 'zoom', '100 %');\\n    button.type = 'button'; full.type = 'button';\\n    button.title = 'Open at 100 %';\\n    [button, full].forEach(function (each) {\\n      each.setAttribute('data-zoom', '');\\n      each.setAttribute('aria-pressed', 'false');\\n      each.addEventListener('click', function () { zoom(figure); });\\n    });\\n    var parts = [button, make('span', '', screen.getAttribute('data-screen') || ''), make('span', 'when ' + when, when === 'today' ? 'Today' : when === 'after' ? 'After' : when), make('span', '', width ? String(width) : '')];\\n    parts.forEach(function (part, i) {\\n      if (i > 0) caption.appendChild(document.createTextNode(' \xB7 '));\\n      caption.appendChild(part);\\n    });\\n    caption.appendChild(full);\\n    if (width) fit.style.maxWidth = width + 2 + 'px';\\n    fit.appendChild(screen);\\n    figure.appendChild(caption);\\n    figure.appendChild(fit);\\n    fits.push(fit);\\n    return figure;\\n  }\\n  function absent(ref) {\\n    var figure = make('figure', 'shot none'), caption = make('figcaption');\\n    caption.appendChild(make('span', 'ref', ref));\\n    caption.appendChild(document.createTextNode(' \xB7 '));\\n    caption.appendChild(make('span', 'when today', 'Today'));\\n    figure.appendChild(caption);\\n    figure.appendChild(make('p', 'absent', 'This state does not exist today.'));\\n    return figure;\\n  }\\n  var groups = [], byRef = {};\\n  screens.forEach(function (screen) {\\n    isolate(screen);\\n    var ref = screen.getAttribute('data-ref') || '';\\n    if (!Object.prototype.hasOwnProperty.call(byRef, ref)) { byRef[ref] = { ref: ref, screens: [] }; groups.push(byRef[ref]); }\\n    byRef[ref].screens.push(screen);\\n  });\\n  var rank = function (screen) { var when = screen.getAttribute('data-when'); return when === 'today' ? 0 : when === 'after' ? 1 : 2; };\\n  groups.forEach(function (group) {\\n    var pair = make('div', 'pair'), id = group.ref ? 's-' + group.ref.replace('.', '-') : '';\\n    if (id && !document.getElementById(id)) pair.id = id;\\n    pair.style.setProperty('--vw', String(Math.max.apply(null, group.screens.map(widthOf).concat([320]))));\\n    group.screens[0].parentNode.insertBefore(pair, group.screens[0]);\\n    var ordered = group.screens.slice().sort(function (a, b) { return rank(a) - rank(b); });\\n    if (rank(ordered[0]) !== 0) pair.appendChild(absent(group.ref));\\n    ordered.forEach(function (screen) { pair.appendChild(frame(screen, group.ref)); });\\n  });\\n  var index = tab && tab.querySelector('[data-index]'), numbers = [];\\n  groups.forEach(function (group) {\\n    if (!group.ref || !index) return;\\n    if (index.hidden) { index.hidden = false; index.appendChild(make('span', '', 'References')); }\\n    var link = make('a', 'ref', group.ref);\\n    link.href = '#s-' + group.ref.replace('.', '-');\\n    link.title = group.screens[0].getAttribute('data-screen') || '';\\n    index.appendChild(link);\\n    var number = group.ref.split('.')[0];\\n    if (numbers.indexOf(number) === -1) numbers.push(number);\\n  });\\n  var count = document.querySelector('[data-count]');\\n  if (count && numbers.length > 0) count.textContent = ' \xB7 ' + numbers.length;\\n  if (typeof ResizeObserver === 'function') {\\n    var watch = new ResizeObserver(function (entries) {\\n      entries.forEach(function (entry) { size(entry.target.classList.contains('fit') ? entry.target : entry.target.parentElement); });\\n    });\\n    fits.forEach(function (fit) { watch.observe(fit); watch.observe(fit.firstElementChild); });\\n  }\\n  function open() {\\n    var hash = location.hash;\\n    if (hash === '#technical') document.getElementById('tab-technical').checked = true;\\n    if (hash === '#pixel-perfect' || hash.indexOf('#s-') === 0) {\\n      document.getElementById('tab-pixel-perfect').checked = true;\\n      fits.forEach(size);\\n      var target = hash.indexOf('#s-') === 0 && document.getElementById(hash.slice(1));\\n      if (target) target.scrollIntoView();\\n    }\\n  }\\n  fits.forEach(size);\\n  window.addEventListener('hashchange', open);\\n  open();\\n})();\\n</script>\\n</body>\\n</html>\\n\",\"omni-settings/playbook/bug-fixing.md\":\"---\\nform: bug-fixing\\nform-version: 1\\nstate: filled\\npoints-to: null\\nevidence: []\\ninvaded: null\\nowner: null\\n---\\n\\n# Bug fixing\\n\\nUse this page when a reported bug becomes a pull request.\\n\\n<!-- The workspace's tech default for every repository that writes no bug-fixing page of its own. The\\n`owner:` line names who approves a change to this page; null means the law owners of the settings\\nrepository's config. -->\\n\\n## Steps\\n<!-- slot: steps \xB7 required -->\\n1. **Read and classify.** A bug is something a user, a browser, or an API caller can observe. A\\n   flaky harness, a CI timeout, or a slow job is tooling: say so on the report and follow the CI page\\n   instead.\\n2. **Triage.** Name the domain that owns the behaviour, the risk, and whether it is a regression.\\n   `critical`: data loss, security, money, or a whole surface down for every user. `high`: a main\\n   flow broken with no workaround. `medium`: a flow broken with a workaround, or a secondary flow\\n   broken. `low`: cosmetic, or a minor inconvenience. A regression is a claim with evidence: the\\n   culprit change, a green run followed by a red one, or the report saying when it last worked.\\n   Without evidence it is a new bug.\\n3. **Words first.** Every term the reproduction needs is in the glossary. A term that cannot be\\n   defined without inventing product behaviour is a question for a person.\\n4. **Prove red.** Write the test or scenario that reproduces the bug, in the domain's own words, and\\n   run it before any fix: it must fail. If it passes, it misses the bug, the bug is gone, or this\\n   level cannot see it: run `commands.smoke` with the case added. No smoke to run: stop, keep the\\n   reproduction.\\n5. **Fix.** Test-first, the smallest fix. Never edit the reproduction to make it pass.\\n6. **Guard.** See below.\\n7. **Open the pull request**, closing the report, and say what proved red and what proved green.\\n\\nNothing is reported as proven that was not run.\\n\\n## Guard\\n<!-- slot: guard \xB7 optional -->\\nAsk which cheap check would have caught this before it shipped. When one is guard-sized (a check\\nscript, a lint rule, a unit test), add it, with its own test; for a bug proven red by\\n`commands.smoke`, that case, run by CI. Otherwise the pull request says `Guard: none \u2014 <reason>`.\\nA regression test that lets small mutations of the fixed lines pass is not guarding the fix.\\n\",\"omni-settings/playbook/definition-of-done.md\":\"---\\nform: definition-of-done\\nform-version: 1\\nstate: filled\\npoints-to: null\\nevidence: []\\ninvaded: null\\nowner: null\\n---\\n\\n# Definition of done\\n\\nUse this page when handing off work or opening a pull request.\\n\\n<!-- The workspace's tech default for every repository that writes no definition of done of its own.\\nThe `owner:` line names who approves a change to this page; null means the law owners of the\\nsettings repository's config. -->\\n\\n## Done means\\n<!-- slot: done \xB7 required -->\\n- The change does what its spec or issue asks, and nothing it did not ask.\\n- The changed behaviour is proven by a test that failed before the change, or, where no test can\\n  reach it, by the narrowest evidence that was actually run.\\n- The repository's full preflight (`omni config commands.preflightFull` names it, else\\n  `commands.preflight`) is green on the last commit pushed; the pull request names any step it\\n  skipped, and why.\\n- The hand-off names every check that ran, and every check skipped with its reason. Nothing is\\n  reported as proven that was not run.\\n- Every decision taken without asking a person is written down for a person to answer.\\n- The pull request body says what changed, how it was verified, its risk, how to roll it back, and\\n  where a reviewer should look closest.\\n- The pull request is green and mergeable, or a comment on it says exactly what is stuck.\\n- No key, token, password or personal data is in a commit, a fixture, a log or the body.\\n\\n## Documentation updates\\n<!-- slot: docs \xB7 optional -->\\n- A decision record, when the work changes a durable architectural decision, a dependency\\n  direction, a persistence model, a boundary, or a trade-off future agents must understand.\\n- The knowledge registers, when the work settles something true about the product.\\n- The glossary, when the work introduces, renames, or sharpens domain language.\\n- The playbook, when the lesson is about how future agents should work.\\n- The setup page, when commands, ports, environment variables, or bootstrap steps change.\\n\\n## Commits\\n<!-- slot: commits \xB7 optional -->\\nEach commit is one coherent change, in the Conventional Commit shape, with no unrelated formatting.\\nPrefer a few meaningful commits over one mixed commit that hides unrelated work.\\n\",\"omni-settings/playbook/review.md\":\"---\\nform: review\\nform-version: 1\\nstate: filled\\npoints-to: null\\nevidence: []\\ninvaded: null\\nowner: null\\n---\\n\\n# Review\\n\\nUse this page when a reviewer's comment on a pull request needs an answer: fix it, push back, or ask\\na person; and when you review one, for what to look for.\\n\\n<!-- The workspace's tech default for every repository that writes no review page of its own. The\\n`owner:` line names who approves a change to this page; null means the law owners of the settings\\nrepository's config. -->\\n\\n## Fix\\n<!-- slot: fix \xB7 required -->\\nFix the comment, commit, and reply with the commit, when it names a bug, a security or data-loss\\nproblem, duplicated code, a missing or weak test, a broken convention or law, or a misleading name.\\n\\n## Push back\\n<!-- slot: push-back \xB7 required -->\\nReply with a reason that names the line below it falls under, and change nothing, when it asks for:\\n- naming taste, or style no linter enforces;\\n- work outside the pull request's scope;\\n- a rewrite to another pattern, with no defect named;\\n- what the spec already settles: quote it.\\n\\n## Ask\\n<!-- slot: ask \xB7 required -->\\nLeave the thread open for a person, and say why, when the comment needs a product decision,\\ncontradicts the spec, or asks for a change that is hard to undo. A reviewer who replies again after\\na fix or a push-back has the last word: the thread goes to a person, never back into the argument.\\n\\n## Look for\\n<!-- slot: look-for \xB7 optional -->\\nThe kit's six come first, in order of harm: correctness, security and data, tests that prove it,\\nscope, laws and conventions, design and complexity. Add a list item here for what every repository\\nof this workspace also looks for: `omni review look-for` prints the six, then each item added.\\n\",\"omni-settings/playbook/verification.md\":\"---\\nform: verification\\nform-version: 1\\nstate: filled\\npoints-to: null\\nevidence: []\\ninvaded: null\\nowner: null\\n---\\n\\n# Verification\\n\\nUse this page when handing off changes: what must be green before a pull request, and before a push.\\n\\n<!-- The workspace's tech default for every repository that writes no verification page of its own.\\nThe `owner:` line names who approves a change to this page; null means the law owners of the\\nsettings repository's config. -->\\n\\n## The preflight\\n<!-- slot: preflight \xB7 required -->\\nThe preflight is the command `omni config commands.preflight` prints, read from the config, never\\ntyped from memory. It is green before a pull request is opened. It runs the half of the gate a\\nlaptop can run, stops at the first failure, and says what to fix; what only CI can run, it names and\\nleaves to CI.\\n\\n## Before every push\\n<!-- slot: before-push \xB7 optional -->\\nRun the full preflight (`omni config commands.preflightFull`, else `commands.preflight`) before\\nevery push to an open pull request. A pull request no CI runs on, such as a sub-pull request into a\\nfeature branch, has this as its only grade.\\n\\nA commit hook runs only the checks that need no build, so a green commit is not a green branch: run\\nthe rest yourself when you delete an export or change a signature. Never skip a hook.\\n\\n## Checks\\n<!-- slot: checks \xB7 optional -->\\n- Run the narrowest relevant check while iterating. Broaden it when changing a shared contract,\\n  layering, runtime behaviour, or documentation links.\\n- A red CI job is reproduced locally, under its own name, before it is fixed.\\n- A ratchet (a check graded against a recorded baseline: coverage or mutation floors, a suppression\\n  budget, a formatting baseline) only holds or improves. Never lower a floor, skip a test or add a\\n  suppression to turn a check green; raising a budget is its own reviewed change.\\n- A check that only skipped or was cancelled is never green.\\n- The hand-off names the checks that ran, and each check skipped with a concrete reason.\\n\",\"playbook/architecture.md\":\"---\\nform: architecture\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:AGENTS.md#boundaries and libs/LIBRARY_STYLE_RULES.md \u2014 changes in kit/porting/templates--architecture.md -->\\n\\n# Architecture\\n\\nUse this page when deciding where code goes, and what it may depend on.\\n\\n## Layout\\n<!-- slot: layout \xB7 required -->\\nA package's name says which layer it belongs to, so a boundary is legible from the tree alone.\\nScripts that orchestrate the whole repository live in one place at its root, never inside a package.\\n\\n## Boundaries\\n<!-- slot: boundaries \xB7 required -->\\n- Dependencies point down, from the apps through the layers to the infrastructure wrappers. A lower\\n  layer never imports a higher one.\\n- What two layers both need, and that knows nothing of either, moves down to the lowest layer, so\\n  each reaches it without an edge that points up.\\n- Separate product areas never import each other's domain code; they meet in exactly one place, the\\n  app's composition root.\\n- A boundary is enforced by a check wherever one can be. Name the check beside the rule; a rule only\\n  review enforces says so.\\n\\n## Patterns\\n<!-- slot: patterns \xB7 optional -->\\n- Every value that crosses a system boundary (config, external input, an API contract, a service\\n  interface) is validated there by a schema, and its type is derived from that schema.\\n- Storage is reached through one layer. Only that layer runs queries; the logic above it calls it\\n  and never touches the database; the transport above that calls the logic, never the storage.\\n- A file's name says its role.\\n\",\"playbook/briefing.md\":\"---\\nform: briefing\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/briefing.md \u2014 changes in kit/porting/templates--briefing.md -->\\n\\n# Briefing\\n\\nUse this page when a session starts: the rules that cost the most when broken.\\n\\n## Never\\n<!-- slot: never \xB7 required -->\\n- Never merge into `{config:repo.defaultBranch}`. A person does.\\n- Before you decide anything the spec does not settle, read the knowledge the change touches. Take\\n  the most reversible option and record the decision as an outbox item; two principles pulling\\n  against each other stop that slice.\\n- Never lower a coverage floor or add a suppression to turn a check green.\\n- Never reformat files you did not change: format only what you touched.\\n- A red check on your pull request is yours to fix. Read the CI page first; after\\n  `{config:limits.attempts}` attempts, leave a comment saying what is stuck.\\n- A pull request you own carries `{config:labels.inProgress}` and a status comment you keep current,\\n  until it is green or stuck.\\n\\n## Hooks\\n<!-- slot: hooks \xB7 optional -->\\nA hook that refuses a commit or a push names what to fix: fix the cause, and never bypass the hook.\\nAn escape hatch that skips one exists for emergencies only, and the pull request says why it was\\nused.\\n\\n## Links\\n<!-- slot: links \xB7 optional -->\\nAny answer that names a PRD gives its page on the Omni app: run `omni dossier link <n>` and\\nprint the link beside the number. When it prints `none` or cannot reach the app, say that the\\nPRD has no page yet and give its GitHub issue instead.\\n\\n## Any agent\\n<!-- slot: agents \xB7 optional -->\\n- **Skills.** `/omni:<name>` is a kit skill: run it as your agent does.\\n- **Asking.** With a tool for asking, use it (in Claude: `AskUserQuestion`). Else write the\\n  questions to a file and run `omni ask question --file <file>`: exit 0 prints the answers; exit 4\\n  prints `round <id>`: resume with `omni ask wait <id>`; exit 3: ask in your chat, then run\\n  `omni ask answer <round> --file <file>` when a round is named. Under `OMNI_UNATTENDED`, ask\\n  nothing: a decision is a high outbox item.\\n- **Parallel agents.** None? Build slices or steps one after another, in board order, each in its\\n  own worktree and sub-PR.\\n- **Models.** No model per subagent? Every slice runs on your terminal's model.\\n- **Background.** No background? Run in the foreground within your shell's limit, again until done.\\n- **Fresh session.** Clear your context (in Claude: `/clear`) or open a new terminal: the\\n  repository holds it all.\\n\\n## Where to read next\\n<!-- slot: next \xB7 optional -->\\nThe rest of this playbook, one form per question, through `omni kb show <form>`; the knowledge\\nregisters in `{config:paths.knowledge}`, which say what is true about the product; and the decision\\nrecords in `{config:paths.adr}`, which say how it is built.\\n\",\"playbook/bug-fixing.md\":\"---\\nform: bug-fixing\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/bug-fixing.md \u2014 changes in kit/porting/templates--bug-fixing.md -->\\n\\n# Bug fixing\\n\\nUse this page when a reported bug becomes a pull request.\\n\\n## Steps\\n<!-- slot: steps \xB7 required -->\\n1. **Read and classify.** A bug is something a user, a browser, or an API caller can observe. A\\n   flaky harness, a CI timeout, or a slow job is tooling: say so on the report and follow the CI page\\n   instead.\\n2. **Triage.** Name the domain that owns the behaviour, the risk, and whether it is a regression.\\n   `critical`: data loss, security, money, or a whole surface down for every user. `high`: a main\\n   flow broken with no workaround. `medium`: a flow broken with a workaround, or a secondary flow\\n   broken. `low`: cosmetic, or a minor inconvenience. A regression is a claim with evidence: the\\n   culprit change, a green run followed by a red one, or the report saying when it last worked.\\n   Without evidence it is a new bug.\\n3. **Words first.** Every term the reproduction needs is in the glossary. A term that cannot be\\n   defined without inventing product behaviour is a question for a person.\\n4. **Prove red.** Write the test or scenario that reproduces the bug, in the domain's own words, and\\n   run it before any fix: it must fail. If it passes, it misses the bug, the bug is gone, or this\\n   level cannot see it (only the build changes it): run `commands.smoke` with the case added. No\\n   smoke to run: stop, keep the reproduction.\\n5. **Fix.** Test-first, the smallest fix. Never edit the reproduction to make it pass.\\n6. **Guard.** See below.\\n7. **Open the pull request**, closing the report, and say what proved red and what proved green.\\n\\nNothing is reported as proven that was not run.\\n\\n## Guard\\n<!-- slot: guard \xB7 optional -->\\nAsk which cheap check would have caught this before it shipped. When one is guard-sized (a check\\nscript, a lint rule, a unit test), add it, with its own test; for a bug proven red by\\n`commands.smoke`, that case, run by CI. Otherwise the pull request says `Guard: none \u2014 <reason>`. A\\nregression test that lets small mutations of the fixed lines pass is not guarding the fix.\\n\",\"playbook/ci.md\":\"---\\nform: ci\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/ci-triage.md \u2014 changes in kit/porting/templates--ci.md -->\\n\\n# CI\\n\\nUse this page when a check on your pull request is red.\\n\\n## Workflows\\n<!-- slot: workflows \xB7 required -->\\nEvery job carries a timeout, so a stuck job still ends its run. A run whose jobs all sit queued,\\nnone ever starting, usually names a runner nothing answers to: check the runner settings before\\nassuming an outage.\\n\\n## What gates a merge\\n<!-- slot: gating \xB7 required -->\\n- No checks at all on a pull request, rather than a red one, usually means it conflicts with its\\n  base: no workflow runs when the merge commit cannot be built. Check that it merges first.\\n- A draft runs no CI, and a sub-pull request into a feature branch never does. Marking a draft\\n  ready is what grades it.\\n- An aggregate check counts a skipped job as a failure, and a red build skips the jobs after it:\\n  fix the build first.\\n- A green pull request whose merge turns `{config:repo.defaultBranch}` red missed a dependency its\\n  checks could not see. Fix it forward; revert only when the product is down.\\n\\n## Known reds\\n<!-- slot: known-reds \xB7 optional -->\\nA red that is not a finding is listed here: its signature, the one check that rules your branch\\nout, and what to do. Anything not listed is yours to fix. A known red that was fixed is a finding\\nagain on a branch that contains the fix.\\n\\nA flaky test not fixed in one focused attempt is quarantined: skipped with its issue in the reason,\\nand listed here so the count stays visible.\\n\\n## When to re-run\\n<!-- slot: rerun \xB7 optional -->\\nA re-run is allowed only when both hold: the failure matches a known red, and your branch changes\\nnothing the red names. One re-run at most, and it counts as one of the `{config:limits.attempts}`\\nrepair attempts; red again, it is a finding. A run a later push superseded is never re-run: read the\\nlatest run instead.\\n\\n## Budgets\\n<!-- slot: budgets \xB7 optional -->\\nWhat every agent session reads (the briefing, each form as `omni kb show` prints it, the context\\nfiles) has a ceiling per target, in bytes, in the file `budgets.context.file` names, while\\n`budgets.context.enabled` is on. `omni check context` and the `omni / budgets` check say which\\ntarget grew past its ceiling. Trim it first, without losing a rule: move detail into a linked file.\\nOnly when it needs the room, raise its ceiling in the same pull request and file a high outbox item\\nthat says why; a person's answer turns it green. A pull request with no PRD cannot raise one.\\n\",\"playbook/conventions.md\":\"---\\nform: conventions\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/briefing.md, docs/agents/definition-of-done.md#commit-shape and docs/adr/0058-identifiers-are-english-interface-copy-is-french.md \u2014 changes in kit/porting/templates--conventions.md -->\\n\\n# Conventions\\n\\nUse this page when naming things, formatting files, or shaping commits.\\n\\n## Naming\\n<!-- slot: naming \xB7 optional -->\\nIdentifiers and the words a user reads are separate questions. Identifiers (types, functions,\\nfiles, packages, tables and columns, routes, message keys, stored values, config keys) use one\\nlanguage, the one the code already uses. Interface copy follows the product's own language rules.\\nConflating the two is what lets a label leak into a table name; keeping them apart lets either move\\nwithout touching the other.\\n\\n## Formatting\\n<!-- slot: formatting \xB7 optional -->\\nFormat only the files you touched. A formatter run across the whole tree makes a pull request\\nunreviewable; drift that predates you is fixed in a change of its own.\\n\\n## Commits\\n<!-- slot: commits \xB7 optional -->\\nConventional Commits, one coherent change each:\\n\\n- `feat:` a user-visible capability or workflow addition.\\n- `fix:` a behaviour correction.\\n- `docs:` a documentation-only change.\\n- `refactor:` a structure change with no behaviour change.\\n- `test:` a test-only change.\\n- `chore:` tooling, dependencies, or repository maintenance.\\n\",\"playbook/decisions.md\":\"---\\nform: decisions\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/adr/index.md \u2014 changes in kit/porting/templates--decisions.md -->\\n\\n# Decision records\\n\\nUse this page when recording a decision about how this repository is built, or looking one up.\\n\\n## Where they live\\n<!-- slot: where \xB7 required -->\\nDecision records live in `{config:paths.adr}`. A decision about how we build (an architecture, a\\ntool, a trade-off) is a decision record; a decision about what the product should do is a principle,\\nin the knowledge registers.\\n\\n## Format\\n<!-- slot: format \xB7 required -->\\nA record says that a decision was made, and why: the hard-to-reverse choices a future reader would\\notherwise have to reverse-engineer. One file per record, named `NNNN-<slug>.md` with four digits,\\ntitled `# NNNN \u2014 <the decision>`. Under the title, a status line (accepted; supersedes, or superseded\\nby, another record), then the decision, the options considered with why each was rejected, and the\\nconsequences.\\n\\nA record is never deleted and never rewritten to say something new: a later record supersedes it,\\nand the old one's status line points to its successor. A record that states a product decision is\\ntrimmed to its mechanism, and links the principle instead.\\n\\n## Numbering\\n<!-- slot: numbering \xB7 optional -->\\nA new record takes the next free number. `omni kb show decisions` prints it, with the latest 20\\nrecords' numbers and titles, read from the folder each time: nobody keeps that list by hand;\\n`omni kb show decisions --all` prints every record. Before writing a new record, look the decision\\nup there, or search the folder: it may be settled already. A number belongs to one record; two\\nrecords sharing one is a mistake to fix, never a precedent.\\n\",\"playbook/definition-of-done.md\":\"---\\nform: definition-of-done\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/definition-of-done.md \u2014 changes in kit/porting/templates--definition-of-done.md -->\\n\\n# Definition of done\\n\\nUse this page when handing off work or opening a pull request.\\n\\n## Done means\\n<!-- slot: done \xB7 required -->\\n- The changed behaviour is tested, or otherwise verified with the narrowest useful evidence.\\n- The nearest relevant docs are updated when behaviour, workflow, setup, or architecture intent\\n  changes.\\n- The pull request body explains impact, validation, risk, rollback, and reviewer focus.\\n- `{config:commands.preflightFull}` is green; the body names any step it skipped, and why.\\n- The hand-off names the checks that ran and any intentionally skipped.\\n- The pull request is green and mergeable, or carries `{config:labels.needsFix}` and a comment\\n  saying what is stuck after `{config:limits.attempts}` attempts.\\n- A feature pull request's outbox is settled, or waved through with `{config:labels.outboxGo}`,\\n  before it is treated as done.\\n- `{config:labels.inProgress}` is off the pull request, and its status comment says where it ended.\\n\\n## Documentation updates\\n<!-- slot: docs \xB7 optional -->\\n- A decision record, when the work changes a durable architectural decision, a dependency\\n  direction, a persistence model, a boundary, or a trade-off future agents must understand.\\n- The knowledge registers, when the work settles something true about the product.\\n- The glossary, when the work introduces, renames, or sharpens domain language.\\n- This playbook, when the lesson is about how future agents should work.\\n- The setup page, when commands, ports, environment variables, or bootstrap steps change.\\n\\n## Commits\\n<!-- slot: commits \xB7 optional -->\\nEach commit is one coherent change, in the Conventional Commit shape. Prefer a few meaningful\\ncommits over one mixed commit that hides unrelated work.\\n\",\"playbook/design.md\":\"---\\nform: design\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n# Design\\n\\nUse this page when you build or review a screen. The product wins over the craft floor and the refuse list.\\n\\nWhat this page says the product is, how its design system is laid out and what it does on purpose\\noverrides any general rule of craft: a rule of the craft floor or of the refuse list that this page\\nsets aside is set aside here. A repository whose design system is already written down points this\\nform, or one section of it, at that page with a `See:` line.\\n\\n## Product\\n<!-- slot: product \xB7 required -->\\nTODO(human): Who uses this product, where, on what screens and under what light? What is its voice, and which words does it use and avoid?\\n\\n## System\\n<!-- slot: system \xB7 required -->\\nTODO(human): Where do the design tokens, the type scale, the spacing, the colours and the components live, by path?\\n\\n## Deliberate\\n<!-- slot: deliberate \xB7 optional -->\\n<!-- What the product does on purpose, including any rule of the craft floor or the refuse list it\\nsets aside, and why. -->\\n\\n## Review\\n<!-- slot: review \xB7 optional -->\\n<!-- How to look at a screen here: the routes, the widths (390 and 1440 when this says nothing),\\nand how to sign in. -->\\n\\n## Language\\n<!-- slot: language \xB7 optional -->\\n<!-- The product's screen grammar: its laws, which win over the craft floor as the rest of this\\npage does. Each law is a heading, then its lock line, then the law, then any amendments below it:\\n\\n  ### <the law>\\n  \u{1F512} <YYYY-MM-DD> \xB7 @<login> \xB7 \\\"<their words>\\\"\\n\\n  <the law, in a sentence or two>\\n\\n  #### Amended <YYYY-MM-DD> \xB7 @<login> \xB7 \\\"<their words>\\\"\\n\\nA law is changed only by a dated amendment below it, never by rewriting it.\\nOnly a person locks a law, in their own words: no agent writes one on its own. -->\\n\\n\",\"playbook/glossary.md\":\"---\\nform: glossary\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:CONTEXT.md and docs/glossary.md \u2014 changes in kit/porting/templates--glossary.md -->\\n\\n# Glossary\\n\\nUse this page when you need the word this repository uses for a concept.\\n\\n## Where it lives\\n<!-- slot: where \xB7 required -->\\nWhen the repository keeps a glossary, this form points at it, and `paths.glossary` in the config\\nnames the same page. The glossary defines the words; the knowledge registers hold the rules. An entry says what a\\nterm is, not how it is implemented. When several words exist for one concept, the canonical one is\\ndefined and the others are listed under *Avoid*.\\n\",\"playbook/pull-requests.md\":\"---\\nform: pull-requests\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/pull-request.md \u2014 changes in kit/porting/templates--pull-requests.md -->\\n\\n# Pull requests\\n\\nUse this page when opening or updating a pull request.\\n\\n## Body\\n<!-- slot: body \xB7 required -->\\n- Start from the repository's pull request template when it has one, and leave no placeholder:\\n  real content, `No impact`, or `Not applicable`.\\n- Keep the summary short. The reviewable detail goes in impact, validation, risk, rollback, and\\n  reviewer focus.\\n- Name the business area that owns the change, not the folder it touched, in the glossary's words;\\n  list the other areas it could affect. A rule or invariant cites its source of truth.\\n- Validation gives the exact commands that matter, manual steps a reviewer can run as written, and,\\n  for a skipped check, why and what evidence replaces it.\\n- Rollback is explicit, even when it is \\\"revert this pull request\\\". A change to stored data says how\\n  the data is recovered.\\n\\n## Title\\n<!-- slot: title \xB7 optional -->\\nThe title is a Conventional Commit, `<type>(<scope>): <summary>`, like the commits it carries.\\n\\n## Labels\\n<!-- slot: labels \xB7 optional -->\\nEach kind of pull request carries its label: `{config:labels.feature}` for a feature,\\n`{config:labels.sub}` for a slice, `{config:labels.phase0}` for a phase-0 review. A pull request an\\nagent owns also carries `{config:labels.inProgress}` and a status comment the agent keeps current,\\nuntil it is green or stuck.\\n\\n## Reviewers\\n<!-- slot: reviewers \xB7 optional -->\\nA person merges into `{config:repo.defaultBranch}`; an agent never does. Reviewer focus names the\\nparts of the change most worth scrutinizing.\\n\",\"playbook/releasing.md\":\"---\\nform: releasing\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/releasing.md \u2014 changes in kit/porting/templates--releasing.md -->\\n\\n# Releasing\\n\\nUse this page when you need to know what a merge publishes.\\n\\n## What a merge publishes\\n<!-- slot: publishes \xB7 required -->\\nYou do not cut a release: merging does. Every merge is either a shipping change, something a\\ndeployed service or a published package actually contains, or one that ships nothing, such as docs,\\nspecs, or tooling. Know which one yours is before it merges.\\n\\n## How a release happens\\n<!-- slot: how \xB7 optional -->\\n- The rules that decide what ships and what the next version is live in code, with tests beside\\n  them, never only in workflow configuration.\\n- A release commits nothing back to `{config:repo.defaultBranch}`: the version lives on its tag.\\n- Asking for more than a patch is a label on the pull request before it merges; a label added after\\n  the merge does nothing.\\n- A running service can say which release it is. One that answers a development version was not\\n  built by the pipeline.\\n\\n## Rollback\\n<!-- slot: rollback \xB7 optional -->\\nWhen something is on fire, run the publishing workflow by hand for the release you mean; never\\npublish from a workstation. A release that went out with the wrong number stands, and the next\\nshipping change corrects it: never retag by hand.\\n\\n## Release notes\\n<!-- slot: notes \xB7 optional -->\\nWhen `releaseNotes.enabled` is on in the config, every PRD ships with a release note: `release.md`\\nin its folder, beside `spec.md`. It is written at ship, from the spec and from what the branch\\nactually built, never from the plan, and whoever merges the pull request approves its words.\\n`omni check releases` grades every note, and ship refuses a PRD without one that passes.\\n\\n- **Front matter:** `prd`, the folder's number, and `title`. Only the initial release's notes add\\n  `version: 0.0.1`; a note written at ship never carries a version. Nothing else.\\n- **Title:** what the change is worth to the people who use it, catchy, in sentence case. One line,\\n  60 characters at most, no final full stop. No PRD or pull request number, no code, no delivery\\n  jargon; product names are fine.\\n- **Description:** the body, one paragraph of one to three sentences, 280 characters at most.\\n  Neutral and factual, in the present tense: what changed, and for whom. No superlatives, no links,\\n  no issue references, no code, no file paths, no people's names.\\n\\n```markdown\\n---\\nprd: 12\\ntitle: Share a report with anyone, no account needed\\n---\\nEvery report has a public link that opens without signing in. The owner can switch the link off\\nat any time, and a report opened from it cannot be edited.\\n```\\n\\n```markdown\\n---\\nprd: 31\\ntitle: Invoices in your customer's language\\n---\\nInvoices and their reminders are sent in the language set on the customer's record. Invoices sent\\nbefore keep the language they were sent in.\\n```\\n\\n```markdown\\n---\\nprd: 57\\ntitle: Find any project as you type\\n---\\nA search box at the top of every page finds projects, clients and documents by name while you\\ntype, the most recently opened first.\\n```\\n\",\"playbook/review.md\":\"---\\nform: review\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n# Review\\n\\nUse this page when a reviewer's comment on a pull request needs an answer: fix it, push back, or ask\\na person; and when you review one, for what to look for.\\n\\n## Fix\\n<!-- slot: fix \xB7 required -->\\nFix the comment, commit, and reply with the commit, when it names:\\n- a bug, a security problem, data loss;\\n- duplicated code;\\n- a missing or weak test;\\n- a broken repository convention or law;\\n- a name the reviewer shows is misleading.\\n\\n## Push back\\n<!-- slot: push-back \xB7 required -->\\nReply with a reason that names the line below it falls under, and change nothing, when it asks for:\\n- naming taste;\\n- style no linter enforces;\\n- \\\"while you\u2019re here\\\" changes outside the pull request's scope;\\n- a rewrite to the reviewer's preferred pattern with no defect named;\\n- an answer to a question the spec already answers.\\n\\n## Ask\\n<!-- slot: ask \xB7 required -->\\nLeave the thread open for a person, and say why, when the comment needs a product decision, or\\ncontradicts the spec. A reviewer who replies again after a fix or a push-back has the last word:\\nthe thread goes to a person, never back into the argument.\\n\\n## Look for\\n<!-- slot: look-for \xB7 optional -->\\nWhat a reviewer looks for in a pull request, in order of harm. A repository's own section adds items\\nto these six and never removes one: `omni review look-for` prints the six, then each item it adds.\\n\\n1. **Correctness:** the diff does what the spec says; edge cases, error paths, concurrency, data\\n   loss.\\n2. **Security and data:** a secret, personal data, an authorisation check, injection, row-level\\n   security on a new table.\\n3. **Tests that prove it:** every acceptance criterion has a test that would fail if the code broke;\\n   no test loosened, skipped or deleted to go green; no suppression added; no floor lowered.\\n4. **Scope:** a file outside the plan's territories, or work the spec does not ask for.\\n5. **Laws and conventions:** what a law, a rule or a playbook line says, cited by its id or its form\\n   and section.\\n6. **Design and complexity:** duplicated code, needless generality, a misleading name; only as a\\n   defect, never as taste.\\n\",\"playbook/setup.md\":\"---\\nform: setup\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:README.md#getting-started \u2014 changes in kit/porting/templates--setup.md -->\\n\\n# Setup\\n\\nUse this page when getting a checkout ready to build, test, and run locally.\\n\\n## Prerequisites\\n<!-- slot: prerequisites \xB7 required -->\\nThe versions the repository pins (its engines field, a version file) win over any number written on\\na page. A single check that says whether a machine is ready beats a list of steps that drifts.\\n\\n## Install\\n<!-- slot: install \xB7 required -->\\nInstall exactly what the lockfile pins, with the package manager that wrote it. An install that\\nrewrites the lockfile is a change to review, never a side effect.\\n\\n## Run\\n<!-- slot: run \xB7 optional -->\\nEach app has a fixed local port of its own, listed in one table. Check that table before giving a\\nnew app its default, so two apps never collide on the next free number.\\n\\n## Environment\\n<!-- slot: env \xB7 optional -->\\nSettings come from the environment. The repository keeps an example file listing every variable,\\nwith a note on where its value comes from. A secret is never committed, and never printed.\\n\",\"playbook/testing.md\":\"---\\nform: testing\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/testing.md \u2014 changes in kit/porting/templates--testing.md -->\\n\\n# Testing\\n\\nUse this page when adding, changing, or choosing tests.\\n\\n## Commands\\n<!-- slot: commands \xB7 required -->\\n`{config:commands.test}` runs the whole suite. While iterating, run the narrowest test that covers\\nthe change; run the whole suite before handing off.\\n\\n## Where tests live\\n<!-- slot: layout \xB7 required -->\\nName one existing test per kind that shows the house style: a new test starts from it rather than\\nfrom a blank file.\\n\\n## Choosing the level\\n<!-- slot: levels \xB7 optional -->\\n- Start from the behaviour, invariant, or integration risk the change creates.\\n- Prefer red-green-refactor when the expected behaviour is clear.\\n- Add characterization tests before a risky refactor, so existing behaviour is pinned before the\\n  code is reshaped.\\n- Choose the narrowest test that proves the risk. Broaden only when the risk is in the integration\\n  between layers.\\n\\n| Change | Useful test shape |\\n|---|---|\\n| A schema, config, normalizer, or parser | A unit test with valid and invalid inputs |\\n| A domain invariant or business rule | A test of the service or capability where the rule lives |\\n| Storage or migration behaviour | A persistence test with realistic rows |\\n| An API boundary | A test for validation, response shape, and failures |\\n| Behaviour across layers, at the edge | An acceptance scenario |\\n| A UI workflow | A component or page test for its states and actions; a manual browser path for visual risk |\\n\\nCover invalid inputs at a boundary, not only the happy path; error behaviour and the failure states\\na user sees, when they are part of the workflow; the invariants that must survive a refactor;\\ncontract compatibility when a shared schema changes; and the existing workflows the change could\\nplausibly affect.\\n\\n## Never\\n<!-- slot: never \xB7 required -->\\n- A test never proves implementation trivia: it proves behaviour or risk.\\n- Coverage measures execution, not correctness. Never write an assertion-free test to colour lines,\\n  and never lower a coverage floor or exclude logic to reach a number.\\n- A test never waits on wall-clock time it cannot name. Poll for the condition, or make the delay a\\n  parameter the test sets; raising a timeout is not a fix.\\n- A log assertion reads the emitted structured records, never a logger spy, and never expects\\n  sensitive content (prompts, tokens, keys, cookies, passwords) to appear in a log.\\n\\n## Test data\\n<!-- slot: data \xB7 optional -->\\n- Keep test data small, domain-named, and explicit.\\n- A test that creates shared state (a database, a schema, a folder) tears it down after itself.\\n- What a run writes to a shared environment, it keeps: every record a test creates there gets a\\n  name of its own.\\n\",\"playbook/verification.md\":\"---\\nform: verification\\nform-version: 1\\nstate: blank\\npoints-to: null\\nevidence: []\\ninvaded: null\\n---\\n\\n<!-- Ported from nimbus-brain@db67fd9da:docs/agents/verification.md \u2014 changes in kit/porting/templates--verification.md -->\\n\\n# Verification\\n\\nUse this page when handing off changes: what must be green before a pull request, and before a push.\\n\\n## The preflight\\n<!-- slot: preflight \xB7 required -->\\n`{config:commands.preflight}` is the preflight: it is green before a pull request is opened. It\\nruns the half of the gate a laptop can run, stops at the first failure, and says what to fix. What\\nonly CI can run, it names and leaves to CI.\\n\\n## Before every push\\n<!-- slot: before-push \xB7 optional -->\\nRun `{config:commands.preflightFull}` before every push to an open pull request. A sub-pull request\\nruns no CI, so this is its only grade.\\n\\nA commit hook runs only the checks that need no build: a hook that costs minutes buys the habit of\\nskipping it, and then it protects nothing. So a green commit is not a green branch; run the rest\\nyourself when you delete an export or change a signature. Never skip a hook.\\n\\n## Checks\\n<!-- slot: checks \xB7 optional -->\\n- Run the narrowest relevant check while iterating. Broaden it when changing a shared contract,\\n  layering, runtime behaviour, or documentation links.\\n- Every CI job has a local command that runs the same check, so a red job is reproduced locally\\n  under its own name.\\n- A ratchet (a check graded against a recorded baseline: coverage floors, a suppression budget, a\\n  formatting baseline) may only hold or improve. Never relax one to turn a check green; raising a\\n  budget is its own reviewed change, and a gate never rewrites its own thresholds.\\n- The hand-off names the checks that ran, and each check skipped with a concrete reason.\\n\"}"));
 function templatesDir() {
   return fileURLToPath(new URL("../../templates/", import.meta.url));
@@ -17408,7 +17504,7 @@ function prdOfBranch(branch, { branches, folders }) {
 }
 
 // apps/omni-app/src/budgets-check/measure-pull.ts
-import { z as z61 } from "zod";
+import { z as z62 } from "zod";
 
 // kit/lib/budgets/message.ts
 var KIB = 1024;
@@ -17636,23 +17732,23 @@ function relayFolder({
 // kit/lib/outbox/replies.ts
 import { existsSync as existsSync43, readFileSync as readFileSync41, writeFileSync as writeFileSync16 } from "node:fs";
 import { join as join58 } from "node:path";
-import { z as z58 } from "zod";
-var ReplyCommentSchema = z58.object({
+import { z as z59 } from "zod";
+var ReplyCommentSchema = z59.object({
   id: CommentIdSchema,
-  body: z58.string().nullish(),
-  created_at: z58.string().optional(),
-  user: z58.object({ login: z58.string().optional(), type: z58.string().optional() }).nullish(),
-  author_association: z58.string().optional(),
-  html_url: z58.string().optional()
+  body: z59.string().nullish(),
+  created_at: z59.string().optional(),
+  user: z59.object({ login: z59.string().optional(), type: z59.string().optional() }).nullish(),
+  author_association: z59.string().optional(),
+  html_url: z59.string().optional()
 });
-var RepliedItemSchema = z58.looseObject({
+var RepliedItemSchema = z59.looseObject({
   id: OutboxItemIdSchema,
-  rank: z58.enum(RANK_VALUES),
-  sections: z58.looseObject({
-    options: z58.array(z58.object({ letter: z58.string(), text: z58.string() })).optional(),
-    questionPlain: z58.string().optional(),
-    whatIHadToDecide: z58.string().optional(),
-    whatIDidMeanwhile: z58.string().optional()
+  rank: z59.enum(RANK_VALUES),
+  sections: z59.looseObject({
+    options: z59.array(z59.object({ letter: z59.string(), text: z59.string() })).optional(),
+    questionPlain: z59.string().optional(),
+    whatIHadToDecide: z59.string().optional(),
+    whatIDidMeanwhile: z59.string().optional()
   })
 });
 var WRITER_ASSOCIATIONS = /* @__PURE__ */ new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -17725,18 +17821,18 @@ function chronological(comments) {
   return [...comments].sort((a, b) => time(a.created_at) - time(b.created_at) || a.id - b.id);
 }
 function lastReaskedAt(comments, markers) {
-  const at4 = /* @__PURE__ */ new Map();
+  const at5 = /* @__PURE__ */ new Map();
   let highestRound = 0;
   for (const comment of comments) {
     const rounds = parseRoundMarkers([comment], markers);
     for (const [number, round] of rounds) {
       highestRound = Math.max(highestRound, round);
       const when = time(comment.created_at);
-      const previous2 = at4.get(number);
-      if (previous2 === void 0 || when > previous2) at4.set(number, when);
+      const previous2 = at5.get(number);
+      if (previous2 === void 0 || when > previous2) at5.set(number, when);
     }
   }
-  return { at: at4, highestRound };
+  return { at: at5, highestRound };
 }
 function answerableQuestions(numbering, items, adopted) {
   const itemsById = new Map(items.map((item) => [item.id, item]));
@@ -17759,7 +17855,7 @@ function answerableQuestions(numbering, items, adopted) {
   return questions.sort((a, b) => a.number - b.number);
 }
 function replyComments(comments) {
-  return Array.isArray(comments) ? z58.array(ReplyCommentSchema).parse(comments) : [];
+  return Array.isArray(comments) ? z59.array(ReplyCommentSchema).parse(comments) : [];
 }
 function planFor({ comments: all, items, adopted, markers }) {
   const prComment = findPrMarkerComment(all, markers);
@@ -18027,7 +18123,7 @@ function gitOutboxStore(ctx) {
 // kit/lib/outbox/server-store.ts
 import { readFileSync as readFileSync43, unlinkSync as unlinkSync2 } from "node:fs";
 import { join as join60 } from "node:path";
-import { z as z59 } from "zod";
+import { z as z60 } from "zod";
 var OutboxServerError = class extends Error {
   status;
   constructor(message, status2) {
@@ -18036,24 +18132,24 @@ var OutboxServerError = class extends Error {
     this.status = status2;
   }
 };
-var heldLine = (at4) => `held \xB7 server unreachable since ${at4} \xB7 held, not failed`;
+var heldLine = (at5) => `held \xB7 server unreachable since ${at5} \xB7 held, not failed`;
 var ANSWERED_REFUSALS = /* @__PURE__ */ new Set([400, 409, 422]);
-var SettlementSchema = z59.object({
-  verdict: z59.enum(["agreed", "drifted", ADOPTED_VERDICT]),
-  basis: z59.string(),
+var SettlementSchema = z60.object({
+  verdict: z60.enum(["agreed", "drifted", ADOPTED_VERDICT]),
+  basis: z60.string(),
   /** Bug #3468: the answer as given, read back so a drifted one can be reworked; none for an adoption, nor from an older page. */
-  answer: z59.string().nullable().optional(),
-  settledAt: z59.string()
+  answer: z60.string().nullable().optional(),
+  settledAt: z60.string()
 });
-var RowSchema = z59.object({
+var RowSchema = z60.object({
   item: OutboxItemIdSchema,
-  rank: z59.enum(RANK_VALUES),
-  body: z59.string(),
+  rank: z60.enum(RANK_VALUES),
+  body: z60.string(),
   settlement: SettlementSchema.nullable(),
   /** Bug #3363: read `into` a mission branch, the fleet's committee answered it for that branch; absent otherwise, and from an older page. */
-  fleet: z59.boolean().optional()
+  fleet: z60.boolean().optional()
 });
-var ItemsReplySchema = z59.object({ prdId: ProductPrdIdSchema, items: z59.array(RowSchema) });
+var ItemsReplySchema = z60.object({ prdId: ProductPrdIdSchema, items: z60.array(RowSchema) });
 var ServerAnswerSchema = AnswerSchema.partial({ approvedBy: true, approvedAt: true, channel: true });
 var refOf2 = (prd, id) => `${prd}/${id}`;
 var ledgerOf2 = (prd) => `PRD ${prd}'s ledger on the Omni page`;
@@ -18228,12 +18324,12 @@ function serverOutboxStore({ ctx, connect, now }) {
 }
 
 // apps/omni-app/src/budgets-check/raises.ts
-import { z as z60 } from "zod";
-var text14 = z60.string().min(1);
-var HolderRowSchema2 = z60.object({ product_id: text14 });
-var DossierRowSchema2 = z60.object({ id: text14 });
-var SettlementRowSchema = z60.object({ verdict: text14, basis: z60.string(), settled_at: text14 });
-var ItemRowSchema = z60.object({ item: text14, rank: text14, body: z60.string(), outbox_settlements: z60.array(SettlementRowSchema) });
+import { z as z61 } from "zod";
+var text14 = z61.string().min(1);
+var HolderRowSchema2 = z61.object({ product_id: text14 });
+var DossierRowSchema2 = z61.object({ id: text14 });
+var SettlementRowSchema = z61.object({ verdict: text14, basis: z61.string(), settled_at: text14 });
+var ItemRowSchema = z61.object({ item: text14, rank: text14, body: z61.string(), outbox_settlements: z61.array(SettlementRowSchema) });
 function latestSettlement(settlements) {
   const [latest] = [...settlements].sort((a, b) => b.settled_at.localeCompare(a.settled_at));
   return latest ? { verdict: latest.verdict, basis: latest.basis, settledAt: latest.settled_at } : null;
@@ -18280,8 +18376,8 @@ async function raisesFor({
 
 // apps/omni-app/src/budgets-check/measure-pull.ts
 var MAX_COMMITS2 = 10;
-var CompareSchema2 = ComparePageSchema.extend({ merge_base_commit: z61.looseObject({ sha: z61.string() }).nullish() });
-var CommitsSchema2 = z61.array(z61.looseObject({ sha: z61.string() }));
+var CompareSchema2 = ComparePageSchema.extend({ merge_base_commit: z62.looseObject({ sha: z62.string() }).nullish() });
+var CommitsSchema2 = z62.array(z62.looseObject({ sha: z62.string() }));
 var unique4 = (paths) => [...new Set(paths.filter((path) => path !== null && path !== ""))];
 function sessionPaths(ctx, ceilingsFile) {
   const { layout, config } = ctx;
@@ -18471,36 +18567,36 @@ import { createClient as createClient4 } from "@supabase/supabase-js";
 
 // apps/omni-app/src/canon/canon.ts
 import { createHash as createHash5 } from "node:crypto";
-import { z as z63 } from "zod";
+import { z as z64 } from "zod";
 
 // apps/omni-app/src/canon/schema.ts
-import { z as z62 } from "zod";
-var ClaimSchema = z62.looseObject({ id: z62.string(), kind: z62.string(), value: z62.string().nullish() });
-var PersonaSchema2 = z62.looseObject({
-  name: z62.string(),
-  who: z62.string().nullish(),
-  trade: z62.string().nullish(),
-  stance: z62.string().nullish(),
-  usage: z62.string().nullish()
+import { z as z63 } from "zod";
+var ClaimSchema = z63.looseObject({ id: z63.string(), kind: z63.string(), value: z63.string().nullish() });
+var PersonaSchema2 = z63.looseObject({
+  name: z63.string(),
+  who: z63.string().nullish(),
+  trade: z63.string().nullish(),
+  stance: z63.string().nullish(),
+  usage: z63.string().nullish()
 });
-var LegalSchema2 = z62.looseObject({ id: z62.string(), statement: z62.string(), source: z62.string().nullish(), owner: z62.string().nullish() });
-var BusinessSchema = z62.looseObject({
-  business: z62.unknown().optional(),
-  claims: z62.array(ClaimSchema).nullish(),
-  personas: z62.array(PersonaSchema2).nullish(),
-  updatedAt: z62.string().nullish(),
-  legal: z62.array(LegalSchema2).nullish(),
-  knowledgeEventId: z62.string().nullish()
+var LegalSchema2 = z63.looseObject({ id: z63.string(), statement: z63.string(), source: z63.string().nullish(), owner: z63.string().nullish() });
+var BusinessSchema = z63.looseObject({
+  business: z63.unknown().optional(),
+  claims: z63.array(ClaimSchema).nullish(),
+  personas: z63.array(PersonaSchema2).nullish(),
+  updatedAt: z63.string().nullish(),
+  legal: z63.array(LegalSchema2).nullish(),
+  knowledgeEventId: z63.string().nullish()
 });
-var ConstituentSchema = z62.looseObject({ id: z62.string(), text: z62.string() });
-var ConstituentsSchema = z62.looseObject({
-  state: z62.string().nullish(),
+var ConstituentSchema = z63.looseObject({ id: z63.string(), text: z63.string() });
+var ConstituentsSchema = z63.looseObject({
+  state: z63.string().nullish(),
   statement: ConstituentSchema.nullish(),
-  never: z62.array(ConstituentSchema).nullish(),
-  latestEventId: z62.string().nullish()
+  never: z63.array(ConstituentSchema).nullish(),
+  latestEventId: z63.string().nullish()
 });
-var FindingSchema3 = z62.looseObject({ quote: z62.string(), claims: z62.array(z62.string()), why: z62.unknown().optional() });
-var ReplyPersonaSchema = z62.looseObject({ name: z62.unknown().optional(), line: z62.unknown().optional() });
+var FindingSchema3 = z63.looseObject({ quote: z63.string(), claims: z63.array(z63.string()), why: z63.unknown().optional() });
+var ReplyPersonaSchema = z63.looseObject({ name: z63.unknown().optional(), line: z63.unknown().optional() });
 function parsed2(schema, what, value) {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
@@ -18512,9 +18608,9 @@ var parseBusiness = (value) => parsed2(BusinessSchema, "business", value);
 var parseConstituents = (value) => parsed2(ConstituentsSchema, "constituents", value);
 
 // apps/omni-app/src/canon/canon.ts
-var CheckedReplySchema = z63.object({
-  findings: z63.array(z63.object({ quote: z63.string(), claims: z63.array(z63.string()), why: z63.string() })),
-  persona: z63.object({ name: z63.string(), line: z63.string() })
+var CheckedReplySchema = z64.object({
+  findings: z64.array(z64.object({ quote: z64.string(), claims: z64.array(z64.string()), why: z64.string() })),
+  persona: z64.object({ name: z64.string(), line: z64.string() })
 });
 var CANON_GATE = "canon";
 var CANON_SPEC_LIMIT = 4e4;
@@ -18728,15 +18824,15 @@ function createCanon({ readBusiness, readConstituents = () => Promise.resolve(nu
 }
 
 // apps/omni-app/src/canon/judge.ts
-import { z as z64 } from "zod";
+import { z as z65 } from "zod";
 var JUDGE_SECRET_VAR = "CONSTITUENT_JUDGE_SECRET";
 var JUDGE_TIMEOUT_MS2 = 55e3;
-var VerdictSchema2 = z64.looseObject({
-  answer: z64.enum(["true", "false"]),
-  confidence: z64.number().nullable().catch(null),
-  decidedBy: z64.string().nullable().catch(null)
+var VerdictSchema2 = z65.looseObject({
+  answer: z65.enum(["true", "false"]),
+  confidence: z65.number().nullable().catch(null),
+  decidedBy: z65.string().nullable().catch(null)
 });
-var RefusalSchema = z64.looseObject({ error: z64.unknown().optional() });
+var RefusalSchema = z65.looseObject({ error: z65.unknown().optional() });
 function judgeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/constituents/judge`;
 }
@@ -18809,10 +18905,10 @@ function liveCanon(env, { fetch: fetch2 = globalThis.fetch } = {}) {
 import { mkdtempSync as mkdtempSync11, rmSync as rmSync14 } from "node:fs";
 import { tmpdir as tmpdir11 } from "node:os";
 import { join as join63 } from "node:path";
-import { z as z65 } from "zod";
+import { z as z66 } from "zod";
 
 // kit/lib/escalation/escalation.ts
-var DAY_MS5 = 24 * 60 * 60 * 1e3;
+var DAY_MS6 = 24 * 60 * 60 * 1e3;
 var SATURDAY = 6;
 var SUNDAY = 0;
 var isWeekend = (date) => date.getUTCDay() === SATURDAY || date.getUTCDay() === SUNDAY;
@@ -18822,12 +18918,12 @@ function workingStart(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days2));
 }
 function addWorkingDays(start, days2) {
-  let at4 = workingStart(start);
+  let at5 = workingStart(start);
   for (let left = days2; left > 0; ) {
-    at4 = new Date(at4.getTime() + DAY_MS5);
-    if (!isWeekend(at4)) left -= 1;
+    at5 = new Date(at5.getTime() + DAY_MS6);
+    if (!isWeekend(at5)) left -= 1;
   }
-  return at4;
+  return at5;
 }
 var bare = (login) => login.replace(/^@/, "");
 var loginOf = (owner) => bare(typeof owner === "string" ? owner : owner.login);
@@ -18963,12 +19059,12 @@ function heldAt({ config, head, pr: pr2, gate: gate2 }) {
 }
 
 // apps/omni-app/src/escalation/sweep.ts
-var InstallationsSchema2 = z65.array(z65.looseObject({ id: z65.number() }));
-var RepositoriesSchema = z65.looseObject({
-  repositories: z65.array(z65.looseObject({ name: z65.string(), owner: z65.looseObject({ login: z65.string() }) }))
+var InstallationsSchema2 = z66.array(z66.looseObject({ id: z66.number() }));
+var RepositoriesSchema = z66.looseObject({
+  repositories: z66.array(z66.looseObject({ name: z66.string(), owner: z66.looseObject({ login: z66.string() }) }))
 });
-var OpenPullsSchema = z65.array(z65.looseObject({ number: z65.number(), base: z65.looseObject({ sha: z65.string() }) }));
-var RepositorySweptSchema = z65.object({ pulls: z65.number(), asked: z65.number(), failed: z65.number() });
+var OpenPullsSchema = z66.array(z66.looseObject({ number: z66.number(), base: z66.looseObject({ sha: z66.string() }) }));
+var RepositorySweptSchema = z66.object({ pulls: z66.number(), asked: z66.number(), failed: z66.number() });
 var lower = (login) => login.toLowerCase();
 function moveDue(lines2, settings, now, posted) {
   const decisions = decide(lines2.map(({ thing, kind, firstHeld }) => ({ thing, kind, firstHeld, answered: false })), now, settings);
@@ -19097,15 +19193,15 @@ function escalationHandler({
 }
 
 // apps/omni-app/src/fix-rows/fix-stamp.ts
-import { z as z66 } from "zod";
-var FixStampKindSchema = z66.enum(["merged", "closed", "reopened"]);
-var at3 = z66.string().refine((value) => !Number.isNaN(Date.parse(value)), "a time");
-var FixStampDataSchema = z66.looseObject({
-  installationId: z66.number(),
-  repository: z66.string().regex(/^[^/\s]+\/[^/\s]+$/, "owner/name"),
+import { z as z67 } from "zod";
+var FixStampKindSchema = z67.enum(["merged", "closed", "reopened"]);
+var at4 = z67.string().refine((value) => !Number.isNaN(Date.parse(value)), "a time");
+var FixStampDataSchema = z67.looseObject({
+  installationId: z67.number(),
+  repository: z67.string().regex(/^[^/\s]+\/[^/\s]+$/, "owner/name"),
   prNumber: PrNumberSchema,
   kind: FixStampKindSchema,
-  at: at3,
+  at: at4,
   bug: ProductBugIdSchema.nullable()
 });
 
@@ -19113,13 +19209,13 @@ var FixStampDataSchema = z66.looseObject({
 var FIX_ROW_STAMP_KIND = "fix-row-stamp";
 function fixRowStampHandler({ stamp, log: log2 = noteTo("fix-row-stamp") }) {
   return async (job) => {
-    const { repository, prNumber, kind, at: at4, bug } = FixStampDataSchema.parse(job.payload);
+    const { repository, prNumber, kind, at: at5, bug } = FixStampDataSchema.parse(job.payload);
     const pull = `${repository}#${String(prNumber)}`;
     if (!stamp) {
       log2(`fix stamp: ${pull} ${kind} stamps nothing: the App cannot reach the server here`);
       return { outcome: "skipped", reason: "the App cannot reach the server here" };
     }
-    const answer = await stamp({ repository, prNumber, kind, at: at4, bug });
+    const answer = await stamp({ repository, prNumber, kind, at: at5, bug });
     for (const shipped of answer.shipped) log2(`fix stamp: ${pull} merged, the last fix of ${shipped}: it ships`);
     if (answer.unmatched !== null) log2(`fix stamp: ${pull} merged, matching no row of ${answer.unmatched}: kept as unmatched merge ${pull.toLowerCase()}`);
     return { outcome: "done" };
@@ -19127,26 +19223,26 @@ function fixRowStampHandler({ stamp, log: log2 = noteTo("fix-row-stamp") }) {
 }
 
 // apps/omni-app/src/fix-rows/stamp.ts
-import { z as z67 } from "zod";
-var StampedRowSchema = z67.object({
+import { z as z68 } from "zod";
+var StampedRowSchema = z68.object({
   bug: ProductBugIdSchema,
-  dossierId: z67.string().min(1),
-  position: z67.number().int().positive(),
-  state: z67.enum(["open", "merged", "closed"])
+  dossierId: z68.string().min(1),
+  position: z68.number().int().positive(),
+  state: z68.enum(["open", "merged", "closed"])
 });
-var StampAnswerSchema = z67.object({
-  rows: z67.array(StampedRowSchema),
-  shipped: z67.array(ProductBugIdSchema),
+var StampAnswerSchema = z68.object({
+  rows: z68.array(StampedRowSchema),
+  shipped: z68.array(ProductBugIdSchema),
   unmatched: ProductBugIdSchema.nullable()
 });
 function fixRowStamper(connection) {
   const db = serviceDb(connection);
-  return async ({ repository, prNumber, kind, at: at4, bug }) => {
+  return async ({ repository, prNumber, kind, at: at5, bug }) => {
     const { data, error } = await db.rpc("fix_row_stamp", {
       p_repo: repository,
       p_pull: prNumber,
       p_event: kind,
-      p_at: at4,
+      p_at: at5,
       ...bug === null ? {} : { p_bug: bug }
     });
     if (error) throw new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
@@ -19155,26 +19251,26 @@ function fixRowStamper(connection) {
 }
 
 // apps/omni-app/src/fleet-board/job.ts
-import { z as z71 } from "zod";
+import { z as z72 } from "zod";
 
 // apps/omni-app/src/fleet-board/events.ts
-import { z as z68 } from "zod";
-var FleetBoardDataSchema = z68.looseObject({
-  installationId: z68.number(),
-  owner: z68.string().min(1),
-  repo: z68.string().min(1),
-  repository: z68.string().regex(/^[^/\s]+\/[^/\s]+$/, "owner/name"),
+import { z as z69 } from "zod";
+var FleetBoardDataSchema = z69.looseObject({
+  installationId: z69.number(),
+  owner: z69.string().min(1),
+  repo: z69.string().min(1),
+  repository: z69.string().regex(/^[^/\s]+\/[^/\s]+$/, "owner/name"),
   prNumber: PrNumberSchema,
   /** The pull request's GraphQL node id, the card's content. */
-  nodeId: z68.string().min(1),
+  nodeId: z69.string().min(1),
   /** The pull request's link, as a runner's job lists it. */
-  url: z68.string().min(1),
+  url: z69.string().min(1),
   /** The GitHub login of its author. */
-  author: z68.string().min(1)
+  author: z69.string().min(1)
 });
 
 // apps/omni-app/src/fleet-board/github.ts
-import { z as z69 } from "zod";
+import { z as z70 } from "zod";
 var BOARD = /^https:\/\/github\.com\/orgs\/([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/projects\/([1-9][0-9]{0,9})\/?$/;
 function boardOf(url) {
   const match = BOARD.exec(url.trim());
@@ -19187,11 +19283,11 @@ var PROJECT = `query FleetBoardProject($org: String!, $number: Int!) {
 var ADD = `mutation FleetBoardAdd($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
 }`;
-var ProjectAnswerSchema = z69.looseObject({
-  organization: z69.looseObject({ projectV2: z69.looseObject({ id: z69.string().min(1) }).nullish() }).nullish()
+var ProjectAnswerSchema = z70.looseObject({
+  organization: z70.looseObject({ projectV2: z70.looseObject({ id: z70.string().min(1) }).nullish() }).nullish()
 });
-var AddAnswerSchema = z69.looseObject({
-  addProjectV2ItemById: z69.looseObject({ item: z69.looseObject({ id: z69.string().min(1) }).nullish() }).nullish()
+var AddAnswerSchema = z70.looseObject({
+  addProjectV2ItemById: z70.looseObject({ item: z70.looseObject({ id: z70.string().min(1) }).nullish() }).nullish()
 });
 async function addToBoard(octokit, { url, contentId }) {
   const board = boardOf(url);
@@ -19212,8 +19308,8 @@ function refused4(reason2) {
   return { outcome: "refused", reason: reason2 };
 }
 var NOT_ALLOWED = /* @__PURE__ */ new Set(["FORBIDDEN", "INSUFFICIENT_SCOPES"]);
-var GraphqlErrorsSchema = z69.looseObject({ errors: z69.array(z69.looseObject({ type: z69.unknown().optional() })).min(1) });
-var HttpErrorSchema = z69.looseObject({ status: z69.number(), message: z69.string().optional() });
+var GraphqlErrorsSchema = z70.looseObject({ errors: z70.array(z70.looseObject({ type: z70.unknown().optional() })).min(1) });
+var HttpErrorSchema = z70.looseObject({ status: z70.number(), message: z70.string().optional() });
 function refusalOf(error) {
   const graphql = GraphqlErrorsSchema.safeParse(error);
   if (graphql.success) {
@@ -19231,17 +19327,17 @@ function refusalOf(error) {
 }
 
 // apps/omni-app/src/fleet-board/store.ts
-import { z as z70 } from "zod";
+import { z as z71 } from "zod";
 var NOTE_MAX = 200;
 var LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 var TRACKED = "workspace_id, workspaces!inner(github_installation_id)";
 var PLAYER = "team";
 var JOB = "sent_by, sent_by_key";
 var TEAM = "name, project_url";
-var TrackedRowSchema = z70.object({ workspace_id: z70.string().min(1), workspaces: z70.object({ github_installation_id: z70.union([z70.number(), z70.string()]).nullable() }) });
-var PlayerRowSchema = z70.object({ team: z70.string().nullable() });
-var JobRowSchema = z70.object({ sent_by: z70.string().nullable(), sent_by_key: z70.string().nullable() });
-var TeamRowSchema2 = z70.object({ name: z70.string().min(1), project_url: z70.string().nullable() });
+var TrackedRowSchema = z71.object({ workspace_id: z71.string().min(1), workspaces: z71.object({ github_installation_id: z71.union([z71.number(), z71.string()]).nullable() }) });
+var PlayerRowSchema = z71.object({ team: z71.string().nullable() });
+var JobRowSchema = z71.object({ sent_by: z71.string().nullable(), sent_by_key: z71.string().nullable() });
+var TeamRowSchema2 = z71.object({ name: z71.string().min(1), project_url: z71.string().nullable() });
 function fleetBoardStore(connection) {
   const db = serviceDb(connection);
   async function activeFleet(workspace, name) {
@@ -19272,10 +19368,10 @@ function fleetBoardStore(connection) {
       const [player] = rowsOf(PlayerRowSchema, await db.from("players").select(PLAYER).eq("workspace_id", workspace).eq("user_id", job.sent_by).not("team", "is", null).limit(1));
       return { found: true, fleet: player?.team ? await activeFleet(workspace, player.team) : null };
     },
-    async note({ workspace, fleet, projectUrl, note, at: at4 }) {
+    async note({ workspace, fleet, projectUrl, note, at: at5 }) {
       const written = rowsOf(
         TeamRowSchema2,
-        await db.from("teams").update({ project_note: note.slice(0, NOTE_MAX), project_noted_at: at4 }).eq("workspace_id", workspace).eq("name", fleet).eq("project_url", projectUrl).select(TEAM)
+        await db.from("teams").update({ project_note: note.slice(0, NOTE_MAX), project_noted_at: at5 }).eq("workspace_id", workspace).eq("name", fleet).eq("project_url", projectUrl).select(TEAM)
       );
       return { noted: written.length > 0 };
     }
@@ -19286,7 +19382,7 @@ function fleetBoardStore(connection) {
 var FLEET_BOARD_KIND = "fleet-board";
 var LOOKS = 10;
 var WAIT_MS = 6e4;
-var ProgressSchema2 = z71.looseObject({ look: z71.number().int().min(1).max(LOOKS).optional() });
+var ProgressSchema2 = z72.looseObject({ look: z72.number().int().min(1).max(LOOKS).optional() });
 function fleetBoardHandler({ octokitFor, store, now = () => /* @__PURE__ */ new Date(), log: log2 = noteTo("fleet-board") }) {
   return async (job) => {
     const data = parseOrThrow(FleetBoardDataSchema, job.payload, `The ${FLEET_BOARD_KIND} job carries an unexpected shape`);
@@ -19353,27 +19449,27 @@ function noteOf(added, { owner, repo, prNumber }) {
 }
 
 // apps/omni-app/src/inbox-check/business-laws-judge.ts
-import { z as z72 } from "zod";
+import { z as z73 } from "zod";
 var SECRET_VAR = "BUSINESS_LAWS_JUDGE_SECRET";
 var GATE = "business laws";
 var TIMEOUT_MS = 55e3;
-var FindingSchema4 = z72.looseObject({
-  law: z72.string(),
-  statement: z72.string(),
-  why: z72.string(),
-  quote: z72.string(),
+var FindingSchema4 = z73.looseObject({
+  law: z73.string(),
+  statement: z73.string(),
+  why: z73.string(),
+  quote: z73.string(),
   // What the judge found broken, in its own words (bug #2696); an older galaxy sends none.
-  broken: z72.string().optional().catch(void 0),
-  owners: z72.array(z72.string()).catch([])
+  broken: z73.string().optional().catch(void 0),
+  owners: z73.array(z73.string()).catch([])
 });
-var VerdictSchema3 = z72.looseObject({
-  state: z72.enum(["green", "red", "neutral"]),
-  reason: z72.string(),
-  laws: z72.array(z72.string()),
-  domains: z72.array(z72.looseObject({ key: z72.string(), name: z72.string().optional() })).catch([]),
-  findings: z72.array(FindingSchema4).catch([])
+var VerdictSchema3 = z73.looseObject({
+  state: z73.enum(["green", "red", "neutral"]),
+  reason: z73.string(),
+  laws: z73.array(z73.string()),
+  domains: z73.array(z73.looseObject({ key: z73.string(), name: z73.string().optional() })).catch([]),
+  findings: z73.array(FindingSchema4).catch([])
 });
-var RefusalSchema2 = z72.looseObject({ error: z72.string().optional().catch(void 0) });
+var RefusalSchema2 = z73.looseObject({ error: z73.string().optional().catch(void 0) });
 function businessLawsJudgeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/business-laws/judge`;
 }
@@ -19429,10 +19525,10 @@ function businessLawsJudge({ url, secret, fetch: post2 = fetch, timeoutMs = TIME
 }
 
 // apps/omni-app/src/inbox-check/canon-actions.ts
-import { z as z73 } from "zod";
+import { z as z74 } from "zod";
 var CANON_ACTION = Object.freeze({ rewrite: "canon-rewrite", claim: "canon-claim" });
 var MAX_LABEL = 20;
-var MarkerSchema = z73.looseObject({ prd: z73.unknown(), persona: z73.unknown(), claims: z73.unknown() });
+var MarkerSchema = z74.looseObject({ prd: z74.unknown(), persona: z74.unknown(), claims: z74.unknown() });
 function canonActions(canon) {
   if (canon?.state !== "red") return [];
   const persona = canon.persona?.name;
@@ -19612,11 +19708,11 @@ import { parse as parse3, stringify } from "yaml";
 import { execFileSync as execFileSync7 } from "node:child_process";
 import { readFileSync as readFileSync45, realpathSync as realpathSync2, writeFileSync as writeFileSync17 } from "node:fs";
 import { basename as basename12, dirname as dirname13, join as join64, resolve as resolve2 } from "node:path";
-import { z as z74 } from "zod";
+import { z as z75 } from "zod";
 var DOSSIERS_FILE = join64(LOCAL_DIR, "dossiers.json");
 var QUIET = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
-var text16 = z74.string().min(1);
-var DossierEntrySchema = z74.object({
+var text16 = z75.string().min(1);
+var DossierEntrySchema = z75.object({
   id: text16,
   url: text16,
   claudeSessionId: text16.nullable(),
@@ -19643,19 +19739,19 @@ function mainCheckout(cwd, exec = execFileSync7) {
 import { createHash as createHash6 } from "node:crypto";
 import { chmodSync as chmodSync3, existsSync as existsSync46, mkdirSync as mkdirSync13, readdirSync as readdirSync21, readFileSync as readFileSync46, renameSync as renameSync3, rmSync as rmSync15, statSync as statSync15, writeFileSync as writeFileSync18 } from "node:fs";
 import { dirname as dirname14, join as join65, posix as posix4 } from "node:path";
-import { z as z75 } from "zod";
+import { z as z76 } from "zod";
 var PACKS_DIR = join65(LOCAL_DIR, "packs");
 var PACK_FILE = "pack.json";
-var FileSchema = z75.object({ path: z75.string().min(1), sha256: z75.string().regex(/^[0-9a-f]{64}$/) });
-var MetaSchema = z75.object({
-  repository: z75.string().min(1),
-  sha: z75.string().regex(/^[0-9a-f]{40}$/),
-  committedAt: z75.string().min(1),
-  madeAt: z75.string().min(1),
-  files: z75.array(FileSchema)
+var FileSchema = z76.object({ path: z76.string().min(1), sha256: z76.string().regex(/^[0-9a-f]{64}$/) });
+var MetaSchema = z76.object({
+  repository: z76.string().min(1),
+  sha: z76.string().regex(/^[0-9a-f]{40}$/),
+  committedAt: z76.string().min(1),
+  madeAt: z76.string().min(1),
+  files: z76.array(FileSchema)
 });
 var PackReplySchema = MetaSchema.omit({ files: true }).extend({
-  files: z75.array(FileSchema.extend({ content: z75.string() }))
+  files: z76.array(FileSchema.extend({ content: z76.string() }))
 });
 var packName = (repo) => repo.slice(repo.indexOf("/") + 1);
 function localPacks(root, repo) {
@@ -20549,22 +20645,22 @@ var payloadOf4 = (raw) => checkPayloadOf(PullAtSchema, PR_INBOX_KIND, raw);
 function inboxHandler({ octokitFor, canon = null, laws = null }) {
   return async (job) => {
     const { installationId, ...where2 } = payloadOf4(job.payload);
-    const at4 = where2;
+    const at5 = where2;
     const octokit = await octokitFor(installationId);
-    const started = await startAt(octokit, at4);
+    const started = await startAt(octokit, at5);
     if (!started) return { outcome: "skipped", reason: SILENT_REASON };
-    const verdict = await evaluateAt(octokit, { ...at4, canon, laws });
+    const verdict = await evaluateAt(octokit, { ...at5, canon, laws });
     if (!verdict) return { outcome: "skipped", reason: "the pull request is no longer a phase-0 PR of this repository" };
-    await publishAt(octokit, at4, started.checkRunId, verdict);
+    await publishAt(octokit, at5, started.checkRunId, verdict);
     const actions = canonActions(verdict.canon);
-    if (actions.length > 0) await addActionsAt(octokit, at4, started.checkRunId, actions);
+    if (actions.length > 0) await addActionsAt(octokit, at5, started.checkRunId, actions);
     return { outcome: "done" };
   };
 }
 function inboxFailureHook({ octokitFor }) {
   return async (job, reason2) => {
-    const { installationId, ...at4 } = payloadOf4(job.payload);
-    await failInbox(await octokitFor(installationId), at4, reason2);
+    const { installationId, ...at5 } = payloadOf4(job.payload);
+    await failInbox(await octokitFor(installationId), at5, reason2);
   };
 }
 async function phase0CheckName(octokit, { owner, repo, prNumber }) {
@@ -20637,11 +20733,11 @@ function canonActionHandler({ octokitFor, galaxyUrl }) {
 }
 
 // apps/omni-app/src/knowledge-embed/embedder.ts
-import { z as z77 } from "zod";
+import { z as z78 } from "zod";
 var EMBED_TIMEOUT_MS = 6e4;
-var AnswerSchema2 = z77.object({
-  model: z77.literal(EMBED_MODEL),
-  vectors: z77.array(z77.array(z77.number()).length(EMBED_DIMENSIONS))
+var AnswerSchema2 = z78.object({
+  model: z78.literal(EMBED_MODEL),
+  vectors: z78.array(z78.array(z78.number()).length(EMBED_DIMENSIONS))
 });
 var embedUrl = (url) => `${url.replace(/\/+$/, "")}/functions/v1/embed`;
 async function post(fetch2, endpoint, key, texts2, timeoutMs) {
@@ -20687,15 +20783,15 @@ function embedClient({ url, key, fetch: fetch2 = globalThis.fetch }, { timeoutMs
 }
 
 // apps/omni-app/src/knowledge-embed/store.ts
-import { z as z78 } from "zod";
+import { z as z79 } from "zod";
 var PAGE = 1e3;
-var PackRowSchema2 = z78.object({ id: z78.string().min(1), workspace_id: z78.string().min(1) });
-var FileRowSchema = z78.object({ path: z78.string(), content: z78.string() });
-var HolderRowSchema3 = z78.object({ product_id: z78.string().min(1), workspace_id: z78.string().min(1), repository: z78.string().min(1) });
-var ProductRowSchema = z78.object({ id: z78.string().min(1), workspace_id: z78.string().min(1), plan_repository: z78.string().nullable() });
-var LegalRowSchema = z78.object({ product_id: z78.string().min(1), code: z78.string().min(1), number: z78.number().int(), statement: z78.string(), source: z78.string() });
-var TermRowSchema = z78.object({ product_id: z78.string().min(1), term: z78.string(), meaning: z78.string(), avoid: z78.array(z78.string()) });
-var NeverRowSchema = z78.object({ product_id: z78.string().min(1), seq: z78.number().int(), body: z78.string() });
+var PackRowSchema2 = z79.object({ id: z79.string().min(1), workspace_id: z79.string().min(1) });
+var FileRowSchema = z79.object({ path: z79.string(), content: z79.string() });
+var HolderRowSchema3 = z79.object({ product_id: z79.string().min(1), workspace_id: z79.string().min(1), repository: z79.string().min(1) });
+var ProductRowSchema = z79.object({ id: z79.string().min(1), workspace_id: z79.string().min(1), plan_repository: z79.string().nullable() });
+var LegalRowSchema = z79.object({ product_id: z79.string().min(1), code: z79.string().min(1), number: z79.number().int(), statement: z79.string(), source: z79.string() });
+var TermRowSchema = z79.object({ product_id: z79.string().min(1), term: z79.string(), meaning: z79.string(), avoid: z79.array(z79.string()) });
+var NeverRowSchema = z79.object({ product_id: z79.string().min(1), seq: z79.number().int(), body: z79.string() });
 async function paged(schema, page) {
   const rows = [];
   for (let start = 0; ; start += PAGE) {
@@ -20753,32 +20849,32 @@ function knowledgeEmbedStore(connection) {
       if (hashes.length === 0) return [];
       const { data, error } = await db.rpc("knowledge_vectors_missing", { p_workspace: workspace, p_model: model, p_hashes: [...hashes] });
       if (error) throw new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
-      return z78.array(z78.string()).parse(data);
+      return z79.array(z79.string()).parse(data);
     },
     put: async (workspace, model, rows) => {
       if (rows.length === 0) return 0;
       const { data, error } = await db.rpc("knowledge_vectors_put", { p_workspace: workspace, p_model: model, p_rows: rows.map(({ sha256: sha2562, vector }) => ({ sha256: sha2562, vector })) });
       if (error) throw new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
-      return z78.number().int().nonnegative().parse(data);
+      return z79.number().int().nonnegative().parse(data);
     }
   };
 }
 
 // apps/omni-app/src/knowledge-pack/store.ts
-import { z as z79 } from "zod";
-var KeptSchema = z79.object({
-  workspace: z79.string().min(1),
-  packId: z79.string().min(1),
-  created: z79.boolean(),
-  newest: z79.boolean(),
-  files: z79.number().int().nonnegative()
+import { z as z80 } from "zod";
+var KeptSchema = z80.object({
+  workspace: z80.string().min(1),
+  packId: z80.string().min(1),
+  created: z80.boolean(),
+  newest: z80.boolean(),
+  files: z80.number().int().nonnegative()
 });
-var PutAnswerSchema = z79.object({
-  repository: z79.string().min(1),
-  sha: z79.string().regex(/^[0-9a-f]{40}$/),
-  packs: z79.array(KeptSchema)
+var PutAnswerSchema = z80.object({
+  repository: z80.string().min(1),
+  sha: z80.string().regex(/^[0-9a-f]{40}$/),
+  packs: z80.array(KeptSchema)
 });
-var HolderSchema = z79.object({ product_id: z79.string().min(1) });
+var HolderSchema = z80.object({ product_id: z80.string().min(1) });
 var refused5 = (error) => new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
 function knowledgePackStore(connection) {
   const db = serviceDb(connection);
@@ -21005,11 +21101,11 @@ Locked laws changed (${laws}): approved by their CODEOWNERS, ${approved}.` };
 }
 
 // apps/omni-app/src/outbox-check/product-outbox.ts
-import { z as z80 } from "zod";
-var text17 = z80.string().min(1);
-var HolderRowSchema4 = z80.object({ product_id: text17, products: z80.object({ name: text17 }) });
-var DossierRowSchema3 = z80.object({ id: text17 });
-var ItemRowSchema2 = z80.object({ item: text17, rank: text17, outbox_settlements: z80.array(z80.unknown()) });
+import { z as z81 } from "zod";
+var text17 = z81.string().min(1);
+var HolderRowSchema4 = z81.object({ product_id: text17, products: z81.object({ name: text17 }) });
+var DossierRowSchema3 = z81.object({ id: text17 });
+var ItemRowSchema2 = z81.object({ item: text17, rank: text17, outbox_settlements: z81.array(z81.unknown()) });
 function productOutboxReader(connection) {
   const db = serviceDb(connection);
   return async (repository, prd) => {
@@ -21214,17 +21310,17 @@ function failOutboxCheck(octokit, { owner, repo, prNumber, headSha }, reason2, l
     return { checkRunIds, name, reason: reason2 };
   });
 }
-async function targetOrUnknown(octokit, at4) {
+async function targetOrUnknown(octokit, at5) {
   try {
-    return await checkTarget(octokit, at4);
+    return await checkTarget(octokit, at5);
   } catch (error) {
     if (budgetRefusal(error)) throw error;
     return null;
   }
 }
-async function openRunsFailed(octokit, at4) {
+async function openRunsFailed(octokit, at5) {
   try {
-    return await completeAsFailure(octokit, { ...at4, create: false });
+    return await completeAsFailure(octokit, { ...at5, create: false });
   } catch (error) {
     if (budgetRefusal(error)) throw error;
     return [];
@@ -21261,20 +21357,20 @@ function outboxFailureHook({ octokitFor, log: log2 = noteTo("outbox-check") }) {
 }
 
 // apps/omni-app/src/pr-stats/schema.ts
-import { z as z82 } from "zod";
+import { z as z83 } from "zod";
 
 // kit/lib/plan-repo/gh-schema.ts
-import { z as z81 } from "zod";
-var GhRepositorySchema = z81.looseObject({ default_branch: z81.string() });
-var GhContentEntrySchema = z81.looseObject({ type: z81.string(), name: z81.string(), path: z81.string() });
-var GhCompareFileSchema = z81.looseObject({
-  filename: z81.string(),
-  previous_filename: z81.string().optional()
+import { z as z82 } from "zod";
+var GhRepositorySchema = z82.looseObject({ default_branch: z82.string() });
+var GhContentEntrySchema = z82.looseObject({ type: z82.string(), name: z82.string(), path: z82.string() });
+var GhCompareFileSchema = z82.looseObject({
+  filename: z82.string(),
+  previous_filename: z82.string().optional()
 });
-var GhCompareSchema = z81.looseObject({
-  ahead_by: z81.number().optional(),
-  status: z81.string().optional(),
-  files: z81.array(GhCompareFileSchema).optional()
+var GhCompareSchema = z82.looseObject({
+  ahead_by: z82.number().optional(),
+  status: z82.string().optional(),
+  files: z82.array(GhCompareFileSchema).optional()
 });
 function firstIssue(error) {
   const [issue] = error.issues;
@@ -21284,64 +21380,64 @@ function firstIssue(error) {
 }
 
 // apps/omni-app/src/pr-stats/schema.ts
-var RateLimitSchema = z82.looseObject({
-  limit: z82.number(),
-  remaining: z82.number(),
-  resetAt: z82.string().nullish()
+var RateLimitSchema = z83.looseObject({
+  limit: z83.number(),
+  remaining: z83.number(),
+  resetAt: z83.string().nullish()
 });
-var RateLimited = z82.looseObject({ rateLimit: RateLimitSchema.nullish() }).nullish();
-var PullsUpdatedSchema = z82.looseObject({
-  repository: z82.looseObject({
-    pullRequests: z82.looseObject({
-      pageInfo: z82.looseObject({ hasNextPage: z82.boolean(), endCursor: z82.string().nullish() }),
-      nodes: z82.array(z82.looseObject({ number: PrNumberSchema, updatedAt: z82.string() }))
+var RateLimited = z83.looseObject({ rateLimit: RateLimitSchema.nullish() }).nullish();
+var PullsUpdatedSchema = z83.looseObject({
+  repository: z83.looseObject({
+    pullRequests: z83.looseObject({
+      pageInfo: z83.looseObject({ hasNextPage: z83.boolean(), endCursor: z83.string().nullish() }),
+      nodes: z83.array(z83.looseObject({ number: PrNumberSchema, updatedAt: z83.string() }))
     })
   })
 });
-var ActorSchema = z82.looseObject({ login: z82.string().nullish(), __typename: z82.string().nullish() }).nullish();
-var PullDetailSchema = z82.looseObject({
+var ActorSchema = z83.looseObject({ login: z83.string().nullish(), __typename: z83.string().nullish() }).nullish();
+var PullDetailSchema = z83.looseObject({
   number: PrNumberSchema,
   author: ActorSchema,
-  createdAt: z82.string(),
-  mergedAt: z82.string().nullish(),
-  closedAt: z82.string().nullish(),
+  createdAt: z83.string(),
+  mergedAt: z83.string().nullish(),
+  closedAt: z83.string().nullish(),
   mergedBy: ActorSchema,
-  baseRefName: z82.string().nullish(),
-  headRefName: z82.string().nullish(),
-  isDraft: z82.boolean().nullish(),
-  body: z82.string().nullish(),
-  additions: z82.number().nullish(),
-  deletions: z82.number().nullish(),
-  labels: z82.looseObject({ nodes: z82.array(z82.looseObject({ name: z82.string().nullish() }).nullish()).nullish() }).nullish(),
-  commits: z82.looseObject({
-    totalCount: z82.number(),
-    nodes: z82.array(
-      z82.looseObject({
-        commit: z82.looseObject({ message: z82.string().nullish(), committedDate: z82.string().nullish() }).nullish()
+  baseRefName: z83.string().nullish(),
+  headRefName: z83.string().nullish(),
+  isDraft: z83.boolean().nullish(),
+  body: z83.string().nullish(),
+  additions: z83.number().nullish(),
+  deletions: z83.number().nullish(),
+  labels: z83.looseObject({ nodes: z83.array(z83.looseObject({ name: z83.string().nullish() }).nullish()).nullish() }).nullish(),
+  commits: z83.looseObject({
+    totalCount: z83.number(),
+    nodes: z83.array(
+      z83.looseObject({
+        commit: z83.looseObject({ message: z83.string().nullish(), committedDate: z83.string().nullish() }).nullish()
       })
     )
   }).nullish(),
-  reviews: z82.looseObject({ nodes: z82.array(z82.looseObject({ author: ActorSchema, submittedAt: z82.string().nullish() })).nullish() }).nullish(),
-  timelineItems: z82.looseObject({
-    nodes: z82.array(
-      z82.looseObject({ createdAt: z82.string().nullish(), label: z82.looseObject({ name: z82.string().nullish() }).nullish() }).nullish()
+  reviews: z83.looseObject({ nodes: z83.array(z83.looseObject({ author: ActorSchema, submittedAt: z83.string().nullish() })).nullish() }).nullish(),
+  timelineItems: z83.looseObject({
+    nodes: z83.array(
+      z83.looseObject({ createdAt: z83.string().nullish(), label: z83.looseObject({ name: z83.string().nullish() }).nullish() }).nullish()
     ).nullish()
   }).nullish()
 });
-var PullDetailsSchema = z82.looseObject({ repository: z82.record(z82.string(), z82.unknown()) });
-var PullCommentsSchema = z82.looseObject({
-  comments: z82.looseObject({ nodes: z82.array(z82.looseObject({ body: z82.string().nullish() }).nullish()).nullish() }).nullish()
+var PullDetailsSchema = z83.looseObject({ repository: z83.record(z83.string(), z83.unknown()) });
+var PullCommentsSchema = z83.looseObject({
+  comments: z83.looseObject({ nodes: z83.array(z83.looseObject({ body: z83.string().nullish() }).nullish()).nullish() }).nullish()
 }).nullish();
-var TrackedRowSchema2 = z82.looseObject({
-  workspace_id: z82.string(),
-  full_name: z82.string(),
-  collected_until: z82.string().nullish(),
-  workspaces: z82.looseObject({ github_installation_id: z82.union([z82.number(), z82.string()]) })
+var TrackedRowSchema2 = z83.looseObject({
+  workspace_id: z83.string(),
+  full_name: z83.string(),
+  collected_until: z83.string().nullish(),
+  workspaces: z83.looseObject({ github_installation_id: z83.union([z83.number(), z83.string()]) })
 });
-var FailureSchema2 = z82.looseObject({
-  errors: z82.array(z82.looseObject({ type: z82.unknown().optional(), message: z82.unknown().optional() }).nullish()).nullish().catch(void 0),
-  message: z82.unknown().optional(),
-  status: z82.unknown().optional()
+var FailureSchema2 = z83.looseObject({
+  errors: z83.array(z83.looseObject({ type: z83.unknown().optional(), message: z83.unknown().optional() }).nullish()).nullish().catch(void 0),
+  message: z83.unknown().optional(),
+  status: z83.unknown().optional()
 });
 function parseAnswer(schema, value, what) {
   return parsedOr2(schema, value, `GitHub answered ${what} unexpectedly`);
@@ -21351,24 +21447,24 @@ function parsedOr2(schema, value, context) {
   if (parsed3.success) return parsed3.data;
   throw new Error(`${context}: ${firstIssue(parsed3.error)}`);
 }
-var BudgetSchema = z82.object({
-  limit: z82.number().exactOptional(),
-  remaining: z82.number().exactOptional(),
-  resetAt: z82.string().nullable().exactOptional()
+var BudgetSchema = z83.object({
+  limit: z83.number().exactOptional(),
+  remaining: z83.number().exactOptional(),
+  resetAt: z83.string().nullable().exactOptional()
 });
-var TrackedRepositorySchema = z82.object({
-  workspaceId: z82.string(),
-  installationId: z82.number(),
-  fullName: z82.string(),
-  collectedUntil: z82.string().nullable()
+var TrackedRepositorySchema = z83.object({
+  workspaceId: z83.string(),
+  installationId: z83.number(),
+  fullName: z83.string(),
+  collectedUntil: z83.string().nullable()
 });
-var TrackedRepositoriesSchema = z82.array(TrackedRepositorySchema);
-var BatchOutSchema = z82.object({
-  saved: z82.number(),
-  cursor: z82.string(),
-  more: z82.boolean(),
-  paused: z82.literal(true).exactOptional(),
-  error: z82.string().exactOptional(),
+var TrackedRepositoriesSchema = z83.array(TrackedRepositorySchema);
+var BatchOutSchema = z83.object({
+  saved: z83.number(),
+  cursor: z83.string(),
+  more: z83.boolean(),
+  paused: z83.literal(true).exactOptional(),
+  error: z83.string().exactOptional(),
   budget: BudgetSchema
 });
 
@@ -21558,8 +21654,8 @@ function firstReviews(pull, author) {
   for (const review of pull.reviews?.nodes ?? []) {
     const reviewer = loginOf2(review.author);
     if (!reviewer || !review.submittedAt || reviewer === author) continue;
-    const at4 = first.get(reviewer);
-    if (!at4 || Date.parse(review.submittedAt) < Date.parse(at4)) first.set(reviewer, review.submittedAt);
+    const at5 = first.get(reviewer);
+    if (!at5 || Date.parse(review.submittedAt) < Date.parse(at5)) first.set(reviewer, review.submittedAt);
   }
   return [...first].sort(([a], [b]) => a.localeCompare(b));
 }
@@ -21568,11 +21664,11 @@ function firstReviews(pull, author) {
 var BACKFILL_DAYS = 90;
 var BATCH = 50;
 var MAX_BATCHES = 20;
-var DAY_MS6 = 24 * 60 * 60 * 1e3;
+var DAY_MS7 = 24 * 60 * 60 * 1e3;
 var atOnce = { run: (_id, fn) => Promise.resolve(fn()) };
 async function collectAll({ store, octokitFor, step = atOnce, now }) {
   const nowIso = new Date(now).toISOString();
-  const backfillFrom = new Date(now - BACKFILL_DAYS * DAY_MS6).toISOString();
+  const backfillFrom = new Date(now - BACKFILL_DAYS * DAY_MS7).toISOString();
   const repositories = await savedStep(step, "list-repositories", TrackedRepositoriesSchema, () => store.trackedRepositories());
   const summary2 = { repositories: repositories.length, collected: 0, failed: 0, unfinished: 0, paused: 0, saved: 0 };
   const budgets = /* @__PURE__ */ new Map();
@@ -21725,10 +21821,10 @@ function prStatsHandler({
 }
 
 // apps/omni-app/src/server-event/job.ts
-import { z as z84 } from "zod";
+import { z as z85 } from "zod";
 
 // apps/omni-app/src/jobs/ledger.ts
-import { z as z83 } from "zod";
+import { z as z84 } from "zod";
 
 // apps/omni-app/src/jobs/schedule.ts
 var SCHEDULES = Object.freeze([
@@ -21792,37 +21888,37 @@ async function addScheduled({
 
 // apps/omni-app/src/jobs/ledger.ts
 var REFRESH_DELAY_SECONDS = 5;
-var RefreshedSchema = z83.enum(["added", "updated", "again", "requeued"]);
-var PayloadSchema2 = z83.record(z83.string(), z83.unknown());
-var ClaimedRowSchema = z83.object({
-  id: z83.string().min(1),
-  kind: z83.string().min(1),
-  key: z83.string().min(1),
-  subject: z83.string().min(1),
+var RefreshedSchema = z84.enum(["added", "updated", "again", "requeued"]);
+var PayloadSchema2 = z84.record(z84.string(), z84.unknown());
+var ClaimedRowSchema = z84.object({
+  id: z84.string().min(1),
+  kind: z84.string().min(1),
+  key: z84.string().min(1),
+  subject: z84.string().min(1),
   payload: PayloadSchema2,
   progress: PayloadSchema2.default({}),
-  lane: z83.string().min(1).nullable().default(null),
-  tries: z83.number().int().min(1).max(5),
-  max_tries: z83.number().int().min(1).max(5).default(5),
-  claim: z83.string().min(1),
-  claimed_until: z83.string().min(1)
+  lane: z84.string().min(1).nullable().default(null),
+  tries: z84.number().int().min(1).max(5),
+  max_tries: z84.number().int().min(1).max(5).default(5),
+  claim: z84.string().min(1),
+  claimed_until: z84.string().min(1)
 });
-var JobStateSchema = z83.enum(["queued", "done", "skipped", "failed"]);
-var ReplayedRowSchema = z83.object({
-  id: z83.string().min(1),
-  kind: z83.string().min(1),
-  key: z83.string().min(1),
-  state: z83.literal("queued"),
-  tries: z83.literal(0)
+var JobStateSchema = z84.enum(["queued", "done", "skipped", "failed"]);
+var ReplayedRowSchema = z84.object({
+  id: z84.string().min(1),
+  kind: z84.string().min(1),
+  key: z84.string().min(1),
+  state: z84.literal("queued"),
+  tries: z84.literal(0)
 });
-var HealthSchema = z83.object({
-  state: z83.enum(["ok", "late"]),
-  late: z83.number().int().nonnegative(),
-  failed: z83.number().int().nonnegative(),
+var HealthSchema = z84.object({
+  state: z84.enum(["ok", "late"]),
+  late: z84.number().int().nonnegative(),
+  failed: z84.number().int().nonnegative(),
   /** The schedules whose kind has had no done job for three periods; absent before PRD omni-loop-3's migration. */
-  scheduled: z83.number().int().nonnegative().optional()
+  scheduled: z84.number().int().nonnegative().optional()
 });
-var StepRowSchema = z83.object({ step: z83.string().min(1), value: z83.unknown(), saved_at: z83.string().min(1) });
+var StepRowSchema = z84.object({ step: z84.string().min(1), value: z84.unknown(), saved_at: z84.string().min(1) });
 var STALE = "55000";
 var refused6 = (error) => new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
 function dataOf({ data, error }) {
@@ -21839,7 +21935,7 @@ function healthArgs(schedules) {
 function jobLedger(connection) {
   const db = serviceDb(connection);
   return {
-    add: async ({ kind, key, subject, payload, lane: lane2, maxTries }) => z83.boolean().parse(dataOf(await db.rpc("background_job_add", { p_kind: kind, p_key: key, p_subject: subject, p_payload: payload, ...paced(lane2, maxTries) }))),
+    add: async ({ kind, key, subject, payload, lane: lane2, maxTries }) => z84.boolean().parse(dataOf(await db.rpc("background_job_add", { p_kind: kind, p_key: key, p_subject: subject, p_payload: payload, ...paced(lane2, maxTries) }))),
     refresh: async ({ kind, key, subject, payload, delaySeconds, lane: lane2, maxTries }) => RefreshedSchema.parse(dataOf(await db.rpc("background_job_refresh", {
       p_kind: kind,
       p_key: key,
@@ -21849,7 +21945,7 @@ function jobLedger(connection) {
       ...paced(lane2, maxTries)
     }))),
     claim: async ({ limit, leaseSeconds }) => {
-      const rows = z83.array(ClaimedRowSchema).parse(dataOf(await db.rpc("background_job_claim", { p_limit: limit, p_lease_seconds: leaseSeconds })));
+      const rows = z84.array(ClaimedRowSchema).parse(dataOf(await db.rpc("background_job_claim", { p_limit: limit, p_lease_seconds: leaseSeconds })));
       return rows.map(({ claimed_until, max_tries, ...row }) => ({ ...row, claimedUntil: claimed_until, maxTries: max_tries }));
     },
     finish: async ({ id, claim, outcome: outcome3, reason: reason2, retryAt, progress }) => {
@@ -21871,9 +21967,9 @@ function jobLedger(connection) {
       return { replayed: true, ...job };
     },
     health: async (schedules = SCHEDULES) => HealthSchema.parse(dataOf(await db.rpc("background_jobs_health", healthArgs(schedules), { get: true }))),
-    forget: async () => z83.number().int().nonnegative().parse(dataOf(await db.rpc("background_jobs_forget"))),
+    forget: async () => z84.number().int().nonnegative().parse(dataOf(await db.rpc("background_jobs_forget"))),
     save: async ({ id, claim, step, value }) => {
-      const answer = await db.rpc("background_job_save", { p_id: id, p_claim: claim, p_step: step, p_value: z83.json().parse(value) });
+      const answer = await db.rpc("background_job_save", { p_id: id, p_claim: claim, p_step: step, p_value: z84.json().parse(value) });
       if (answer.error?.code === STALE) return "stale";
       dataOf(answer);
       return "saved";
@@ -21881,15 +21977,15 @@ function jobLedger(connection) {
     stepsOf: async ({ id, claim }) => {
       const answer = await db.rpc("background_job_steps_of", { p_id: id, p_claim: claim });
       if (answer.error?.code === STALE) return "stale";
-      const rows = z83.array(StepRowSchema).parse(dataOf(answer));
+      const rows = z84.array(StepRowSchema).parse(dataOf(answer));
       return new Map(rows.map(({ step, value }) => [step, value]));
     },
     renew: async ({ id, claim, leaseSeconds }) => {
       const answer = await db.rpc("background_job_renew", { p_id: id, p_claim: claim, ...leaseSeconds === void 0 ? {} : { p_lease_seconds: leaseSeconds } });
       if (answer.error?.code === STALE) return "stale";
-      return { until: z83.string().min(1).parse(dataOf(answer)) };
+      return { until: z84.string().min(1).parse(dataOf(answer)) };
     },
-    wake: async ({ kind, key }) => z83.boolean().parse(dataOf(await db.rpc("background_job_wake", { p_kind: kind, p_key: key })))
+    wake: async ({ kind, key }) => z84.boolean().parse(dataOf(await db.rpc("background_job_wake", { p_kind: kind, p_key: key })))
   };
 }
 
@@ -21897,10 +21993,10 @@ function jobLedger(connection) {
 var SERVER_EVENT_KIND = "server-event";
 var SERVER_EVENT_KINDS = ["approved", "voided", "item-opened", "item-settled"];
 var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-var ServerEventSchema = z84.object({
-  event: z84.enum(SERVER_EVENT_KINDS),
-  dossier: z84.string().regex(UUID2),
-  at: z84.string().refine((at4) => !Number.isNaN(Date.parse(at4)))
+var ServerEventSchema = z85.object({
+  event: z85.enum(SERVER_EVENT_KINDS),
+  dossier: z85.string().regex(UUID2),
+  at: z85.string().refine((at5) => !Number.isNaN(Date.parse(at5)))
 });
 var SERVER_EVENT_TRIGGER = "server-event";
 var GONE = /* @__PURE__ */ new Set([404, 410]);
@@ -21959,13 +22055,13 @@ function serverEventHandler({ octokitFor, readTargets: readTargets2, recheck, lo
 }
 
 // apps/omni-app/src/server-event/targets.ts
-import { z as z85 } from "zod";
-var text18 = z85.string().min(1);
-var DossierRowSchema4 = z85.object({ workspace_id: text18, product_id: text18.nullable(), product_seq: z85.number().int().positive().nullable() });
-var ProductRowSchema2 = z85.object({ key: text18.nullable() });
-var WorkspaceRowSchema = z85.object({ github_installation_id: z85.number().int().positive().nullable() });
-var LinkRowSchema = z85.object({ repository: text18 });
-var PullRowSchema = z85.object({ repo: text18, number: z85.number().int().positive() });
+import { z as z86 } from "zod";
+var text18 = z86.string().min(1);
+var DossierRowSchema4 = z86.object({ workspace_id: text18, product_id: text18.nullable(), product_seq: z86.number().int().positive().nullable() });
+var ProductRowSchema2 = z86.object({ key: text18.nullable() });
+var WorkspaceRowSchema = z86.object({ github_installation_id: z86.number().int().positive().nullable() });
+var LinkRowSchema = z86.object({ repository: text18 });
+var PullRowSchema = z86.object({ repo: text18, number: z86.number().int().positive() });
 function targetsReader(connection) {
   const db = serviceDb(connection);
   return async (dossier) => {
@@ -21986,17 +22082,17 @@ function targetsReader(connection) {
 }
 
 // apps/omni-app/src/knowledge-harvest/landing.ts
-import { z as z90 } from "zod";
+import { z as z91 } from "zod";
 
 // apps/omni-app/src/missions/landing.ts
 import { mkdtempSync as mkdtempSync14, rmSync as rmSync18 } from "node:fs";
 import { tmpdir as tmpdir14 } from "node:os";
 import { join as join73 } from "node:path";
-import { z as z89 } from "zod";
+import { z as z90 } from "zod";
 
 // apps/omni-app/src/missions/branch.ts
-import { z as z86 } from "zod";
-var RepoSchema = z86.looseObject({ default_branch: z86.string(), allow_rebase_merge: z86.boolean().optional() });
+import { z as z87 } from "zod";
+var RepoSchema = z87.looseObject({ default_branch: z87.string(), allow_rebase_merge: z87.boolean().optional() });
 var rebaseWhy = (repo) => `${repo} does not allow rebase merges: turn on "Allow rebase merging" in its settings, so the mission branch can land on the default branch; nothing was cut`;
 var notFoundWhy = (repo) => `${repo} is not found on GitHub, or the app is not installed on it: nothing was cut`;
 function missionBranches({ octokitFor }) {
@@ -22026,7 +22122,7 @@ var planTargets2 = (plan, owner) => parsePlanRepositories(plan).map(({ repo }) =
 var REPOSITORY = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)?$/;
 function scopeRepos({ repo, prds, targets }) {
   const named = prds.flatMap((prd) => isProductPrdId(prd) ? targets.get(prd) ?? [] : [repo]);
-  return named.filter((one, at4) => named.findIndex((other) => sameRepo(other, one)) === at4);
+  return named.filter((one, at5) => named.findIndex((other) => sameRepo(other, one)) === at5);
 }
 async function prepareAll(branches, { installation, repos, branch }) {
   const cut5 = [];
@@ -22038,7 +22134,7 @@ async function prepareAll(branches, { installation, repos, branch }) {
   }
   return { cut: cut5, refused: refused10 };
 }
-var DefaultBranchSchema = z86.looseObject({ default_branch: z86.string() });
+var DefaultBranchSchema = z87.looseObject({ default_branch: z87.string() });
 async function missionRepo(octokitFor, { installation, repo: slug, branch }) {
   const [owner = "", repo = ""] = slug.split("/");
   const octokit = await octokitFor(installation);
@@ -22177,12 +22273,12 @@ function deferredLines(deferred, links) {
 }
 
 // kit/lib/repair/retro.ts
-import { z as z88 } from "zod";
+import { z as z89 } from "zod";
 
 // kit/lib/repair/fingerprint.ts
 import { createHash as createHash7 } from "node:crypto";
-import { z as z87 } from "zod";
-var FingerprintSchema = z87.string().regex(/^[0-9a-f]{64}$/, "a fingerprint is 64 lowercase hex characters");
+import { z as z88 } from "zod";
+var FingerprintSchema = z88.string().regex(/^[0-9a-f]{64}$/, "a fingerprint is 64 lowercase hex characters");
 var REPAIR_CLASSES = ["code", "omni-loop", "flake", "person"];
 var VARYING = [
   [/(?:\/private)?\/(?:tmp|var\/folders)\/\S*/g, "<tmp>"],
@@ -22251,15 +22347,15 @@ function isOneSentence(text21) {
   return trimmed4.length > 0 && trimmed4.length <= SENTENCE_MAX && !/[\r\n]/.test(trimmed4) && !NEXT_SENTENCE.test(trimmed4);
 }
 var NO_TOKEN = "a retro never holds a credential in clear";
-var SentenceSchema = z88.string().refine(isOneSentence, `one sentence, on one line, at most ${String(SENTENCE_MAX)} characters`).refine((text21) => !holdsToken(text21), NO_TOKEN);
-var LineSchema = z88.string().trim().min(1).max(LINE_MAX2).refine((text21) => !/[\r\n]/.test(text21), "on one line").refine((text21) => !holdsToken(text21), NO_TOKEN);
-var RepairClassSchema = z88.enum(REPAIR_CLASSES);
-var RepairRetroSchema = z88.object({
+var SentenceSchema = z89.string().refine(isOneSentence, `one sentence, on one line, at most ${String(SENTENCE_MAX)} characters`).refine((text21) => !holdsToken(text21), NO_TOKEN);
+var LineSchema = z89.string().trim().min(1).max(LINE_MAX2).refine((text21) => !/[\r\n]/.test(text21), "on one line").refine((text21) => !holdsToken(text21), NO_TOKEN);
+var RepairClassSchema = z89.enum(REPAIR_CLASSES);
+var RepairRetroSchema = z89.object({
   cause: SentenceSchema,
   class: RepairClassSchema,
   place: LineSchema,
   signature: LineSchema,
-  evidence: z88.array(SentenceSchema).min(1).max(EVIDENCE_MAX),
+  evidence: z89.array(SentenceSchema).min(1).max(EVIDENCE_MAX),
   proposedFix: LineSchema,
   fingerprint: FingerprintSchema
 });
@@ -22493,18 +22589,18 @@ function outsideLandingLine(bug) {
 var outsideLanding = (states) => states.map(outsideLandingLine);
 
 // apps/omni-app/src/missions/landing.ts
-var PullsSchema3 = z89.array(
-  z89.looseObject({
+var PullsSchema3 = z90.array(
+  z90.looseObject({
     number: PrNumberSchema,
-    html_url: z89.string(),
-    state: z89.string(),
-    title: z89.string(),
-    body: z89.string().nullish(),
-    merged_at: z89.string().nullish()
+    html_url: z90.string(),
+    state: z90.string(),
+    title: z90.string(),
+    body: z90.string().nullish(),
+    merged_at: z90.string().nullish()
   })
 );
-var CommitsSchema3 = z89.array(z89.looseObject({ sha: z89.string(), commit: z89.looseObject({ message: z89.string() }) }));
-var CompareSchema3 = z89.looseObject({ commits: z89.array(z89.looseObject({ sha: z89.string(), commit: z89.looseObject({ message: z89.string() }) })) });
+var CommitsSchema3 = z90.array(z90.looseObject({ sha: z90.string(), commit: z90.looseObject({ message: z90.string() }) }));
+var CompareSchema3 = z90.looseObject({ commits: z90.array(z90.looseObject({ sha: z90.string(), commit: z90.looseObject({ message: z90.string() }) })) });
 var PULLS_READ = 30;
 function prOfTitle(message) {
   const number = /\(#(\d+)\)\s*$/.exec(message.split("\n")[0] ?? "")?.[1];
@@ -22517,9 +22613,9 @@ function missionLandings({ octokitFor }) {
     return { owner, repo };
   };
   return {
-    async landings(at4) {
-      const { octokit, owner, repo, defaultBranch } = await missionRepo(octokitFor, at4);
-      const { branch } = at4;
+    async landings(at5) {
+      const { octokit, owner, repo, defaultBranch } = await missionRepo(octokitFor, at5);
+      const { branch } = at5;
       const listed5 = PullsSchema3.parse(
         (await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${branch}`, base: defaultBranch, state: "all", per_page: PULLS_READ, page: 1 })).data
       ).sort((a, b) => b.number - a.number);
@@ -22664,7 +22760,7 @@ function missionPullBody({
 }
 
 // apps/omni-app/src/knowledge-harvest/landing.ts
-var CommitsSchema4 = z90.array(z90.looseObject({ commit: z90.looseObject({ message: z90.string() }) }));
+var CommitsSchema4 = z91.array(z91.looseObject({ commit: z91.looseObject({ message: z91.string() }) }));
 var literal = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function isMissionBranch(head, template) {
   const pattern2 = template.split(/(\{number\}|\{topic\})/).map((part) => part === "{number}" ? "[1-9][0-9]*" : part === "{topic}" ? "[a-z0-9][a-z0-9-]*" : literal(part)).join("");
@@ -23048,15 +23144,15 @@ function harvestFailureHook({ octokitFor }) {
 }
 
 // apps/omni-app/src/knowledge-harvest/law-judge.ts
-import { z as z91 } from "zod";
+import { z as z92 } from "zod";
 var LAW_JUDGE_SECRET_VAR = "LAW_JUDGE_SECRET";
 var JUDGE_TIMEOUT_MS3 = 55e3;
-var VerdictSchema4 = z91.looseObject({
-  answer: z91.enum(["true", "false"]),
-  confidence: z91.number().nullable().catch(null),
-  decidedBy: z91.string().nullable().catch(null)
+var VerdictSchema4 = z92.looseObject({
+  answer: z92.enum(["true", "false"]),
+  confidence: z92.number().nullable().catch(null),
+  decidedBy: z92.string().nullable().catch(null)
 });
-var RefusalSchema3 = z91.looseObject({ error: z91.string().optional().catch(void 0) });
+var RefusalSchema3 = z92.looseObject({ error: z92.string().optional().catch(void 0) });
 function lawJudgeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/laws/judge`;
 }
@@ -23090,13 +23186,13 @@ function lawJudge({ url, secret, fetch: post2 = fetch, timeoutMs = JUDGE_TIMEOUT
 }
 
 // apps/omni-app/src/main-watch/store.ts
-import { z as z93 } from "zod";
+import { z as z94 } from "zod";
 
 // apps/omni-app/src/retro/runner-queue.ts
-import { z as z92 } from "zod";
+import { z as z93 } from "zod";
 var APP_SENDER = "omni-app";
-var IdRowSchema = z92.object({ id: z92.string().min(1) });
-var RemovedRowSchema = z92.object({ removed_at: z92.string().nullable() });
+var IdRowSchema = z93.object({ id: z93.string().min(1) });
+var RemovedRowSchema = z93.object({ removed_at: z93.string().nullable() });
 var RunnerRowSchema = IdRowSchema;
 function runnerQueue(connection) {
   const db = serviceDb(connection);
@@ -23123,10 +23219,10 @@ function runnerQueue(connection) {
 }
 
 // apps/omni-app/src/main-watch/store.ts
-var LaneRowSchema = z93.object({ lane: z93.string().min(1) });
-var RepositoryRowSchema = z93.object({ repository: z93.string().min(1) });
-var KeyRowSchema = z93.object({ key: z93.string().min(1) });
-var SourceRowSchema = z93.object({ source: z93.string().min(1) });
+var LaneRowSchema = z94.object({ lane: z94.string().min(1) });
+var RepositoryRowSchema = z94.object({ repository: z94.string().min(1) });
+var KeyRowSchema = z94.object({ key: z94.string().min(1) });
+var SourceRowSchema = z94.object({ source: z94.string().min(1) });
 function mainWatchStore(connection) {
   const db = serviceDb(connection);
   const watchOf = ({ workspace, repository, prd, lane: lane2 }) => ({ workspace_id: workspace, repository: repository.toLowerCase(), prd, lane: lane2.toLowerCase() });
@@ -23147,7 +23243,7 @@ function mainWatchStore(connection) {
       const watch = watchOf(key);
       let added = 0;
       if (breaks.length > 0) {
-        const rows = breaks.map(({ kind, source, url, title, parent, at: at4 }) => ({ ...watch, kind, source, url, title, parent, at: at4 }));
+        const rows = breaks.map(({ kind, source, url, title, parent, at: at5 }) => ({ ...watch, kind, source, url, title, parent, at: at5 }));
         added = rowsOf(SourceRowSchema, await db.from("prd_main_breaks").upsert(rows, { onConflict: "workspace_id,repository,prd,lane,kind,source", ignoreDuplicates: true }).select("source")).length;
       }
       const change2 = breaks.length > 0 ? { status: "broke", unread: [...unread2] } : { unread: [...unread2] };
@@ -23169,17 +23265,17 @@ function mainWatchStore(connection) {
 }
 
 // apps/omni-app/src/checkpoints/store.ts
-import { z as z94 } from "zod";
+import { z as z95 } from "zod";
 var CHECKPOINT_BUCKET = "runner-checkpoints";
-var KeptRowSchema = z94.object({
-  id: z94.string().min(1),
-  job_id: z94.string().min(1),
-  storage_path: z94.string().min(1),
-  created_at: z94.string().min(1),
-  keep_until: z94.string().min(1)
+var KeptRowSchema = z95.object({
+  id: z95.string().min(1),
+  job_id: z95.string().min(1),
+  storage_path: z95.string().min(1),
+  created_at: z95.string().min(1),
+  keep_until: z95.string().min(1)
 });
-var ResumeRowSchema = z94.object({ id: z94.string().min(1), resumes: z94.string().min(1) });
-var StatusRowSchema = z94.object({ id: z94.string().min(1), status: z94.string().min(1) });
+var ResumeRowSchema = z95.object({ id: z95.string().min(1), resumes: z95.string().min(1) });
+var StatusRowSchema = z95.object({ id: z95.string().min(1), status: z95.string().min(1) });
 var OVER = ["done", "failed", "cancelled"];
 var MAX_RESUMES = 2;
 function refused7(error) {
@@ -23217,22 +23313,22 @@ function checkpointStore(connection) {
       const { error } = await db.storage.from(CHECKPOINT_BUCKET).remove([...paths]);
       if (error) throw new Error(`the bucket refused: ${error.message}`);
     },
-    stamp: async (ids, at4) => {
+    stamp: async (ids, at5) => {
       if (ids.length === 0) return;
-      const { error } = await db.from("runner_checkpoints").update({ deleted_at: at4.toISOString() }).in("id", [...ids]);
+      const { error } = await db.from("runner_checkpoints").update({ deleted_at: at5.toISOString() }).in("id", [...ids]);
       if (error) throw refused7(error);
     }
   };
 }
 
 // apps/omni-app/src/missions/drop.ts
-import { z as z96 } from "zod";
+import { z as z97 } from "zod";
 
 // apps/omni-app/src/missions/keep-up.ts
 import { mkdtempSync as mkdtempSync15, rmSync as rmSync19 } from "node:fs";
 import { tmpdir as tmpdir15 } from "node:os";
 import { join as join74 } from "node:path";
-import { z as z95 } from "zod";
+import { z as z96 } from "zod";
 
 // kit/lib/generated/stale.ts
 function splitGenerated(entries, paths) {
@@ -23242,22 +23338,22 @@ function splitGenerated(entries, paths) {
 
 // apps/omni-app/src/missions/keep-up.ts
 var MAX_COMMITS3 = 100;
-var CompareSchema4 = z95.looseObject({
-  merge_base_commit: z95.looseObject({ sha: z95.string() }),
-  ahead_by: z95.number(),
-  behind_by: z95.number(),
-  commits: z95.array(
-    z95.looseObject({
-      sha: z95.string(),
-      parents: z95.array(z95.looseObject({ sha: z95.string() })),
-      commit: z95.looseObject({ message: z95.string(), author: z95.looseObject({ name: z95.string(), email: z95.string(), date: z95.string() }).nullish() })
+var CompareSchema4 = z96.looseObject({
+  merge_base_commit: z96.looseObject({ sha: z96.string() }),
+  ahead_by: z96.number(),
+  behind_by: z96.number(),
+  commits: z96.array(
+    z96.looseObject({
+      sha: z96.string(),
+      parents: z96.array(z96.looseObject({ sha: z96.string() })),
+      commit: z96.looseObject({ message: z96.string(), author: z96.looseObject({ name: z96.string(), email: z96.string(), date: z96.string() }).nullish() })
     })
   ),
-  files: z95.array(z95.looseObject({ filename: z95.string(), status: z95.string(), sha: z95.string().nullish() })).nullish()
+  files: z96.array(z96.looseObject({ filename: z96.string(), status: z96.string(), sha: z96.string().nullish() })).nullish()
 });
-var CommitSchema3 = z95.looseObject({ tree: z95.looseObject({ sha: z95.string() }), committer: z95.looseObject({ date: z95.string() }).nullish() });
-var MergedSchema = z95.looseObject({ commit: z95.looseObject({ tree: z95.looseObject({ sha: z95.string() }) }) });
-var PullSchema4 = z95.looseObject({ state: z95.string(), base: z95.looseObject({ ref: z95.string() }), head: z95.looseObject({ sha: z95.string() }) });
+var CommitSchema3 = z96.looseObject({ tree: z96.looseObject({ sha: z96.string() }), committer: z96.looseObject({ date: z96.string() }).nullish() });
+var MergedSchema = z96.looseObject({ commit: z96.looseObject({ tree: z96.looseObject({ sha: z96.string() }) }) });
+var PullSchema4 = z96.looseObject({ state: z96.string(), base: z96.looseObject({ ref: z96.string() }), head: z96.looseObject({ sha: z96.string() }) });
 async function generatedAt(octokit, { owner, repo, ref }) {
   const folder = mkdtempSync15(join74(tmpdir15(), "omni-keep-up-"));
   try {
@@ -23420,7 +23516,7 @@ function keptWaits(kept3, branch) {
 var careLine = (prd, branch) => `/omni:pr-care ${String(prd)} --once --base ${branch}`;
 
 // apps/omni-app/src/missions/drop.ts
-var PullSchema5 = z96.looseObject({ number: PrNumberSchema, title: z96.string(), body: z96.string().nullish(), head: z96.looseObject({ ref: z96.string(), sha: z96.string() }) });
+var PullSchema5 = z97.looseObject({ number: PrNumberSchema, title: z97.string(), body: z97.string().nullish(), head: z97.looseObject({ ref: z97.string(), sha: z97.string() }) });
 var MAX_COMMITS4 = 100;
 async function listed(on, { branch, defaultBranch }) {
   const head = await on.head(branch);
@@ -23440,8 +23536,8 @@ async function replay2(on, { commits, first, removed }) {
   if (dropped === void 0) throw new Error("nothing to replay");
   let last = dropped.parent;
   let tree = (await on.commit(last)).tree.sha;
-  for (const [at4, one] of commits.entries()) {
-    if (at4 <= first || removed.has(at4)) continue;
+  for (const [at5, one] of commits.entries()) {
+    if (at5 <= first || removed.has(at5)) continue;
     const scratch = ShaSchema.parse((await on.octokit.request("POST /repos/{owner}/{repo}/git/commits", { owner, repo, message: "omni: dropping", tree, parents: [one.parent] })).data).sha;
     const merged = await on.mergedTree(scratch, one.sha);
     if (merged === null) return { conflict: one.message.split("\n")[0] ?? one.sha };
@@ -23505,7 +23601,7 @@ function missionDrops({ octokitFor }) {
 import { mkdtempSync as mkdtempSync16, rmSync as rmSync20 } from "node:fs";
 import { tmpdir as tmpdir16 } from "node:os";
 import { join as join75 } from "node:path";
-import { z as z98 } from "zod";
+import { z as z99 } from "zod";
 
 // kit/lib/ultra/landed.ts
 function saysPartOf(body, prd) {
@@ -23531,29 +23627,29 @@ async function landedIn(prd, reads) {
 }
 
 // kit/lib/review/verdict.ts
-import { z as z97 } from "zod";
+import { z as z98 } from "zod";
 var LAST_ROUND = 3;
 var MAX_FINDINGS = 5;
 var SEVERITIES = Object.freeze(["blocker", "major", "minor"]);
 var VERDICTS3 = Object.freeze(["pass", "changes"]);
 var ONE_LINE = "one line";
 var MAX_TEXT2 = 500;
-var line = (what) => z97.string({ error: `${what}, as text` }).trim().min(1, `${what}, never empty`).max(MAX_TEXT2, `${what}, at most ${String(MAX_TEXT2)} characters`).refine((text21) => !text21.includes("\n"), `${ONE_LINE}: ${what}`);
-var RepoPathSchema = z97.string({ error: "the file the finding is on, a path from the repository root" }).trim().min(1, "the file the finding is on, never empty").refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), "a path from the repository root, never absolute and never climbing out with ..");
-var FindingSchema5 = z97.strictObject({
+var line = (what) => z98.string({ error: `${what}, as text` }).trim().min(1, `${what}, never empty`).max(MAX_TEXT2, `${what}, at most ${String(MAX_TEXT2)} characters`).refine((text21) => !text21.includes("\n"), `${ONE_LINE}: ${what}`);
+var RepoPathSchema = z98.string({ error: "the file the finding is on, a path from the repository root" }).trim().min(1, "the file the finding is on, never empty").refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), "a path from the repository root, never absolute and never climbing out with ..");
+var FindingSchema5 = z98.strictObject({
   file: RepoPathSchema,
-  line: z97.number({ error: "the line the finding is on, a whole number from 1" }).int("a whole number from 1").positive("a whole number from 1"),
-  severity: z97.enum(SEVERITIES, { error: `one of ${SEVERITIES.join(", ")}` }),
+  line: z98.number({ error: "the line the finding is on, a whole number from 1" }).int("a whole number from 1").positive("a whole number from 1"),
+  severity: z98.enum(SEVERITIES, { error: `one of ${SEVERITIES.join(", ")}` }),
   rule: line("the rule it breaks: a law or rule id, a playbook form and section, or default \u203A <item>"),
   problem: line("what is wrong"),
   fix: line("what would fix it")
 });
-var VerdictSchema5 = z97.strictObject({
-  round: z97.union([z97.literal(1), z97.literal(2), z97.literal(3)], { error: `the round, 1 to ${String(LAST_ROUND)}` }),
-  verdict: z97.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
-  merge: z97.boolean({ error: "whether it is a merge review, true or false" }).optional(),
+var VerdictSchema5 = z98.strictObject({
+  round: z98.union([z98.literal(1), z98.literal(2), z98.literal(3)], { error: `the round, 1 to ${String(LAST_ROUND)}` }),
+  verdict: z98.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
+  merge: z98.boolean({ error: "whether it is a merge review, true or false" }).optional(),
   summary: line("the summary").optional(),
-  findings: z97.array(FindingSchema5).default([])
+  findings: z98.array(FindingSchema5).default([])
 }).superRefine((verdict, context) => {
   const count4 = verdict.findings.length;
   if (verdict.verdict === "pass" && count4 > 0) {
@@ -23667,37 +23763,37 @@ function judge3(pull, branch, answered = /* @__PURE__ */ new Set()) {
 }
 
 // apps/omni-app/src/missions/join.ts
-var TargetPullsSchema = z98.array(z98.looseObject({ number: z98.number().int().positive(), body: z98.string().nullish() }));
-var FoundSchema = z98.looseObject({ items: z98.array(z98.looseObject({ number: z98.number().int().positive() })) });
-var MergedSchema2 = z98.looseObject({
-  number: z98.number().int().positive(),
-  body: z98.string().nullish(),
-  merged_at: z98.string().nullish(),
-  merge_commit_sha: z98.string().nullish(),
-  base: z98.looseObject({ ref: z98.string() }),
-  head: z98.looseObject({ ref: z98.string() })
+var TargetPullsSchema = z99.array(z99.looseObject({ number: z99.number().int().positive(), body: z99.string().nullish() }));
+var FoundSchema = z99.looseObject({ items: z99.array(z99.looseObject({ number: z99.number().int().positive() })) });
+var MergedSchema2 = z99.looseObject({
+  number: z99.number().int().positive(),
+  body: z99.string().nullish(),
+  merged_at: z99.string().nullish(),
+  merge_commit_sha: z99.string().nullish(),
+  base: z99.looseObject({ ref: z99.string() }),
+  head: z99.looseObject({ ref: z99.string() })
 });
 var mergedOf = (one) => one.merged_at == null || one.merge_commit_sha == null ? null : { number: one.number, base: one.base.ref, head: one.head.ref, merge: one.merge_commit_sha };
-var PullSchema6 = z98.looseObject({
-  html_url: z98.string(),
-  title: z98.string(),
-  state: z98.string(),
-  draft: z98.boolean().nullish(),
-  merged: z98.boolean().nullish(),
-  merged_at: z98.string().nullish(),
-  base: z98.looseObject({ ref: z98.string(), repo: z98.looseObject({ default_branch: z98.string() }) }),
-  head: z98.looseObject({ sha: z98.string(), ref: z98.string().nullish() })
+var PullSchema6 = z99.looseObject({
+  html_url: z99.string(),
+  title: z99.string(),
+  state: z99.string(),
+  draft: z99.boolean().nullish(),
+  merged: z99.boolean().nullish(),
+  merged_at: z99.string().nullish(),
+  base: z99.looseObject({ ref: z99.string(), repo: z99.looseObject({ default_branch: z99.string() }) }),
+  head: z99.looseObject({ sha: z99.string(), ref: z99.string().nullish() })
 });
-var CheckRunsSchema2 = z98.looseObject({
-  check_runs: z98.array(
-    z98.looseObject({ id: z98.number(), name: z98.string(), status: z98.string(), conclusion: z98.string().nullish(), output: z98.looseObject({ title: z98.string().nullish() }).nullish() })
+var CheckRunsSchema2 = z99.looseObject({
+  check_runs: z99.array(
+    z99.looseObject({ id: z99.number(), name: z99.string(), status: z99.string(), conclusion: z99.string().nullish(), output: z99.looseObject({ title: z99.string().nullish() }).nullish() })
   )
 });
-var StatusSchema = z98.looseObject({ statuses: z98.array(z98.looseObject({ context: z98.string(), state: z98.string(), description: z98.string().nullish() })) });
-var ReviewsSchema = z98.array(z98.looseObject({ body: z98.string().nullish(), commit_id: z98.string().nullish() }));
+var StatusSchema = z99.looseObject({ statuses: z99.array(z99.looseObject({ context: z99.string(), state: z99.string(), description: z99.string().nullish() })) });
+var ReviewsSchema = z99.array(z99.looseObject({ body: z99.string().nullish(), commit_id: z99.string().nullish() }));
 var REFUSED2 = /* @__PURE__ */ new Set([405, 409, 422]);
 var CONFLICTS = /merge conflict/i;
-var CommitTimeSchema = z98.looseObject({ commit: z98.looseObject({ committer: z98.looseObject({ date: z98.string().nullish() }).nullish() }) });
+var CommitTimeSchema = z99.looseObject({ commit: z99.looseObject({ committer: z99.looseObject({ date: z99.string().nullish() }).nullish() }) });
 async function committedAt(octokit, { owner, repo, ref }) {
   return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
 }
@@ -23768,8 +23864,8 @@ async function joinProduct(joins, {
 async function mergeAll(joins, installation, judged4) {
   const pulls = [];
   for (const { target: target2, pull, gate: gate2 } of judged4) {
-    const at4 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
-    const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+    const at5 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
+    const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at5, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
     if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)], ...merged.conflict === true ? { conflict: target2 } : {} };
     pulls.push({ ...target2, url: pull.url });
   }
@@ -23789,13 +23885,13 @@ function landedReads(octokit, { owner, repo, branch }) {
       return pulls.filter((one) => one !== null);
     },
     async from(head) {
-      const listed5 = z98.array(MergedSchema2).parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${head}`, state: "closed", per_page: PER_PAGE })).data);
+      const listed5 = z99.array(MergedSchema2).parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${head}`, state: "closed", per_page: PER_PAGE })).data);
       const merged = await Promise.all(listed5.filter((one) => one.merged_at != null).map((one) => pull(one.number)));
       return merged.filter((one) => one !== null);
     },
     async within(sha) {
       try {
-        const compared = z98.looseObject({ status: z98.string() }).parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${sha}...${branch}`, per_page: 1 })).data);
+        const compared = z99.looseObject({ status: z99.string() }).parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${sha}...${branch}`, per_page: 1 })).data);
         return compared.status === "ahead" || compared.status === "identical";
       } catch (error) {
         if (statusOf(error) === 404) return false;
@@ -23891,7 +23987,7 @@ function missionJoins({ octokitFor }) {
 }
 
 // apps/omni-app/src/missions/job.ts
-import { z as z112 } from "zod";
+import { z as z113 } from "zod";
 
 // apps/omni-app/src/missions/expand.ts
 function rowsOfRoadmap(text21) {
@@ -23919,7 +24015,7 @@ var heldWords = (prd, by, branch) => `PRD ${String(prd)} waits for ${by.map((one
 
 // kit/lib/mission/brief.ts
 import { parse as parse4 } from "yaml";
-import { z as z99 } from "zod";
+import { z as z100 } from "zod";
 var DEFAULT_PARALLEL = 2;
 var MISSION_LEVELS = ["with-you", "own-branch", "alone"];
 var DEFAULT_LEVEL = "with-you";
@@ -23937,41 +24033,41 @@ var GOAL_ONLY_PM_REFUSAL = "a goal-only mission needs the PM: ownPrds is 1 to 10
 var DEFAULT_RESUMES = 3;
 var MAX_MISSION_TOKENS = 1e9;
 var FLEET_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-var text19 = (max) => z99.string({ message: "must be text" }).trim().min(1, "is empty").max(max, `is over ${max} characters`);
+var text19 = (max) => z100.string({ message: "must be text" }).trim().min(1, "is empty").max(max, `is over ${max} characters`);
 var distinct = (list2) => new Set(list2).size === list2.length;
-var MeasureSchema = z99.object({ sign: text19(200), read: text19(200), target: text19(200) }, { message: "must be {sign, read, target}" }).strict();
-var ScopeSchema = z99.object(
+var MeasureSchema = z100.object({ sign: text19(200), read: text19(200), target: text19(200) }, { message: "must be {sign, read, target}" }).strict();
+var ScopeSchema = z100.object(
   {
-    prds: z99.array(z99.union([PrdNumberSchema, ProductPrdIdSchema]), { message: "must be a list of PRD numbers or product PRD ids" }).max(50, "holds 50 PRDs at most").refine(distinct, "names a PRD twice").default([]),
-    roadmaps: z99.array(z99.union([IssueNumberSchema, ProductRoadmapIdSchema]), { message: "must be a list of roadmap numbers or product roadmap ids" }).max(10, "holds 10 roadmaps at most").refine(distinct, "names a roadmap twice").default([])
+    prds: z100.array(z100.union([PrdNumberSchema, ProductPrdIdSchema]), { message: "must be a list of PRD numbers or product PRD ids" }).max(50, "holds 50 PRDs at most").refine(distinct, "names a PRD twice").default([]),
+    roadmaps: z100.array(z100.union([IssueNumberSchema, ProductRoadmapIdSchema]), { message: "must be a list of roadmap numbers or product roadmap ids" }).max(10, "holds 10 roadmaps at most").refine(distinct, "names a roadmap twice").default([])
   },
   { message: "must be {prds, roadmaps}" }
 ).strict();
 var REPOSITORY2 = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 var NO_SCOPE = { prds: [], roadmaps: [] };
 var TOKENS_RANGE = `is 1 to ${String(MAX_MISSION_TOKENS)}`;
-var MandateSchema = z99.object(
+var MandateSchema = z100.object(
   {
-    parallel: z99.number({ message: "must be a number" }).int("must be a whole number").min(1, "is 1 to 4").max(4, "is 1 to 4").default(DEFAULT_PARALLEL),
-    level: z99.enum(MISSION_LEVELS, { message: `is one of ${MISSION_LEVELS.join(", ")}` }).default(DEFAULT_LEVEL),
-    hardToRevert: z99.number({ message: "must be a number" }).min(0, "is 0 to 1").max(1, "is 0 to 1").default(DEFAULT_HARD_TO_REVERT),
-    ownPrds: z99.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").optional(),
-    resumes: z99.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").default(DEFAULT_RESUMES),
-    tokens: z99.number({ message: "must be a number" }).int("must be a whole number").min(1, TOKENS_RANGE).max(MAX_MISSION_TOKENS, TOKENS_RANGE).nullish()
+    parallel: z100.number({ message: "must be a number" }).int("must be a whole number").min(1, "is 1 to 4").max(4, "is 1 to 4").default(DEFAULT_PARALLEL),
+    level: z100.enum(MISSION_LEVELS, { message: `is one of ${MISSION_LEVELS.join(", ")}` }).default(DEFAULT_LEVEL),
+    hardToRevert: z100.number({ message: "must be a number" }).min(0, "is 0 to 1").max(1, "is 0 to 1").default(DEFAULT_HARD_TO_REVERT),
+    ownPrds: z100.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").optional(),
+    resumes: z100.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").default(DEFAULT_RESUMES),
+    tokens: z100.number({ message: "must be a number" }).int("must be a whole number").min(1, TOKENS_RANGE).max(MAX_MISSION_TOKENS, TOKENS_RANGE).nullish()
   },
   { message: "must be {parallel, level, hardToRevert, ownPrds, resumes, tokens}" }
 ).strict().transform(({ tokens, ...mandate }) => tokens == null ? mandate : { ...mandate, tokens });
 var DEFAULT_MANDATE = { parallel: DEFAULT_PARALLEL, level: DEFAULT_LEVEL, hardToRevert: DEFAULT_HARD_TO_REVERT, resumes: DEFAULT_RESUMES };
 var REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-var BriefSchema = z99.object({
+var BriefSchema = z100.object({
   mission: IssueNumberSchema,
   title: text19(200),
   fleet: text19(40).regex(FLEET_KEY, "is not a fleet's key (lowercase, dashes between words)"),
   goal: text19(500),
-  measures: z99.array(MeasureSchema, { message: "must be a list" }).max(5, "holds 5 at most").default([]),
-  kind: z99.enum(MISSION_KINDS, { message: `is one of ${MISSION_KINDS.join(", ")}` }).default(DEFAULT_KIND),
+  measures: z100.array(MeasureSchema, { message: "must be a list" }).max(5, "holds 5 at most").default([]),
+  kind: z100.enum(MISSION_KINDS, { message: `is one of ${MISSION_KINDS.join(", ")}` }).default(DEFAULT_KIND),
   scope: ScopeSchema.optional(),
-  repositories: z99.array(text19(200).regex(REPOSITORY2, "is not owner/name"), { message: "must be a list of owner/name" }).max(20, "holds 20 repositories at most").refine(distinct, "names a repository twice").optional(),
+  repositories: z100.array(text19(200).regex(REPOSITORY2, "is not owner/name"), { message: "must be a list of owner/name" }).max(20, "holds 20 repositories at most").refine(distinct, "names a repository twice").optional(),
   mandate: MandateSchema.default(DEFAULT_MANDATE),
   request: text19(36).regex(REQUEST_ID, "must be a uuid").optional()
 }).strict().transform(({ scope, repositories, request, mandate, ...rest }, ctx) => {
@@ -24011,10 +24107,10 @@ function compareVersions2(a, b) {
 }
 
 // apps/omni-app/src/missions/store.prd.ts
-import { z as z100 } from "zod";
-var PrdIdSchema = z100.union([
+import { z as z101 } from "zod";
+var PrdIdSchema = z101.union([
   ProductPrdIdSchema,
-  z100.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(PrdNumberSchema)
+  z101.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(PrdNumberSchema)
 ]);
 function prdColumns(prd) {
   if (prd === null) return { prd: null, product_prd: null };
@@ -24460,13 +24556,13 @@ function dropSet({
   keep: keep4,
   territory
 }) {
-  const at4 = order.indexOf(prd);
-  if (at4 < 0) return null;
+  const at5 = order.indexOf(prd);
+  if (at5 < 0) return null;
   const sharing = [];
   const ground = [];
   const first = territory(prd);
   if (first !== null) ground.push(first);
-  for (const later2 of order.slice(at4 + 1)) {
+  for (const later2 of order.slice(at5 + 1)) {
     const mine = territory(later2);
     if (mine === null || !ground.some((other) => sharedGround({ territory: [...other] }, { territory: [...mine] }).length > 0)) continue;
     sharing.push(later2);
@@ -24503,20 +24599,20 @@ function droppedOf(events) {
 var dropLine = (mission, prd) => `omni mission drop ${String(mission)} ${String(prd)}`;
 
 // kit/lib/committee/vote.ts
-import { z as z101 } from "zod";
+import { z as z102 } from "zod";
 var COMMITTEE_ROLES = Object.freeze(["pm", "architect", "reviewer"]);
-var CommitteeRoleSchema = z101.enum(COMMITTEE_ROLES);
+var CommitteeRoleSchema = z102.enum(COMMITTEE_ROLES);
 var VERDICT_ANSWERS = Object.freeze(["yes", "no", "unsure", "failed", "timeout"]);
 var SENTENCE_MAX2 = 200;
-var VerdictSchema6 = z101.object({
+var VerdictSchema6 = z102.object({
   role: CommitteeRoleSchema,
-  answer: z101.enum(VERDICT_ANSWERS),
-  sentence: z101.string().trim().min(1, "sentence: one sentence, not empty").max(SENTENCE_MAX2, `sentence: ${String(SENTENCE_MAX2)} characters at most`).refine((text21) => !/[\r\n]/.test(text21), "sentence: on one line")
+  answer: z102.enum(VERDICT_ANSWERS),
+  sentence: z102.string().trim().min(1, "sentence: one sentence, not empty").max(SENTENCE_MAX2, `sentence: ${String(SENTENCE_MAX2)} characters at most`).refine((text21) => !/[\r\n]/.test(text21), "sentence: on one line")
 });
 var NAMES2 = { pm: "PM", architect: "Architect", reviewer: "Reviewer" };
 var roleName = (role) => `the ${NAMES2[role]}`;
 var sitting = (author) => COMMITTEE_ROLES.filter((role) => role !== author);
-function whyOf2({ role, answer, sentence: sentence2 }) {
+function whyOf3({ role, answer, sentence: sentence2 }) {
   if (answer === "failed") return `${roleName(role)} failed, counted unsure: ${sentence2}`;
   if (answer === "timeout") return `${roleName(role)} timed out, counted unsure: ${sentence2}`;
   return `${roleName(role)} answered ${answer}: ${sentence2}`;
@@ -24527,10 +24623,10 @@ function tally(verdicts, author) {
   if (author !== null && verdicts.some((verdict) => verdict.role === author)) why.push(`${roleName(author)} wrote it and may not vote on it`);
   for (const role of COMMITTEE_ROLES) if (verdicts.filter((verdict) => verdict.role === role).length > 1) why.push(`${roleName(role)} answered twice`);
   const recorded = sitting(author).map((role) => verdicts.find((verdict) => verdict.role === role) ?? { role, answer: "failed", sentence: NO_VERDICT });
-  if (why.length === 0) why.push(...recorded.filter((verdict) => verdict.answer !== "yes").map(whyOf2));
+  if (why.length === 0) why.push(...recorded.filter((verdict) => verdict.answer !== "yes").map(whyOf3));
   return { outcome: why.length === 0 ? "carried" : "escalated", why, verdicts: recorded };
 }
-var VotesSchema = z101.object({ verdicts: z101.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1) });
+var VotesSchema = z102.object({ verdicts: z102.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1) });
 
 // kit/lib/committee/escalation.ts
 var listed2 = (ids) => ids.join(", ");
@@ -24568,25 +24664,25 @@ var TO_A_PERSON = "to a person";
 var routes = (facts) => escalations(facts).map((line3) => ({ case: line3, to: line3 === PHASE0_PR ? TO_A_PERSON : TO_THE_MEMBERS }));
 
 // kit/lib/committee/record.ts
-import { z as z102 } from "zod";
+import { z as z103 } from "zod";
 var COMMITTEE_LINE = "omni committee: ";
 var REASONS_MAX = 10;
 var REASON_MAX = 300;
-var ReadFileSchema = z102.object({ kind: z102.string().regex(/^[a-z][a-z-]*$/).max(40), sha256: z102.string().regex(/^[0-9a-f]{64}$/) });
+var ReadFileSchema = z103.object({ kind: z103.string().regex(/^[a-z][a-z-]*$/).max(40), sha256: z103.string().regex(/^[0-9a-f]{64}$/) });
 var RECORD2 = {
-  v: z102.literal(1),
+  v: z103.literal(1),
   prd: PrdNumberSchema,
   author: CommitteeRoleSchema.nullable(),
-  read: z102.array(ReadFileSchema).max(10),
-  escalations: z102.array(z102.string().min(1).max(REASON_MAX)).max(REASONS_MAX),
-  verdicts: z102.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1),
+  read: z103.array(ReadFileSchema).max(10),
+  escalations: z103.array(z103.string().min(1).max(REASON_MAX)).max(REASONS_MAX),
+  verdicts: z103.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1),
   /** `deferred` (PRD omni-loop-21 s2): an item the vote did not carry, settled meanwhile with option A, open for a person at landing. */
-  outcome: z102.enum(["carried", "deferred", "escalated"])
+  outcome: z103.enum(["carried", "deferred", "escalated"])
 };
-var CommitteeRecordSchema = z102.discriminatedUnion("kind", [
-  z102.object({ ...RECORD2, kind: z102.literal("approve") }),
+var CommitteeRecordSchema = z103.discriminatedUnion("kind", [
+  z103.object({ ...RECORD2, kind: z103.literal("approve") }),
   // An answer names a repository PRD by its number, or a product PRD by its id (bug #3363): an approval, a number only.
-  z102.object({ ...RECORD2, prd: z102.union([PrdNumberSchema, ProductPrdIdSchema]), kind: z102.literal("answer"), item: OutboxItemIdSchema, option: z102.string().regex(/^[A-Z]$/) })
+  z103.object({ ...RECORD2, prd: z103.union([PrdNumberSchema, ProductPrdIdSchema]), kind: z103.literal("answer"), item: OutboxItemIdSchema, option: z103.string().regex(/^[A-Z]$/) })
 ]);
 var STAMP2 = /^\d{2}:\d{2}:\d{2} /;
 function* recordsOf(log2) {
@@ -24752,7 +24848,7 @@ function decidedWords(item, n, decision) {
 }
 
 // kit/lib/virtual-fleet/pm.ts
-import { z as z103 } from "zod";
+import { z as z104 } from "zod";
 
 // kit/lib/runner/line.ts
 var RUNNABLE_SKILLS = Object.freeze([
@@ -24795,16 +24891,16 @@ var PRD_SKILLS = Object.freeze(["yolo", "yolo-fix", "pr-care", "do-work", "wave"
 var OWN_PRDS_MAX = 10;
 var TITLE_MAX2 = 120;
 var UNWRITTEN_MAX = 20;
-var PmSkillSchema = z103.enum(["brainstorm", "roadmap", "mega-brainstorm", "mega-roadmap"]);
+var PmSkillSchema = z104.enum(["brainstorm", "roadmap", "mega-brainstorm", "mega-roadmap"]);
 var PM_LINE = "omni pm: ";
-var PmRecordSchema = z103.object({
-  v: z103.literal(1),
-  mission: z103.number().int().positive(),
+var PmRecordSchema = z104.object({
+  v: z104.literal(1),
+  mission: z104.number().int().positive(),
   skill: PmSkillSchema,
-  cap: z103.number().int().min(1).max(OWN_PRDS_MAX),
+  cap: z104.number().int().min(1).max(OWN_PRDS_MAX),
   /** One kind per record: the PRD numbers of a repository, or the ids of a product's PRDs (PRD omni-loop-26). */
-  prds: z103.union([z103.array(PrdNumberSchema).max(OWN_PRDS_MAX), z103.array(ProductPrdIdSchema).max(OWN_PRDS_MAX)]),
-  unwritten: z103.array(z103.string().trim().min(1).max(TITLE_MAX2).refine((text21) => !/[\r\n]/.test(text21))).max(UNWRITTEN_MAX)
+  prds: z104.union([z104.array(PrdNumberSchema).max(OWN_PRDS_MAX), z104.array(ProductPrdIdSchema).max(OWN_PRDS_MAX)]),
+  unwritten: z104.array(z104.string().trim().min(1).max(TITLE_MAX2).refine((text21) => !/[\r\n]/.test(text21))).max(UNWRITTEN_MAX)
 });
 function mixedOf(prds) {
   if (!Array.isArray(prds) || prds.length === 0) return void 0;
@@ -24857,11 +24953,11 @@ function lastRecordOf(log2, prefix, schema, match) {
   }
   return null;
 }
-var ReadPmRecordSchema = z103.unknown().transform((json3, context) => {
+var ReadPmRecordSchema = z104.unknown().transform((json3, context) => {
   const read2 = readPmRecord(json3);
   if (read2.ok) return read2.record;
   context.addIssue({ code: "custom", message: read2.reason });
-  return z103.NEVER;
+  return z104.NEVER;
 });
 function pmRecordOf(log2, mission) {
   return lastRecordOf(log2, PM_LINE, ReadPmRecordSchema, (record) => record.mission === mission);
@@ -24962,13 +25058,13 @@ function specBlockersOf(spec, prd) {
   return [...new Set(read2.data.map((seq) => sibling(prd, seq)))].filter((one) => one !== prd);
 }
 function sentEarly(runs, events, { blockers, scope, done }) {
-  const at4 = (kind, match) => events.findIndex((event) => event.kind === kind && match(event));
+  const at5 = (kind, match) => events.findIndex((event) => event.kind === kind && match(event));
   const early = /* @__PURE__ */ new Set();
   for (const one of runs) {
-    const sent = at4("dispatched", (event) => event.job === one.job);
+    const sent = at5("dispatched", (event) => event.job === one.job);
     if (sent < 0) continue;
     const waits = [...blockers.get(one.prd) ?? [], ...one.attempts.at(-1)?.heldOn ?? []].filter((prd) => prd !== one.prd && scope.has(prd));
-    const joinedAt = (prd) => at4("prd-joined", (event) => (event.product ?? event.prd) === prd);
+    const joinedAt = (prd) => at5("prd-joined", (event) => (event.product ?? event.prd) === prd);
     if (waits.some((prd) => done.has(prd) ? joinedAt(prd) > sent : true)) early.add(one.job);
   }
   return early;
@@ -24982,8 +25078,8 @@ function fromReady(runs) {
   for (const one of runs.filter(endedReady)) first.set(one.prd, Math.min(first.get(one.prd) ?? one.run, one.run));
   return runs.filter((one) => one.run >= (first.get(one.prd) ?? Number.POSITIVE_INFINITY)).map((one) => one.job);
 }
-function heldBuildsOf(runs, events, at4) {
-  const early = sentEarly(runs, events, at4);
+function heldBuildsOf(runs, events, at5) {
+  const early = sentEarly(runs, events, at5);
   const named = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
   return { early, held: /* @__PURE__ */ new Set([...early, ...named, ...fromReady(runs)]) };
 }
@@ -25374,14 +25470,14 @@ function conclude({
   now,
   branch = null
 }) {
-  const at4 = new Date(now + WAKE_MS).toISOString();
+  const at5 = new Date(now + WAKE_MS).toISOString();
   if (mission.status === "draft" || mission.status === "delivered") return { status: mission.status, waitingOn: mission.waitingOn, nextWakeAt: null };
   const all = [...states.values()];
   if (facts.length > 0 && all.every((state) => state.state === "merged")) return { status: "delivered", waitingOn: null, nextWakeAt: null };
   if (mission.status === "paused") return { status: "paused", waitingOn: mission.waitingOn, nextWakeAt: null };
   const waitingOn = waitsOf(facts, states, branch);
-  if (sent > 0 || all.some((state) => MOVING.has(state.state))) return { status: "running", waitingOn, nextWakeAt: at4 };
-  if (waitingOn !== null) return { status: "waiting", waitingOn, nextWakeAt: at4 };
+  if (sent > 0 || all.some((state) => MOVING.has(state.state))) return { status: "running", waitingOn, nextWakeAt: at5 };
+  if (waitingOn !== null) return { status: "waiting", waitingOn, nextWakeAt: at5 };
   return { status: "stopped", waitingOn: stoppedWhy(facts, states), nextWakeAt: null };
 }
 function withWaits(next, waits) {
@@ -25877,17 +25973,17 @@ var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
 var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
 
 // kit/lib/virtual-fleet/tech-record.ts
-import { z as z105 } from "zod";
+import { z as z106 } from "zod";
 
 // kit/lib/virtual-fleet/plan-record.ts
-import { z as z104 } from "zod";
+import { z as z105 } from "zod";
 var PLAN_LINE2 = "omni plan: ";
-var PlanShaSchema = z104.string().regex(/^[0-9a-f]{64}$/);
-var PlanRecordSchema = z104.object({
-  v: z104.literal(1),
+var PlanShaSchema = z105.string().regex(/^[0-9a-f]{64}$/);
+var PlanRecordSchema = z105.object({
+  v: z105.literal(1),
   prd: ProductPrdIdSchema,
   plan: PlanShaSchema,
-  outcome: z104.enum(["approved"])
+  outcome: z105.enum(["approved"])
 });
 var planRecordOf = (log2, prd) => lastRecordOf(log2, PLAN_LINE2, PlanRecordSchema, (record) => record.prd === prd);
 
@@ -25895,14 +25991,14 @@ var planRecordOf = (log2, prd) => lastRecordOf(log2, PLAN_LINE2, PlanRecordSchem
 var TECH_LINE = "omni tech: ";
 var POINTS_MAX = 10;
 var POINT_MAX = 300;
-var PointSchema = z105.string().trim().min(1).max(POINT_MAX).refine((text21) => !/[\r\n]/.test(text21));
-var TechRecordSchema = z105.object({
-  v: z105.literal(1),
+var PointSchema = z106.string().trim().min(1).max(POINT_MAX).refine((text21) => !/[\r\n]/.test(text21));
+var TechRecordSchema = z106.object({
+  v: z106.literal(1),
   prd: ProductPrdIdSchema,
   plan: PlanShaSchema,
-  settled: z105.array(PointSchema).max(POINTS_MAX),
-  open: z105.array(PointSchema).max(POINTS_MAX),
-  outcome: z105.enum(["approved", "escalated"])
+  settled: z106.array(PointSchema).max(POINTS_MAX),
+  open: z106.array(PointSchema).max(POINTS_MAX),
+  outcome: z106.enum(["approved", "escalated"])
 }).refine((record) => record.outcome === "escalated" || record.open.length === 0, { message: "an approved review leaves no open point", path: ["open"] });
 var techRecordOf = (log2, prd) => lastRecordOf(log2, TECH_LINE, TechRecordSchema, (record) => record.prd === prd);
 var techJobLine = (prd, mission) => `/omni:tech-review ${prd} --mission ${String(mission)}`;
@@ -25938,8 +26034,8 @@ function addedProductsOf(recorded) {
 var atWork2 = ({ status: status2 }) => status2 === "queued" || status2 === "claimed" || status2 === "running";
 var working2 = (view) => view.plans.some((one) => atWork2(one.attempt)) || view.techs.some((one) => atWork2(one.attempt));
 function sinceSentBack(all, job) {
-  const at4 = job === null ? -1 : all.findLastIndex((one) => one.job === job);
-  return at4 < 0 ? { mine: all, sentBack: false } : { mine: all.slice(at4 + 1), sentBack: true };
+  const at5 = job === null ? -1 : all.findLastIndex((one) => one.job === job);
+  return at5 < 0 ? { mine: all, sentBack: false } : { mine: all.slice(at5 + 1), sentBack: true };
 }
 function afterSentBack(view, all) {
   if (view.approval === "standing") return { state: "build" };
@@ -25952,21 +26048,21 @@ function escalatedWords(prd, decision) {
 }
 var spentWords2 = (prd) => `${roundsSpentWords(prd)} in ${String(ROUNDS2)} rounds; approve it on its page`;
 var decidedOf = (mine, kind) => mine.filter((one) => one.kind === kind && one.plan !== null).length;
-function afterTechFails(mine, at4, before2) {
-  return mine.slice(before2 + 1, at4).filter((other) => other.kind === "tech").length >= FAILS;
+function afterTechFails(mine, at5, before2) {
+  return mine.slice(before2 + 1, at5).filter((other) => other.kind === "tech").length >= FAILS;
 }
-function recovered(mine, at4) {
-  const one = mine[at4];
-  const before2 = mine.slice(0, at4).findLastIndex((other) => other.plan !== null);
+function recovered(mine, at5) {
+  const one = mine[at5];
+  const before2 = mine.slice(0, at5).findLastIndex((other) => other.plan !== null);
   const prior = mine[before2];
-  if (one?.kind !== "plan" || one.plan === null || prior === void 0 || before2 >= at4 - 1) return false;
-  return afterTechFails(mine, at4, before2) || prior.kind === "plan" && prior.outcome === "approved" && prior.plan === one.plan;
+  if (one?.kind !== "plan" || one.plan === null || prior === void 0 || before2 >= at5 - 1) return false;
+  return afterTechFails(mine, at5, before2) || prior.kind === "plan" && prior.outcome === "approved" && prior.plan === one.plan;
 }
 function confirming(mine, latest) {
   const last = mine.at(-1);
   return last?.kind === "tech" && last.outcome === "approved" && latest !== null && last.plan === latest;
 }
-var roundsOf = (mine) => mine.filter((one, at4) => one.kind === "plan" && one.plan !== null && !recovered(mine, at4)).length;
+var roundsOf = (mine) => mine.filter((one, at5) => one.kind === "plan" && one.plan !== null && !recovered(mine, at5)).length;
 function failsInRow(mine, kind) {
   const lastDecided = mine.findLastIndex((one) => one.plan !== null);
   return mine.slice(lastDecided + 1).filter((one) => one.kind === kind).length;
@@ -26049,23 +26145,23 @@ var sentAfter = (recorded, job, place2) => {
   const sent = placeOf5(recorded, job, "dispatched");
   return sent === -1 || sent > place2;
 };
-function planFirst(fact, state, at4, committees) {
+function planFirst(fact, state, at5, committees) {
   if (state.state !== "approvable" || fact.territory !== null) return null;
-  const plan = latestPlan(at4.plans, fact.prd, "plan");
+  const plan = latestPlan(at5.plans, fact.prd, "plan");
   const deciding = { state: "deciding", round: Math.max(1, roundOf4(committees)) };
   if (plan === void 0) return { state: deciding, send: "plan" };
   if (pmWorking(plan)) return { state: deciding };
   return { state: { state: "waits", on: "approve", why: `the PM's /omni:plan ${String(fact.prd)} ended and no plan is on its page` } };
 }
-function afterReplan(fact, replan, at4, committees) {
+function afterReplan(fact, replan, at5, committees) {
   const deciding = { state: "deciding", round: Math.max(1, roundOf4(committees)) };
   if (pmWorking(replan)) return { state: deciding };
-  const ended7 = placeOf5(at4.recorded, replan.job, "job-ended");
+  const ended7 = placeOf5(at5.recorded, replan.job, "job-ended");
   if (ended7 === -1) return { state: deciding };
-  const runs = at4.runs.filter((one) => one.prd === fact.prd);
-  if (runs.some((one) => sentAfter(at4.recorded, one.job, ended7))) return null;
+  const runs = at5.runs.filter((one) => one.prd === fact.prd);
+  if (runs.some((one) => sentAfter(at5.recorded, one.job, ended7))) return null;
   if (replan.attempt.status !== "done") return { state: { state: "stopped", why: `its repairs are spent, and the PM's replan ${replan.attempt.status === "cancelled" ? "was cancelled" : "failed"}` } };
-  return approvedAgain(committees.filter((one) => sentAfter(at4.recorded, one.job, ended7)), roundOf4(committees), runs);
+  return approvedAgain(committees.filter((one) => sentAfter(at5.recorded, one.job, ended7)), roundOf4(committees), runs);
 }
 function approvedAgain(since, round, runs) {
   const latest = since.reduce((last, one) => last === void 0 || one.round > last.round ? one : last, void 0);
@@ -26075,23 +26171,23 @@ function approvedAgain(since, round, runs) {
   const why = latest.decision.why.length > 0 ? `: ${latest.decision.why.join("; ")}` : "";
   return { state: { state: "stopped", why: `the committee refused its new plan${why}` }, retro: true };
 }
-function replanned(fact, state, at4, committees) {
+function replanned(fact, state, at5, committees) {
   if (state.state !== "stopped") return null;
-  const replan = latestPlan(at4.plans, fact.prd, "replan");
-  if (replan !== void 0) return afterReplan(fact, replan, at4, committees);
-  if (!repairsSpent(at4.repairs, fact.prd, latestJobOf(at4.runs, fact.prd))) return null;
+  const replan = latestPlan(at5.plans, fact.prd, "replan");
+  if (replan !== void 0) return afterReplan(fact, replan, at5, committees);
+  if (!repairsSpent(at5.repairs, fact.prd, latestJobOf(at5.runs, fact.prd))) return null;
   return { state: { state: "deciding", round: Math.max(1, roundOf4(committees)) }, send: "replan" };
 }
-function withPlans(states, at4) {
+function withPlans(states, at5) {
   const out = new Map(states);
   const send = [];
   let retro2 = false;
-  if (!at4.alone) return { states: out, send, retro: retro2 };
-  for (const fact of at4.facts) {
+  if (!at5.alone) return { states: out, send, retro: retro2 };
+  for (const fact of at5.facts) {
     const state = states.get(fact.prd);
     if (state === void 0) continue;
-    const committees = at4.committees.filter((one) => one.prd === fact.prd);
-    const over = planFirst(fact, state, at4, committees) ?? replanned(fact, state, at4, committees);
+    const committees = at5.committees.filter((one) => one.prd === fact.prd);
+    const over = planFirst(fact, state, at5, committees) ?? replanned(fact, state, at5, committees);
     if (over === null) continue;
     out.set(fact.prd, over.state);
     if (over.send !== void 0) send.push({ prd: fact.prd, kind: over.send });
@@ -26156,11 +26252,11 @@ function fileLink(file, { repo, branch }) {
   const link = `https://github.com/${repo}/blob/${branch}/${file}`;
   return link.length <= 500 ? link : null;
 }
-function retroEvents(one, at4) {
+function retroEvents(one, at5) {
   const said5 = (kind, sentence2, link = null) => ({ kind, role: "supervisor", prd: null, job: one.job, link, sentence: sentence2 });
   const words = milestoneWords(one.milestone);
   if (one.skipped !== null) return [said5("milestone-retro", `Retro skipped: ${one.skipped} (${words}).`)];
-  const retro2 = said5("milestone-retro", `Retro: ${words}.`, fileLink(one.file, at4));
+  const retro2 = said5("milestone-retro", `Retro: ${words}.`, fileLink(one.file, at5));
   return [retro2, ...one.targets.map((target2) => said5("item-proposed", `Proposes a change to ${target2}.`))];
 }
 var sentEvent = (job, { where: where2, mission }) => ({
@@ -26173,19 +26269,19 @@ var sentEvent = (job, { where: where2, mission }) => ({
 });
 
 // kit/lib/repair/line.ts
-import { z as z107 } from "zod";
+import { z as z108 } from "zod";
 
 // kit/lib/repair/scrub.ts
-import { z as z106 } from "zod";
+import { z as z107 } from "zod";
 var MESSAGE_MAX = 300;
-var KitVersionSchema = z106.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "a kit version");
-var CommandSchema = z106.string().regex(/^(?:\/omni:[a-z][a-z0-9-]*|omni(?: [a-z][a-z0-9-]*){1,2})$/, "a skill or an omni command");
+var KitVersionSchema = z107.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "a kit version");
+var CommandSchema = z107.string().regex(/^(?:\/omni:[a-z][a-z0-9-]*|omni(?: [a-z][a-z0-9-]*){1,2})$/, "a skill or an omni command");
 var COMMAND = /^(?:\/omni:[a-z][a-z0-9-]*|omni(?: (?!-)[a-z][a-z0-9-]*){1,2}(?= |$))/;
-var PublicReportSchema = z106.object({
+var PublicReportSchema = z107.object({
   kitVersion: KitVersionSchema,
   command: CommandSchema,
   class: RepairClassSchema,
-  message: z106.string().min(1).max(MESSAGE_MAX).refine((text21) => sensitiveShape(text21) === null, "a public message holds no path, repository, login, email, URL or token"),
+  message: z107.string().min(1).max(MESSAGE_MAX).refine((text21) => sensitiveShape(text21) === null, "a public message holds no path, repository, login, email, URL or token"),
   fingerprint: FingerprintSchema
 });
 var escape6 = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -26214,16 +26310,16 @@ function scrub(input) {
 var REPAIR_LINE = "omni repair: ";
 var REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 var STAMP5 = /^\d{2}:\d{2}:\d{2} /;
-var RepairRecordSchema = z107.object({
-  v: z107.literal(1),
-  mission: z107.number().int().positive(),
-  trigger: z107.enum(["failure", "stuck"]).optional(),
-  prd: z107.union([PrdNumberSchema, ProductPrdIdSchema]).nullable(),
+var RepairRecordSchema = z108.object({
+  v: z108.literal(1),
+  mission: z108.number().int().positive(),
+  trigger: z108.enum(["failure", "stuck"]).optional(),
+  prd: z108.union([PrdNumberSchema, ProductPrdIdSchema]).nullable(),
   fingerprint: FingerprintSchema,
   class: RepairClassSchema,
   retro: RepairRetroSchema,
   fix: PrNumberSchema.nullable(),
-  repo: z107.string().regex(REPO).optional(),
+  repo: z108.string().regex(REPO).optional(),
   report: PublicReportSchema.nullable()
 }).refine((record) => record.prd !== null || record.trigger === "stuck", "only a stuck repair may name no PRD").refine((record) => record.class === record.retro.class, "the record's class is its retro's").refine((record) => record.fingerprint === record.retro.fingerprint, "the record's fingerprint is its retro's").refine((record) => record.fix === null || record.class === "code", "only a code repair has a fix").refine((record) => record.repo === void 0 || record.fix !== null, "only a fix names its repository").refine((record) => record.report === null || record.class === "omni-loop", "only an omni-loop repair has a report").refine((record) => record.report === null || record.report.class === record.class && record.report.fingerprint === record.fingerprint, "the report is the record's");
 function withOwnFingerprint(record) {
@@ -26250,10 +26346,10 @@ function repairLine(log2) {
 }
 
 // apps/omni-app/src/bug-reports/job.ts
-import { z as z108 } from "zod";
+import { z as z109 } from "zod";
 var BUG_REPORT_KIND = "bug-report";
 var BUG_REPORT_LANE = "bug-report";
-var BugReportJobDataSchema = z108.object({ report: PublicReportSchema });
+var BugReportJobDataSchema = z109.object({ report: PublicReportSchema });
 async function submitBugReport({ input, attempt: attempt3, add }) {
   const scrubbed = scrub(input);
   if (!scrubbed.ok) return { ok: false, reason: scrubbed.reason };
@@ -26298,49 +26394,49 @@ function bugFollowHandler({
 }
 
 // apps/omni-app/src/missions/repair-run.ts
-var stepsOf = (at4) => [
-  ...at4.runs,
-  ...(at4.products ?? []).map(({ prd, run, job, attempts }) => ({ prd, run, step: "build", job, attempts }))
+var stepsOf = (at5) => [
+  ...at5.runs,
+  ...(at5.products ?? []).map(({ prd, run, job, attempts }) => ({ prd, run, step: "build", job, attempts }))
 ];
 var spends = (job) => {
   const status2 = job.attempts.at(-1)?.status;
   return status2 === "done" || status2 === "failed";
 };
-async function recordOfJob(at4, attempts, fits) {
+async function recordOfJob(at5, attempts, fits) {
   const last = attempts.at(-1);
-  const log2 = last?.status === "done" ? await at4.store.committeeLog(last.id) : null;
+  const log2 = last?.status === "done" ? await at5.store.committeeLog(last.id) : null;
   const read2 = log2 === null ? null : repairLine(log2);
-  return read2?.readable === true && read2.record.mission === at4.mission.number && fits(read2.record) ? read2.record : null;
+  return read2?.readable === true && read2.record.mission === at5.mission.number && fits(read2.record) ? read2.record : null;
 }
 function endsAt(row) {
   if (row.retro === null) return "not fixed";
   if (row.retro.class === "person" || row.retro.class === "omni-loop") return "stopped";
   return row.retro.class === "code" && row.fixPr === null ? "stopped" : null;
 }
-var jobRecord2 = (at4, job) => recordOfJob(at4, job.attempts, (record) => record.prd === job.prd);
+var jobRecord2 = (at5, job) => recordOfJob(at5, job.attempts, (record) => record.prd === job.prd);
 function overBudget(rows, { budget, round, fingerprint: fingerprint2 }) {
   const counted3 = rows.filter((row) => row.outcome !== "lost");
   if (counted3.length >= budget) return "mission";
   return counted3.filter((row) => row.round === round && row.fingerprint === fingerprint2).length >= CAUSE_REPAIRS ? "cause" : null;
 }
-var fixUrlOf = (at4, record) => record?.fix == null ? null : `https://github.com/${record.repo ?? at4.mission.repo}/pull/${String(record.fix)}`;
-async function endedAtOnce(at4, kept3) {
+var fixUrlOf = (at5, record) => record?.fix == null ? null : `https://github.com/${record.repo ?? at5.mission.repo}/pull/${String(record.fix)}`;
+async function endedAtOnce(at5, kept3) {
   const ends = endsAt(kept3);
   if (ends === null) return kept3;
-  await at4.store.endRepair(kept3.id, ends);
+  await at5.store.endRepair(kept3.id, ends);
   return { ...kept3, outcome: ends };
 }
-async function keepRow(at4, one, { round, rows }) {
+async function keepRow(at5, one, { round, rows }) {
   const fingerprint2 = one.record?.fingerprint ?? one.unreadable;
   const retro2 = one.record?.retro ?? null;
-  const spent2 = overBudget(rows, { budget: at4.budget, round, fingerprint: fingerprint2 });
+  const spent2 = overBudget(rows, { budget: at5.budget, round, fingerprint: fingerprint2 });
   if (spent2 !== null) return { spent: spent2, fingerprint: fingerprint2, retro: retro2 };
   const trigger = one.trigger === void 0 ? {} : { trigger: one.trigger };
-  const kept3 = await at4.store.keepRepair(at4.mission, { prd: one.prd, fingerprint: fingerprint2, round, failedJob: one.failedJob, job: one.job, retro: retro2, fixPr: fixUrlOf(at4, one.record), ...trigger });
-  return "spent" in kept3 ? { spent: kept3.spent, fingerprint: fingerprint2, retro: retro2 } : endedAtOnce(at4, kept3);
+  const kept3 = await at5.store.keepRepair(at5.mission, { prd: one.prd, fingerprint: fingerprint2, round, failedJob: one.failedJob, job: one.job, retro: retro2, fixPr: fixUrlOf(at5, one.record), ...trigger });
+  return "spent" in kept3 ? { spent: kept3.spent, fingerprint: fingerprint2, retro: retro2 } : endedAtOnce(at5, kept3);
 }
-async function keep2(at4, job, held2) {
-  return keepRow(at4, { record: await jobRecord2(at4, job), prd: job.prd, failedJob: job.failedJob, job: job.job, unreadable: unreadableFingerprint(job.prd) }, held2);
+async function keep2(at5, job, held2) {
+  return keepRow(at5, { record: await jobRecord2(at5, job), prd: job.prd, failedJob: job.failedJob, job: job.job, unreadable: unreadableFingerprint(job.prd) }, held2);
 }
 var failedRunOf = (runs, row) => runs.find((one) => one.prd === row.prd && one.attempts.some((attempt3) => attempt3.id === row.failedJob));
 function stepAfter(runs, row) {
@@ -26354,33 +26450,33 @@ var prOf2 = (url) => {
   const parsed3 = PrNumberSchema.safeParse(Number(/\/pull\/(\d+)$/.exec(url)?.[1]));
   return parsed3.success ? parsed3.data : null;
 };
-async function land(at4, fixPr, prd) {
+async function land(at5, fixPr, prd) {
   const pr2 = prOf2(fixPr);
-  if (at4.branch === null) return { state: "refused", why: "the mission has no branch of its own to land it on" };
+  if (at5.branch === null) return { state: "refused", why: "the mission has no branch of its own to land it on" };
   if (pr2 === null) return { state: "refused", why: "its link names no pull request" };
-  if (at4.joins === null || at4.installation === null) return { state: "waits", lacks: ["the app has no GitHub access here"] };
-  const where2 = { installation: at4.installation, repo: at4.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
-  const pull = await at4.joins.read(where2);
-  const judged4 = judgeFix(pull, at4.branch);
+  if (at5.joins === null || at5.installation === null) return { state: "waits", lacks: ["the app has no GitHub access here"] };
+  const where2 = { installation: at5.installation, repo: at5.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
+  const pull = await at5.joins.read(where2);
+  const judged4 = judgeFix(pull, at5.branch);
   if (judged4.state !== "merge") return judged4;
-  const merged = await at4.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = await at5.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { state: "landed" } : { state: "refused", why: merged.why };
 }
-function fixRepoOf(at4, row) {
+function fixRepoOf(at5, row) {
   const repo = repoOf2(row.fixPr);
-  const own = at4.mission.repo.toLowerCase();
-  const allowed = row.prd !== null && isProductPrdId(row.prd) ? (at4.repos ?? [own]).map((one) => one.toLowerCase()) : [own];
+  const own = at5.mission.repo.toLowerCase();
+  const allowed = row.prd !== null && isProductPrdId(row.prd) ? (at5.repos ?? [own]).map((one) => one.toLowerCase()) : [own];
   if (repo === null || !allowed.includes(repo.toLowerCase())) return { why: `${repo ?? "its link"} holds no mission branch of this mission` };
   return { repo };
 }
-async function landAll(at4, rows) {
+async function landAll(at5, rows) {
   const landings = /* @__PURE__ */ new Map();
-  const steps = stepsOf(at4);
+  const steps = stepsOf(at5);
   for (const row of rows) {
     const fixPr = row.fixPr;
     if (row.job === null || row.outcome !== null || row.retro?.class !== "code" || fixPr === null || stepAfter(steps, row) !== null) continue;
-    const where2 = fixRepoOf(at4, { ...row, fixPr });
-    landings.set(row.job, "why" in where2 ? { state: "refused", why: where2.why } : await land({ ...at4, mission: { repo: where2.repo } }, fixPr, row.prd));
+    const where2 = fixRepoOf(at5, { ...row, fixPr });
+    landings.set(row.job, "why" in where2 ? { state: "refused", why: where2.why } : await land({ ...at5, mission: { repo: where2.repo } }, fixPr, row.prd));
   }
   return landings;
 }
@@ -26391,64 +26487,64 @@ function settledOf(runs, row) {
   if (next === null || last === void 0 || end === null || end === "cancelled") return null;
   return outcome2(end, next.run, last.reason, next.step).next === "stops" ? "not fixed" : "fixed";
 }
-async function settleAll(at4, rows) {
-  const steps = stepsOf(at4);
+async function settleAll(at5, rows) {
+  const steps = stepsOf(at5);
   for (const [n, row] of rows.entries()) {
     if (row.outcome !== null || row.retro?.class !== "code" && row.retro?.class !== "flake") continue;
     const settled2 = settledOf(steps, row);
     if (settled2 === null) continue;
-    await at4.store.endRepair(row.id, settled2);
+    await at5.store.endRepair(row.id, settled2);
     rows[n] = { ...row, outcome: settled2 };
   }
 }
-async function reportOne(at4, row, read2) {
-  const filed = await at4.store.bugIssue(row.fingerprint);
+async function reportOne(at5, row, read2) {
+  const filed = await at5.store.bugIssue(row.fingerprint);
   if (filed !== null) return { state: "filed", ...filed };
   const report = (await read2())?.report ?? null;
   if (report === null) return { state: "refused", why: "its repair could not make one it could prove clean" };
-  const known = await at4.store.names(at4.mission);
+  const known = await at5.store.names(at5.mission);
   const input = { kitVersion: report.kitVersion, command: report.command, class: report.class, message: report.message, fingerprint: row.fingerprint, known };
-  const submitted = await submitBugReport({ input, attempt: row.job, add: at4.store.addJob });
+  const submitted = await submitBugReport({ input, attempt: row.job, add: at5.store.addJob });
   return submitted.ok ? { state: "filing" } : { state: "refused", why: submitted.reason };
 }
-async function reportAll(at4, rows, jobs, round) {
+async function reportAll(at5, rows, jobs, round) {
   const reports = /* @__PURE__ */ new Map();
   for (const row of rows) {
     const id = row.job;
     if (id === null || row.retro?.class !== "omni-loop") continue;
     if (row.round !== round) {
-      const filed = await at4.store.bugIssue(row.fingerprint);
+      const filed = await at5.store.bugIssue(row.fingerprint);
       if (filed !== null) reports.set(id, { state: "filed", ...filed });
       continue;
     }
     const job = jobs.find((one) => one.job === id);
-    reports.set(id, await reportOne(at4, { ...row, job: id }, () => job === void 0 ? Promise.resolve(null) : jobRecord2(at4, job)));
+    reports.set(id, await reportOne(at5, { ...row, job: id }, () => job === void 0 ? Promise.resolve(null) : jobRecord2(at5, job)));
   }
   return reports;
 }
-async function readRepairs(at4) {
-  if (at4.budget === 0) return NO_REPAIRS;
-  const round = roundOf2(at4.recorded);
-  const read2 = await at4.store.repairs(at4.mission.id);
+async function readRepairs(at5) {
+  if (at5.budget === 0) return NO_REPAIRS;
+  const round = roundOf2(at5.recorded);
+  const read2 = await at5.store.repairs(at5.mission.id);
   const rows = [...read2.rows];
   const refused10 = /* @__PURE__ */ new Map();
   for (const job of read2.jobs) {
     if (!spends(job) || rows.some((row) => row.job === job.job)) continue;
-    const kept3 = await keep2(at4, job, { round, rows });
+    const kept3 = await keep2(at5, job, { round, rows });
     if ("spent" in kept3) refused10.set(job.job, kept3);
     else rows.push(kept3);
   }
   const own = rows.filter((row) => !isStuckRow(row));
-  const landings = await landAll(at4, own);
-  await settleAll(at4, own);
-  const reports = await reportAll(at4, own, read2.jobs, round);
+  const landings = await landAll(at5, own);
+  await settleAll(at5, own);
+  const reports = await reportAll(at5, own, read2.jobs, round);
   const settled2 = rows.map((row) => own.find((one) => one.id === row.id) ?? row);
-  return { budget: at4.budget, round, jobs: read2.jobs, rows: settled2, stuck: [], refused: refused10, landings, reports, ...await wayBackOf(at4, own, reports) };
+  return { budget: at5.budget, round, jobs: read2.jobs, rows: settled2, stuck: [], refused: refused10, landings, reports, ...await wayBackOf(at5, own, reports) };
 }
-async function wayBackOf(at4, rows, reports) {
-  const held2 = at4.mission.status === "paused" || at4.mission.status === "stopped";
-  if (held2 || !waitsOnFix(stepsOf(at4), rows, reports)) return { held: held2 };
-  return { held: held2, kit: await pinnedKit(at4) };
+async function wayBackOf(at5, rows, reports) {
+  const held2 = at5.mission.status === "paused" || at5.mission.status === "stopped";
+  if (held2 || !waitsOnFix(stepsOf(at5), rows, reports)) return { held: held2 };
+  return { held: held2, kit: await pinnedKit(at5) };
 }
 function waitsOnFix(runs, rows, reports) {
   return rows.some((row) => {
@@ -26456,43 +26552,43 @@ function waitsOnFix(runs, rows, reports) {
     return row.retro?.class === "omni-loop" && report?.state === "filed" && report.fix?.state === "fixed" && stepAfter(runs, row) === null;
   });
 }
-async function pinnedKit(at4) {
-  if (at4.kits == null || at4.installation === null) return null;
-  return at4.kits.pinned({ installation: at4.installation, repo: at4.mission.repo, ref: at4.branch });
+async function pinnedKit(at5) {
+  if (at5.kits == null || at5.installation === null) return null;
+  return at5.kits.pinned({ installation: at5.installation, repo: at5.mission.repo, ref: at5.branch });
 }
 var namerOf = (step) => step === "review:1" || step === "review:2" || step === "review:3" ? "reviewer" : step === "qa:1" || step === "qa:2" ? "qa" : null;
 var doneOf = (attempts) => {
   const last = attempts.at(-1);
   return last?.status === "done" ? last : null;
 };
-async function namingsOf(at4) {
+async function namingsOf(at5) {
   const ended7 = [
-    ...at4.runs.flatMap((one) => {
+    ...at5.runs.flatMap((one) => {
       const by = namerOf(one.step);
       const done = doneOf(one.attempts);
       return by === null || done === null ? [] : [{ by, prd: one.prd, job: done.id }];
     }),
-    ...at4.repairs.flatMap((one) => {
+    ...at5.repairs.flatMap((one) => {
       const done = doneOf(one.attempts);
       return done === null ? [] : [{ by: "repair", prd: one.prd === null || isProductPrdId(one.prd) ? null : one.prd, job: done.id }];
     })
   ];
   const namings = [];
-  for (const one of ended7) namings.push({ ...one, log: await at4.logOf(one.job) });
+  for (const one of ended7) namings.push({ ...one, log: await at5.logOf(one.job) });
   return namings;
 }
 var openedFix = (job) => {
   const last = job.attempts.at(-1);
   return last?.status === "done" && last.outcome === "pr-opened" && last.prUrl !== null ? last.prUrl : null;
 };
-async function readOutsideBugs(at4) {
-  const bugs = namedOutside(await namingsOf(at4), { repo: at4.mission.repo, scope: at4.mission.scope.prds });
-  const view = { repo: at4.mission.repo, branch: at4.branch, jobs: at4.jobs, landings: /* @__PURE__ */ new Map() };
+async function readOutsideBugs(at5) {
+  const bugs = namedOutside(await namingsOf(at5), { repo: at5.mission.repo, scope: at5.mission.scope.prds });
+  const view = { repo: at5.mission.repo, branch: at5.branch, jobs: at5.jobs, landings: /* @__PURE__ */ new Map() };
   const first = outsideStates(bugs, view);
   for (const bug of first) {
-    const job = bug.state === "joining" ? at4.jobs.find((one) => one.job === bug.job) : void 0;
+    const job = bug.state === "joining" ? at5.jobs.find((one) => one.job === bug.job) : void 0;
     const fix = job === void 0 ? null : openedFix(job);
-    if (job !== void 0 && fix !== null) view.landings.set(job.job, await land(at4, fix, null));
+    if (job !== void 0 && fix !== null) view.landings.set(job.job, await land(at5, fix, null));
   }
   return view.landings.size === 0 ? first : outsideStates(bugs, view);
 }
@@ -26507,37 +26603,37 @@ async function sendOutsideBugs(states, send) {
 
 // apps/omni-app/src/missions/qa-run.ts
 var NO_ACCESS = "the app has no GitHub access here";
-async function featureAt(at4, installation, prd, pr2) {
-  if (at4.joins === null || installation === null) return { why: NO_ACCESS };
-  return featureOf(await at4.joins.read({ installation, repo: at4.mission.repo, prd, pr: pr2 }));
+async function featureAt(at5, installation, prd, pr2) {
+  if (at5.joins === null || installation === null) return { why: NO_ACCESS };
+  return featureOf(await at5.joins.read({ installation, repo: at5.mission.repo, prd, pr: pr2 }));
 }
-async function land2(at4, installation, { prd, pr: pr2, branch }) {
-  if (at4.joins === null || installation === null) return { state: "waits", lacks: [NO_ACCESS] };
-  const where2 = { installation, repo: at4.mission.repo, prd, pr: pr2 };
-  const pull = await at4.joins.read(where2);
+async function land2(at5, installation, { prd, pr: pr2, branch }) {
+  if (at5.joins === null || installation === null) return { state: "waits", lacks: [NO_ACCESS] };
+  const where2 = { installation, repo: at5.mission.repo, prd, pr: pr2 };
+  const pull = await at5.joins.read(where2);
   const judged4 = judgeBugFix(pull, branch);
   if (judged4.state !== "merge") return judged4;
-  const merged = await at4.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = await at5.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { state: "landed" } : { state: "refused", why: merged.why };
 }
-async function readQa(at4) {
-  const picks = picksOf(at4.recorded);
-  if (at4.inPlan) return { ...NO_QA, skip: true, picks };
+async function readQa(at5) {
+  const picks = picksOf(at5.recorded);
+  if (at5.inPlan) return { ...NO_QA, skip: true, picks };
   const features = /* @__PURE__ */ new Map();
   const landings = /* @__PURE__ */ new Map();
-  let installation = at4.installation;
+  let installation = at5.installation;
   let asked = installation !== null;
-  for (const prd of new Set(at4.runs.map((one) => one.prd))) {
-    const need = needsFeature(at4.runs, prd, after);
+  for (const prd of new Set(at5.runs.map((one) => one.prd))) {
+    const need = needsFeature(at5.runs, prd, after);
     if (need === null) continue;
     if (!asked) {
-      installation = await at4.store.installation(at4.mission);
+      installation = await at5.store.installation(at5.mission);
       asked = true;
     }
-    const feature = await featureAt(at4, installation, prd, need.pr);
+    const feature = await featureAt(at5, installation, prd, need.pr);
     features.set(prd, feature);
     if (need.fix === null) continue;
-    landings.set(need.fix.job, "why" in feature ? { state: "waits", lacks: [feature.why] } : await land2(at4, installation, { prd, pr: need.fix.pr, branch: feature.branch }));
+    landings.set(need.fix.job, "why" in feature ? { state: "waits", lacks: [feature.why] } : await land2(at5, installation, { prd, pr: need.fix.pr, branch: feature.branch }));
   }
   return { skip: false, features, landings, picks };
 }
@@ -26552,8 +26648,8 @@ function reached(state) {
 }
 function wakeAt(now, oldestEnd) {
   const oldest = oldestEnd === null ? Number.NaN : Date.parse(oldestEnd);
-  const at4 = Number.isNaN(oldest) ? now + BUDGET_WINDOW_MS : Math.max(oldest + BUDGET_WINDOW_MS, now);
-  return new Date(at4).toISOString();
+  const at5 = Number.isNaN(oldest) ? now + BUDGET_WINDOW_MS : Math.max(oldest + BUDGET_WINDOW_MS, now);
+  return new Date(at5).toISOString();
 }
 function budgetNext(state) {
   const { stop, answer } = state;
@@ -26609,10 +26705,10 @@ function holdAct(cap, read2, moving2) {
   const again3 = moving2 ? said4("paused", `Paused again: ${WHOSE[cap]} is still reached (${capWords(limit)}); its question waits for an answer.`) : null;
   return { act: "hold", words: pausedWords(cap, limit, spent2), event: again3 };
 }
-function wakeAct(at4, moving2) {
-  const words = `Paused: budget reached \xB7 ${WHOSE.fleet} \xB7 resumes by itself at ${clockOf2(at4)} UTC`;
-  const again3 = moving2 ? said4("paused", `Paused again: this fleet's daily cap is still reached; it resumes by itself at ${clockOf2(at4)} UTC.`) : null;
-  return { act: "wake", at: at4, words, event: again3 };
+function wakeAct(at5, moving2) {
+  const words = `Paused: budget reached \xB7 ${WHOSE.fleet} \xB7 resumes by itself at ${clockOf2(at5)} UTC`;
+  const again3 = moving2 ? said4("paused", `Paused again: this fleet's daily cap is still reached; it resumes by itself at ${clockOf2(at5)} UTC.`) : null;
+  return { act: "wake", at: at5, words, event: again3 };
 }
 function stopAct(cap, stop, status2) {
   if (status2 === "stopped") return { act: "quiet" };
@@ -26706,25 +26802,25 @@ function stuckJobsOf(line3) {
 var unreadableStuck = () => createHash9("sha256").update("omni repair: unreadable\nstuck", "utf8").digest("hex");
 var ENDS = /* @__PURE__ */ new Set(["job-ended", "held", "reviewed", "checked"]);
 var MOVES = /* @__PURE__ */ new Set(["prd-ready", "prd-joined", "prd-merged"]);
-function dispatchBeat(job, at4) {
-  const run = job === null ? void 0 : at4.byJob.get(job);
+function dispatchBeat(job, at5) {
+  const run = job === null ? void 0 : at5.byJob.get(job);
   if (run === void 0) return null;
   const rank = stepRank(run.step);
-  const furthest = at4.reached.get(run.prd) ?? -1;
+  const furthest = at5.reached.get(run.prd) ?? -1;
   if (rank <= furthest) return null;
-  at4.reached.set(run.prd, rank);
+  at5.reached.set(run.prd, rank);
   return { beat: "moved" };
 }
-function endBeat(job, at4) {
-  if (job === null || !at4.endedOn.has(job) || at4.counted.has(job)) return null;
-  at4.counted.add(job);
+function endBeat(job, at5) {
+  if (job === null || !at5.endedOn.has(job) || at5.counted.has(job)) return null;
+  at5.counted.add(job);
   return { beat: "end", job };
 }
-function beatOf(event, at4) {
+function beatOf(event, at5) {
   const { kind, prd, job } = event;
-  if (kind === "dispatched") return dispatchBeat(job, at4);
+  if (kind === "dispatched") return dispatchBeat(job, at5);
   if (MOVES.has(kind)) return { beat: "moved" };
-  if (ENDS.has(kind)) return endBeat(job, at4);
+  if (ENDS.has(kind)) return endBeat(job, at5);
   if (kind === "resumed" && prd === null) return { beat: "resumed" };
   return kind === "stuck" && prd === null ? { beat: "stuck", job: isStuckPause(event) ? null : job } : null;
 }
@@ -26733,9 +26829,9 @@ function beatsOf(events, runs) {
     const last = one.attempts.at(-1);
     return last !== void 0 && endOf(last) !== null ? [last.id] : [];
   }));
-  const at4 = { byJob: new Map(runs.map((one) => [one.job, one])), endedOn, reached: /* @__PURE__ */ new Map(), counted: /* @__PURE__ */ new Set() };
+  const at5 = { byJob: new Map(runs.map((one) => [one.job, one])), endedOn, reached: /* @__PURE__ */ new Map(), counted: /* @__PURE__ */ new Set() };
   return events.flatMap((event) => {
-    const beat = beatOf(event, at4);
+    const beat = beatOf(event, at5);
     return beat === null ? [] : [beat];
   });
 }
@@ -26842,53 +26938,53 @@ var pausedEvent = (why) => ({ kind: "stuck", role: "supervisor", prd: null, job:
 var pausedWords2 = (why) => `Paused: stuck \xB7 ${why}`;
 
 // apps/omni-app/src/missions/stuck-run.ts
-var stuckRecord = (at4, job) => recordOfJob(at4, job.attempts, (record) => record.trigger === "stuck");
-function wholeOf(at4, named) {
+var stuckRecord = (at5, job) => recordOfJob(at5, job.attempts, (record) => record.trigger === "stuck");
+function wholeOf(at5, named) {
   if (named === void 0 || named.length === 0) return null;
-  const ids = at4.runs.flatMap((one) => one.attempts.map((attempt3) => attempt3.id));
+  const ids = at5.runs.flatMap((one) => one.attempts.map((attempt3) => attempt3.id));
   return ids.find((id) => id.startsWith(named)) ?? null;
 }
-async function keepStuck(at4, job, held2) {
-  const record = await stuckRecord(at4, job);
-  const failedJob = wholeOf(at4, job.jobs.at(-1)) ?? job.job;
-  return keepRow(at4, { record, prd: record?.prd ?? null, failedJob, job: job.job, unreadable: unreadableStuck(), trigger: "stuck" }, held2);
+async function keepStuck(at5, job, held2) {
+  const record = await stuckRecord(at5, job);
+  const failedJob = wholeOf(at5, job.jobs.at(-1)) ?? job.job;
+  return keepRow(at5, { record, prd: record?.prd ?? null, failedJob, job: job.job, unreadable: unreadableStuck(), trigger: "stuck" }, held2);
 }
-async function landStuck(at4, rows) {
+async function landStuck(at5, rows) {
   const landings = /* @__PURE__ */ new Map();
   for (const [n, row] of rows.entries()) {
     if (row.job === null || row.outcome !== null || row.retro?.class !== "code" || row.fixPr === null) continue;
-    const landing = await land(at4, row.fixPr, row.prd);
+    const landing = await land(at5, row.fixPr, row.prd);
     landings.set(row.job, landing);
     if (landing.state !== "refused") continue;
-    await at4.store.endRepair(row.id, "not fixed");
+    await at5.store.endRepair(row.id, "not fixed");
     rows[n] = { ...row, outcome: "not fixed" };
   }
   return landings;
 }
-async function reportStuck(at4, rows, jobs, round) {
+async function reportStuck(at5, rows, jobs, round) {
   const reports = /* @__PURE__ */ new Map();
   for (const row of rows) {
     const job = jobs.find((one) => one.job === row.job);
     if (job === void 0 || row.round !== round || row.retro?.class !== "omni-loop") continue;
-    reports.set(job.job, await reportOne(at4, { ...row, job: job.job }, () => stuckRecord(at4, job)));
+    reports.set(job.job, await reportOne(at5, { ...row, job: job.job }, () => stuckRecord(at5, job)));
   }
   return reports;
 }
-async function readStuck(at4) {
-  const round = roundOf2(at4.recorded);
-  const jobs = at4.budget === 0 ? [] : await at4.retros.stucks(at4.mission.id);
-  if (jobs.length === 0) return { ...NO_STUCK, round, rows: at4.rows.filter(isStuckRow) };
-  const rows = [...at4.rows];
+async function readStuck(at5) {
+  const round = roundOf2(at5.recorded);
+  const jobs = at5.budget === 0 ? [] : await at5.retros.stucks(at5.mission.id);
+  if (jobs.length === 0) return { ...NO_STUCK, round, rows: at5.rows.filter(isStuckRow) };
+  const rows = [...at5.rows];
   const refused10 = /* @__PURE__ */ new Map();
   for (const job of jobs) {
     if (!spends(job) || rows.some((row) => row.job === job.job)) continue;
-    const kept3 = await keepStuck(at4, job, { round, rows });
+    const kept3 = await keepStuck(at5, job, { round, rows });
     if ("spent" in kept3) refused10.set(job.job, kept3);
     else rows.push(kept3);
   }
   const own = rows.filter(isStuckRow);
-  const landings = await landStuck(at4, own);
-  const reports = await reportStuck(at4, own, jobs, round);
+  const landings = await landStuck(at5, own);
+  const reports = await reportStuck(at5, own, jobs, round);
   return { round, jobs, rows: own, refused: refused10, landings, reports };
 }
 async function settleAll2(store, view, beats) {
@@ -26900,82 +26996,82 @@ async function settleAll2(store, view, beats) {
 var moving = (status2) => status2 === "running" || status2 === "waiting";
 var repairingNext = (next, words) => ({ ...withWaits(next, [words]), status: "running" });
 var pausedNext = (why) => ({ status: "paused", waitingOn: cut3(pausedWords2(why)), nextWakeAt: null, pausedBy: "stuck" });
-async function stuckStep(at4) {
-  const timeline2 = [...at4.recorded, ...at4.events.map(asRecorded)];
-  const beats = beatsOf(timeline2, at4.runs);
-  let view = await settleAll2(at4.store, at4.stuck, beats);
-  const decided = at4.sends && moving(at4.mission.status) && moving(at4.next.status) ? stuckNext(view, beats, at4.left) : { next: "none" };
-  let next = at4.next;
+async function stuckStep(at5) {
+  const timeline2 = [...at5.recorded, ...at5.events.map(asRecorded)];
+  const beats = beatsOf(timeline2, at5.runs);
+  let view = await settleAll2(at5.store, at5.stuck, beats);
+  const decided = at5.sends && moving(at5.mission.status) && moving(at5.next.status) ? stuckNext(view, beats, at5.left) : { next: "none" };
+  let next = at5.next;
   const pause = [];
   if (decided.next === "send") {
-    const job = await at4.retros.stuck({ mission: at4.mission, k: decided.k, jobs: decided.jobs, toFleet: at4.toFleet });
+    const job = await at5.retros.stuck({ mission: at5.mission, k: decided.k, jobs: decided.jobs, toFleet: at5.toFleet });
     if (job !== null) view = { ...view, jobs: [...view.jobs, { k: decided.k, job, jobs: decided.jobs, attempts: [{ id: job, status: "queued", outcome: null, reason: null, prUrl: null }] }] };
-    next = repairingNext(next, stuckWords({ number: 1, left: Math.max(0, at4.left - 1), why: null }));
+    next = repairingNext(next, stuckWords({ number: 1, left: Math.max(0, at5.left - 1), why: null }));
   } else if (decided.next === "repairing") next = repairingNext(next, stuckWords(decided));
   else if (decided.next === "pause") {
     next = pausedNext(decided.why);
     pause.push(pausedEvent(decided.why));
   }
-  const events = unrecorded([...stuckEvents(view, { where: at4.where, mission: at4.mission.number }), ...pause], recordedKeys(timeline2));
+  const events = unrecorded([...stuckEvents(view, { where: at5.where, mission: at5.mission.number }), ...pause], recordedKeys(timeline2));
   return { next, events, running: view.jobs.some((job) => !["done", "failed", "cancelled"].includes(job.attempts.at(-1)?.status ?? "")) };
 }
 
 // kit/lib/mission/retro.ts
-import { z as z111 } from "zod";
+import { z as z112 } from "zod";
 
 // kit/lib/mission/item.ts
-import { z as z110 } from "zod";
+import { z as z111 } from "zod";
 
 // kit/lib/mission/retro-cited.ts
-import { z as z109 } from "zod";
+import { z as z110 } from "zod";
 var CITE_KINDS = ["event", "prd", "pr", "repair"];
 var SENTENCES_MAX = 5;
 var LOG_STAMP = /^\d{2}:\d{2}:\d{2}\b/;
-var CiteSchema = z109.strictObject({
-  kind: z109.enum(CITE_KINDS),
-  ref: z109.number().int().positive()
+var CiteSchema = z110.strictObject({
+  kind: z110.enum(CITE_KINDS),
+  ref: z110.number().int().positive()
 });
-var CitedSentenceSchema = z109.strictObject({
-  text: z109.string().refine(isOneSentence, "one sentence, on one line, at most 240 characters").refine((text21) => !LOG_STAMP.test(text21.trim()), "a retro never holds a log excerpt").refine((text21) => !holdsToken(text21), "a retro never holds a credential in clear"),
-  cites: z109.array(CiteSchema)
+var CitedSentenceSchema = z110.strictObject({
+  text: z110.string().refine(isOneSentence, "one sentence, on one line, at most 240 characters").refine((text21) => !LOG_STAMP.test(text21.trim()), "a retro never holds a log excerpt").refine((text21) => !holdsToken(text21), "a retro never holds a credential in clear"),
+  cites: z110.array(CiteSchema)
 }).superRefine((sentence2, ctx) => {
   if (sentence2.cites.length === 0) {
     ctx.addIssue({ code: "custom", message: `the sentence "${sentence2.text}" cites no event, PRD, pull request or repair`, path: ["cites"] });
   }
 });
-var CitedSentencesSchema = z109.array(CitedSentenceSchema).min(1).max(SENTENCES_MAX);
+var CitedSentencesSchema = z110.array(CitedSentenceSchema).min(1).max(SENTENCES_MAX);
 
 // kit/lib/mission/item.ts
 var WORDING_MAX = 1200;
-var IdSchema = z110.string().trim().min(1).max(120).regex(/^[^\s]+$/, "an id has no space");
-var NameSchema = z110.string().trim().min(1).max(120).refine((text21) => !/[\r\n]/.test(text21), "on one line");
-var MissionItemTargetSchema = z110.discriminatedUnion("kind", [
-  z110.strictObject({ kind: z110.literal("rule"), id: IdSchema }),
-  z110.strictObject({ kind: z110.literal("law"), id: IdSchema }),
-  z110.strictObject({ kind: z110.literal("form"), form: NameSchema, section: NameSchema })
+var IdSchema = z111.string().trim().min(1).max(120).regex(/^[^\s]+$/, "an id has no space");
+var NameSchema = z111.string().trim().min(1).max(120).refine((text21) => !/[\r\n]/.test(text21), "on one line");
+var MissionItemTargetSchema = z111.discriminatedUnion("kind", [
+  z111.strictObject({ kind: z111.literal("rule"), id: IdSchema }),
+  z111.strictObject({ kind: z111.literal("law"), id: IdSchema }),
+  z111.strictObject({ kind: z111.literal("form"), form: NameSchema, section: NameSchema })
 ]);
-var MissionItemSchema = z110.strictObject({
+var MissionItemSchema = z111.strictObject({
   target: MissionItemTargetSchema,
-  wording: z110.string().trim().min(1).max(WORDING_MAX).refine((text21) => !holdsToken(text21), "an item never holds a credential in clear"),
+  wording: z111.string().trim().min(1).max(WORDING_MAX).refine((text21) => !holdsToken(text21), "an item never holds a credential in clear"),
   evidence: CitedSentencesSchema
 });
 
 // kit/lib/mission/retro.ts
 var RETRO_LINE = "omni retro: ";
 var STAMP6 = /^\d{2}:\d{2}:\d{2} /;
-var MissionRetroSchema = z111.strictObject({
+var MissionRetroSchema = z112.strictObject({
   wentWell: CitedSentencesSchema,
   toChange: CitedSentencesSchema
 });
-var MilestoneSchema = z111.union([z111.literal("mission"), z111.string().regex(/^[1-9]\d*$/, 'a roadmap number or "mission"')]);
-var FileSchema2 = z111.string().min(1).max(300).refine((path) => !path.startsWith("/") && !path.split("/").includes("..") && !/[\r\n\\]/.test(path), "a path inside the mission folder");
-var RetroRecordSchema = z111.strictObject({
-  v: z111.literal(1),
-  mission: z111.number().int().positive(),
+var MilestoneSchema = z112.union([z112.literal("mission"), z112.string().regex(/^[1-9]\d*$/, 'a roadmap number or "mission"')]);
+var FileSchema2 = z112.string().min(1).max(300).refine((path) => !path.startsWith("/") && !path.split("/").includes("..") && !/[\r\n\\]/.test(path), "a path inside the mission folder");
+var RetroRecordSchema = z112.strictObject({
+  v: z112.literal(1),
+  mission: z112.number().int().positive(),
   milestone: MilestoneSchema,
   retro: MissionRetroSchema,
   file: FileSchema2.nullable(),
-  items: z111.array(MissionItemSchema)
+  items: z112.array(MissionItemSchema)
 });
 function retroLine(log2) {
   const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP6, "")).findLast((line3) => line3.startsWith(RETRO_LINE));
@@ -26998,64 +27094,64 @@ function recordIn2(log2, mission, milestone) {
   const fits = read2.record.mission === mission.number && read2.record.milestone === milestone;
   return fits ? { record: read2.record } : { skipped: "its record line names another mission or milestone" };
 }
-async function readRecord2(at4, job) {
+async function readRecord2(at5, job) {
   const last = job.attempts.at(-1);
   if (last?.status === "cancelled") return { skipped: "its job was cancelled" };
   if (last?.status !== "done") return { skipped: "its job failed" };
-  return recordIn2(await at4.store.committeeLog(last.id), at4.mission, job.milestone);
+  return recordIn2(await at5.store.committeeLog(last.id), at5.mission, job.milestone);
 }
-async function recordOne(at4, job) {
-  const read2 = await readRecord2(at4, job);
-  const where2 = { repo: at4.mission.repo, branch: at4.branch };
+async function recordOne(at5, job) {
+  const read2 = await readRecord2(at5, job);
+  const where2 = { repo: at5.mission.repo, branch: at5.branch };
   const base = { milestone: job.milestone, job: job.job };
   if ("skipped" in read2) {
-    const id2 = await at4.retros.keepRetro(at4.mission, { ...base, skipped: read2.skipped });
+    const id2 = await at5.retros.keepRetro(at5.mission, { ...base, skipped: read2.skipped });
     return id2 === null ? null : { row: { id: id2, ...base, skipped: read2.skipped, file: null }, events: retroEvents({ ...base, file: null, skipped: read2.skipped, targets: [] }, where2) };
   }
   const file = fileOf(read2.record.file);
-  const id = await at4.retros.keepRetro(at4.mission, { ...base, retro: read2.record.retro, file });
+  const id = await at5.retros.keepRetro(at5.mission, { ...base, retro: read2.record.retro, file });
   if (id === null) return null;
   const items = itemRows(read2.record);
-  const kept3 = new Set(await at4.retros.keepItems(at4.mission, id, items));
+  const kept3 = new Set(await at5.retros.keepItems(at5.mission, id, items));
   const targets = items.filter((item) => kept3.has(item.number)).map((item) => item.target);
   return { row: { id, ...base, skipped: null, file }, events: retroEvents({ ...base, file, skipped: null, targets }, where2) };
 }
 var ended4 = (job) => ["done", "failed", "cancelled"].includes(job.attempts.at(-1)?.status ?? "");
-async function readMilestones(at4) {
-  const [roadmaps, read2] = await Promise.all([at4.retros.milestones(at4.mission), at4.retros.retros(at4.mission.id)]);
+async function readMilestones(at5) {
+  const [roadmaps, read2] = await Promise.all([at5.retros.milestones(at5.mission), at5.retros.retros(at5.mission.id)]);
   const rows = [...read2.rows];
   const events = [];
   for (const job of read2.jobs) {
     if (!ended4(job) || rows.some((row) => row.milestone === job.milestone)) continue;
-    const recorded = await recordOne(at4, job);
+    const recorded = await recordOne(at5, job);
     if (recorded === null) continue;
     rows.push(recorded.row);
     events.push(...recorded.events);
   }
   return { view: { roadmaps, jobs: read2.jobs, rows }, events };
 }
-async function actOn(at4, view, next) {
+async function actOn(at5, view, next) {
   const events = [];
   const rows = [...view.rows];
   for (const milestone of next.skip) {
-    const id = await at4.retros.keepRetro(at4.mission, { milestone, job: null, skipped: BUDGET_REACHED });
+    const id = await at5.retros.keepRetro(at5.mission, { milestone, job: null, skipped: BUDGET_REACHED });
     if (id === null) continue;
     rows.push({ id, milestone, job: null, skipped: BUDGET_REACHED, file: null });
-    events.push(...retroEvents({ milestone, job: null, file: null, skipped: BUDGET_REACHED, targets: [] }, { repo: at4.mission.repo, branch: at4.branch }));
+    events.push(...retroEvents({ milestone, job: null, file: null, skipped: BUDGET_REACHED, targets: [] }, { repo: at5.mission.repo, branch: at5.branch }));
   }
-  const sent = next.send === null ? null : await sendOne(at4, next.send);
-  if (sent !== null) events.push(sentEvent(sent, { where: at4.where, mission: at4.mission.number }));
+  const sent = next.send === null ? null : await sendOne(at5, next.send);
+  if (sent !== null) events.push(sentEvent(sent, { where: at5.where, mission: at5.mission.number }));
   return { view: { ...view, rows, jobs: sent === null ? view.jobs : [...view.jobs, sent] }, events };
 }
-async function sendOne(at4, milestone) {
-  const job = await at4.retros.retro({ mission: at4.mission, milestone, toFleet: at4.toFleet });
+async function sendOne(at5, milestone) {
+  const job = await at5.retros.retro({ mission: at5.mission, milestone, toFleet: at5.toFleet });
   return job === null ? null : { milestone, job, attempts: [{ id: job, status: "queued", outcome: null, reason: null, prUrl: null }] };
 }
 var retroAtWork = (view) => view.jobs.some((job) => !view.rows.some((row) => row.milestone === job.milestone));
-async function milestoneStep(at4) {
-  const read2 = await readMilestones(at4);
-  const held2 = at4.over ? "budget" : at4.sends ? null : "paused";
-  const acted = await actOn(at4, read2.view, milestoneNext(read2.view, { done: at4.done, delivered: at4.delivered, held: held2 }));
+async function milestoneStep(at5) {
+  const read2 = await readMilestones(at5);
+  const held2 = at5.over ? "budget" : at5.sends ? null : "paused";
+  const acted = await actOn(at5, read2.view, milestoneNext(read2.view, { done: at5.done, delivered: at5.delivered, held: held2 }));
   return { events: [...read2.events, ...acted.events], watching: retroAtWork(acted.view) };
 }
 
@@ -27086,20 +27182,20 @@ async function settle(team, mission, read2, jobs) {
   }
   return { bugs, events };
 }
-async function readIssues(at4, candidates) {
+async function readIssues(at5, candidates) {
   const none = /* @__PURE__ */ new Map();
-  if (at4.issues === null) return { issues: none, why: "the app cannot read the Omni Loop bugs' issues here: it has no GitHub access" };
-  const installation = await at4.store.installation(at4.mission);
+  if (at5.issues === null) return { issues: none, why: "the app cannot read the Omni Loop bugs' issues here: it has no GitHub access" };
+  const installation = await at5.store.installation(at5.mission);
   if (installation === null) return { issues: none, why: "the Omni Loop bugs' issues cannot be read: the workspace has not installed the Omni GitHub App" };
-  return { issues: await at4.issues.read({ installation, repo: at4.mission.repo, issues: candidates.map((bug) => bug.issue) }), why: null };
+  return { issues: await at5.issues.read({ installation, repo: at5.mission.repo, issues: candidates.map((bug) => bug.issue) }), why: null };
 }
-async function take(at4, team, mission, state) {
+async function take(at5, team, mission, state) {
   const candidates = candidatesOf(state.bugs, state.jobs);
   if (candidates.length === 0 || runningOf(state.bugs, state.jobs) >= mission.parallel) return { sent: 0, events: [], why: null };
-  const read2 = await readIssues({ ...at4, mission }, candidates);
+  const read2 = await readIssues({ ...at5, mission }, candidates);
   const picks = pickBugs({ bugs: state.bugs, jobs: state.jobs, issues: read2.issues, parallel: mission.parallel });
   if (picks.length === 0) return { sent: 0, events: [], why: read2.why };
-  const toFleet = await at4.store.fleetRunners(mission);
+  const toFleet = await at5.store.fleetRunners(mission);
   const events = [];
   let sent = 0;
   for (const bug of picks) {
@@ -27118,16 +27214,16 @@ function teamNext(mission, { running, waits, now }) {
   const waitingOn = waits.length > 0 ? cut3(waits.join(" \xB7 ")) : null;
   return { status: running ? "running" : "waiting", waitingOn, nextWakeAt: new Date(now + WAKE_MS).toISOString() };
 }
-async function bugTeamRun(at4) {
-  const { store, now } = at4;
-  const budget = await runBudget(store, at4.mission, now);
+async function bugTeamRun(at5) {
+  const { store, now } = at5;
+  const budget = await runBudget(store, at5.mission, now);
   const mission = budget.mission;
   const team = store.bugTeam ?? NO_TEAM;
   const [read2, jobs, recorded] = await Promise.all([team.bugs(mission.repo), team.jobs(mission.id), store.events(mission.id)]);
   const settled2 = await settle(team, mission, read2, jobs);
   const state = { bugs: settled2.bugs, jobs: [...jobs] };
   const moving2 = mission.status === "running" || mission.status === "waiting";
-  const taken = moving2 ? await take(at4, team, mission, state) : { sent: 0, events: [], why: null };
+  const taken = moving2 ? await take(at5, team, mission, state) : { sent: 0, events: [], why: null };
   const running = state.jobs.some(atWork);
   const waits = [...taken.why === null ? [] : [taken.why], ...askedWords(state.bugs)];
   const next = budget.finish(teamNext(mission, { running: running || taken.sent > 0, waits, now }));
@@ -27144,7 +27240,7 @@ function missionJob(id, repo) {
   const subject = repo.toLowerCase();
   return { kind: MISSION_KIND, key: `mission:${id}`, subject, payload: { mission: id }, lane: `mission:${id}`, delaySeconds: 0 };
 }
-var ProgressSchema3 = z112.looseObject({ laters: z112.number().int().min(0).optional() });
+var ProgressSchema3 = z113.looseObject({ laters: z113.number().int().min(0).optional() });
 async function supervise(store, sought, now, github) {
   const first = await readRun(store, sought, now);
   const { read: read2, runs, recorded, toFleet, inPlan, decided, pm, fleet } = first;
@@ -27153,13 +27249,13 @@ async function supervise(store, sought, now, github) {
   const skill = inPlan ? "ultra-yolo" : "yolo";
   const ready = await branchReady(store, mission, inPlan, github.branches);
   const unready = ready.waits;
-  const at4 = landingAt(mission, inPlan, ready.installation);
-  const dropped = await dropAll({ store, mission, at: at4, recorded, facts: read2, runs, now, drops: github.drops });
-  const landing = await landAll2({ at: at4, runs, joined: onBranchOf(dropped.recorded), landings: github.landings });
+  const at5 = landingAt(mission, inPlan, ready.installation);
+  const dropped = await dropAll({ store, mission, at: at5, recorded, facts: read2, runs, now, drops: github.drops });
+  const landing = await landAll2({ at: at5, runs, joined: onBranchOf(dropped.recorded), landings: github.landings });
   const { facts, joined: joined2 } = afterLanding(read2, dropped.recorded, landing.landed);
   const off = droppedOf(dropped.recorded);
   const kept3 = await keepUp({ store, mission, inPlan, facts, runs, joined: joined2, off, toFleet, installation: ready.installation, keepUps: github.keepUps });
-  const red = await redBranch({ mission, at: at4, joined: joined2, joins: github.joins });
+  const red = await redBranch({ mission, at: at5, joined: joined2, joins: github.joins });
   const held2 = holdOf(kept3, red);
   const { branch, joins } = await joinAll({ mission, inPlan, facts, runs, joined: joined2, off, installation: ready.installation, joins: github.joins, hold: held2.hold });
   const { products: productAsks, ...answered } = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
@@ -27184,7 +27280,7 @@ async function supervise(store, sought, now, github) {
   const fresh = sent.length + approved.length + asked.length + repaired2.length;
   const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early, landed: productRead.landed, asks: productAsks });
   const repairs = { ...sentRepairs, jobs: [...sentRepairs.jobs, ...products.repaired] };
-  const landed = await landingStep({ store, mission, at: at4, landing, hold: kept3.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now, github });
+  const landed = await landingStep({ store, mission, at: at5, landing, hold: kept3.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now, github });
   const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now, branch: branch.branch }), [...dropped.waits, ...kept3.waits, ...landingWaits(landed, red)]);
   const concluded = fleetAtWork(withProducts(withPm(waited, pm.writing || pmSent.length > 0, new Date(now + WAKE_MS).toISOString(), pmWait(pmView(mission, pm, inPlan))), products, now), landed.moving);
   const finished = budget.finish(unready === null || concluded.status === "delivered" || concluded.status === "paused" ? concluded : { ...concluded, status: "waiting", waitingOn: unready });
@@ -27210,44 +27306,44 @@ async function landedOutside(runs, scope, repos, { joins, installation, branch }
 async function productRepairAt(store, mission, facts, look2) {
   if (store.products === void 0 || mission.products === void 0) return { at: {}, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
   const runs = await store.products.runs(mission.id);
-  const at4 = { products: runs, repos: (await store.branches(mission.id)).map((one) => one.repo) };
-  if (runs.length === 0) return { at: at4, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
+  const at5 = { products: runs, repos: (await store.branches(mission.id)).map((one) => one.repo) };
+  if (runs.length === 0) return { at: at5, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
   const products = await store.products.facts(mission);
   const events = await store.events(mission.id);
   const done = /* @__PURE__ */ new Set([...productsJoined(events), ...facts.filter((fact) => fact.stage === "merged").map((fact) => fact.prd)]);
   const blockers = new Map(products.map((one) => [one.prd, one.blockers]));
   const scope = new Set(products.map((one) => one.prd));
-  return { at: at4, ...heldBuildsOf(runs, events, { blockers, scope, done }), landed: await landedOutside(runs, scope, at4.repos, look2) };
+  return { at: at5, ...heldBuildsOf(runs, events, { blockers, scope, done }), landed: await landedOutside(runs, scope, at5.repos, look2) };
 }
 var atWork3 = (states, retros) => retros || [...states.values()].some((state) => state.state === "running" || state.state === "repairing");
-async function repairsOf(at4) {
-  const read2 = await readRepairs(at4);
-  const stuck = at4.store.retros === void 0 ? NO_STUCK : await readStuck({ ...at4, retros: at4.store.retros, rows: read2.rows });
+async function repairsOf(at5) {
+  const read2 = await readRepairs(at5);
+  const stuck = at5.store.retros === void 0 ? NO_STUCK : await readStuck({ ...at5, retros: at5.store.retros, rows: read2.rows });
   return { repairView: { ...read2, rows: [...read2.rows.filter((row) => !isStuckRow(row)), ...stuck.rows], stuck: stuck.jobs }, stuck };
 }
-async function outsideAll(at4) {
-  const team = at4.store.bugTeam;
-  if (at4.mission.level !== "alone" || at4.mission.kind === "omni-bugs" || team === void 0 || !at4.sends || !sendsCommittees(at4.mission.status)) return { events: [], states: [] };
-  const repairs = [...at4.repairs.jobs, ...at4.repairs.stuck.map(({ attempts }) => ({ prd: null, attempts }))];
-  const jobs = await team.jobs(at4.mission.id);
-  const states = await readOutsideBugs({ ...at4, repairs, jobs, logOf: (job) => at4.store.committeeLog(job) });
-  const taken = await sendOutsideBugs(states, ({ issue, k, line: line3 }) => team.send({ mission: at4.mission, issue, k, line: line3, toFleet: at4.toFleet }));
-  return { events: unrecorded([...taken, ...outsideEvents(states)], recordedKeys(at4.recorded)), states };
+async function outsideAll(at5) {
+  const team = at5.store.bugTeam;
+  if (at5.mission.level !== "alone" || at5.mission.kind === "omni-bugs" || team === void 0 || !at5.sends || !sendsCommittees(at5.mission.status)) return { events: [], states: [] };
+  const repairs = [...at5.repairs.jobs, ...at5.repairs.stuck.map(({ attempts }) => ({ prd: null, attempts }))];
+  const jobs = await team.jobs(at5.mission.id);
+  const states = await readOutsideBugs({ ...at5, repairs, jobs, logOf: (job) => at5.store.committeeLog(job) });
+  const taken = await sendOutsideBugs(states, ({ issue, k, line: line3 }) => team.send({ mission: at5.mission, issue, k, line: line3, toFleet: at5.toFleet }));
+  return { events: unrecorded([...taken, ...outsideEvents(states)], recordedKeys(at5.recorded)), states };
 }
-async function retrosOf(at4) {
-  const retros = at4.store.retros;
-  if (retros === void 0) return { next: at4.next, events: [], running: false };
-  const where2 = whereOf2(at4.mission, at4.toFleet);
-  const stuck = await stuckStep({ ...at4, retros, where: where2 });
-  const done = (prd) => ["merged", "joined"].includes(at4.states.get(prd)?.state ?? "");
-  const sends = at4.sends && (stuck.next.status === "running" || stuck.next.status === "waiting" || stuck.next.status === "delivered");
-  const milestones = await milestoneStep({ store: at4.store, retros, mission: at4.mission, branch: baseOf(at4.mission, at4.inPlan), toFleet: at4.toFleet, where: where2, done, delivered: stuck.next.status === "delivered", over: at4.over, sends });
+async function retrosOf(at5) {
+  const retros = at5.store.retros;
+  if (retros === void 0) return { next: at5.next, events: [], running: false };
+  const where2 = whereOf2(at5.mission, at5.toFleet);
+  const stuck = await stuckStep({ ...at5, retros, where: where2 });
+  const done = (prd) => ["merged", "joined"].includes(at5.states.get(prd)?.state ?? "");
+  const sends = at5.sends && (stuck.next.status === "running" || stuck.next.status === "waiting" || stuck.next.status === "delivered");
+  const milestones = await milestoneStep({ store: at5.store, retros, mission: at5.mission, branch: baseOf(at5.mission, at5.inPlan), toFleet: at5.toFleet, where: where2, done, delivered: stuck.next.status === "delivered", over: at5.over, sends });
   return { next: stuck.next, events: [...stuck.events, ...milestones.events], running: stuck.running || milestones.watching };
 }
 async function deliveredRun(store, retros, mission, now) {
   const [toFleet, inPlan, over] = await Promise.all([store.fleetRunners(mission), store.planRepository(mission), overCap(store, mission, now)]);
-  const at4 = { store, retros, mission, branch: baseOf(mission, inPlan), toFleet, where: whereOf2(mission, toFleet) };
-  const step = await milestoneStep({ ...at4, done: () => true, delivered: true, over, sends: true });
+  const at5 = { store, retros, mission, branch: baseOf(mission, inPlan), toFleet, where: whereOf2(mission, toFleet) };
+  const step = await milestoneStep({ ...at5, done: () => true, delivered: true, over, sends: true });
   await store.record(mission.id, step.events, new Date(now));
   return step.watching;
 }
@@ -27312,11 +27408,11 @@ async function sendPlans({ store, mission, send, jobs, toFleet, sends }) {
   }
   return out;
 }
-async function sendPmAll(at4) {
-  if (!at4.sends) return [];
-  const own = await sendPm(at4.store, at4.mission, at4.pm, at4.inPlan, at4.toFleet);
-  const retro2 = at4.retro ? await sendRetro(at4.store, at4.mission, at4.toFleet) : [];
-  return [...own, ...at4.planned, ...retro2];
+async function sendPmAll(at5) {
+  if (!at5.sends) return [];
+  const own = await sendPm(at5.store, at5.mission, at5.pm, at5.inPlan, at5.toFleet);
+  const retro2 = at5.retro ? await sendRetro(at5.store, at5.mission, at5.toFleet) : [];
+  return [...own, ...at5.planned, ...retro2];
 }
 async function sendRetro(store, mission, toFleet) {
   const retros = store.retros;
@@ -27390,11 +27486,11 @@ async function approveAll(store, mission, facts, states, toFleet, added) {
   return made;
 }
 var NOTHING_SENT = { sent: [], approved: [], asked: [], repaired: [] };
-async function sendEvery(at4) {
-  const sent = await sendAll(at4);
-  const approved = await approveAll(at4.store, at4.mission, at4.facts, at4.states, at4.toFleet, at4.added);
-  const asked = await askAll(at4);
-  const repaired2 = await repairAll(at4);
+async function sendEvery(at5) {
+  const sent = await sendAll(at5);
+  const approved = await approveAll(at5.store, at5.mission, at5.facts, at5.states, at5.toFleet, at5.added);
+  const asked = await askAll(at5);
+  const repaired2 = await repairAll(at5);
   return { sent, approved, asked, repaired: repaired2 };
 }
 var ended5 = ({ status: status2 }) => status2 === "done" || status2 === "failed" || status2 === "cancelled";
@@ -27511,14 +27607,14 @@ function landingAt(mission, inPlan, installation) {
 }
 var NO_LANDING = { landed: [], open: null, defaultBranch: null };
 async function landAll2({
-  at: at4,
+  at: at5,
   runs,
   joined: joined2,
   landings,
   always = false
 }) {
-  if (at4 === null || landings === null || joined2.size === 0 && !always) return NO_LANDING;
-  const read2 = await landings.landings(at4);
+  if (at5 === null || landings === null || joined2.size === 0 && !always) return NO_LANDING;
+  const read2 = await landings.landings(at5);
   const features = new Map([...joined2].flatMap((prd) => {
     const pr2 = featurePrOf(runs, prd);
     return pr2 === null ? [] : [[prd, pr2]];
@@ -27531,7 +27627,7 @@ function afterLanding(read2, recorded, landings) {
 }
 async function missionPull({
   store,
-  at: at4,
+  at: at5,
   mission,
   landing,
   on,
@@ -27539,14 +27635,14 @@ async function missionPull({
   runs,
   github
 }) {
-  if (at4 === null || on.length === 0) return;
-  const known = landing.defaultBranch === null ? await landAll2({ at: at4, runs, joined: /* @__PURE__ */ new Set(), landings: github.landings, always: true }) : landing;
+  if (at5 === null || on.length === 0) return;
+  const known = landing.defaultBranch === null ? await landAll2({ at: at5, runs, joined: /* @__PURE__ */ new Set(), landings: github.landings, always: true }) : landing;
   if (known.defaultBranch === null) return;
   const decisions = mission.level === "alone" ? decisionsOf(await store.fleetEvents(mission.id)) : [];
-  await writeMissionPull({ at: at4, mission, decisions, defaultBranch: known.defaultBranch, open: known.open, on, facts, runs, landings: github.landings, galaxyUrl: github.galaxyUrl });
+  await writeMissionPull({ at: at5, mission, decisions, defaultBranch: known.defaultBranch, open: known.open, on, facts, runs, landings: github.landings, galaxyUrl: github.galaxyUrl });
 }
 async function writeMissionPull({
-  at: at4,
+  at: at5,
   mission,
   decisions,
   defaultBranch,
@@ -27558,12 +27654,12 @@ async function writeMissionPull({
   galaxyUrl
 }) {
   if (landings === null || on.length === 0) return;
-  const { commits, link } = await landings.branch({ ...at4, defaultBranch });
+  const { commits, link } = await landings.branch({ ...at5, defaultBranch });
   const rows = rowsOf3({ on, commits, facts, runs, galaxyUrl });
   const title = missionPullTitle(mission);
-  const body = missionPullBody({ mission, branch: at4.branch, defaultBranch, rows, link, decisions });
+  const body = missionPullBody({ mission, branch: at5.branch, defaultBranch, rows, link, decisions });
   if (open !== null && open.title === title && open.body === body) return;
-  await landings.write({ ...at4, defaultBranch, pull: open?.number ?? null, title, body });
+  await landings.write({ ...at5, defaultBranch, pull: open?.number ?? null, title, body });
 }
 function rowsOf3({ on, commits, facts, runs, galaxyUrl }) {
   return on.map((prd) => {
@@ -27575,28 +27671,28 @@ function rowsOf3({ on, commits, facts, runs, galaxyUrl }) {
 var NO_RETEST = { criteria: [], proofs: [] };
 var SINCE_EVER = (/* @__PURE__ */ new Date(0)).toISOString();
 var NOT_LANDED = { events: [], waits: [], moving: false };
-async function landingStep(at4) {
-  if (at4.at === null) return NOT_LANDED;
-  const read2 = await decisionsRead(at4.store, at4.mission);
-  const waits = await agreeAll(at4, at4.at, read2.deferred);
-  const events = await reworkAll(at4, at4.at, read2.deferred);
-  if (at4.hold !== null) return { events, waits, moving: false };
-  if (!everyRowJoined(at4)) {
-    await missionPull({ store: at4.store, at: at4.at, mission: at4.mission, landing: at4.landing, on: at4.on, facts: at4.facts, runs: at4.runs, github: at4.github });
+async function landingStep(at5) {
+  if (at5.at === null) return NOT_LANDED;
+  const read2 = await decisionsRead(at5.store, at5.mission);
+  const waits = await agreeAll(at5, at5.at, read2.deferred);
+  const events = await reworkAll(at5, at5.at, read2.deferred);
+  if (at5.hold !== null) return { events, waits, moving: false };
+  if (!everyRowJoined(at5)) {
+    await missionPull({ store: at5.store, at: at5.at, mission: at5.mission, landing: at5.landing, on: at5.on, facts: at5.facts, runs: at5.runs, github: at5.github });
     return { events, waits, moving: false };
   }
-  const red = await redMissionPull(at4, at4.at, await landEvery(at4, at4.at, read2));
+  const red = await redMissionPull(at5, at5.at, await landEvery(at5, at5.at, read2));
   return { events: [...events, ...red.events], waits: [...red.waits, ...waits], moving: red.moving };
 }
 var landingWaits = (landed, red) => [...landed.waits, ...landed.moving ? [] : red.waits];
 var anyMoving = (...parts) => parts.some((part) => part.moving);
 var fleetAtWork = (next, moving2) => moving2 && next.status === "waiting" ? { ...next, status: "running" } : next;
-async function redMissionPull(at4, where2, open) {
-  const red = open === null || at4.mission.level !== "alone" ? null : await missionRed(at4, where2);
-  return red === null || open === null ? NOT_LANDED : careMissionPull(at4, where2, open, red);
+async function redMissionPull(at5, where2, open) {
+  const red = open === null || at5.mission.level !== "alone" ? null : await missionRed(at5, where2);
+  return red === null || open === null ? NOT_LANDED : careMissionPull(at5, where2, open, red);
 }
-async function missionRed(at4, where2) {
-  const joins = at4.github.joins;
+async function missionRed(at5, where2) {
+  const joins = at5.github.joins;
   if (joins?.checks === void 0) return null;
   const read2 = await joins.checks(where2);
   const failed3 = failedChecks(read2.runs);
@@ -27604,15 +27700,15 @@ async function missionRed(at4, where2) {
   const since = await joins.committedAt?.({ installation: where2.installation, repo: where2.repo, ref: read2.head }) ?? SINCE_EVER;
   return { checks: failed3.join(", "), since };
 }
-async function careMissionPull(at4, where2, open, { checks, since }) {
+async function careMissionPull(at5, where2, open, { checks, since }) {
   const line3 = `/omni:pr-care --pr ${String(open.number)} --once`;
   const pull = `the mission pull request ${where2.repo} #${String(open.number)}`;
-  const sent = await at4.store.cared(at4.mission.id, line3, SINCE_EVER);
+  const sent = await at5.store.cared(at5.mission.id, line3, SINCE_EVER);
   const why = redWaits(sent, since, { checks, line: line3 });
   if (why !== null) return { events: [], waits: [cut3(`${pull}: ${why}`)], moving: atWorkOf(sent) };
-  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  const job = await at5.store.care({ mission: at5.mission, line: line3, since, toFleet: at5.toFleet });
   if (job === null) return NOT_LANDED;
-  const sentence2 = `${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which follows its CI and reruns or fixes it (try ${String(sent.length + 1)} of ${String(RED_TRIES)}).`;
+  const sentence2 = `${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}, which follows its CI and reruns or fixes it (try ${String(sent.length + 1)} of ${String(RED_TRIES)}).`;
   return { events: [{ kind: "dispatched", role: "supervisor", prd: null, job, link: open.url, sentence: cut3(sentence2) }], waits: [], moving: true };
 }
 var atWorkOf = (sent) => {
@@ -27628,42 +27724,42 @@ function everyRowJoined({ on, facts, states, off, products }) {
   if (products.pending || on.length + products.on.length === 0) return false;
   return facts.every((fact) => off.has(fact.prd) || ["joined", "merged"].includes(states.get(fact.prd)?.state ?? ""));
 }
-async function agreeAll(at4, where2, deferred) {
-  const answers = at4.github.answers;
+async function agreeAll(at5, where2, deferred) {
+  const answers = at5.github.answers;
   if (answers?.agree === void 0) return [];
   const waits = [];
   for (const one of deferred) {
     if (one.answer?.answer !== "agree" || isProductPrdId(one.prd)) continue;
-    const settled2 = await answers.agree({ installation: where2.installation, repo: where2.repo, branch: where2.branch, prd: one.prd, item: one.item, login: one.answer.by, at: new Date(at4.now).toISOString() });
+    const settled2 = await answers.agree({ installation: where2.installation, repo: where2.repo, branch: where2.branch, prd: one.prd, item: one.item, login: one.answer.by, at: new Date(at5.now).toISOString() });
     if (!settled2.ok) waits.push(cut3(`${one.item} of PRD ${String(one.prd)}: ${one.answer.by}'s Agree is not settled on ${where2.branch} yet: ${settled2.why}`));
   }
   return waits;
 }
-var targetsOf = (at4, prd) => at4.products.rows.find((one) => one.prd === prd)?.targets ?? [at4.mission.repo];
-async function reworkAll(at4, where2, deferred) {
+var targetsOf = (at5, prd) => at5.products.rows.find((one) => one.prd === prd)?.targets ?? [at5.mission.repo];
+async function reworkAll(at5, where2, deferred) {
   const events = [];
   for (const prd of reworksOf(deferred)) {
-    const line3 = reworkLine(prd, isProductPrdId(prd) ? { bases: basesOf(targetsOf(at4, prd), where2.branch) } : { branch: where2.branch });
-    const job = await at4.store.care({ mission: at4.mission, line: line3, since: SINCE_EVER, toFleet: at4.toFleet });
+    const line3 = reworkLine(prd, isProductPrdId(prd) ? { bases: basesOf(targetsOf(at5, prd), where2.branch) } : { branch: where2.branch });
+    const job = await at5.store.care({ mission: at5.mission, line: line3, since: SINCE_EVER, toFleet: at5.toFleet });
     if (job === null) continue;
-    events.push({ kind: "dispatched", role: "supervisor", prd, job, link: null, sentence: cut3(`A person overturned a decision of PRD ${String(prd)}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}.`) });
+    events.push({ kind: "dispatched", role: "supervisor", prd, job, link: null, sentence: cut3(`A person overturned a decision of PRD ${String(prd)}: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}.`) });
   }
   return events;
 }
 var sameRepo2 = (a, b) => a.toLowerCase() === b.toLowerCase();
-function repoPlans(at4) {
-  const home = at4.mission.repo;
-  const named = [home, ...at4.products.on.flatMap((prd) => targetsOf(at4, prd))];
+function repoPlans(at5) {
+  const home = at5.mission.repo;
+  const named = [home, ...at5.products.on.flatMap((prd) => targetsOf(at5, prd))];
   const repos = named.filter((repo, n) => named.findIndex((one) => sameRepo2(one, repo)) === n);
-  return repos.map((repo) => ({ repo, prds: [...sameRepo2(repo, home) ? at4.on : [], ...at4.products.on.filter((prd) => targetsOf(at4, prd).some((one) => sameRepo2(one, repo)))] })).filter((plan) => plan.prds.length > 0);
+  return repos.map((repo) => ({ repo, prds: [...sameRepo2(repo, home) ? at5.on : [], ...at5.products.on.filter((prd) => targetsOf(at5, prd).some((one) => sameRepo2(one, repo)))] })).filter((plan) => plan.prds.length > 0);
 }
-async function landEvery(at4, where2, read2) {
-  const landings = at4.github.landings;
+async function landEvery(at5, where2, read2) {
+  const landings = at5.github.landings;
   if (landings === null) return null;
   const repos = [];
-  for (const plan of repoPlans(at4)) repos.push(await repoLanding(at4, landings, { ...where2, repo: plan.repo }, plan.prds));
-  const title = missionPullTitle(at4.mission);
-  const bodyOf = (one) => landingBody2(at4, one, read2, repos);
+  for (const plan of repoPlans(at5)) repos.push(await repoLanding(at5, landings, { ...where2, repo: plan.repo }, plan.prds));
+  const title = missionPullTitle(at5.mission);
+  const bodyOf = (one) => landingBody2(at5, one, read2, repos);
   for (const one of repos.filter((each) => each.open === null)) {
     const body = bodyOf(one);
     const written = await landings.write({ ...one.at, defaultBranch: one.defaultBranch, pull: null, title, body });
@@ -27675,15 +27771,15 @@ async function landEvery(at4, where2, read2) {
     await landings.write({ ...one.at, defaultBranch: one.defaultBranch, pull: one.open.number, title, body });
     one.open = { ...one.open, title, body };
   }
-  return homeOpen(repos, at4.mission.repo);
+  return homeOpen(repos, at5.mission.repo);
 }
 var homeOpen = (repos, home) => repos.find((one) => sameRepo2(one.at.repo, home))?.open ?? null;
-async function repoLanding(at4, landings, where2, prds) {
-  const home = sameRepo2(where2.repo, at4.mission.repo);
-  const known = home && at4.landing.defaultBranch !== null ? { defaultBranch: at4.landing.defaultBranch, open: at4.landing.open } : await openOf(landings, where2);
+async function repoLanding(at5, landings, where2, prds) {
+  const home = sameRepo2(where2.repo, at5.mission.repo);
+  const known = home && at5.landing.defaultBranch !== null ? { defaultBranch: at5.landing.defaultBranch, open: at5.landing.open } : await openOf(landings, where2);
   const own = home ? await landings.branch({ ...where2, defaultBranch: known.defaultBranch }) : { commits: [], link: null };
-  const rows = home ? rowsOf3({ on: at4.on, commits: own.commits, facts: at4.facts, runs: at4.runs, galaxyUrl: at4.github.galaxyUrl }) : [];
-  const retest = { prds: await retestsOf(at4, where2, prds), outside: at4.outside.filter((bug) => sameRepo2(bug.repo, where2.repo)) };
+  const rows = home ? rowsOf3({ on: at5.on, commits: own.commits, facts: at5.facts, runs: at5.runs, galaxyUrl: at5.github.galaxyUrl }) : [];
+  const retest = { prds: await retestsOf(at5, where2, prds), outside: at5.outside.filter((bug) => sameRepo2(bug.repo, where2.repo)) };
   const open = known.open === null ? null : { number: known.open.number, url: known.open.url, title: known.open.title, body: known.open.body };
   return { at: where2, defaultBranch: known.defaultBranch, open, rows, link: own.link, prds, retest };
 }
@@ -27691,28 +27787,28 @@ async function openOf(landings, where2) {
   const read2 = await landings.landings(where2);
   return { defaultBranch: read2.defaultBranch, open: read2.pulls.find((one) => one.open) ?? null };
 }
-async function retestsOf(at4, where2, prds) {
-  const retests = at4.github.retests;
+async function retestsOf(at5, where2, prds) {
+  const retests = at5.github.retests;
   const out = [];
   for (const prd of prds) {
-    const pr2 = isProductPrdId(prd) ? null : featurePrOf(at4.runs, prd);
+    const pr2 = isProductPrdId(prd) ? null : featurePrOf(at5.runs, prd);
     const read2 = retests === null ? NO_RETEST : await retests.read({ installation: where2.installation, repo: where2.repo, prd, pr: pr2 });
     out.push({ prd, criteria: read2.criteria, proofs: read2.proofs, reworked: null });
   }
   return out;
 }
-function landingBody2(at4, one, read2, repos) {
-  const home = sameRepo2(one.at.repo, at4.mission.repo);
+function landingBody2(at5, one, read2, repos) {
+  const home = sameRepo2(one.at.repo, at5.mission.repo);
   const others = repos.filter((each) => each !== one).map((each) => ({ repo: each.at.repo, number: each.open?.number ?? null, url: each.open?.url ?? null }));
   const deferred = read2.deferred.filter((decision) => one.prds.includes(decision.prd));
-  const links = answerLinks({ galaxyUrl: at4.github.galaxyUrl, fleet: at4.mission.fleet, mission: at4.mission.number });
-  const answers = at4.mission.level === "alone" ? { deferred, links } : null;
-  return missionPullBody({ mission: at4.mission, branch: one.at.branch, defaultBranch: one.defaultBranch, rows: one.rows, link: one.link, decisions: home ? read2.fleet : [], answers, others, retest: one.retest });
+  const links = answerLinks({ galaxyUrl: at5.github.galaxyUrl, fleet: at5.mission.fleet, mission: at5.mission.number });
+  const answers = at5.mission.level === "alone" ? { deferred, links } : null;
+  return missionPullBody({ mission: at5.mission, branch: one.at.branch, defaultBranch: one.defaultBranch, rows: one.rows, link: one.link, decisions: home ? read2.fleet : [], answers, others, retest: one.retest });
 }
 async function dropAll({
   store,
   mission,
-  at: at4,
+  at: at5,
   recorded,
   facts,
   runs,
@@ -27721,7 +27817,7 @@ async function dropAll({
 }) {
   let current = [...recorded];
   const asks = standingAsks(recorded);
-  if (at4 === null || drops === null || asks.length === 0) return { recorded: current, waits: [] };
+  if (at5 === null || drops === null || asks.length === 0) return { recorded: current, waits: [] };
   const waits = [];
   for (const { prd, keep: keep4 } of asks) {
     const set = dropSet({ order: [...onBranchOf(current)], prd, keep: keep4, territory: (one) => facts.find((fact) => fact.prd === one)?.territory ?? null });
@@ -27730,16 +27826,16 @@ async function dropAll({
       const pr2 = featurePrOf(runs, one);
       return pr2 === null ? [] : [{ prd: one, pr: pr2 }];
     });
-    const done = await drops.drop({ installation: at4.installation, repo: at4.repo, branch: at4.branch, prds });
+    const done = await drops.drop({ installation: at5.installation, repo: at5.repo, branch: at5.branch, prds });
     if (!done.ok) {
-      waits.push(`PRD ${String(prd)} cannot be dropped from ${at4.branch}: ${done.why}`);
+      waits.push(`PRD ${String(prd)} cannot be dropped from ${at5.branch}: ${done.why}`);
       continue;
     }
     const events = [...done.removed, ...done.absent].map((one) => {
       const reopened = done.reopened.find((made) => made.prd === one);
       const how = done.absent.includes(one) ? "its commit was not on the branch" : dropHow(reopened);
       const why = one === prd ? "" : `, with PRD ${String(prd)}, which shares its territory`;
-      return { kind: "prd-dropped", role: "supervisor", prd: one, job: null, link: reopened?.url ?? null, sentence: `PRD ${String(one)} was dropped from ${at4.branch}${why}: ${how}.` };
+      return { kind: "prd-dropped", role: "supervisor", prd: one, job: null, link: reopened?.url ?? null, sentence: `PRD ${String(one)} was dropped from ${at5.branch}${why}: ${how}.` };
     });
     await store.record(mission.id, events, new Date(now));
     current = [...current, ...events.map(asRecorded2)];
@@ -27750,38 +27846,38 @@ function dropHow(reopened) {
   if (reopened?.pr != null) return `its commit is off the branch, #${String(reopened.pr)} reopened`;
   return reopened?.why == null ? "its commit is off the branch" : `its commit is off the branch, but ${reopened.why}`;
 }
-async function redBranch({ mission, at: at4, joined: joined2, joins }) {
+async function redBranch({ mission, at: at5, joined: joined2, joins }) {
   const last = [...joined2].at(-1);
-  if (at4 === null || last === void 0 || joins?.checks === void 0) return NOT_KEPT;
-  const read2 = await joins.checks({ installation: at4.installation, repo: at4.repo, branch: at4.branch });
+  if (at5 === null || last === void 0 || joins?.checks === void 0) return NOT_KEPT;
+  const read2 = await joins.checks({ installation: at5.installation, repo: at5.repo, branch: at5.branch });
   const failed3 = checksOf2(read2.runs, read2.statuses).filter(({ state }) => state === "fail");
   if (failed3.length === 0) return NOT_KEPT;
-  const why = `${at4.branch} is red (${failed3.map(({ name }) => name).join(", ")}) since PRD ${String(last)} joined: no further PRD joins; run ${dropLine(mission.number, last)} to take it off`;
+  const why = `${at5.branch} is red (${failed3.map(({ name }) => name).join(", ")}) since PRD ${String(last)} joined: no further PRD joins; run ${dropLine(mission.number, last)} to take it off`;
   return { waits: [why], hold: why };
 }
 var NO_PRODUCTS = { pending: false, moving: false, waits: [], events: [], sent: 0, rows: [], on: [], repaired: [], asked: [] };
 var NO_REVIEWS = { techs: [], decisions: [], events: [] };
 var notDoneWhy = ({ status: status2 }) => status2 === "done" ? [] : [status2 === "cancelled" ? "its job was cancelled" : "its job failed"];
-async function decideReviewed(at4, products, one) {
-  const log2 = one.attempt.status === "done" ? await at4.store.committeeLog(one.job) : null;
+async function decideReviewed(at5, products, one) {
+  const log2 = one.attempt.status === "done" ? await at5.store.committeeLog(one.job) : null;
   const record = log2 === null ? null : one.kind === "plan" ? planRecordOf(log2, one.prd) : techRecordOf(log2, one.prd);
-  const kept3 = await products.decidePlan(at4.mission, { prd: one.prd, job: one.job, kind: one.kind, record, why: notDoneWhy(one.attempt) });
+  const kept3 = await products.decidePlan(at5.mission, { prd: one.prd, job: one.job, kind: one.kind, record, why: notDoneWhy(one.attempt) });
   const settled2 = record !== null && "settled" in record && kept3.outcome === "approved" ? record.settled : [];
   return { kind: one.kind, prd: one.prd, job: one.job, plan: kept3.plan, outcome: kept3.outcome, why: kept3.why, settled: settled2 };
 }
-var fleetOwns = (at4, prd) => at4.mission.level === "alone" || at4.pm.authored.has(prd);
-async function reviewAll(at4, products) {
-  if (at4.mission.level !== "alone" && at4.pm.authored.size === 0) return NO_REVIEWS;
-  const read2 = await products.reviews(at4.mission.id);
+var fleetOwns = (at5, prd) => at5.mission.level === "alone" || at5.pm.authored.has(prd);
+async function reviewAll(at5, products) {
+  if (at5.mission.level !== "alone" && at5.pm.authored.size === 0) return NO_REVIEWS;
+  const read2 = await products.reviews(at5.mission.id);
   const decided = new Set(read2.decisions.map((one) => one.job));
   const ended7 = [
-    ...productPlansOf(at4.pm.jobs).map((one) => ({ kind: "plan", prd: one.prd, job: one.job, attempt: one.attempt })),
+    ...productPlansOf(at5.pm.jobs).map((one) => ({ kind: "plan", prd: one.prd, job: one.job, attempt: one.attempt })),
     ...read2.techs.map((one) => ({ kind: "tech", prd: one.prd, job: one.job, attempt: one.attempt }))
-  ].filter((one) => fleetOwns(at4, one.prd) && !pmWorking(one) && !decided.has(one.job));
+  ].filter((one) => fleetOwns(at5, one.prd) && !pmWorking(one) && !decided.has(one.job));
   const decisions = [...read2.decisions];
   const events = [];
   for (const one of ended7) {
-    const decision = await decideReviewed(at4, products, one);
+    const decision = await decideReviewed(at5, products, one);
     decisions.push(decision);
     events.push(decisionEvent(decision));
   }
@@ -27804,16 +27900,16 @@ function productsJoined(events) {
 function productsLanded(events) {
   return new Set(events.flatMap(({ kind, product }) => kind === "prd-merged" && product !== void 0 ? [product] : []));
 }
-async function productLanding(at4, facts, joined2, branch) {
-  const landed = await productLandings(at4, facts.filter((fact) => joined2.has(fact.prd)));
-  const events = landed.map(({ prd, pulls }) => productMerged(at4.mission.repo, prd, pulls));
+async function productLanding(at5, facts, joined2, branch) {
+  const landed = await productLandings(at5, facts.filter((fact) => joined2.has(fact.prd)));
+  const events = landed.map(({ prd, pulls }) => productMerged(at5.mission.repo, prd, pulls));
   const on = [...joined2].filter((prd) => !landed.some((one) => one.prd === prd));
-  const merged = [...at4.states.values()].every((state) => state.state === "merged");
+  const merged = [...at5.states.values()].every((state) => state.state === "merged");
   if (on.length === 0) return { ...NO_PRODUCTS, rows: facts, events, delivered: merged };
   return { ...NO_PRODUCTS, rows: facts, on, events, waits: [`every product PRD is on ${branch}: a person lands it`] };
 }
-async function productLandings(at4, facts) {
-  const where2 = landingReads(at4);
+async function productLandings(at5, facts) {
+  const where2 = landingReads(at5);
   if (where2 === null) return [];
   const merged = await mergedPulls(where2, facts);
   if ([...merged.values()].every((pulls) => pulls.length === 0)) return [];
@@ -27824,11 +27920,11 @@ async function productLandings(at4, facts) {
   }
   return landed;
 }
-function landingReads(at4) {
-  const branch = baseOf(at4.mission, at4.inPlan);
-  const { landings, joins } = at4.github;
-  if (branch === null || at4.installation === null || landings === null || joins?.targets === void 0) return null;
-  return { branch, installation: at4.installation, landings, targets: joins.targets };
+function landingReads(at5) {
+  const branch = baseOf(at5.mission, at5.inPlan);
+  const { landings, joins } = at5.github;
+  if (branch === null || at5.installation === null || landings === null || joins?.targets === void 0) return null;
+  return { branch, installation: at5.installation, landings, targets: joins.targets };
 }
 async function mergedPulls(where2, facts) {
   const merged = /* @__PURE__ */ new Map();
@@ -27850,17 +27946,17 @@ function answeredOf(decisions) {
   }
   return answered;
 }
-async function productBranch(at4, facts) {
-  const branch = baseOf(at4.mission, at4.inPlan);
+async function productBranch(at5, facts) {
+  const branch = baseOf(at5.mission, at5.inPlan);
   if (branch === null) return { ok: false, why: "a product PRD is built on mission branches: run the mission above with-you" };
-  if (!at4.sends || at4.installation === null) return { ok: false, why: `the mission branch ${branch} is not ready` };
-  if (at4.github.branches === null) return { ok: false, why: `the mission branch ${branch} cannot be cut: the app has no GitHub access here` };
+  if (!at5.sends || at5.installation === null) return { ok: false, why: `the mission branch ${branch} is not ready` };
+  if (at5.github.branches === null) return { ok: false, why: `the mission branch ${branch} cannot be cut: the app has no GitHub access here` };
   const targets = new Map(facts.map((fact) => [fact.prd, fact.targets]));
-  const repos = scopeRepos({ repo: at4.mission.repo, prds: [...at4.mission.scope.prds, ...facts.map((fact) => fact.prd)], targets });
-  const others = repos.filter((repo) => repo.toLowerCase() !== at4.mission.repo.toLowerCase());
-  const { refused: refused10 } = await prepareAll(at4.github.branches, { installation: at4.installation, repos: others, branch });
-  for (const repo of repos.filter((one) => !refused10.has(one.toLowerCase()))) await at4.store.keepBranch(at4.mission, { repo, branch });
-  return { ok: true, branch, installation: at4.installation, held: heldByTarget(facts, refused10) };
+  const repos = scopeRepos({ repo: at5.mission.repo, prds: [...at5.mission.scope.prds, ...facts.map((fact) => fact.prd)], targets });
+  const others = repos.filter((repo) => repo.toLowerCase() !== at5.mission.repo.toLowerCase());
+  const { refused: refused10 } = await prepareAll(at5.github.branches, { installation: at5.installation, repos: others, branch });
+  for (const repo of repos.filter((one) => !refused10.has(one.toLowerCase()))) await at5.store.keepBranch(at5.mission, { repo, branch });
+  return { ok: true, branch, installation: at5.installation, held: heldByTarget(facts, refused10) };
 }
 function heldByTarget(facts, refused10) {
   const held2 = /* @__PURE__ */ new Map();
@@ -27870,147 +27966,147 @@ function heldByTarget(facts, refused10) {
   }
   return held2;
 }
-async function productAll(at4) {
-  const products = at4.store.products;
-  if (products === void 0 || at4.mission.products === void 0 || !sendsCommittees(at4.mission.status)) return NO_PRODUCTS;
-  const reviews = await reviewAll(at4, products);
-  const facts = await products.facts(at4.mission);
-  const recorded = await at4.store.events(at4.mission.id);
+async function productAll(at5) {
+  const products = at5.store.products;
+  if (products === void 0 || at5.mission.products === void 0 || !sendsCommittees(at5.mission.status)) return NO_PRODUCTS;
+  const reviews = await reviewAll(at5, products);
+  const facts = await products.facts(at5.mission);
+  const recorded = await at5.store.events(at5.mission.id);
   const joined2 = productsJoined(recorded);
   const shipped = productsLanded(recorded);
   if (facts.length === 0) return NO_PRODUCTS;
-  const branch = baseOf(at4.mission, at4.inPlan) ?? "the mission branch";
-  if (facts.every((fact) => joined2.has(fact.prd) || shipped.has(fact.prd))) return productLanding(at4, facts, joined2, branch);
-  const ready = await productBranch(at4, facts);
+  const branch = baseOf(at5.mission, at5.inPlan) ?? "the mission branch";
+  if (facts.every((fact) => joined2.has(fact.prd) || shipped.has(fact.prd))) return productLanding(at5, facts, joined2, branch);
+  const ready = await productBranch(at5, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined2], pending: true, waits: [ready.why], events: reviews.events };
-  const runs = await products.runs(at4.mission.id);
-  const steps = await products.steps(at4.mission.id);
-  const answered = answeredOf(await at4.store.decisions(at4.mission.id));
-  const done = await productSteps({ ...at4, ...ready, products, runs, steps, joined: joined2, answered, reviews, rounds: nextPlanRound(at4.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
+  const runs = await products.runs(at5.mission.id);
+  const steps = await products.steps(at5.mission.id);
+  const answered = answeredOf(await at5.store.decisions(at5.mission.id));
+  const done = await productSteps({ ...at5, ...ready, products, runs, steps, joined: joined2, answered, reviews, rounds: nextPlanRound(at5.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
   return { ...done, events: [...reviews.events, ...done.events] };
 }
-function reviewViewOf(at4, fact) {
-  if (!fleetOwns(at4, fact.prd)) return null;
-  const plans = productPlansOf(at4.pm.jobs).filter((one) => one.prd === fact.prd);
-  const techs = at4.reviews.techs.filter((one) => one.prd === fact.prd);
-  return { prd: fact.prd, latest: fact.plan ?? null, approval: fact.approval, plans, techs, decisions: at4.reviews.decisions, sentBack: at4.sentBack.get(fact.prd) ?? null };
+function reviewViewOf(at5, fact) {
+  if (!fleetOwns(at5, fact.prd)) return null;
+  const plans = productPlansOf(at5.pm.jobs).filter((one) => one.prd === fact.prd);
+  const techs = at5.reviews.techs.filter((one) => one.prd === fact.prd);
+  return { prd: fact.prd, latest: fact.plan ?? null, approval: fact.approval, plans, techs, decisions: at5.reviews.decisions, sentBack: at5.sentBack.get(fact.prd) ?? null };
 }
-function reviewOf(at4, fact) {
-  const view = reviewViewOf(at4, fact);
-  if (view === null || !at4.pm.authored.has(fact.prd) && fact.approval === "standing") return { state: "build" };
+function reviewOf(at5, fact) {
+  const view = reviewViewOf(at5, fact);
+  if (view === null || !at5.pm.authored.has(fact.prd) && fact.approval === "standing") return { state: "build" };
   return reviewStateOf(view);
 }
-async function reviewStep(at4, fact, state, step) {
+async function reviewStep(at5, fact, state, step) {
   if (state.state === "waits") {
     step.waits.push(cut3(state.why));
     return;
   }
   step.moving = true;
   if (state.state === "working") return;
-  const line3 = state.state === "plan" ? planJobLine(fact.prd, "plan", at4.mission.number) : techJobLine(fact.prd, at4.mission.number);
-  const job = state.state === "plan" ? await at4.store.pm({ mission: at4.mission, round: at4.rounds++, line: line3, toFleet: at4.toFleet }) : await at4.products.review({ mission: at4.mission, prd: fact.prd, k: state.k, line: line3, toFleet: at4.toFleet });
+  const line3 = state.state === "plan" ? planJobLine(fact.prd, "plan", at5.mission.number) : techJobLine(fact.prd, at5.mission.number);
+  const job = state.state === "plan" ? await at5.store.pm({ mission: at5.mission, round: at5.rounds++, line: line3, toFleet: at5.toFleet }) : await at5.products.review({ mission: at5.mission, prd: fact.prd, k: state.k, line: line3, toFleet: at5.toFleet });
   if (job === null) return;
-  const sent = reviewDispatched(fact.prd, job, line3, state, { retry: isRetry(fact.prd, at4.reviews.decisions), wrote: at4.pm.authored.has(fact.prd) });
+  const sent = reviewDispatched(fact.prd, job, line3, state, { retry: isRetry(fact.prd, at5.reviews.decisions), wrote: at5.pm.authored.has(fact.prd) });
   step.events.push({ ...sent, sentence: cut3(sent.sentence) });
 }
-function productWhere(at4, facts) {
-  const done = /* @__PURE__ */ new Set([...at4.joined, ...[...at4.states].flatMap(([prd, state]) => state.state === "merged" || state.state === "joined" ? [prd] : [])]);
-  const answers = { alone: at4.mission.level === "alone", asks: at4.asks ?? [] };
-  return { joined: at4.joined, done, branch: at4.branch, resumes: resumeCap(at4.mission), repairs: at4.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at4.early ?? /* @__PURE__ */ new Set(), landed: at4.landed ?? /* @__PURE__ */ new Set(), answers };
+function productWhere(at5, facts) {
+  const done = /* @__PURE__ */ new Set([...at5.joined, ...[...at5.states].flatMap(([prd, state]) => state.state === "merged" || state.state === "joined" ? [prd] : [])]);
+  const answers = { alone: at5.mission.level === "alone", asks: at5.asks ?? [] };
+  return { joined: at5.joined, done, branch: at5.branch, resumes: resumeCap(at5.mission), repairs: at5.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at5.early ?? /* @__PURE__ */ new Set(), landed: at5.landed ?? /* @__PURE__ */ new Set(), answers };
 }
-async function productSteps(at4, facts) {
-  const where2 = productWhere(at4, facts);
+async function productSteps(at5, facts) {
+  const where2 = productWhere(at5, facts);
   const busy = facts.filter((fact) => {
-    const state = productStateOf(fact, at4.runs, where2);
-    return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at4.steps).next === "running";
+    const state = productStateOf(fact, at5.runs, where2);
+    return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at5.steps).next === "running";
   }).length;
-  const step = { room: at4.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at4.repairs, repaired: [], asked: [] };
+  const step = { room: at5.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at5.repairs, repaired: [], asked: [] };
   for (const fact of facts) {
-    const held2 = at4.held.get(fact.prd);
-    if (held2 !== void 0 && !at4.joined.has(fact.prd)) {
+    const held2 = at5.held.get(fact.prd);
+    if (held2 !== void 0 && !at5.joined.has(fact.prd)) {
       step.waits.push(held2);
       continue;
     }
-    const review = reviewOf(at4, fact);
-    if (review.state !== "build") await reviewStep(at4, fact, review, step);
-    else await productStep(at4, fact, productStateOf(fact, at4.runs, where2), step);
-    if (at4.joined.has(fact.prd)) where2.done.add(fact.prd);
+    const review = reviewOf(at5, fact);
+    if (review.state !== "build") await reviewStep(at5, fact, review, step);
+    else await productStep(at5, fact, productStateOf(fact, at5.runs, where2), step);
+    if (at5.joined.has(fact.prd)) where2.done.add(fact.prd);
   }
   const sent = step.events.filter((one) => one.kind === "dispatched").length;
-  const pending = facts.some((fact) => !at4.joined.has(fact.prd));
-  const waits = pending ? step.waits : [`every product PRD is on ${at4.branch}: a person lands it`];
-  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length + step.asked.length, rows: facts, on: [...at4.joined], repaired: step.repaired, asked: step.asked };
+  const pending = facts.some((fact) => !at5.joined.has(fact.prd));
+  const waits = pending ? step.waits : [`every product PRD is on ${at5.branch}: a person lands it`];
+  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length + step.asked.length, rows: facts, on: [...at5.joined], repaired: step.repaired, asked: step.asked };
 }
-async function productStep(at4, fact, state, step) {
-  if (await productRepairStep(at4, fact, state, step)) return;
-  if (state.state === "answering") await askProduct(at4, fact.prd, state, step);
+async function productStep(at5, fact, state, step) {
+  if (await productRepairStep(at5, fact, state, step)) return;
+  if (state.state === "answering") await askProduct(at5, fact.prd, state, step);
   else if (state.state === "running") step.moving = true;
-  else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at4.branch));
+  else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at5.branch));
   else if (state.state === "waits") step.waits.push(state.why);
-  else if (state.state === "startable") await startStep(at4, fact, state, step);
-  else if (state.state === "ready") await joinStep(at4, fact, state.run.run, step);
+  else if (state.state === "startable") await startStep(at5, fact, state, step);
+  else if (state.state === "ready") await joinStep(at5, fact, state.run.run, step);
 }
-async function askProduct(at4, prd, state, step) {
+async function askProduct(at5, prd, state, step) {
   step.moving = true;
   step.waits.push(state.why);
   for (const item of state.send) {
-    const job = await at4.store.ask({ mission: at4.mission, prd, item, toFleet: at4.toFleet });
+    const job = await at5.store.ask({ mission: at5.mission, prd, item, toFleet: at5.toFleet });
     if (job !== null) step.asked.push({ prd, item, job, attempt: { id: job, status: "queued", outcome: null, reason: null, prUrl: null }, decision: null });
   }
 }
-async function joinStep(at4, fact, run, step) {
-  if (reviewNext(fact.prd, run, at4.steps).next === "running") {
+async function joinStep(at5, fact, run, step) {
+  if (reviewNext(fact.prd, run, at5.steps).next === "running") {
     step.moving = true;
     return;
   }
-  const joined2 = await joinOneProduct(at4, fact);
+  const joined2 = await joinOneProduct(at5, fact);
   if ("lacks" in joined2) {
     const { unreviewed, stale, unposted, conflict, failed: failed3 } = joined2.waiting ?? {};
-    if (conflict !== void 0) await conflictStep(at4, fact, conflict, joined2.lacks, step);
-    else if (unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, { stale: stale === true, unposted: unposted === true }), step)) return;
-    else if (failed3 !== void 0) await redStep(at4, fact, failed3, joined2.lacks, step);
+    if (conflict !== void 0) await conflictStep(at5, fact, conflict, joined2.lacks, step);
+    else if (unreviewed === true && await reviewerStep(at5, fact, run, reviewNext(fact.prd, run, at5.steps, { stale: stale === true, unposted: unposted === true }), step)) return;
+    else if (failed3 !== void 0) await redStep(at5, fact, failed3, joined2.lacks, step);
     else step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
-  at4.joined.add(fact.prd);
+  at5.joined.add(fact.prd);
   step.moving = true;
 }
-async function conflictStep(at4, fact, target2, lacks, step) {
-  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
-  const head = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
+async function conflictStep(at5, fact, target2, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at5.branch));
+  const head = await at5.github.joins?.movedAt?.({ installation: at5.installation, repo: target2.repo, branch: at5.branch }) ?? SINCE_EVER;
   const pull = `${target2.repo} #${String(target2.pr)}`;
-  const sent = await at4.store.cared(at4.mission.id, line3, head);
-  const again3 = conflictAgain(sent, fact.prd, at4.joined);
-  const job = sent.length > 0 && !("since" in again3) ? null : await at4.store.care({ mission: at4.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at4.toFleet });
+  const sent = await at5.store.cared(at5.mission.id, line3, head);
+  const again3 = conflictAgain(sent, fact.prd, at5.joined);
+  const job = sent.length > 0 && !("since" in again3) ? null : await at5.store.care({ mission: at5.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at5.toFleet });
   if (job === null) {
-    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at4.branch, lacks })));
+    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at5.branch, lacks })));
     return;
   }
   step.moving = true;
-  const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at4.branch}` : "";
-  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
+  const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at5.branch}` : "";
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at5.branch}: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}${held2}, which merges the branch in and resolves it.`) });
 }
 var RED_TRIES = 3;
-async function redStep(at4, fact, failed3, lacks, step) {
-  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+async function redStep(at5, fact, failed3, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at5.branch));
   const pull = `${failed3.target.repo} #${String(failed3.target.pr)}`;
   const checks = failed3.checks.join(", ");
-  const since = await at4.github.joins?.committedAt?.({ installation: at4.installation, repo: failed3.target.repo, ref: failed3.head }) ?? SINCE_EVER;
-  const sent = await at4.store.cared(at4.mission.id, line3, SINCE_EVER);
+  const since = await at5.github.joins?.committedAt?.({ installation: at5.installation, repo: failed3.target.repo, ref: failed3.head }) ?? SINCE_EVER;
+  const sent = await at5.store.cared(at5.mission.id, line3, SINCE_EVER);
   const why = redWaits(sent, since, { checks, line: line3 });
   if (why !== null) {
     step.waits.push(cut3(`PRD ${fact.prd}: ${pull}: ${why}`));
     return;
   }
   const tries = sent.length;
-  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  const job = await at5.store.care({ mission: at5.mission, line: line3, since, toFleet: at5.toFleet });
   if (job === null) {
     step.waits.push(lacks);
     return;
   }
   step.moving = true;
-  const sentence2 = `PRD ${fact.prd}: ${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which follows its CI and reruns or fixes it (try ${String(tries + 1)} of ${String(RED_TRIES)}).`;
+  const sentence2 = `PRD ${fact.prd}: ${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}, which follows its CI and reruns or fixes it (try ${String(tries + 1)} of ${String(RED_TRIES)}).`;
   step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(sentence2) });
 }
 function redWaits(sent, since, { checks, line: line3 }) {
@@ -28034,31 +28130,31 @@ function conflictWaits(again3, { pull, line: line3, branch, lacks }) {
   if (again3.at === "held") return `${pull} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
   return `${pull} still conflicts with ${branch} once the fleet's ${line3} ended: resolve it by hand`;
 }
-async function reviewerStep(at4, fact, run, next, step) {
+async function reviewerStep(at5, fact, run, next, step) {
   if (next.next === "running") return false;
   if (next.next === "waits") {
     if (next.why !== null) step.waits.push(next.why);
     return next.why !== null;
   }
   step.moving = true;
-  const line3 = lineOf5(fact.prd, sentAs(next.step), "ultra-yolo", basesOf(fact.targets, at4.branch));
-  const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet, step: next.step, resume: next.resume });
+  const line3 = lineOf5(fact.prd, sentAs(next.step), "ultra-yolo", basesOf(fact.targets, at5.branch));
+  const job = await at5.products.send({ mission: at5.mission, prd: fact.prd, run, line: line3, toFleet: at5.toFleet, step: next.step, resume: next.resume });
   const resumed3 = next.resume === 0 ? "" : `, resume ${String(next.resume)}`;
-  if (job !== null) step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}, ${next.step}${resumed3}).`) });
+  if (job !== null) step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)} (run ${String(run)}, ${next.step}${resumed3}).`) });
   return true;
 }
-async function productRepairStep(at4, fact, state, step) {
-  if (state.state === "repairable") await repairProduct(at4, fact, state, step);
+async function productRepairStep(at5, fact, state, step) {
+  if (state.state === "repairable") await repairProduct(at5, fact, state, step);
   else if (state.state === "repairing") {
     step.moving = true;
     step.waits.push(state.why);
   } else return false;
   return true;
 }
-async function repairProduct(at4, fact, state, step) {
+async function repairProduct(at5, fact, state, step) {
   step.moving = true;
   if (leftOf(step.repairs) === 0) return;
-  const job = await at4.store.repair({ mission: at4.mission, prd: fact.prd, k: state.k, failedJob: state.failedJob, toFleet: at4.toFleet });
+  const job = await at5.store.repair({ mission: at5.mission, prd: fact.prd, k: state.k, failedJob: state.failedJob, toFleet: at5.toFleet });
   if (job === null) return;
   const sent = { prd: fact.prd, k: state.k, job, failedJob: state.failedJob, attempts: [{ id: job, status: "queued", outcome: null, reason: null, prUrl: null }] };
   step.repaired.push(sent);
@@ -28066,45 +28162,45 @@ async function repairProduct(at4, fact, state, step) {
   const next = repairNext(step.repairs, fact.prd, state.failedJob, state.why);
   if (next?.next === "repairing") step.waits.push(`PRD ${fact.prd}: ${repairingWords(next)}`);
 }
-async function startStep(at4, fact, startable2, step) {
+async function startStep(at5, fact, startable2, step) {
   if (fact.targets.length === 0) {
-    await reviewStep(at4, fact, unnamedStateOf(fact.prd, reviewViewOf(at4, fact)), step);
+    await reviewStep(at5, fact, unnamedStateOf(fact.prd, reviewViewOf(at5, fact)), step);
     return;
   }
   if (step.room <= 0) return;
-  const sent = await sendProduct(at4, fact, startable2);
+  const sent = await sendProduct(at5, fact, startable2);
   if (sent !== null) step.events.push(sent);
   step.moving = true;
   step.room -= 1;
 }
-async function sendProduct(at4, fact, { run, fix }) {
-  const bases = basesOf(fact.targets, at4.branch);
+async function sendProduct(at5, fact, { run, fix }) {
+  const bases = basesOf(fact.targets, at5.branch);
   const line3 = fix === true ? reworkLine(fact.prd, { bases }) : lineOf5(fact.prd, "build", "ultra-yolo", bases);
-  const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet });
+  const job = await at5.products.send({ mission: at5.mission, prd: fact.prd, run, line: line3, toFleet: at5.toFleet });
   if (job === null) return null;
-  return { kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}).`) };
+  return { kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)} (run ${String(run)}).`) };
 }
-async function joinOneProduct(at4, fact) {
-  const joins = at4.github.joins;
-  const lacks = (why) => ({ lacks: cut3(`PRD ${fact.prd} waits to join ${at4.branch}: ${why}`) });
+async function joinOneProduct(at5, fact) {
+  const joins = at5.github.joins;
+  const lacks = (why) => ({ lacks: cut3(`PRD ${fact.prd} waits to join ${at5.branch}: ${why}`) });
   if (joins?.targets === void 0) return lacks("the app has no GitHub access to its target pull requests here");
-  const targets = await joins.targets({ installation: at4.installation, repos: fact.targets, prd: fact.prd, branch: at4.branch });
-  const answered = at4.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
-  const joined2 = await joinProduct(joins, { installation: at4.installation, targets, branch: at4.branch, items: fact.items, answered });
+  const targets = await joins.targets({ installation: at5.installation, repos: fact.targets, prd: fact.prd, branch: at5.branch });
+  const answered = at5.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
+  const joined2 = await joinProduct(joins, { installation: at5.installation, targets, branch: at5.branch, items: fact.items, answered });
   if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), waiting: joined2 };
   const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
-  return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at4.branch}: ${named} squash-merged.`) } };
+  return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at5.branch}: ${named} squash-merged.`) } };
 }
 async function joinOne({ mission, base, prd, runs, installation, joins }) {
   const pr2 = featurePrOf(runs, prd);
   if (pr2 === null) return { lacks: ["its feature pull request is not known to the mission"] };
   if (joins === null) return { lacks: ["the app has no GitHub access here"] };
-  const at4 = { installation, repo: mission.repo, prd, pr: pr2 };
-  const pull = await joins.read(at4);
+  const at5 = { installation, repo: mission.repo, prd, pr: pr2 };
+  const pull = await joins.read(at5);
   const gate2 = judge3(pull, base);
   if (gate2.decision === "waits") return { lacks: gate2.lacks };
-  const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at5, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { joined: { prd, pr: pr2, url: pull.url } } : { lacks: [merged.why] };
 }
 async function joinAll({
@@ -28157,26 +28253,26 @@ function missionHandler({
     const { mission: id } = checkPayloadOf(MissionJobDataSchema, MISSION_KIND, job.payload);
     const mission = await runnable(store, id);
     if (!("id" in mission)) return mission;
-    const at4 = now();
+    const at5 = now();
     if (mission.status === "delivered" && mission.kind !== "omni-bugs") {
       const retros = mission.store.retros;
-      return retros !== void 0 && await deliveredRun(mission.store, retros, mission, at4) ? laterOf({ job, refresh, mission, at: at4 }) : { outcome: "done" };
+      return retros !== void 0 && await deliveredRun(mission.store, retros, mission, at5) ? laterOf({ job, refresh, mission, at: at5 }) : { outcome: "done" };
     }
     const team = mission.kind === "omni-bugs";
-    const run = team ? await teamRun({ store: mission.store, mission, now: at4, issues: bugIssues2 }, refresh) : await supervise(mission.store, mission, at4, { branches, joins, keepUps, landings, drops, answers, kits, retests, galaxyUrl: galaxyUrl.replace(/\/+$/, "") });
+    const run = team ? await teamRun({ store: mission.store, mission, now: at5, issues: bugIssues2 }, refresh) : await supervise(mission.store, mission, at5, { branches, joins, keepUps, landings, drops, answers, kits, retests, galaxyUrl: galaxyUrl.replace(/\/+$/, "") });
     log2(`mission ${id}: ${team ? "the bug team " : ""}${run.next.status}, sent ${String(run.sent)}, ${String(run.events)} events${run.moved ? "" : ", its status changed meanwhile"}`);
-    return afterRun(run, { job, refresh, mission, at: at4 });
+    return afterRun(run, { job, refresh, mission, at: at5 });
   };
 }
-async function teamRun(at4, refresh) {
-  const run = await bugTeamRun(at4);
-  const holders = await at4.store.bugTeam?.holders?.() ?? [];
+async function teamRun(at5, refresh) {
+  const run = await bugTeamRun(at5);
+  const holders = await at5.store.bugTeam?.holders?.() ?? [];
   for (const one of holders) await refresh(missionJob(one.id, one.repo));
   return run;
 }
-function afterRun(run, at4) {
-  if (!watched(run) && run.moved) return wakeOf(run) === null ? Promise.resolve({ outcome: "done" }) : laterOf({ ...at4, until: wakeOf(run) });
-  return laterOf(at4);
+function afterRun(run, at5) {
+  if (!watched(run) && run.moved) return wakeOf(run) === null ? Promise.resolve({ outcome: "done" }) : laterOf({ ...at5, until: wakeOf(run) });
+  return laterOf(at5);
 }
 async function runnable(store, id) {
   if (!store) return { outcome: "skipped", reason: "no database to read the mission from" };
@@ -28186,8 +28282,8 @@ async function runnable(store, id) {
   return { ...mission, store };
 }
 var wakeOf = ({ next }) => next.status === "paused" && next.nextWakeAt !== null ? Date.parse(next.nextWakeAt) : null;
-async function laterOf({ job, refresh, mission, at: at4, until = null }) {
-  const due = new Date(until ?? at4 + WAKE_MS);
+async function laterOf({ job, refresh, mission, at: at5, until = null }) {
+  const due = new Date(until ?? at5 + WAKE_MS);
   const laters = (ProgressSchema3.parse(job.progress ?? {}).laters ?? 0) + 1;
   if (laters < LATERS_BEFORE_RENEW) return { outcome: "later", at: due, progress: { laters } };
   await refresh(missionJob(mission.id, mission.repo));
@@ -28195,15 +28291,15 @@ async function laterOf({ job, refresh, mission, at: at4, until = null }) {
 }
 
 // apps/omni-app/src/missions/bug-team.github.ts
-import { z as z113 } from "zod";
+import { z as z114 } from "zod";
 var ISSUES_READ = 20;
 var LINKED = 10;
-var IssueSchema4 = z113.looseObject({
-  state: z113.enum(["OPEN", "CLOSED"]),
-  closedByPullRequestsReferences: z113.looseObject({ nodes: z113.array(z113.looseObject({ number: PrNumberSchema, state: z113.string() }).nullable()) }).nullable()
+var IssueSchema4 = z114.looseObject({
+  state: z114.enum(["OPEN", "CLOSED"]),
+  closedByPullRequestsReferences: z114.looseObject({ nodes: z114.array(z114.looseObject({ number: PrNumberSchema, state: z114.string() }).nullable()) }).nullable()
 });
-var AnswerSchema3 = z113.looseObject({
-  data: z113.looseObject({ repository: z113.record(z113.string(), IssueSchema4.nullable()).nullable() }).nullable()
+var AnswerSchema3 = z114.looseObject({
+  data: z114.looseObject({ repository: z114.record(z114.string(), IssueSchema4.nullable()).nullable() }).nullable()
 });
 function issuesQuery(issues) {
   const fields = issues.map((issue) => `i${String(issue)}: issue(number: ${String(issue)}) { state closedByPullRequestsReferences(first: ${String(LINKED)}, includeClosedPrs: false) { nodes { number state } } }`).join(" ");
@@ -28238,13 +28334,13 @@ function missionBugIssues({ octokitFor }) {
 }
 
 // apps/omni-app/src/missions/repair.github.ts
-import { z as z114 } from "zod";
+import { z as z115 } from "zod";
 var STAMP7 = /define_OMNI_BUNDLE_default = \{[^}]*?\bversion: "([^"]+)"/;
 var stampOf = (text21) => parseVersion(STAMP7.exec(text21)?.[1]);
 var BIN = ".omni-loop/bin/omni.mjs";
 var HEAD_BYTES = 65535;
 var CONTENTS2 = "GET /repos/{owner}/{repo}/contents/{path}";
-var PackageSchema = z114.looseObject({ version: z114.unknown() });
+var PackageSchema = z115.looseObject({ version: z115.unknown() });
 function ownerAndName(full) {
   const match = /^([^/\s]+)\/([^/\s]+)$/.exec(full);
   const owner = match?.[1];
@@ -28284,12 +28380,12 @@ function missionKits({ octokitFor }) {
     async pinned({ installation, repo, ref }) {
       try {
         const octokit = await octokitFor(installation);
-        const at4 = { ...ownerAndName(repo), ref };
-        const bin = await rawText(octokit, { ...at4, path: BIN, bytes: HEAD_BYTES });
+        const at5 = { ...ownerAndName(repo), ref };
+        const bin = await rawText(octokit, { ...at5, path: BIN, bytes: HEAD_BYTES });
         if (bin === null) return null;
         const stamped = stampOf(bin);
         if (stamped !== null || !isShim(bin)) return stamped;
-        return packageVersion(await rawText(octokit, { ...at4, path: "package.json" }));
+        return packageVersion(await rawText(octokit, { ...at5, path: "package.json" }));
       } catch {
         return null;
       }
@@ -28301,10 +28397,10 @@ function missionKits({ octokitFor }) {
 import { existsSync as existsSync52, mkdtempSync as mkdtempSync17, readFileSync as readFileSync50, rmSync as rmSync21 } from "node:fs";
 import { tmpdir as tmpdir17 } from "node:os";
 import { join as join76 } from "node:path";
-import { z as z115 } from "zod";
+import { z as z116 } from "zod";
 
 // kit/lib/mission/overturn.agree.ts
-function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
+function agreeEntry({ settled: settled2, markers, item, login, at: at5 }) {
   const latest = parseSettledEntries(settled2, markers).find((entry2) => entry2.id === item);
   if (latest === void 0) return { ok: false, why: `${item}: it has no settled entry on the mission branch`, gone: true };
   const by = latest.fields["Approved by"] ?? "";
@@ -28315,7 +28411,7 @@ function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
   const entry = renderSettledEntry({
     item: parsed3.item,
     itemText: latest.itemText,
-    answer: { text: [option, "", `${login} agreed with the answer ${by} gave, on the mission pull request.`].join("\n"), approvedBy: login, approvedAt: at4, channel: null },
+    answer: { text: [option, "", `${login} agreed with the answer ${by} gave, on the mission pull request.`].join("\n"), approvedBy: login, approvedAt: at5, channel: null },
     judgement: { verdict: "agreed", basis: "person", reason: `${login} agreed with the answer ${by} gave for the mission branch` },
     markers
   });
@@ -28323,11 +28419,11 @@ function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
 }
 
 // apps/omni-app/src/missions/settle.ts
-var PullSchema7 = z115.looseObject({
-  html_url: z115.string(),
-  state: z115.string(),
-  base: z115.looseObject({ ref: z115.string(), repo: z115.looseObject({ default_branch: z115.string() }) }),
-  head: z115.looseObject({ ref: z115.string(), sha: z115.string() })
+var PullSchema7 = z116.looseObject({
+  html_url: z116.string(),
+  state: z116.string(),
+  base: z116.looseObject({ ref: z116.string(), repo: z116.looseObject({ default_branch: z116.string() }) }),
+  head: z116.looseObject({ ref: z116.string(), sha: z116.string() })
 });
 var messageOf5 = (item, prd, fleet) => `docs(outbox): ${item} answered by fleet ${fleet}
 
@@ -28363,7 +28459,7 @@ function missionAnswers({ octokitFor }) {
         rmSync21(folder, { recursive: true, force: true });
       }
     },
-    async agree({ installation, repo: slug, branch, prd, item, login, at: at4 }) {
+    async agree({ installation, repo: slug, branch, prd, item, login, at: at5 }) {
       const { octokit, owner, repo, defaultBranch } = await missionRepo(octokitFor, { installation, repo: slug, branch });
       const tip = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${branch}` })).data).object.sha;
       const folder = mkdtempSync17(join76(tmpdir17(), "omni-agree-"));
@@ -28373,7 +28469,7 @@ function missionAnswers({ octokitFor }) {
         const outboxDir = read2.ctx.layout.outboxDir(prd);
         const settledFile = outboxDir === null ? null : `${outboxDir}/${SETTLED_FILE}`;
         if (settledFile === null || !existsSync52(join76(folder, settledFile))) return { ok: true, settled: false };
-        const agreed = agreeEntry({ settled: readFileSync50(join76(folder, settledFile), "utf8"), markers: read2.ctx.markers, item, login, at: at4 });
+        const agreed = agreeEntry({ settled: readFileSync50(join76(folder, settledFile), "utf8"), markers: read2.ctx.markers, item, login, at: at5 });
         if (!agreed.ok) return agreed.gone === true ? { ok: true, settled: false } : { ok: false, why: agreed.why };
         await addCommit(octokit, {
           owner,
@@ -28395,19 +28491,19 @@ Part of #${String(prd)}`,
 }
 
 // apps/omni-app/src/missions/store.ts
-import { z as z117 } from "zod";
+import { z as z118 } from "zod";
 
 // kit/lib/qa/verdict.ts
-import { z as z116 } from "zod";
+import { z as z117 } from "zod";
 var MAX_BUGS = 5;
-var QaRoundSchema = z116.union([z116.literal(1), z116.literal(2)]);
-var QaBugSchema = z116.strictObject({ issue: IssueNumberSchema });
-var QaVerdictSchema = z116.discriminatedUnion("verdict", [
-  z116.strictObject({ round: QaRoundSchema, verdict: z116.literal("pass") }),
-  z116.strictObject({
+var QaRoundSchema = z117.union([z117.literal(1), z117.literal(2)]);
+var QaBugSchema = z117.strictObject({ issue: IssueNumberSchema });
+var QaVerdictSchema = z117.discriminatedUnion("verdict", [
+  z117.strictObject({ round: QaRoundSchema, verdict: z117.literal("pass") }),
+  z117.strictObject({
     round: QaRoundSchema,
-    verdict: z116.literal("bugs"),
-    bugs: z116.array(QaBugSchema).min(1).max(MAX_BUGS).refine((bugs) => new Set(bugs.map((bug) => bug.issue)).size === bugs.length, "each bug is its own issue")
+    verdict: z117.literal("bugs"),
+    bugs: z117.array(QaBugSchema).min(1).max(MAX_BUGS).refine((bugs) => new Set(bugs.map((bug) => bug.issue)).size === bugs.length, "each bug is its own issue")
   })
 ]);
 var POSTED_PREFIX = "omni qa: posted ";
@@ -28475,161 +28571,161 @@ var PAUSE_EVENT = "kind, actor, at";
 var FLEET_MISSION = "id";
 var BRANCH2 = "repo, branch, cut_at";
 var FLEET_DECISION = "kind, prd_id, item, job_id, outcome, why, option, decided_at";
-var text20 = z117.string().min(1);
-var MissionRowSchema = z117.object({
+var text20 = z118.string().min(1);
+var MissionRowSchema = z118.object({
   id: text20,
   workspace_id: text20,
   repo: text20,
   fleet: text20,
   number: IssueNumberSchema,
   title: text20,
-  status: z117.enum(["draft", "running", "waiting", "paused", "delivered", "stopped"]),
-  waiting_on: z117.string().nullable(),
-  mandate: z117.object({
-    parallel: z117.number().int().min(1).max(4),
-    level: z117.enum(MISSION_LEVELS).default("with-you"),
-    hardToRevert: z117.number().min(0).max(1).default(DEFAULT_BOUND),
-    ownPrds: z117.number().int().min(0).max(10).default(0),
-    resumes: z117.number().int().min(0).max(RESUMES_MAX2).default(DEFAULT_RESUMES),
-    tokens: z117.number().int().min(1).nullable().default(null)
+  status: z118.enum(["draft", "running", "waiting", "paused", "delivered", "stopped"]),
+  waiting_on: z118.string().nullable(),
+  mandate: z118.object({
+    parallel: z118.number().int().min(1).max(4),
+    level: z118.enum(MISSION_LEVELS).default("with-you"),
+    hardToRevert: z118.number().min(0).max(1).default(DEFAULT_BOUND),
+    ownPrds: z118.number().int().min(0).max(10).default(0),
+    resumes: z118.number().int().min(0).max(RESUMES_MAX2).default(DEFAULT_RESUMES),
+    tokens: z118.number().int().min(1).nullable().default(null)
   }),
   /** PRD omni-loop-21: a product's ids beside the repository's numbers. */
-  scope: z117.object({ prds: z117.array(z117.union([PrdNumberSchema, ProductPrdIdSchema])), roadmaps: z117.array(z117.union([IssueNumberSchema, ProductRoadmapIdSchema])) }),
+  scope: z118.object({ prds: z118.array(z118.union([PrdNumberSchema, ProductPrdIdSchema])), roadmaps: z118.array(z118.union([IssueNumberSchema, ProductRoadmapIdSchema])) }),
   /** PRD 3065: `stuck` while paused by stuck. A row read before the column was added has none. */
-  paused_by: z117.enum(["stuck"]).nullable().default(null),
+  paused_by: z118.enum(["stuck"]).nullable().default(null),
   /** PRD 3088: `omni-bugs` for the Omni Loop bug team. A row read before the column was added is a mission of PRDs. */
-  kind: z117.enum(["prds", "omni-bugs"]).default("prds")
+  kind: z118.enum(["prds", "omni-bugs"]).default("prds")
 });
-var WorkspaceRowSchema2 = z117.object({ github_installation_id: z117.number().int().positive().nullable() });
-var RoadmapRowSchema = z117.object({ id: text20, number: IssueNumberSchema.nullable() });
-var RoadmapPrdRowSchema = z117.object({ roadmap_id: text20, position: z117.number().int(), row_id: text20, prd: PrdNumberSchema.nullable(), blockers: z117.array(z117.string()) });
-var StageRowSchema = z117.object({ prd: PrdNumberSchema, stage: text20 });
-var DossierRowSchema5 = z117.object({ id: text20, prd: PrdNumberSchema.nullable() });
-var ApprovalRowSchema2 = z117.object({ id: text20, dossier_id: text20, mission_id: z117.string().nullable(), approved_at: text20 });
-var FleetEventRowSchema = z117.object({ kind: text20, prd_id: PrdIdSchema.nullable(), sentence: text20, link: z117.string().nullable(), actor: z117.string().nullable() });
-var OverturnRowSchema = z117.object({ prd_id: PrdIdSchema.nullable(), at: text20 });
-var VoidRowSchema2 = z117.object({ approval_id: text20 });
-var PlanRowSchema = z117.object({ content: z117.string() });
-var JobRowSchema2 = z117.object({
+var WorkspaceRowSchema2 = z118.object({ github_installation_id: z118.number().int().positive().nullable() });
+var RoadmapRowSchema = z118.object({ id: text20, number: IssueNumberSchema.nullable() });
+var RoadmapPrdRowSchema = z118.object({ roadmap_id: text20, position: z118.number().int(), row_id: text20, prd: PrdNumberSchema.nullable(), blockers: z118.array(z118.string()) });
+var StageRowSchema = z118.object({ prd: PrdNumberSchema, stage: text20 });
+var DossierRowSchema5 = z118.object({ id: text20, prd: PrdNumberSchema.nullable() });
+var ApprovalRowSchema2 = z118.object({ id: text20, dossier_id: text20, mission_id: z118.string().nullable(), approved_at: text20 });
+var FleetEventRowSchema = z118.object({ kind: text20, prd_id: PrdIdSchema.nullable(), sentence: text20, link: z118.string().nullable(), actor: z118.string().nullable() });
+var OverturnRowSchema = z118.object({ prd_id: PrdIdSchema.nullable(), at: text20 });
+var VoidRowSchema2 = z118.object({ approval_id: text20 });
+var PlanRowSchema = z118.object({ content: z118.string() });
+var JobRowSchema2 = z118.object({
   id: text20,
-  mission_key: z117.string().nullable(),
-  resumes: z117.string().nullable(),
-  status: z117.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  outcome: z117.string().nullable(),
-  reason: z117.string().nullable(),
-  pr_url: z117.string().nullable(),
-  limited_until: z117.string().nullable().default(null),
+  mission_key: z118.string().nullable(),
+  resumes: z118.string().nullable(),
+  status: z118.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  outcome: z118.string().nullable(),
+  reason: z118.string().nullable(),
+  pr_url: z118.string().nullable(),
+  limited_until: z118.string().nullable().default(null),
   /** The job's parts, read only for whether the runner guessed the reset (PRD 2949). */
-  parts: z117.array(z117.looseObject({ guessed: z117.boolean().optional() })).nullable().default(null),
+  parts: z118.array(z118.looseObject({ guessed: z118.boolean().optional() })).nullable().default(null),
   /** When it ended (bug #3463): a product PRD's person answers count after its red build's end. */
-  ended_at: z117.string().nullable().default(null)
+  ended_at: z118.string().nullable().default(null)
 });
-var JobLogRowSchema = z117.object({ id: text20, log_tail: z117.string() });
+var JobLogRowSchema = z118.object({ id: text20, log_tail: z118.string() });
 var ASK2 = `${JOB2}, line, queued_at`;
-var AskRowSchema = JobRowSchema2.extend({ line: z117.string(), queued_at: z117.string().nullable().default(null) });
-var CareRowSchema = z117.object({ id: text20 });
+var AskRowSchema = JobRowSchema2.extend({ line: z118.string(), queued_at: z118.string().nullable().default(null) });
+var CareRowSchema = z118.object({ id: text20 });
 var CARED = `${JOB2}, queued_at, log_tail`;
-var CaredRowSchema = JobRowSchema2.extend({ queued_at: text20, log_tail: z117.string().nullable().default(null) });
-var EventRowSchema = z117.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z117.string().nullable() });
-var DecisionRowSchema = z117.object({ job_id: text20, outcome: z117.enum(["carried", "escalated"]), why: z117.array(z117.string()) });
-var DecidedSchema = z117.object({ outcome: z117.enum(["carried", "escalated"]), why: z117.array(z117.string()) });
-var RunnerRowSchema2 = z117.object({ repos: z117.array(z117.string()) });
-var RoomRunnerRowSchema = z117.object({
+var CaredRowSchema = JobRowSchema2.extend({ queued_at: text20, log_tail: z118.string().nullable().default(null) });
+var EventRowSchema = z118.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z118.string().nullable() });
+var DecisionRowSchema = z118.object({ job_id: text20, outcome: z118.enum(["carried", "escalated"]), why: z118.array(z118.string()) });
+var DecidedSchema = z118.object({ outcome: z118.enum(["carried", "escalated"]), why: z118.array(z118.string()) });
+var RunnerRowSchema2 = z118.object({ repos: z118.array(z118.string()) });
+var RoomRunnerRowSchema = z118.object({
   id: text20,
-  repos: z117.array(z117.string()),
-  slots: z117.number().int(),
+  repos: z118.array(z118.string()),
+  slots: z118.number().int(),
   last_seen_at: text20,
-  health: z117.looseObject({ at: text20, paused: z117.string().nullable().optional(), accounts: z117.array(z117.looseObject({ state: z117.string(), resetsAt: z117.string().optional() })).optional() }).nullable()
+  health: z118.looseObject({ at: text20, paused: z118.string().nullable().optional(), accounts: z118.array(z118.looseObject({ state: z118.string(), resetsAt: z118.string().optional() })).optional() }).nullable()
 });
-var RoomJobRowSchema = z117.object({ runner_id: z117.string().nullable() });
+var RoomJobRowSchema = z118.object({ runner_id: z118.string().nullable() });
 var CHAIN_MAX = 9;
-var ProductRowSchema3 = z117.object({ plan_repository: z117.string().nullable() });
-var IdRowSchema2 = z117.object({ id: text20 });
+var ProductRowSchema3 = z118.object({ plan_repository: z118.string().nullable() });
+var IdRowSchema2 = z118.object({ id: text20 });
 var PRODUCT_ITEM = "item, rank, outbox_settlements(verdict, settled_at)";
-var ProductItemRowSchema = z117.object({ item: text20, rank: text20, outbox_settlements: z117.array(z117.looseObject({ verdict: z117.enum(["agreed", "drifted", "adopted"]).optional(), settled_at: z117.string().optional() })) });
-var RepairRowSchema = z117.object({
+var ProductItemRowSchema = z118.object({ item: text20, rank: text20, outbox_settlements: z118.array(z118.looseObject({ verdict: z118.enum(["agreed", "drifted", "adopted"]).optional(), settled_at: z118.string().optional() })) });
+var RepairRowSchema = z118.object({
   id: text20,
   /** None only for a stuck repair whose cause is the mission's own (PRD 3065); a product PRD's id (PRD omni-loop-21 s3b). */
   prd_id: PrdIdSchema.nullable(),
-  trigger: z117.enum(["failure", "stuck"]).default("failure"),
-  fingerprint: z117.string().regex(/^[0-9a-f]{64}$/),
-  round: z117.number().int().min(1),
-  number: z117.number().int().min(1).max(3),
+  trigger: z118.enum(["failure", "stuck"]).default("failure"),
+  fingerprint: z118.string().regex(/^[0-9a-f]{64}$/),
+  round: z118.number().int().min(1),
+  number: z118.number().int().min(1).max(3),
   failed_job_id: text20,
-  job_id: z117.string().nullable(),
+  job_id: z118.string().nullable(),
   /** A retro that no longer reads as one is read as none: the repair counts, its words are not shown. */
   retro: RepairRetroSchema.nullable().catch(null),
-  fix_pr: z117.string().nullable(),
-  outcome: z117.enum(["fixed", "not fixed", "stopped", "lost"]).nullable()
+  fix_pr: z118.string().nullable(),
+  outcome: z118.enum(["fixed", "not fixed", "stopped", "lost"]).nullable()
 });
-var BugReportRowSchema = z117.object({ repo: text20, issue: IssueNumberSchema, state: z117.enum(BUG_STATES2).default("open"), fixed_in: z117.string().nullable().default(null) });
-var TeamBugRowSchema = z117.object({
-  fingerprint: z117.string().regex(/^[0-9a-f]{64}$/),
+var BugReportRowSchema = z118.object({ repo: text20, issue: IssueNumberSchema, state: z118.enum(BUG_STATES2).default("open"), fixed_in: z118.string().nullable().default(null) });
+var TeamBugRowSchema = z118.object({
+  fingerprint: z118.string().regex(/^[0-9a-f]{64}$/),
   issue: IssueNumberSchema,
-  count: z117.number().int().min(1),
+  count: z118.number().int().min(1),
   created_at: text20,
-  state: z117.enum(BUG_STATES2),
-  attempts: z117.number().int().min(0).max(BUG_TRIES),
+  state: z118.enum(BUG_STATES2),
+  attempts: z118.number().int().min(0).max(BUG_TRIES),
   fix_pr: PrNumberSchema.nullable(),
-  fixed_in: z117.string().nullable(),
-  asked_job: z117.string().nullable()
+  fixed_in: z118.string().nullable(),
+  asked_job: z118.string().nullable()
 });
 var TEAM_STATES = ["open", "fixing", "asked"];
-var MovedBugRowSchema = z117.object({ fingerprint: z117.string().regex(/^[0-9a-f]{64}$/) });
-var HolderRepairRowSchema = z117.object({ mission_id: text20, job_id: text20, fingerprint: z117.string().regex(/^[0-9a-f]{64}$/) });
-var ToldRowSchema = z117.object({ job_id: z117.string().nullable() });
-var HolderMissionRowSchema = z117.object({ id: text20, repo: text20 });
+var MovedBugRowSchema = z118.object({ fingerprint: z118.string().regex(/^[0-9a-f]{64}$/) });
+var HolderRepairRowSchema = z118.object({ mission_id: text20, job_id: text20, fingerprint: z118.string().regex(/^[0-9a-f]{64}$/) });
+var ToldRowSchema = z118.object({ job_id: z118.string().nullable() });
+var HolderMissionRowSchema = z118.object({ id: text20, repo: text20 });
 var MOVED_STATES = ["fixed", "wont-fix"];
 var HELD_STATUSES = ["paused", "stopped"];
-var RetroRowSchema = z117.object({ id: text20, milestone: text20, job_id: z117.string().nullable(), skipped: z117.string().nullable(), file: z117.string().nullable() });
-var RepositoryRowSchema2 = z117.object({ full_name: text20 });
-var ActorRowSchema = z117.object({ actor: z117.string().nullable() });
-var FleetCapRowSchema = z117.object({ daily_tokens: z117.number().int().positive().nullable() });
-var StopRowSchema = z117.object({
+var RetroRowSchema = z118.object({ id: text20, milestone: text20, job_id: z118.string().nullable(), skipped: z118.string().nullable(), file: z118.string().nullable() });
+var RepositoryRowSchema2 = z118.object({ full_name: text20 });
+var ActorRowSchema = z118.object({ actor: z118.string().nullable() });
+var FleetCapRowSchema = z118.object({ daily_tokens: z118.number().int().positive().nullable() });
+var StopRowSchema = z118.object({
   id: text20,
-  cap: z117.enum(["mission", "fleet"]),
-  cap_tokens: z117.number().int().positive(),
-  spent: z117.number().int().min(0),
-  missions: z117.array(text20),
-  answer: z117.enum(["raised", "tomorrow", "stopped"]).nullable(),
-  raised_to: z117.number().int().positive().nullable(),
+  cap: z118.enum(["mission", "fleet"]),
+  cap_tokens: z118.number().int().positive(),
+  spent: z118.number().int().min(0),
+  missions: z118.array(text20),
+  answer: z118.enum(["raised", "tomorrow", "stopped"]).nullable(),
+  raised_to: z118.number().int().positive().nullable(),
   created_at: text20,
-  answered_at: z117.string().nullable()
+  answered_at: z118.string().nullable()
 });
-var PauseEventRowSchema = z117.object({ kind: z117.enum(["paused", "resumed"]), actor: z117.string().nullable(), at: text20 });
-var FleetMissionRowSchema = z117.object({ id: text20 });
-var BranchRowSchema = z117.object({ repo: text20, branch: text20, cut_at: text20 });
-var ItemOutcomeSchema = z117.enum(["carried", "deferred", "escalated"]);
+var PauseEventRowSchema = z118.object({ kind: z118.enum(["paused", "resumed"]), actor: z118.string().nullable(), at: text20 });
+var FleetMissionRowSchema = z118.object({ id: text20 });
+var BranchRowSchema = z118.object({ repo: text20, branch: text20, cut_at: text20 });
+var ItemOutcomeSchema = z118.enum(["carried", "deferred", "escalated"]);
 var PLAN_DECISION = "kind, product_prd, job_id, plan, outcome, why, settled";
-var PlanDecisionRowSchema = z117.object({
-  kind: z117.enum(["plan", "tech"]),
+var PlanDecisionRowSchema = z118.object({
+  kind: z118.enum(["plan", "tech"]),
   product_prd: ProductPrdIdSchema,
   job_id: text20,
-  plan: z117.string().regex(/^[0-9a-f]{64}$/).nullable(),
-  outcome: z117.enum(["approved", "escalated"]),
-  why: z117.array(z117.string()),
-  settled: z117.array(z117.string())
+  plan: z118.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  outcome: z118.enum(["approved", "escalated"]),
+  why: z118.array(z118.string()),
+  settled: z118.array(z118.string())
 });
-var PlanDecidedSchema = z117.object({ outcome: z117.enum(["approved", "escalated"]), why: z117.array(z117.string()), plan: z117.string().nullable(), latest: z117.boolean().nullable() });
+var PlanDecidedSchema = z118.object({ outcome: z118.enum(["approved", "escalated"]), why: z118.array(z118.string()), plan: z118.string().nullable(), latest: z118.boolean().nullable() });
 var PLAN_VERSION = "sha256";
-var PlanVersionRowSchema = z117.object({ sha256: z117.string().regex(/^[0-9a-f]{64}$/) });
+var PlanVersionRowSchema = z118.object({ sha256: z118.string().regex(/^[0-9a-f]{64}$/) });
 var PHASE0 = "phase0";
-var Phase0RowSchema = z117.object({ phase0: z117.enum(["pr", "server"]) });
+var Phase0RowSchema = z118.object({ phase0: z118.enum(["pr", "server"]) });
 var HOME_PRODUCT = "product_id, products!inner(key, archived_at)";
-var HomeProductRowSchema = z117.object({ product_id: text20, products: z117.object({ key: text20, archived_at: z117.string().nullable() }) });
-var FleetDecisionRowSchema = z117.object({
-  kind: z117.enum(["approve", "answer"]),
+var HomeProductRowSchema = z118.object({ product_id: text20, products: z118.object({ key: text20, archived_at: z118.string().nullable() }) });
+var FleetDecisionRowSchema = z118.object({
+  kind: z118.enum(["approve", "answer"]),
   prd_id: PrdIdSchema,
-  item: z117.string().nullable(),
+  item: z118.string().nullable(),
   job_id: text20,
   outcome: ItemOutcomeSchema,
-  why: z117.array(z117.string()),
-  option: z117.enum(ITEM_OPTIONS).nullable(),
+  why: z118.array(z118.string()),
+  option: z118.enum(ITEM_OPTIONS).nullable(),
   decided_at: text20
 });
-var ItemDecidedSchema = z117.object({ outcome: ItemOutcomeSchema, why: z117.array(z117.string()), option: z117.enum(ITEM_OPTIONS).nullable() });
-var CountSchema = z117.coerce.number().int().min(0);
-var FleetTokensRowSchema = z117.object({ tokens: CountSchema, oldest_end: z117.string().nullable() });
+var ItemDecidedSchema = z118.object({ outcome: ItemOutcomeSchema, why: z118.array(z118.string()), option: z118.enum(ITEM_OPTIONS).nullable() });
+var CountSchema = z118.coerce.number().int().min(0);
+var FleetTokensRowSchema = z118.object({ tokens: CountSchema, oldest_end: z118.string().nullable() });
 var stopOf2 = (row) => ({
   id: row.id,
   cap: row.cap,
@@ -28649,7 +28745,7 @@ var STOP_MISSIONS = 100;
 var PAUSES_READ = 50;
 function madeOf(answer, none) {
   if (answer.error?.code === TAKEN) return null;
-  const [made] = rowsOf(z117.object({ id: text20 }), answer);
+  const [made] = rowsOf(z118.object({ id: text20 }), answer);
   if (!made) throw new Error(`the database ${none} and gave no reason`);
   return made.id;
 }
@@ -28770,8 +28866,8 @@ function missionStore(connection) {
     const answer = await db.from("runner_jobs").insert({ workspace_id: mission.workspace, repo: mission.repo, line: line3, sent_by_app: APP_SENDER2, to_fleet: toFleet ? mission.fleet : null, mission_id: mission.id, mission_key: key }).select("id");
     return madeOf(answer, "queued no job");
   }
-  async function fleetSpent(mission, at4) {
-    const [fleet] = rowsOf(FleetTokensRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: mission.workspace, p_fleet: mission.fleet, p_at: at4.toISOString() }));
+  async function fleetSpent(mission, at5) {
+    const [fleet] = rowsOf(FleetTokensRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: mission.workspace, p_fleet: mission.fleet, p_at: at5.toISOString() }));
     return { fleetSpent24h: fleet?.tokens ?? 0, oldestEnd: fleet?.oldest_end ?? null };
   }
   async function fleetCapOf(mission) {
@@ -28847,7 +28943,7 @@ function missionStore(connection) {
     send: ({ mission, issue, k, toFleet, line: line3 }) => queue({ mission, toFleet, line: line3 ?? bugFixLine(issue), key: bugKey(mission.id, issue, k) }),
     async move(bug, { state, attempts, fixPr, askedJob }) {
       const moved = rowsOf(
-        z117.object({ fingerprint: text20 }),
+        z118.object({ fingerprint: text20 }),
         await db.from("omni_bug_reports").update({ state, attempts, fix_pr: fixPr, asked_job: askedJob, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("fingerprint", bug.fingerprint).eq("state", bug.state).eq("attempts", bug.attempts).select("fingerprint")
       );
       return moved.length > 0;
@@ -28889,7 +28985,7 @@ function missionStore(connection) {
     const rows = rowsOf(ProductItemRowSchema, await db.from("outbox_items").select(PRODUCT_ITEM).eq("dossier_id", dossier).order("raised_at").order("item"));
     const open = rows.filter((row) => row.outbox_settlements.length === 0).map(({ item, rank }) => ({ id: item, rank }));
     const settled2 = rows.flatMap(
-      ({ item, outbox_settlements: settlements }) => settlements.flatMap(({ verdict, settled_at: at4 }) => (verdict === "agreed" || verdict === "drifted") && at4 !== void 0 ? [{ item, verdict, at: at4 }] : [])
+      ({ item, outbox_settlements: settlements }) => settlements.flatMap(({ verdict, settled_at: at5 }) => (verdict === "agreed" || verdict === "drifted") && at5 !== void 0 ? [{ item, verdict, at: at5 }] : [])
     );
     return { items: { ranks: open.map(({ rank }) => rank), open }, settled: settled2 };
   }
@@ -29123,7 +29219,7 @@ function missionStore(connection) {
       return repairOf(kept3);
     },
     async endRepair(id, outcome3) {
-      rowsOf(z117.unknown(), await db.from("mission_repairs").update({ outcome: outcome3 }).eq("id", id).is("outcome", null).select("id"));
+      rowsOf(z118.unknown(), await db.from("mission_repairs").update({ outcome: outcome3 }).eq("id", id).is("outcome", null).select("id"));
     },
     async bugIssue(fingerprint2) {
       const [row] = rowsOf(BugReportRowSchema, await db.from("omni_bug_reports").select(BUG_REPORT).eq("fingerprint", fingerprint2).limit(1));
@@ -29136,11 +29232,11 @@ function missionStore(connection) {
       const names = [mission.repo, ...repositories.map((row) => row.full_name)].flatMap((full) => [full, ...full.split("/")]);
       return [...new Set([...names, ...actors.flatMap((row) => row.actor === null ? [] : [row.actor])].filter((name) => name.length > 0))];
     },
-    async record(id, events, at4) {
+    async record(id, events, at5) {
       if (events.length === 0) return;
       const rows = events.map((event, n) => ({
         mission_id: id,
-        at: new Date(at4.getTime() + n).toISOString(),
+        at: new Date(at5.getTime() + n).toISOString(),
         role: event.role,
         actor: "agent",
         kind: event.kind,
@@ -29149,20 +29245,20 @@ function missionStore(connection) {
         link: event.link,
         sentence: event.sentence
       }));
-      rowsOf(z117.unknown(), await db.from("mission_events").insert(rows).select("id"));
+      rowsOf(z118.unknown(), await db.from("mission_events").insert(rows).select("id"));
     },
     async update(id, from, { status: status2, waitingOn, nextWakeAt, pausedBy }) {
       const by = pausedBy === "stuck" ? { paused_by: pausedBy } : {};
       const moved = rowsOf(
-        z117.object({ id: text20 }),
+        z118.object({ id: text20 }),
         await db.from("missions").update({ status: status2, waiting_on: waitingOn, next_wake_at: nextWakeAt, updated_at: (/* @__PURE__ */ new Date()).toISOString(), ...by }).eq("id", id).eq("status", from).select("id")
       );
       return moved.length > 0;
     },
-    async budget(mission, at4) {
+    async budget(mission, at5) {
       const fleetCap = await fleetCapOf(mission);
       const spent2 = await missionSpent(mission);
-      const fleet = await fleetSpent(mission, at4);
+      const fleet = await fleetSpent(mission, at5);
       const stops = await stopsOf(mission);
       const pauses = rowsOf(PauseEventRowSchema, await db.from("mission_events").select(PAUSE_EVENT).eq("mission_id", mission.id).in("kind", ["paused", "resumed"]).is("prd_id", null).order("at", { ascending: false }).limit(PAUSES_READ));
       return { missionSpent: spent2, missionCap: mission.tokens ?? null, fleetCap, ...fleet, ...stops, ...pausesOf(pauses) };
@@ -29178,7 +29274,7 @@ function missionStore(connection) {
     async pause(ids, waitingOn) {
       if (ids.length === 0) return;
       rowsOf(
-        z117.unknown(),
+        z118.unknown(),
         await db.from("missions").update({ status: "paused", waiting_on: waitingOn, next_wake_at: null, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).in("id", [...ids]).in("status", ["running", "waiting"]).select("id")
       );
     },
@@ -29188,7 +29284,7 @@ function missionStore(connection) {
     async keepBranch(mission, { repo, branch }) {
       const answer = await db.from("mission_branches").insert({ mission_id: mission.id, repo: repo.toLowerCase(), branch }).select("repo");
       if (answer.error?.code === TAKEN) return false;
-      if (rowsOf(z117.object({ repo: text20 }), answer).length === 0) throw new Error("the database kept no mission branch and gave no reason");
+      if (rowsOf(z118.object({ repo: text20 }), answer).length === 0) throw new Error("the database kept no mission branch and gave no reason");
       return true;
     },
     async decideItem(mission, { prd, item, job, verdicts, decision }) {
@@ -29221,18 +29317,18 @@ function missionStore(connection) {
 }
 
 // apps/omni-app/src/missions/notebook.ts
-import { z as z119 } from "zod";
+import { z as z120 } from "zod";
 
 // kit/lib/session/fleet-learned.ts
 import { readFileSync as readFileSync51, rmSync as rmSync22, writeFileSync as writeFileSync19 } from "node:fs";
 import { join as join77 } from "node:path";
-import { z as z118 } from "zod";
+import { z as z119 } from "zod";
 var FLEET_LEARNED_FILE = join77(LOCAL_DIR, "fleet-learned.json");
 var MAX_LINES = 50;
 var MAX_EVENTS = 10;
-var LearnedEventSchema = z118.object({ at: z118.string().min(1).max(40), kind: z118.string().min(1).max(40), sentence: z118.string().max(2e3) });
-var LearnedLineSchema = z118.object({ day: z118.string().min(1).max(40), line: z118.string().min(1).max(300), events: z118.array(LearnedEventSchema).max(MAX_EVENTS).default([]) });
-var FleetLearnedSchema = z118.object({ role: z118.string().min(1).max(40), lines: z118.array(LearnedLineSchema).max(MAX_LINES) });
+var LearnedEventSchema = z119.object({ at: z119.string().min(1).max(40), kind: z119.string().min(1).max(40), sentence: z119.string().max(2e3) });
+var LearnedLineSchema = z119.object({ day: z119.string().min(1).max(40), line: z119.string().min(1).max(300), events: z119.array(LearnedEventSchema).max(MAX_EVENTS).default([]) });
+var FleetLearnedSchema = z119.object({ role: z119.string().min(1).max(40), lines: z119.array(LearnedLineSchema).max(MAX_LINES) });
 var ESCAPED = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "|": "/" };
 var asData = (text21) => text21.replace(/\s+/g, " ").trim().replace(/[&<>|]/g, (mark) => ESCAPED[mark] ?? mark);
 
@@ -29242,8 +29338,8 @@ var NOTEBOOK_MODEL = "anthropic/claude-sonnet-5.5";
 var LINE_MAX3 = 300;
 var EVENTS_PER_LINE = 10;
 var BATCH_MAX = 5;
-var NotebookReplySchema = z119.object({
-  lines: z119.array(z119.object({ text: z119.string(), refs: z119.array(z119.string()).default([]) })).max(20)
+var NotebookReplySchema = z120.object({
+  lines: z120.array(z120.object({ text: z120.string(), refs: z120.array(z120.string()).default([]) })).max(20)
 });
 var NOTEBOOK_REPLY_SCHEMA = {
   name: "notebook_lines",
@@ -29264,11 +29360,11 @@ var NOTEBOOK_REPLY_SCHEMA = {
     }
   }
 };
-var DAY_MS7 = 24 * 60 * 60 * 1e3;
-var utcDayOf = (at4) => at4.toISOString().slice(0, 10);
-function yesterdayOf(at4) {
-  const to = /* @__PURE__ */ new Date(`${utcDayOf(at4)}T00:00:00.000Z`);
-  const from = new Date(to.getTime() - DAY_MS7);
+var DAY_MS8 = 24 * 60 * 60 * 1e3;
+var utcDayOf = (at5) => at5.toISOString().slice(0, 10);
+function yesterdayOf(at5) {
+  const to = /* @__PURE__ */ new Date(`${utcDayOf(at5)}T00:00:00.000Z`);
+  const from = new Date(to.getTime() - DAY_MS8);
   return { day: utcDayOf(from), from: from.toISOString(), to: to.toISOString() };
 }
 var NOTEBOOK_SYSTEM = [
@@ -29489,17 +29585,17 @@ async function batchesDue(store, now) {
   ];
 }
 var rowsOf4 = (batch, lines2) => lines2.map((line3, n) => ({ workspace: batch.mission.workspace, fleet: batch.mission.fleet, notebook: batch.notebook, mission: batch.mission.id, day: batch.day, place: n + 1, line: line3.line, events: line3.events }));
-async function eventsToAsk(store, batch, at4) {
+async function eventsToAsk(store, batch, at5) {
   const { mission, notebook } = batch;
   if (await store.written({ notebook, mission: mission.id, day: notebook === "mission" ? batch.day : null })) return { asked: false };
   const events = await store.events(mission.id, { from: batch.from, to: batch.to, limit: EVENTS_READ });
   if (events.length === 0) return { asked: false };
-  return await store.over(mission.workspace, mission.fleet, at4) ? { asked: false, over: true } : events;
+  return await store.over(mission.workspace, mission.fleet, at5) ? { asked: false, over: true } : events;
 }
-async function runBatch(store, model, batch, at4) {
+async function runBatch(store, model, batch, at5) {
   if (model === null) return { asked: false };
   const { mission, notebook } = batch;
-  const events = await eventsToAsk(store, batch, at4);
+  const events = await eventsToAsk(store, batch, at5);
   if (!Array.isArray(events)) return events;
   const missionLines = await store.lines({ notebook: "mission", mission: mission.id }, LINES_SHOWN);
   const kept3 = notebook === "mission" ? missionLines : await store.lines({ notebook: "fleet", workspace: mission.workspace, fleet: mission.fleet }, LINES_SHOWN);
@@ -29519,8 +29615,8 @@ async function runLearned(store, batch) {
   if (lines2.length === 0) return 0;
   return store.write(rowsOf4(batch, lines2).map((row) => ({ ...row, place: row.place + BATCH_MAX })));
 }
-async function runOne(store, model, batch, at4, summary2) {
-  const done = await runBatch(store, model, batch, at4);
+async function runOne(store, model, batch, at5, summary2) {
+  const done = await runBatch(store, model, batch, at5);
   if (batch.notebook === "fleet" && !("over" in done)) summary2.learned += await runLearned(store, batch);
   if (!done.asked) return false;
   summary2.dropped += done.dropped;
@@ -29565,26 +29661,26 @@ function notebookHandler({
 }
 
 // apps/omni-app/src/missions/notebook-store.ts
-import { z as z120 } from "zod";
+import { z as z121 } from "zod";
 var NOTE_MISSION = "id, workspace_id, fleet, number, title, status, teams!inner(kind)";
 var NOTE_EVENT = "id, at, role, kind, prd, sentence";
 var NOTE_LINE = "line";
 var NOTE_BATCH = "id";
 var NOTE_CAP = "daily_tokens";
-var NoteMissionRowSchema = z120.object({
-  id: z120.uuid(),
-  workspace_id: z120.uuid(),
-  fleet: z120.string().min(1),
-  number: z120.number().int().positive(),
-  title: z120.string(),
-  status: z120.string(),
-  teams: z120.object({ kind: z120.string() })
+var NoteMissionRowSchema = z121.object({
+  id: z121.uuid(),
+  workspace_id: z121.uuid(),
+  fleet: z121.string().min(1),
+  number: z121.number().int().positive(),
+  title: z121.string(),
+  status: z121.string(),
+  teams: z121.object({ kind: z121.string() })
 });
-var NoteEventRowSchema = z120.object({ id: z120.uuid(), at: z120.string(), role: z120.string(), kind: z120.string(), prd: PrdNumberSchema.nullable(), sentence: z120.string() });
-var NoteLineRowSchema = z120.object({ line: z120.string() });
-var NoteBatchRowSchema = z120.object({ id: z120.uuid() });
-var NoteCapRowSchema = z120.object({ daily_tokens: z120.number().int().positive().nullable() });
-var SpentRowSchema = z120.object({ tokens: z120.coerce.number().int().min(0) });
+var NoteEventRowSchema = z121.object({ id: z121.uuid(), at: z121.string(), role: z121.string(), kind: z121.string(), prd: PrdNumberSchema.nullable(), sentence: z121.string() });
+var NoteLineRowSchema = z121.object({ line: z121.string() });
+var NoteBatchRowSchema = z121.object({ id: z121.uuid() });
+var NoteCapRowSchema = z121.object({ daily_tokens: z121.number().int().positive().nullable() });
+var SpentRowSchema = z121.object({ tokens: z121.coerce.number().int().min(0) });
 var missionOf = (row) => ({
   id: row.id,
   workspace: row.workspace_id,
@@ -29619,10 +29715,10 @@ function notebookStore(connection) {
       const base = db.from("commander_notes").select(NOTE_BATCH).eq("notebook", notebook).eq("mission_id", mission);
       return rowsOf(NoteBatchRowSchema, await (day4 === null ? base : base.eq("day", day4)).limit(1)).length > 0;
     },
-    async over(workspace, fleet, at4) {
+    async over(workspace, fleet, at5) {
       const [team] = rowsOf(NoteCapRowSchema, await db.from("teams").select(NOTE_CAP).eq("workspace_id", workspace).eq("name", fleet).limit(1));
       if (!team?.daily_tokens) return false;
-      const [spent2] = rowsOf(SpentRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: workspace, p_fleet: fleet, p_at: at4.toISOString() }));
+      const [spent2] = rowsOf(SpentRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: workspace, p_fleet: fleet, p_at: at5.toISOString() }));
       return (spent2?.tokens ?? 0) >= team.daily_tokens;
     },
     async write(rows) {
@@ -29695,12 +29791,12 @@ function runnerJobsExpireHandler({
 }
 
 // apps/omni-app/src/jobs/runner-jobs-expire/store.ts
-import { z as z121 } from "zod";
-var ExpireCountsSchema = z121.object({
-  failed: z121.number().int().nonnegative(),
-  expired: z121.number().int().nonnegative(),
-  questions: z121.number().int().nonnegative(),
-  grouped: z121.number().int().nonnegative()
+import { z as z122 } from "zod";
+var ExpireCountsSchema = z122.object({
+  failed: z122.number().int().nonnegative(),
+  expired: z122.number().int().nonnegative(),
+  questions: z122.number().int().nonnegative(),
+  grouped: z122.number().int().nonnegative()
 });
 function expireStore(connection) {
   const db = serviceDb(connection);
@@ -29714,7 +29810,7 @@ function expireStore(connection) {
 }
 
 // apps/omni-app/src/supervisor/store.ts
-import { z as z122 } from "zod";
+import { z as z123 } from "zod";
 
 // apps/omni-app/src/supervisor/baselines.ts
 var BASELINE = /^Baseline ([a-z][a-z0-9-]*): (\d+(?:\.\d+)?) min\b/;
@@ -29740,64 +29836,64 @@ var SIGNAL = "id, fingerprint, opened_at, finding_id";
 var FINDING = "id, state, raised_by, looked_at";
 var HELD2 = "finding_id";
 var DISMISSAL = "evidence_key, supervisor_findings!inner(fingerprint)";
-var LaneRowSchema2 = z122.object({ workspace_id: z122.uuid() });
-var SeatRowSchema = z122.object({
-  workspace_id: z122.uuid(),
-  runner_id: z122.uuid(),
-  paused: z122.boolean(),
-  daily_tokens: z122.coerce.number(),
-  tokens_day: z122.string().nullable(),
-  tokens_used: z122.coerce.number(),
-  last_look_at: z122.string().nullable(),
-  placed_at: z122.string(),
-  runners: z122.object({ name: z122.string() }).nullable()
+var LaneRowSchema2 = z123.object({ workspace_id: z123.uuid() });
+var SeatRowSchema = z123.object({
+  workspace_id: z123.uuid(),
+  runner_id: z123.uuid(),
+  paused: z123.boolean(),
+  daily_tokens: z123.coerce.number(),
+  tokens_day: z123.string().nullable(),
+  tokens_used: z123.coerce.number(),
+  last_look_at: z123.string().nullable(),
+  placed_at: z123.string(),
+  runners: z123.object({ name: z123.string() }).nullable()
 });
-var AccountSchema = z122.object({ state: z122.enum(["ready", "active", "out"]) });
-var HealthSchema2 = z122.object({ paused: z122.string().nullable().optional(), accounts: z122.array(AccountSchema).optional() }).nullable().catch(null);
-var WatchRunnerRowSchema = z122.object({
-  id: z122.uuid(),
-  name: z122.string(),
-  fleet: z122.string().nullable(),
-  repos: z122.array(z122.string()),
-  last_seen_at: z122.string(),
-  health: z122.unknown()
+var AccountSchema = z123.object({ state: z123.enum(["ready", "active", "out"]) });
+var HealthSchema2 = z123.object({ paused: z123.string().nullable().optional(), accounts: z123.array(AccountSchema).optional() }).nullable().catch(null);
+var WatchRunnerRowSchema = z123.object({
+  id: z123.uuid(),
+  name: z123.string(),
+  fleet: z123.string().nullable(),
+  repos: z123.array(z123.string()),
+  last_seen_at: z123.string(),
+  health: z123.unknown()
 });
-var SampleRowSchema = z122.object({ runner_id: z122.uuid(), at: z122.string(), disk_free: z122.coerce.number().nullable() });
-var WatchJobRowSchema = z122.object({
-  id: z122.uuid(),
-  repo: z122.string(),
-  line: z122.string(),
-  status: z122.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  outcome: z122.string().nullable(),
-  reason: z122.string().nullable(),
-  runner_id: z122.uuid().nullable(),
-  to_runner: z122.uuid().nullable(),
-  to_fleet: z122.string().nullable(),
-  queued_at: z122.string(),
-  running_at: z122.string().nullable(),
-  ended_at: z122.string().nullable(),
-  resume_after: z122.string().nullable(),
-  attempt: z122.number().int()
+var SampleRowSchema = z123.object({ runner_id: z123.uuid(), at: z123.string(), disk_free: z123.coerce.number().nullable() });
+var WatchJobRowSchema = z123.object({
+  id: z123.uuid(),
+  repo: z123.string(),
+  line: z123.string(),
+  status: z123.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  outcome: z123.string().nullable(),
+  reason: z123.string().nullable(),
+  runner_id: z123.uuid().nullable(),
+  to_runner: z123.uuid().nullable(),
+  to_fleet: z123.string().nullable(),
+  queued_at: z123.string(),
+  running_at: z123.string().nullable(),
+  ended_at: z123.string().nullable(),
+  resume_after: z123.string().nullable(),
+  attempt: z123.number().int()
 });
-var FailedJobRowSchema = WatchJobRowSchema.extend({ log_tail: z122.string() });
-var LineAtRowSchema = z122.object({ at: z122.string() });
-var ContinuesRowSchema = z122.object({ continues: z122.uuid().nullable() });
-var WatchMissionRowSchema = z122.object({ id: z122.uuid(), number: z122.number().int(), title: z122.string(), status: z122.string(), updated_at: z122.string() });
-var EventAtRowSchema = z122.object({ at: z122.string() });
-var LedgerRowSchema = z122.object({ kind: z122.string(), state: z122.string() });
-var WatchRepairRowSchema = z122.object({ fingerprint: z122.string() });
-var ErrorRowSchema = z122.object({ route: z122.string(), status: z122.number().int(), created_at: z122.string() });
-var NoteRowSchema = z122.object({ line: z122.string() });
-var SignalRowSchema = z122.object({ id: z122.uuid(), fingerprint: z122.string(), opened_at: z122.string(), finding_id: z122.uuid().nullable() });
-var FindingRowSchema = z122.object({
-  id: z122.uuid(),
-  state: z122.enum(["open", "acted", "dismissed", "resolved"]),
-  raised_by: z122.enum(["check", "supervisor"]),
-  looked_at: z122.string().nullable()
+var FailedJobRowSchema = WatchJobRowSchema.extend({ log_tail: z123.string() });
+var LineAtRowSchema = z123.object({ at: z123.string() });
+var ContinuesRowSchema = z123.object({ continues: z123.uuid().nullable() });
+var WatchMissionRowSchema = z123.object({ id: z123.uuid(), number: z123.number().int(), title: z123.string(), status: z123.string(), updated_at: z123.string() });
+var EventAtRowSchema = z123.object({ at: z123.string() });
+var LedgerRowSchema = z123.object({ kind: z123.string(), state: z123.string() });
+var WatchRepairRowSchema = z123.object({ fingerprint: z123.string() });
+var ErrorRowSchema = z123.object({ route: z123.string(), status: z123.number().int(), created_at: z123.string() });
+var NoteRowSchema = z123.object({ line: z123.string() });
+var SignalRowSchema = z123.object({ id: z123.uuid(), fingerprint: z123.string(), opened_at: z123.string(), finding_id: z123.uuid().nullable() });
+var FindingRowSchema = z123.object({
+  id: z123.uuid(),
+  state: z123.enum(["open", "acted", "dismissed", "resolved"]),
+  raised_by: z123.enum(["check", "supervisor"]),
+  looked_at: z123.string().nullable()
 });
-var DismissalRowSchema = z122.object({ evidence_key: z122.string().nullable(), supervisor_findings: z122.object({ fingerprint: z122.string().nullable() }) });
-var HeldRowSchema2 = z122.object({ finding_id: z122.uuid().nullable() });
-var IdRowSchema3 = z122.object({ id: z122.uuid() });
+var DismissalRowSchema = z123.object({ evidence_key: z123.string().nullable(), supervisor_findings: z123.object({ fingerprint: z123.string().nullable() }) });
+var HeldRowSchema2 = z123.object({ finding_id: z123.uuid().nullable() });
+var IdRowSchema3 = z123.object({ id: z123.uuid() });
 function lastLineOf(tail) {
   const line3 = tail.split("\n").map((text21) => text21.trim()).filter((text21) => text21 !== "").at(-1);
   return line3 === void 0 ? null : maskSecrets(line3).slice(0, 600);
@@ -29928,31 +30024,31 @@ function watchStore(connection) {
     async setMissed(workspace, missed) {
       done(await db.from("supervisor_seats").update({ missed_looks: missed }).eq("workspace_id", workspace));
     },
-    async upsertSignals(workspace, fires, at4) {
+    async upsertSignals(workspace, fires, at5) {
       const open = new Map((await openSignals(workspace)).map((signal) => [signal.fingerprint, signal]));
       for (const fire of fires) {
-        const row = { check_line: fire.checkLine, figures: fire.figures, evidence: evidenceJson(fire.evidence), evidence_key: fire.evidenceKey, seen_at: at4 };
+        const row = { check_line: fire.checkLine, figures: fire.figures, evidence: evidenceJson(fire.evidence), evidence_key: fire.evidenceKey, seen_at: at5 };
         const known = open.get(fire.fingerprint);
         if (known) {
           done(await db.from("supervisor_signals").update(row).eq("id", known.id));
           continue;
         }
-        const answer = await db.from("supervisor_signals").insert({ ...row, workspace_id: workspace, fingerprint: fire.fingerprint, check_name: fire.check, kind: fire.kind, opened_at: at4 });
+        const answer = await db.from("supervisor_signals").insert({ ...row, workspace_id: workspace, fingerprint: fire.fingerprint, check_name: fire.check, kind: fire.kind, opened_at: at5 });
         if (answer.error?.code !== "23505") done(answer);
       }
       const fired = new Set(fires.map((fire) => fire.fingerprint));
       return (await openSignals(workspace)).filter((signal) => fired.has(signal.fingerprint));
     },
-    async closeSignals(ids, at4) {
-      done(await db.from("supervisor_signals").update({ closed_at: at4 }).in("id", [...ids]).is("closed_at", null));
+    async closeSignals(ids, at5) {
+      done(await db.from("supervisor_signals").update({ closed_at: at5 }).in("id", [...ids]).is("closed_at", null));
     },
-    async resolveFindings(ids, at4) {
+    async resolveFindings(ids, at5) {
       const held2 = new Set(rowsOf(HeldRowSchema2, await db.from("supervisor_signals").select(HELD2).in("finding_id", [...ids]).is("closed_at", null).limit(1e3)).flatMap((row) => row.finding_id === null ? [] : [row.finding_id]));
       const free = ids.filter((id) => !held2.has(id));
       if (free.length === 0) return;
-      done(await db.from("supervisor_findings").update({ state: "resolved", closed_at: at4 }).in("id", free).eq("state", "open"));
+      done(await db.from("supervisor_findings").update({ state: "resolved", closed_at: at5 }).in("id", free).eq("state", "open"));
     },
-    async raise(finding, at4) {
+    async raise(finding, at5) {
       const [made] = rowsOf(IdRowSchema3, await db.from("supervisor_findings").insert({
         workspace_id: finding.workspace,
         fingerprint: finding.fingerprint,
@@ -29964,7 +30060,7 @@ function watchStore(connection) {
         evidence: evidenceJson(finding.evidence),
         evidence_key: finding.evidenceKey,
         raised_by: "check",
-        created_at: at4
+        created_at: at5
       }).select("id"));
       if (!made) throw new Error("the database wrote no finding");
       for (const suggestion of (finding.suggestions ?? []).slice(0, 2)) {
@@ -29980,8 +30076,8 @@ function watchStore(connection) {
       done(await db.from("supervisor_signals").update({ finding_id: made.id }).eq("id", finding.signalId));
       return made.id;
     },
-    async notified(findingId, at4) {
-      done(await db.from("supervisor_findings").update({ notified_at: at4 }).eq("id", findingId));
+    async notified(findingId, at5) {
+      done(await db.from("supervisor_findings").update({ notified_at: at5 }).eq("id", findingId));
     }
   };
 }
@@ -30420,19 +30516,19 @@ function supervisorWatchHandler({
 async function watchOnce({ store, notify, workspace, now, log: log2 }) {
   const seat = await store.seat(workspace);
   if (!seat) return { seat: "none", missed: 0, fires: 0, opened: 0, closed: 0, raised: 0, pushed: 0 };
-  const at4 = new Date(now).toISOString();
+  const at5 = new Date(now).toISOString();
   const missed = missedLooks(seat, now);
   await store.setMissed(workspace, missed);
   const state = seatState(seat, now);
   const fires = [...runChecks2(await store.snapshot(workspace, now)), ...seatOffline(seat, now)];
   const before2 = await store.openSignals(workspace);
-  const after2 = await store.upsertSignals(workspace, fires, at4);
+  const after2 = await store.upsertSignals(workspace, fires, at5);
   const linkedIds = [...new Set([...before2, ...after2].flatMap((signal) => signal.findingId === null ? [] : [signal.findingId]))];
   const linked = linkedIds.length > 0 ? await store.findings(linkedIds) : [];
   const dismissals = fires.length > 0 ? await store.dismissals(workspace, fires.map((fire) => fire.fingerprint)) : [];
   const plan = planWatch({ now, state, fires, before: before2, after: after2, linked, dismissals });
-  if (plan.close.length > 0) await store.closeSignals(plan.close, at4);
-  if (plan.resolve.length > 0) await store.resolveFindings(plan.resolve, at4);
+  if (plan.close.length > 0) await store.closeSignals(plan.close, at5);
+  if (plan.resolve.length > 0) await store.resolveFindings(plan.resolve, at5);
   let pushed = 0;
   for (const { fire, signal } of plan.raise) {
     const id = await store.raise({
@@ -30447,14 +30543,14 @@ async function watchOnce({ store, notify, workspace, now, log: log2 }) {
       evidence: fire.evidence,
       evidenceKey: fire.evidenceKey,
       ...fire.suggestions ? { suggestions: fire.suggestions } : {}
-    }, at4);
+    }, at5);
     if (fire.severity !== "high") continue;
     if (!notify) {
       log2("supervisor watch: a high finding was raised; no push is sent from the App, it waits with notified_at unset");
       continue;
     }
     if (await notify({ id, workspace, title: fire.title, checkLine: fire.checkLine })) {
-      await store.notified(id, at4);
+      await store.notified(id, at5);
       pushed += 1;
     }
   }
@@ -30513,12 +30609,12 @@ function searchCategorizeHandler({
     let grouped2 = 0;
     let started = 0;
     let categorized = 0;
-    for (let at4 = 0; at4 < searches.length; at4 += EMBED_BATCH) {
+    for (let at5 = 0; at5 < searches.length; at5 += EMBED_BATCH) {
       if (clock() - start >= budgetMs) {
         log2(`search categorize: ${String(grouped2)} of ${String(searches.length)} searches grouped, out of time: again in a minute`);
         return { outcome: "later", at: new Date(clock() + AGAIN_MS4), progress: { grouped: grouped2 } };
       }
-      const batch = searches.slice(at4, at4 + EMBED_BATCH);
+      const batch = searches.slice(at5, at5 + EMBED_BATCH);
       const vectors = await embed(batch.map((search) => search.question));
       for (const [i, search] of batch.entries()) {
         if (await groupSearch(store, search, vectors[i] ?? [], threshold)) started += 1;
@@ -30536,9 +30632,9 @@ function searchCategorizeHandler({
 }
 
 // apps/omni-app/src/search-categorize/galaxy.ts
-import { z as z123 } from "zod";
+import { z as z124 } from "zod";
 var TIMEOUT_MS2 = 2e4;
-var ReplySchema2 = z123.looseObject({ category: z123.string().nullable() });
+var ReplySchema2 = z124.looseObject({ category: z124.string().nullable() });
 function categorizeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/search/categorize`;
 }
@@ -30561,10 +30657,10 @@ function galaxyCategorizer({ url, secret, fetch: post2 = fetch, timeoutMs = TIME
 }
 
 // apps/omni-app/src/search-categorize/store.ts
-import { z as z124 } from "zod";
-var UngroupedRowSchema = z124.object({ id: z124.string().min(1), product_id: z124.string().min(1), workspace_id: z124.string().min(1), query: z124.string().min(1) });
-var NearestRowSchema = z124.object({ group_id: z124.string().min(1), cosine: z124.number() });
-var GroupIdSchema = z124.object({ id: z124.string().min(1) });
+import { z as z125 } from "zod";
+var UngroupedRowSchema = z125.object({ id: z125.string().min(1), product_id: z125.string().min(1), workspace_id: z125.string().min(1), query: z125.string().min(1) });
+var NearestRowSchema = z125.object({ group_id: z125.string().min(1), cosine: z125.number() });
+var GroupIdSchema = z125.object({ id: z125.string().min(1) });
 var vectorText = (vector) => `[${vector.join(",")}]`;
 function refused8(error) {
   return new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
@@ -30582,7 +30678,7 @@ function searchStore(connection) {
     nearest: async (productId, model, vector) => {
       const { data, error } = await db.rpc("mcp_search_group_nearest", { p_product: productId, p_model: model, p_query: vectorText(vector) });
       if (error) throw refused8(error);
-      const [row] = z124.array(NearestRowSchema).parse(data);
+      const [row] = z125.array(NearestRowSchema).parse(data);
       return row ? { groupId: row.group_id, cosine: row.cosine } : null;
     },
     addGroup: async ({ productId, workspaceId, firstSearchId, question, model, vector }) => {
@@ -30602,13 +30698,13 @@ function searchStore(connection) {
 }
 
 // apps/omni-app/src/search-eval/galaxy.ts
-import { z as z125 } from "zod";
+import { z as z126 } from "zod";
 var TIMEOUT_MS3 = 2e4;
 var RELEVANT_MAX = 20;
-var VerdictsSchema = z125.looseObject({
-  verdicts: z125.array(z125.looseObject({ entryId: z125.string().min(1), relevant: z125.boolean().nullable(), confidence: z125.number().min(0).max(1).nullable().optional() }))
+var VerdictsSchema = z126.looseObject({
+  verdicts: z126.array(z126.looseObject({ entryId: z126.string().min(1), relevant: z126.boolean().nullable(), confidence: z126.number().min(0).max(1).nullable().optional() }))
 });
-var SearchSchema2 = z125.looseObject({ ids: z125.array(z125.string().min(1)) });
+var SearchSchema2 = z126.looseObject({ ids: z126.array(z126.string().min(1)) });
 var host = (galaxyUrl) => new URL(stageEventUrl(galaxyUrl)).origin;
 var relevantUrl = (galaxyUrl) => `${host(galaxyUrl)}/api/search/relevant`;
 var evalSearchUrl = (galaxyUrl) => `${host(galaxyUrl)}/api/search/eval-search`;
@@ -30644,19 +30740,19 @@ function galaxyEvalSearcher({ url, secret, fetch: post2 = fetch, timeoutMs = TIM
 }
 
 // apps/omni-app/src/search-eval/store.ts
-import { z as z126 } from "zod";
+import { z as z127 } from "zod";
 var PAGE3 = 1e3;
 var CHUNK = 50;
-var LogRowSchema = z126.object({ group_id: z126.string().min(1), product_id: z126.string().min(1), workspace_id: z126.string().min(1), category: z126.string().nullable() });
-var GroupRowSchema = z126.object({ group_id: z126.string().min(1) });
-var QuestionTextSchema = z126.object({ question: z126.string() });
-var OpenedRowSchema = z126.object({ opened_id: z126.string().min(1) });
-var ProductRowSchema4 = z126.object({ product_id: z126.string().min(1) });
-var HolderRowSchema5 = z126.object({ product_id: z126.string().min(1) });
-var LiveProductSchema = z126.object({ id: z126.string().min(1) });
-var QuestionRowSchema = z126.object({ id: z126.string().min(1), product_id: z126.string().min(1), workspace_id: z126.string().min(1), question: z126.string(), category: z126.string().nullable() });
-var AnswerRowSchema = z126.object({ question_id: z126.string().min(1), entry_id: z126.string().min(1) });
-var RunRowSchema = z126.object({ id: z126.string().min(1) });
+var LogRowSchema = z127.object({ group_id: z127.string().min(1), product_id: z127.string().min(1), workspace_id: z127.string().min(1), category: z127.string().nullable() });
+var GroupRowSchema = z127.object({ group_id: z127.string().min(1) });
+var QuestionTextSchema = z127.object({ question: z127.string() });
+var OpenedRowSchema = z127.object({ opened_id: z127.string().min(1) });
+var ProductRowSchema4 = z127.object({ product_id: z127.string().min(1) });
+var HolderRowSchema5 = z127.object({ product_id: z127.string().min(1) });
+var LiveProductSchema = z127.object({ id: z127.string().min(1) });
+var QuestionRowSchema = z127.object({ id: z127.string().min(1), product_id: z127.string().min(1), workspace_id: z127.string().min(1), question: z127.string(), category: z127.string().nullable() });
+var AnswerRowSchema = z127.object({ question_id: z127.string().min(1), entry_id: z127.string().min(1) });
+var RunRowSchema = z127.object({ id: z127.string().min(1) });
 function refused9(error) {
   return new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
 }
@@ -30691,7 +30787,7 @@ function searchEvalStore(connection) {
     promote: async ({ productId, groupId, category }) => {
       const { data, error } = await db.rpc("search_eval_question_promote", { p_product: productId, p_group: groupId, p_category: category });
       if (error) throw refused9(error);
-      return z126.string().min(1).nullable().parse(data);
+      return z127.string().min(1).nullable().parse(data);
     },
     questionOf: async (questionId) => {
       const [row] = rowsOf(QuestionTextSchema, await db.from("search_eval_questions").select("question").eq("id", questionId).limit(1));
@@ -30704,7 +30800,7 @@ function searchEvalStore(connection) {
     answerJev: async ({ questionId, entryId, relevant: relevant2, confidence }) => {
       const { data, error } = await db.rpc("search_eval_answer_jev", { p_question: questionId, p_entry: entryId, p_relevant: relevant2, p_confidence: confidence });
       if (error) throw refused9(error);
-      return z126.boolean().parse(data);
+      return z127.boolean().parse(data);
     },
     evalProducts: async (filter) => {
       const withQuestions = await liveQuestionProducts();
@@ -30737,7 +30833,7 @@ function searchEvalStore(connection) {
         p_questions: questions
       });
       if (error) throw refused9(error);
-      return z126.string().min(1).nullable().parse(data);
+      return z127.string().min(1).nullable().parse(data);
     }
   };
 }
@@ -30779,15 +30875,15 @@ var SEARCH_EVAL_PROMOTE_KIND = "search-eval-promote";
 var HITS = 10;
 var BUDGET_MS3 = 15e4;
 var AGAIN_MS5 = 6e4;
-var DAY_MS8 = 864e5;
+var DAY_MS9 = 864e5;
 async function judge4({ store, search, ask: ask3, group: group2, questionId }) {
   const question = await store.questionOf(questionId);
   if (question === null) return null;
   const hits = await search({ workspaceId: group2.workspaceId, productId: group2.productId, question }) ?? [];
   const entries = [.../* @__PURE__ */ new Set([...hits.slice(0, HITS), ...await store.opened(group2.groupId)])];
   let kept3 = 0;
-  for (let at4 = 0; at4 < entries.length; at4 += RELEVANT_MAX) {
-    const verdicts = await ask3({ workspaceId: group2.workspaceId, productId: group2.productId, question, entryIds: entries.slice(at4, at4 + RELEVANT_MAX) });
+  for (let at5 = 0; at5 < entries.length; at5 += RELEVANT_MAX) {
+    const verdicts = await ask3({ workspaceId: group2.workspaceId, productId: group2.productId, question, entryIds: entries.slice(at5, at5 + RELEVANT_MAX) });
     for (const verdict of verdicts ?? []) {
       if (verdict.relevant === null) continue;
       if (await store.answerJev({ questionId, entryId: verdict.entryId, relevant: verdict.relevant, confidence: verdict.confidence })) kept3 += 1;
@@ -30807,7 +30903,7 @@ function searchEvalPromoteHandler({
 }) {
   return async () => {
     const start = clock();
-    const since = new Date(start - days2 * DAY_MS8).toISOString();
+    const since = new Date(start - days2 * DAY_MS9).toISOString();
     const picks = pickGroups(countGroups(await store.searches(since)), await store.joined(), top2);
     const counters = { promoted: 0, judged: 0, unjudged: 0 };
     for (const group2 of picks) {
@@ -30828,19 +30924,19 @@ function searchEvalPromoteHandler({
 }
 
 // kit/lib/ready/report.ts
-import { z as z127 } from "zod";
+import { z as z128 } from "zod";
 var ACCEPTANCE_REPORT_FORMAT = "omni-acceptance/1";
 var ACCEPTANCE_CHECK_NAME = "acceptance";
 var RESULT_STATES = ["passed", "failed", "skipped", "pending"];
-var ResultSchema = z127.object({
-  ac: z127.number().int().positive(),
-  kind: z127.enum(AC_KINDS),
-  state: z127.enum(RESULT_STATES),
+var ResultSchema = z128.object({
+  ac: z128.number().int().positive(),
+  kind: z128.enum(AC_KINDS),
+  state: z128.enum(RESULT_STATES),
   /** The test's title, `AC-<n>: …`. */
-  title: z127.string().min(1),
+  title: z128.string().min(1),
   /** Where the proof lives: the test file, or the e2e run's report. */
-  proof: z127.string().min(1).nullable().default(null),
-  why: z127.string().min(1).optional()
+  proof: z128.string().min(1).nullable().default(null),
+  why: z128.string().min(1).optional()
 }).strict().superRefine((result, issues) => {
   const proves = acNumberOfTitle(result.title);
   if (proves !== result.ac) {
@@ -30848,10 +30944,10 @@ var ResultSchema = z127.object({
     issues.addIssue({ code: "custom", path: ["title"], message: `${result.title} ${says3}` });
   }
 });
-var ReportSchema = z127.object({
-  format: z127.literal(ACCEPTANCE_REPORT_FORMAT),
-  commit: z127.string().regex(/^[0-9a-f]{7,40}$/, "the commit the proofs ran on, as a hexadecimal sha"),
-  results: z127.array(ResultSchema)
+var ReportSchema = z128.object({
+  format: z128.literal(ACCEPTANCE_REPORT_FORMAT),
+  commit: z128.string().regex(/^[0-9a-f]{7,40}$/, "the commit the proofs ran on, as a hexadecimal sha"),
+  results: z128.array(ResultSchema)
 }).strict();
 function parseAcceptanceReport(text21) {
   let raw;
@@ -31001,10 +31097,10 @@ function timeoutFindings(ends, positional) {
   return [...has2].filter(([key, value]) => value > (had.get(key) ?? -Infinity)).map(([key, value]) => ({ kind: "suppressions", what: `${key} raised (${String(had.get(key) ?? "none")} \u2192 ${String(value)})` }));
 }
 var isRecord4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-function numbers(value, at4) {
-  if (typeof value === "number") return [[at4, value]];
+function numbers(value, at5) {
+  if (typeof value === "number") return [[at5, value]];
   if (!isRecord4(value)) return [];
-  return Object.entries(value).flatMap(([key, inner]) => numbers(inner, at4 === "" ? key : `${at4}.${key}`));
+  return Object.entries(value).flatMap(([key, inner]) => numbers(inner, at5 === "" ? key : `${at5}.${key}`));
 }
 function json(text21) {
   try {
@@ -31025,25 +31121,25 @@ function floorFindings(file, ends) {
     return [{ kind: "suppressions", what: `the floor ${key} ${kept3 === void 0 ? "dropped" : "lowered"} (${String(value)} \u2192 ${String(kept3 ?? "none")})` }];
   });
 }
-function grown(before2, after2, at4) {
-  if (typeof after2 === "number") return grownNumber(before2, after2, at4);
-  if (Array.isArray(after2)) return grownList(before2, after2, at4);
-  return isRecord4(after2) ? grownRecord(before2, after2, at4) : null;
+function grown(before2, after2, at5) {
+  if (typeof after2 === "number") return grownNumber(before2, after2, at5);
+  if (Array.isArray(after2)) return grownList(before2, after2, at5);
+  return isRecord4(after2) ? grownRecord(before2, after2, at5) : null;
 }
-function grownNumber(before2, after2, at4) {
+function grownNumber(before2, after2, at5) {
   const had = typeof before2 === "number" ? before2 : null;
   if (had !== null && after2 <= had) return null;
-  return `${at4} ${String(had ?? "none")} \u2192 ${String(after2)}`;
+  return `${at5} ${String(had ?? "none")} \u2192 ${String(after2)}`;
 }
-function grownList(before2, after2, at4) {
+function grownList(before2, after2, at5) {
   const had = new Set((Array.isArray(before2) ? before2 : []).map((entry) => JSON.stringify(entry)));
   const added = after2.find((entry) => !had.has(JSON.stringify(entry)));
-  return added === void 0 ? null : `${at4}: ${JSON.stringify(added)}`;
+  return added === void 0 ? null : `${at5}: ${JSON.stringify(added)}`;
 }
-function grownRecord(before2, after2, at4) {
+function grownRecord(before2, after2, at5) {
   const had = isRecord4(before2) ? before2 : {};
   for (const [key, inner] of Object.entries(after2)) {
-    const found2 = grown(had[key], inner, at4 === "" ? key : `${at4}.${key}`);
+    const found2 = grown(had[key], inner, at5 === "" ? key : `${at5}.${key}`);
     if (found2 !== null) return found2;
   }
   return null;
@@ -31275,25 +31371,25 @@ function readyVerdict(facts) {
 }
 
 // apps/omni-app/src/ready-check/ready-check.ts
-import { z as z130 } from "zod";
+import { z as z131 } from "zod";
 
 // apps/omni-app/src/ready-check/facts.ts
 import { existsSync as existsSync53, readFileSync as readFileSync52 } from "node:fs";
 import { join as join79 } from "node:path";
-import { z as z128 } from "zod";
+import { z as z129 } from "zod";
 var read = (value) => ({ ok: true, value });
 var unread = (why) => ({ ok: false, why });
-var RunSchema3 = z128.looseObject({
-  name: z128.string(),
-  status: z128.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]),
-  conclusion: z128.string().nullish(),
-  html_url: z128.string().nullish(),
-  output: z128.looseObject({ title: z128.string().nullish(), summary: z128.string().nullish(), text: z128.string().nullish() }).nullish()
+var RunSchema3 = z129.looseObject({
+  name: z129.string(),
+  status: z129.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]),
+  conclusion: z129.string().nullish(),
+  html_url: z129.string().nullish(),
+  output: z129.looseObject({ title: z129.string().nullish(), summary: z129.string().nullish(), text: z129.string().nullish() }).nullish()
 });
-var RunsPageSchema2 = z128.looseObject({ check_runs: z128.array(RunSchema3) });
-var ComparePageSchema2 = z128.looseObject({
-  merge_base_commit: z128.looseObject({ sha: z128.string() }).nullish(),
-  files: z128.array(z128.looseObject({ filename: z128.string(), status: z128.string(), previous_filename: z128.string().nullish() })).nullish()
+var RunsPageSchema2 = z129.looseObject({ check_runs: z129.array(RunSchema3) });
+var ComparePageSchema2 = z129.looseObject({
+  merge_base_commit: z129.looseObject({ sha: z129.string() }).nullish(),
+  files: z129.array(z129.looseObject({ filename: z129.string(), status: z129.string(), previous_filename: z129.string().nullish() })).nullish()
 });
 var STATUS2 = Object.freeze({
   added: "added",
@@ -31435,8 +31531,8 @@ async function diffOf(octokit, { owner, repo, pr: pr2, base, files }) {
     throw error;
   }
 }
-async function readyFacts(octokit, at4, { owner, repo, prNumber, pr: pr2, baseFolder }) {
-  const { prd, ctx } = at4;
+async function readyFacts(octokit, at5, { owner, repo, prNumber, pr: pr2, baseFolder }) {
+  const { prd, ctx } = at5;
   const runs = await runsOf2(octokit, { owner, repo, headSha: pr2.headSha });
   const { mergeBase, files } = await compareOf(octokit, { owner, repo, pr: pr2 });
   const specPath = ctx.layout.specPath(prd);
@@ -31453,15 +31549,15 @@ async function readyFacts(octokit, at4, { owner, repo, prNumber, pr: pr2, baseFo
     baseCriteria: read(base?.criteria ?? []),
     report,
     diff: await diffOf(octokit, { owner, repo, pr: pr2, base: mergeBase, files }),
-    area: areaOf2(at4),
-    ledger: read(ledgerOf3(at4)),
+    area: areaOf2(at5),
+    ledger: read(ledgerOf3(at5)),
     evidence: evidenceOf2({ owner, repo, prNumber, headSha: pr2.headSha, runs, planPath: ctx.layout.planPath(prd) }, full)
   };
   return { facts, criteria: head?.criteria ?? [], report: report.ok ? report.value : null };
 }
 
 // apps/omni-app/src/ready-check/runner-fallback.ts
-import { z as z129 } from "zod";
+import { z as z130 } from "zod";
 
 // apps/omni-app/src/ready-check/zip.ts
 import { inflateRawSync } from "node:zlib";
@@ -31472,25 +31568,25 @@ var STORED = 0;
 var DEFLATED = 8;
 var UNZIPPED_MAX = 1024 * 1024;
 function endOf2(zip) {
-  for (let at4 = zip.length - 22; at4 >= Math.max(0, zip.length - 22 - 65535); at4 -= 1) if (zip.readUInt32LE(at4) === END) return at4;
+  for (let at5 = zip.length - 22; at5 >= Math.max(0, zip.length - 22 - 65535); at5 -= 1) if (zip.readUInt32LE(at5) === END) return at5;
   return -1;
 }
 function entriesOf(zip) {
   const end = endOf2(zip);
   if (end === -1) return "the artifact is not a zip archive";
   const entries = [];
-  let at4 = zip.readUInt32LE(end + 16);
+  let at5 = zip.readUInt32LE(end + 16);
   for (let i = 0; i < zip.readUInt16LE(end + 10); i += 1) {
-    if (at4 + 46 > zip.length || zip.readUInt32LE(at4) !== CENTRAL) return "the archive's directory is broken";
-    const nameLength = zip.readUInt16LE(at4 + 28);
+    if (at5 + 46 > zip.length || zip.readUInt32LE(at5) !== CENTRAL) return "the archive's directory is broken";
+    const nameLength = zip.readUInt16LE(at5 + 28);
     entries.push({
-      path: zip.toString("utf8", at4 + 46, at4 + 46 + nameLength),
-      method: zip.readUInt16LE(at4 + 10),
-      size: zip.readUInt32LE(at4 + 20),
-      unzipped: zip.readUInt32LE(at4 + 24),
-      local: zip.readUInt32LE(at4 + 42)
+      path: zip.toString("utf8", at5 + 46, at5 + 46 + nameLength),
+      method: zip.readUInt16LE(at5 + 10),
+      size: zip.readUInt32LE(at5 + 20),
+      unzipped: zip.readUInt32LE(at5 + 24),
+      local: zip.readUInt32LE(at5 + 42)
     });
-    at4 += 46 + nameLength + zip.readUInt16LE(at4 + 30) + zip.readUInt16LE(at4 + 32);
+    at5 += 46 + nameLength + zip.readUInt16LE(at5 + 30) + zip.readUInt16LE(at5 + 32);
   }
   return entries;
 }
@@ -31519,11 +31615,11 @@ function unzipText(zip, name) {
 var KEPT_ARTIFACT = "acceptance-report";
 var KEPT_FILE = "report.json";
 var ACCEPTANCE_EXTERNAL_ID = "omni-acceptance";
-var ArtifactsSchema = z129.looseObject({
-  artifacts: z129.array(z129.looseObject({ id: z129.number(), expired: z129.boolean().nullish(), workflow_run: z129.looseObject({ head_sha: z129.string().nullish() }).nullish() }))
+var ArtifactsSchema = z130.looseObject({
+  artifacts: z130.array(z130.looseObject({ id: z130.number(), expired: z130.boolean().nullish(), workflow_run: z130.looseObject({ head_sha: z130.string().nullish() }).nullish() }))
 });
-var RunSchema4 = z129.looseObject({ id: z129.number(), status: z129.string().nullish(), conclusion: z129.string().nullish(), output: z129.looseObject({ title: z129.string().nullish(), summary: z129.string().nullish(), text: z129.string().nullish() }).nullish() });
-var RunsSchema = z129.looseObject({ check_runs: z129.array(RunSchema4).nullish() });
+var RunSchema4 = z130.looseObject({ id: z130.number(), status: z130.string().nullish(), conclusion: z130.string().nullish(), output: z130.looseObject({ title: z130.string().nullish(), summary: z130.string().nullish(), text: z130.string().nullish() }).nullish() });
+var RunsSchema = z130.looseObject({ check_runs: z130.array(RunSchema4).nullish() });
 async function keptReport(octokit, { owner, repo, headSha }) {
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/actions/artifacts", { owner, repo, name: KEPT_ARTIFACT, per_page: 100 });
   const own = ArtifactsSchema.parse(data).artifacts.filter((artifact) => artifact.workflow_run?.head_sha === headSha && artifact.expired !== true);
@@ -31675,9 +31771,9 @@ async function readyTarget(octokit, { store, request, head }) {
   }
   return { pr: pr2, config, prd, ctx };
 }
-var RunSchema5 = z130.looseObject({ id: z130.number(), status: z130.string().nullish(), conclusion: z130.string().nullish(), html_url: z130.string().nullish(), output: z130.looseObject({ title: z130.string().nullish(), summary: z130.string().nullish() }).nullish() });
-var RunsSchema2 = z130.looseObject({ check_runs: z130.array(RunSchema5).nullish() });
-var WrittenSchema2 = z130.looseObject({ id: z130.number(), html_url: z130.string().nullish() });
+var RunSchema5 = z131.looseObject({ id: z131.number(), status: z131.string().nullish(), conclusion: z131.string().nullish(), html_url: z131.string().nullish(), output: z131.looseObject({ title: z131.string().nullish(), summary: z131.string().nullish() }).nullish() });
+var RunsSchema2 = z131.looseObject({ check_runs: z131.array(RunSchema5).nullish() });
+var WrittenSchema2 = z131.looseObject({ id: z131.number(), html_url: z131.string().nullish() });
 var says2 = (run, output) => run.status === output.status && (run.conclusion ?? null) === (output.status === "completed" ? output.conclusion : null) && run.output?.title === output.title && run.output.summary === output.summary;
 async function postReady(octokit, { owner, repo, headSha, output }) {
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", { owner, repo, ref: headSha, check_name: READY_CHECK_NAME, per_page: 100 });
@@ -31771,22 +31867,22 @@ function readyFailureHook({ octokitFor, store = null }) {
 }
 
 // apps/omni-app/src/ready-check/store.ts
-import { z as z131 } from "zod";
+import { z as z132 } from "zod";
 var LIVE_MISSIONS = Object.freeze(["running", "waiting", "paused"]);
-var AppJobRowSchema = z131.object({
-  status: z131.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  log_tail: z131.string(),
-  reason: z131.string().nullable()
+var AppJobRowSchema = z132.object({
+  status: z132.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  log_tail: z132.string(),
+  reason: z132.string().nullable()
 });
-var MissionScopeRowSchema = z131.object({
-  scope: z131.object({
-    prds: z131.array(z131.union([PrdNumberSchema, ProductPrdIdSchema])),
-    roadmaps: z131.array(z131.union([z131.number().int().positive(), ProductRoadmapIdSchema]))
+var MissionScopeRowSchema = z132.object({
+  scope: z132.object({
+    prds: z132.array(z132.union([PrdNumberSchema, ProductPrdIdSchema])),
+    roadmaps: z132.array(z132.union([z132.number().int().positive(), ProductRoadmapIdSchema]))
   })
 });
-var RoadmapRowOfSchema = z131.object({ roadmap_id: z131.string().min(1) });
+var RoadmapRowOfSchema = z132.object({ roadmap_id: z132.string().min(1) });
 function scopesOf(answer, repo, warn) {
-  return rowsOf(z131.unknown(), answer).flatMap((row) => {
+  return rowsOf(z132.unknown(), answer).flatMap((row) => {
     const parsed3 = MissionScopeRowSchema.safeParse(row);
     if (parsed3.success) return [parsed3.data.scope];
     warn({ event: "ready-check", repo, message: `a live mission of ${repo} has a scope out of shape, left out: ${parsed3.error.message}` });
@@ -32094,7 +32190,7 @@ function liveJobs(env, logger) {
     bugs: () => sweepBugs({ store: bugTeamStore(supabase), github: bugGithub({ octokitFor, app: appOctokitFor(env.githubApp ?? null) }), log: noteTo("bug-follow", logger) })
   };
 }
-var ReplayBodySchema = z132.object({ replay: z132.string().min(1) });
+var ReplayBodySchema = z133.object({ replay: z133.string().min(1) });
 var json2 = (status2, body) => Response.json(body, { status: status2, headers: { "cache-control": "no-store" } });
 function authorized(header, secret) {
   if (!secret || header === null) return false;
