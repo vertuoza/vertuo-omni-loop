@@ -36,6 +36,8 @@ const SITES: Record<string, Kind> = {
   /** An approved Omni-setup finding's one issue on the kit's repository (PRD 2410, s7). */
   'apps/galaxy/src/rewind/kit-issue.ts': 'client',
   'apps/galaxy/src/public-api/keys/github-app.ts': 'jwt',
+  /** A parked bug fix's awaited commit: its check runs, read as the App in the background (PRD 3480, s3). */
+  'apps/galaxy/src/runners/continue-ci.github.ts': 'client',
   'apps/galaxy/src/signup/github-app.ts': 'jwt',
   'apps/galaxy/src/stages/sync/github.ts': 'client',
   'apps/omni-app/src/octokit-for.ts': 'client',

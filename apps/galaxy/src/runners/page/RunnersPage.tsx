@@ -7,7 +7,7 @@ import type { Board, Job, Runner } from '../runners.contract';
 import { CancelButton, CopyFixButton, FixWithAnswersButton, FleetPicker, Refresh, ResumeButton, SendAgainButton, SendToAnyButton, ShowFleetButton } from './actions';
 import { cannotRunFix } from './cannot-run-fix';
 import {
-  afterAnswersWords, answeredOf, bucketCounts, bucketsOf, cancelledByWords, canAnswer, canCancel, canResume, canSendAgain, cannotRunReason, expiredWhy, failedWhy, fixLineOf, fleetCell, JOB_TABS, jobTabOf, lastJobWords, madeByWords, prdLineOf, prdPageLink, prWords, releaseNotes, repoName, retroLineOf, senderWords, slicesWords, START_COMMAND, stateWords, statusTone, statusWords, targetOf, whereWords,
+  afterAnswersWords, answeredOf, parkOf, type Park, bucketCounts, bucketsOf, cancelledByWords, canAnswer, canCancel, canResume, canSendAgain, cannotRunReason, expiredWhy, failedWhy, fixLineOf, fleetCell, JOB_TABS, jobTabOf, lastJobWords, madeByWords, prdLineOf, prdPageLink, prWords, releaseNotes, repoName, retroLineOf, senderWords, slicesWords, START_COMMAND, stateWords, statusTone, statusWords, targetOf, whereWords,
   type Answered, type Fleet, type JobBucket, type JobTab, type PrdTitles, type ReleaseNote, type RetroPrds, type RunnersPageView,
 } from './model';
 import { accountChips, asOfWords, gaugesOf, jobTokensWords, kitBlocks, OLD_RUNNER_WORDS, slotFleets, stateTone, summaryWords, UPDATE_COMMAND, waitingWords, type Gauge } from './health';
@@ -293,9 +293,22 @@ function ReleaseLine({ note }: { note: ReleaseNote }) {
 }
 
 /** A job's status: its words, or Lost · resuming and Lost 3 times (PRD 2809), or Answered · fixing / fixed linking the fix, or Answered (PRD 2270). */
-function StatusWords({ job, now, answered, cannotRun, loss }: { job: Job; now: Date; answered: Answered | null; cannotRun: boolean; loss: Loss | null }) {
-  const words = loss !== null ? loss.words : answered === null ? statusWords(job, now, cannotRun) : answered.fix === null ? answered.words : <a href={`#job-${answered.fix}`}>{answered.words}</a>;
-  return <span className={`runners-status is-${answered?.tone ?? statusTone(job.status, job.outcome, cannotRun)}${canAnswer(job) ? ' is-human' : ''}`}>{words}</span>;
+function StatusWords({ job, now, answered, cannotRun, loss, park }: { job: Job; now: Date; answered: Answered | null; cannotRun: boolean; loss: Loss | null; park: Park | null }) {
+  // A parked job that was continued, or that Omni will not continue, reads Done (PRD 3480).
+  const shown = job.outcome === 'waiting-ci' && park === null ? { ...job, outcome: null } : job;
+  const words = loss !== null ? loss.words : answered === null ? statusWords(shown, now, cannotRun) : answered.fix === null ? answered.words : <a href={`#job-${answered.fix}`}>{answered.words}</a>;
+  return <span className={`runners-status is-${answered?.tone ?? statusTone(shown.status, shown.outcome, cannotRun)}${canAnswer(job) ? ' is-human' : ''}`}>{words}</span>;
+}
+
+/** Under Waiting for CI (PRD 3480 s4): when it parked, its pull request and when it continues at the latest; nothing for any other job. */
+function ParkLines({ park }: { park: Park | null }) {
+  if (park === null) return null;
+  return (
+    <>
+      {park.parked !== null && <span className="runners-why" data-content>{park.parked}</span>}
+      <span className="runners-why"><a href={park.pr.url} data-content>PR #{park.pr.number}</a><span data-content> · {park.until}</span></span>
+    </>
+  );
 }
 
 /** Under Cancelled, which API key cancelled the job (PRD 2425); nothing for any other job. */
@@ -341,6 +354,7 @@ function JobRow({ job, board, fleets, prds, retros, now, primary, answeredIds, b
   const retro = retroLineOf(job, retros);
   const answered = answeredOf(job, board.jobs, answeredIds);
   const loss = lossOf(job, board.jobs, board.runners, now);
+  const park = parkOf(job, board.jobs, now);
   return (
     <div className="runners-row runners-job" id={band ? `need-${job.id}` : `job-${job.id}`}>
       <span className="runners-line">
@@ -351,7 +365,8 @@ function JobRow({ job, board, fleets, prds, retros, now, primary, answeredIds, b
       <span data-content>{senderWords(job)}{madeByWords(job) !== null && <small className="runners-muted runners-made-by"> {madeByWords(job)}</small>}{retro !== null && <small className="runners-muted runners-made-by"> <a href={retro.href}>{retro.words}</a></small>}</span>
       <span data-content>{whereWords(job, board.runners, fleets)}</span>
       <span>
-        <StatusWords job={job} now={now} answered={answered} cannotRun={cannotRun !== null} loss={loss} />
+        <StatusWords job={job} now={now} answered={answered} cannotRun={cannotRun !== null} loss={loss} park={park} />
+        <ParkLines park={park} />
         <LossLine loss={loss} />
         <CannotRunWhy reason={cannotRun} />
         <FailedWhy job={job} lost={loss !== null} />

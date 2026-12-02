@@ -407,12 +407,12 @@ function hideTokens(loop: Loop, job: string, update: JobUpdate): JobUpdate {
 
 /**
  * Sends a job's report. One that carries what was released, an outcome, or a bug fix's pull requests or follow-ups, and
- * is refused is sent again without them: an app older than PRD 2175, 2223, 2375, 2425 or 2508 refuses a field it
+ * is refused is sent again without them: an app older than PRD 2175, 2223, 2375, 2425, 2508 or 3480 refuses a field it
  * does not know, or an outcome word it has no value for, and the job's status must still reach it.
  */
 async function sendNewer(loop: Loop, job: string, update: JobUpdate): Promise<Updated> {
-  const { released, releaseError, outcome, slicesMerged, slicesTotal, fixedBy, prs, followUps, ...rest } = update;
-  const newer = [released, releaseError, outcome, slicesMerged, slicesTotal, fixedBy, prs, followUps];
+  const { released, releaseError, outcome, slicesMerged, slicesTotal, fixedBy, prs, followUps, ciWait, ...rest } = update;
+  const newer = [released, releaseError, outcome, slicesMerged, slicesTotal, fixedBy, prs, followUps, ciWait];
   if (newer.every((field) => field === undefined)) return sendCounted(loop, job, update);
   try {
     return await sendCounted(loop, job, update);
@@ -748,9 +748,9 @@ function bugFixOf(log: string, line: string): BugFixReading | null {
   return checked.ok && (checked.skill === 'bug-fix' || checked.skill === 'mega-bug-fix') ? bugFixReading(log) : null;
 }
 
-/** The fields a done bug fix's log adds to its report (PRD 2425): what the log does not say is left out. */
-function bugFixFields({ outcome, fixedBy, prs, followUps }: BugFixReading): Pick<JobUpdate, 'outcome' | 'fixedBy' | 'prs' | 'followUps'> {
-  return { ...(outcome === null ? {} : { outcome }), ...(fixedBy === null ? {} : { fixedBy }), ...(prs.length === 0 ? {} : { prs }), ...(followUps.length === 0 ? {} : { followUps }) };
+/** The fields a done bug fix's log adds to its report (PRD 2425), what it parked on included (PRD 3480): what the log does not say is left out. */
+function bugFixFields({ outcome, fixedBy, prs, followUps, ciWait }: BugFixReading): Pick<JobUpdate, 'outcome' | 'fixedBy' | 'prs' | 'followUps' | 'ciWait'> {
+  return { ...(outcome === null ? {} : { outcome }), ...(fixedBy === null ? {} : { fixedBy }), ...(prs.length === 0 ? {} : { prs }), ...(followUps.length === 0 ? {} : { followUps }), ...(ciWait === undefined ? {} : { ciWait }) };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkRunnerLine, FLEET_SKILLS, LINE_MAX, RUNNABLE_SKILLS } from 'omni-loop/kit/lib/runner/line.ts';
 import {
-  AnswerRequestSchema, AskRequestSchema, checkLine, checkLineShape, HealthReportSchema, JOB_OUTCOMES, JobLinesQuerySchema, JobQuestionsSchema, JobReplySchema, JobUpdateSchema,
+  AnswerRequestSchema, AskRequestSchema, checkLine, checkLineShape, CiWaitSchema, HealthReportSchema, JOB_OUTCOMES, JobCiWaitSchema, JobLinesQuerySchema, JobQuestionsSchema, JobReplySchema, JobUpdateSchema,
   GithubTokenReplySchema, KitRunnersSchema, linePrd, PARTS_MAX, PrdJobsQuerySchema, PrdJobsSchema, RegisterRequestSchema, RunnerJobSchema, RunnerReplySchema, RUNNER_SKILLS, FLEET_RUNNER_SKILLS, RunnersQuerySchema, SendRequestSchema, TargetSchema,
 } from './runners.contract';
 
@@ -732,5 +732,45 @@ describe('the Reviewer\'s job and its two endings (PRD 2871)', () => {
   it.each(['review', 'changes'])('takes a report ending %s, and reads it on a PRD\'s job', (outcome) => {
     expect(JobUpdateSchema.parse({ status: 'done', exitCode: 0, outcome })).toEqual({ status: 'done', exitCode: 0, outcome });
     expect(PrdJobsSchema.parse({ jobs: [{ ...ended, outcome }] }).jobs[0]?.outcome).toBe(outcome);
+  });
+});
+
+describe('a bug fix parked for CI (PRD 3480)', () => {
+  const park = { repo: 'demo-org/widgets', pr: 42, wait: 'red', reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 };
+
+  it('AC-8: takes a done report ending waiting-ci with its ciWait, a green wait naming the fix too', () => {
+    const report = { status: 'done', exitCode: 0, outcome: 'waiting-ci', ciWait: park };
+    expect(JobUpdateSchema.parse(report)).toEqual(report);
+    const green = { ...park, wait: 'green', fix: '9f8e7d6c5b4a39281706f5e4d3c2b1a098765432', attempt: 2 };
+    expect(JobUpdateSchema.parse({ ...report, ciWait: green }).ciWait).toEqual(green);
+  });
+
+  it('AC-8: refuses a ciWait with another outcome, or none, and waiting-ci without its ciWait', () => {
+    expect(JobUpdateSchema.safeParse({ status: 'done', outcome: 'blocked', ciWait: park }).success).toBe(false);
+    expect(JobUpdateSchema.safeParse({ status: 'done', ciWait: park }).success).toBe(false);
+    expect(JobUpdateSchema.safeParse({ status: 'done', outcome: 'waiting-ci' }).success).toBe(false);
+    expect(JobUpdateSchema.safeParse({ status: 'done', outcome: 'waiting-ci', ciWait: null }).success).toBe(false);
+  });
+
+  it.each([
+    ['a wait neither red nor green', { wait: 'amber' }],
+    ['a repository not owner/name', { repo: 'widgets' }],
+    ['a pull request of 0', { pr: 0 }],
+    ['a reproduction that is no sha', { reproduction: 'HEAD' }],
+    ['a fix that is no sha', { fix: 'none' }],
+    ['an empty test', { test: '' }],
+    ['a test of 301 characters', { test: 'x'.repeat(301) }],
+    ['a negative attempt', { attempt: -1 }],
+    ['a field more', { token: 'x' }],
+  ])('refuses a ciWait with %s', (_, change) => {
+    expect(CiWaitSchema.safeParse({ ...park, ...change }).success).toBe(false);
+    expect(JobUpdateSchema.safeParse({ status: 'done', outcome: 'waiting-ci', ciWait: { ...park, ...change } }).success).toBe(false);
+  });
+
+  it('reads the park back as the route answers it: the job, its ciWait, when it parked and the minutes since', () => {
+    const read = { job: '00000000-0000-4000-8000-000000000001', ciWait: park, parkedAt: '2026-12-01T10:00:00.000Z', minutes: 12 };
+    expect(JobCiWaitSchema.parse(read)).toEqual(read);
+    expect(JobCiWaitSchema.safeParse({ ...read, minutes: -1 }).success).toBe(false);
+    expect(JobCiWaitSchema.safeParse({ ...read, ciWait: null }).success).toBe(false);
   });
 });
