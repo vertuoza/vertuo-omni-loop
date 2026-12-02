@@ -30,15 +30,15 @@ async function asked(held: Record<string, string>): Promise<unknown> {
 }
 
 describe('a job\'s token and its CI runs', () => {
-  it('asks actions: read when the installation holds actions at read, so the job can read its CI runs', async () => {
+  it('AC-12: asks actions: read when the installation holds actions at read, so the job can read its CI runs', async () => {
     expect(await asked({ ...BASE, actions: 'read' })).toEqual({ ...BASE, actions: 'read' });
   });
 
-  it('asks actions: read, never more, when the installation holds actions at write', async () => {
+  it('AC-12: asks actions: read, never more, when the installation holds actions at write', async () => {
     expect(await asked({ ...BASE, actions: 'write' })).toEqual({ ...BASE, actions: 'read' });
   });
 
-  it('asks exactly contents, pull_requests, issues and metadata when the installation holds no actions, which GitHub would refuse', async () => {
+  it('AC-12: asks exactly contents, pull_requests, issues and metadata when the installation holds no actions, which GitHub would refuse', async () => {
     expect(await asked(BASE)).toEqual(BASE);
     expect(await asked({ ...BASE, actions: 'none' })).toEqual(BASE);
   });
