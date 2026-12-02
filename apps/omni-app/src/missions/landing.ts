@@ -159,6 +159,25 @@ export function landedBy(pulls: readonly MissionPull[], features: ReadonlyMap<Pr
   });
 }
 
+/** A mission pull request that carried one of a product PRD's target pull requests to its repository's default branch. */
+export type ProductLanded = { repo: string; pr: PrNumber; url: string };
+
+/**
+ * The mission pull requests that landed a product PRD (bug #3473), one per target pull request, in the order of `targets`: each
+ * target carried by a merged mission pull request of its repository (`merged`, keyed by `owner/name` in lower case). Null while it
+ * has no target, or a target no merged mission pull request carried: the PRD is still on its mission branch.
+ */
+export function productLandedBy(targets: readonly { repo: string; pr: PrNumber }[], merged: ReadonlyMap<string, readonly MissionPull[]>): ProductLanded[] | null {
+  if (targets.length === 0) return null;
+  const landed: ProductLanded[] = [];
+  for (const { repo, pr } of targets) {
+    const pull = merged.get(repo.toLowerCase())?.find((one) => one.merged && one.carried.includes(pr));
+    if (pull === undefined) return null;
+    landed.push({ repo, pr: pull.number, url: pull.url });
+  }
+  return landed;
+}
+
 /** One PRD on the branch, as the body lists it: its feature pull request, its commit, the Reviewer's pass and its page. */
 export type LandingRow = { prd: PrdNumber; pr: PrNumber | null; commit: string | null; pass: { round: number; url: string | null } | null; page: string | null };
 

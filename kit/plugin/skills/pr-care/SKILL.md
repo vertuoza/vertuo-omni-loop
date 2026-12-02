@@ -29,7 +29,17 @@ nothing.
 | `--once` | `/omni:pr-care 790 --once` | run one round, then return: no wait, no next round |
 | `--base <branch>` | `/omni:pr-care 790 --base mission/12-quotes` | a mission above `with-you` (PRD 2896): its branch is the feature PR's base, which stands in for the default branch (a conflict merges it, `BEHIND` is left alone) and is never retargeted; the PR's own `baseRefName` says the same when the flag is lost |
 
-Without a number, say that this skill takes the PRD number and stop.
+| `--pr <n>` | `/omni:pr-care --pr 3470 --once` | a mission pull request (bug #3471): the mission branch into the default branch, which a mission at `alone` sends this for when one of its checks is red; see **A mission pull request** |
+
+Without a number or `--pr`, say that this skill takes the PRD number and stop.
+
+**A mission pull request** (`--pr <n>`, no PRD). It belongs to no PRD: read its state with
+`omni care state --pr <n>`, wherever this skill says `omni care state <n>`, and work in a worktree
+`<worktrees>/pr-care-pr-<n>` of its head, the mission branch. Its round lists only `fix-ci`, `rerun`
+and `status`: the App keeps the mission branch up with the default branch (never merge the base in),
+and a person answers its review threads. A fix is a commit pushed on the mission branch, never forced.
+A red `omni / budgets` is trimmed (step 1 below) and never raised: a raise needs a PRD's outbox item,
+so a target that cannot be trimmed takes the **Stuck** path. Never merge it, never mark it ready.
 
 **`--once`** is for a loop that calls this skill each tick (`/omni:drive`), which already decides
 when to look again. Everything below holds, round for round, with three differences: step 1 keeps
