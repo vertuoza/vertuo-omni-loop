@@ -40,7 +40,10 @@
 //   the server's time, becomes the runner's last health and counts as a check-in; each adds one sample,
 //   and the runner's samples older than an hour are deleted. The Runners page reads each runner's last
 //   health and its samples of the hour, oldest first. A report's machine tokens of the last 5 h are
-//   stored in the sample as the sum of their four counts (`tokens_5h`).
+//   stored in the sample as the sum of their four counts (`tokens_5h`). A report's design holds (PRD omni-loop-38), the
+//   repositories the runner holds back because their design doctor is red, are kept with its last health, and
+//   runner_report_health() copies them into `runners.design_holds`, which runner_claim() reads; a report without them clears
+//   them. The page reads each runner's design holds from its last health.
 // - A job's tokens (PRD 2102): a job report may carry the tokens of its worktree; they are stored in
 //   `runner_jobs.tokens`, a report without them keeps them, and the page reads them with the job. The report
 //   that ends a job may carry null (PRD 3001): its agent gave no count of its run, and the job keeps none.
@@ -415,7 +418,8 @@ function boardSaveOf(row: CheckpointRow): BoardSave[] {
 function runnerOf(row: RunnerRow, used: number, now: Date, samples?: RunnerSample[]): Runner {
   return {
     id: row.id, name: row.name, owner: row.owner, fleet: row.fleet, slots: row.slots, used, repos: row.repos, version: row.version,
-    lastSeenAt: row.last_seen_at, state: runnerState(row, used, now), health: row.health, ...(samples ? { samples } : {}),
+    lastSeenAt: row.last_seen_at, state: runnerState(row, used, now), health: row.health, designHolds: row.health?.designHolds ?? [],
+    ...(samples ? { samples } : {}),
   };
 }
 
