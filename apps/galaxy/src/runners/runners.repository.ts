@@ -9,7 +9,8 @@
 // answers that do not match), so they are read by their code and answered, never thrown.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { IssueNumberSchema, type IssueNumber, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
+import { IssueNumberSchema, type IssueNumber, type PrdNumber, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
+import { WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
 import { CheckpointManifestSchema, CiWaitSchema, JobPartSchema, QuestionSchema, RunnerHealthSchema, STORED_OUTCOMES, type CheckpointManifest, type Question } from './runners.contract';
 
 /** What the reads and writes need: the tables, and the database's functions. */
@@ -559,8 +560,20 @@ export function continuationsRepository(db: RunnersDb) {
 
     /** Queues the continuation; null when the job was continued already (23505, runner_jobs_continues_key). */
     insertContinuation: (job: NewContinuation): Promise<JobRow | null> => insertContinuing(db, job, job.notifyUrl === undefined ? {} : { notify_url: job.notifyUrl }),
+
+    /** The bug fixes parked for CI (PRD 3480 s3): done with the outcome `waiting-ci`, those of one pull request (a
+     * touch, the repository lowercased) or every one ended since a time (the sync), oldest first, at most
+     * PARKED_JOBS_READ. Whether each continues is ./continue-ci.ts's to decide. */
+    parkedJobs: async (scope: { repo: string; pr: PrNumber } | { endedSince: string }): Promise<JobRow[]> => {
+      const parked = db.from('runner_jobs').select(JOB_COLUMNS).eq('status', 'done').eq('outcome', WAITING_CI);
+      const scoped = 'repo' in scope ? parked.eq('repo', scope.repo).eq('ci_wait->>pr', String(scope.pr)) : parked.gte('ended_at', scope.endedSince);
+      return parsed(scoped.order('ended_at', { ascending: true }).limit(PARKED_JOBS_READ), z.array(JobRow), 'runner_jobs');
+    },
   };
 }
+
+/** How many parked jobs one trigger reads: far more than park within the sync's look-back. */
+const PARKED_JOBS_READ = 100;
 
 export type ContinuationsRepository = ReturnType<typeof continuationsRepository>;
 

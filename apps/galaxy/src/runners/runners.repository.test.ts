@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrd } from 'omni-loop/kit/lib/ids.ts';
+import { parsePr, parsePrd } from 'omni-loop/kit/lib/ids.ts';
 import { continuationsRepository, runnersRepository, type RunnersDb } from './runners.repository';
 import { jobRow, MO, questionsRow, runnerRow, SHARED, WORKSPACE } from './fixtures/store.fake';
 
@@ -471,6 +471,17 @@ describe('a continuation (PRD 2270)', () => {
     const { db } = fakeDb([{ data: null, error: { code: '42501', message: 'permission denied for table runner_jobs' } }]);
     await expect(continuationsRepository(db).insertContinuation({ workspaceId: 'w1', line: '/omni:yolo-fix 1', repo: 'demo-org/app', toRunner: null, toFleet: null, sentBy: 'u1', sentByKey: null, continues: 'j1' }))
       .rejects.toThrow('runner_jobs: permission denied for table runner_jobs');
+  });
+
+  // PRD 3480 s3: the bug fixes parked for CI, of one pull request (a touch) or ended since a time (the sync).
+  it('reads the jobs parked for CI on one pull request, or ended since a time, oldest first', async () => {
+    const parked = jobRow({ status: 'done', outcome: 'waiting-ci', ended_at: '2026-10-13T12:00:00.000Z' });
+    const { db, lines } = fakeDb([{ data: [parked], error: null }, { data: [], error: null }]);
+    const repository = continuationsRepository(db);
+    expect(await repository.parkedJobs({ repo: 'demo-org/app', pr: parsePr(77) })).toEqual([parked]);
+    expect(await repository.parkedJobs({ endedSince: '2026-10-11T12:00:00.000Z' })).toEqual([]);
+    expect(lines[0]).toMatch(/^from\("runner_jobs"\)\.select\(".*ci_wait.*"\)\.eq\("status","done"\)\.eq\("outcome","waiting-ci"\)\.eq\("repo","demo-org\/app"\)\.eq\("ci_wait->>pr","77"\)\.order\("ended_at",\{"ascending":true\}\)\.limit\(100\)$/);
+    expect(lines[1]).toMatch(/\.eq\("outcome","waiting-ci"\)\.gte\("ended_at","2026-10-11T12:00:00\.000Z"\)\.order\("ended_at",\{"ascending":true\}\)\.limit\(100\)$/);
   });
 });
 
