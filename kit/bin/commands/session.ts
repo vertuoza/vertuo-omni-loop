@@ -77,6 +77,7 @@ import { mainCheckout } from '../../lib/dossier/local.ts';
 import { openSessionId, sessionIdOf } from '../../lib/dossier/session.ts';
 import { findRoot } from '../../lib/init/repo.ts';
 import { messageOf } from '../../lib/narrow.ts';
+import { designSessionLines } from '../../lib/design/cache.ts';
 import { readSyncCache } from '../../lib/sync/cache.ts';
 import { syncLines } from '../../lib/sync/render.ts';
 import type { SyncRecord } from '../../lib/sync/schema.ts';
@@ -219,8 +220,9 @@ function printSync(io: FreeIo, budget: { now: () => number; budgetMs: number }):
   try {
     const root = mainCheckout(io.cwd, io.exec);
     if (!root) return;
-    loadConfig(root);
+    const config = loadConfig(root);
     for (const line of syncBlock(io, root, budget)) println(io.stdout, line);
+    for (const line of designSessionLines(root, config.design, budget.now())) println(io.stdout, line);
   } catch {
     // Not installed here, or the config does not read: the briefing says what it can.
   }
