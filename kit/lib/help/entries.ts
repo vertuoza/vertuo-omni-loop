@@ -1512,8 +1512,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'design',
     kind: 'command',
     who: 'skills',
-    usage: ['omni design touched [<base>]', 'omni design screens', 'omni design words <page.html>…', 'omni design gallery [--out <file>]', 'omni design components', 'omni design component <name>', 'omni design tokens [<group>]', 'omni design pattern <name>'],
-    summary: 'whether a branch touches a screen, the screen library, the word pass over a mockup, the gallery, and the design manifest',
+    usage: ['omni design connect <package> [--replace]', 'omni design doctor [--fleet] [--json]', 'omni design touched [<base>]', 'omni design screens', 'omni design words <page.html>…', 'omni design gallery [--out <file>]', 'omni design components', 'omni design component <name>', 'omni design tokens [<group>]', 'omni design pattern <name>'],
+    summary: 'plug a design system in (connect) and check it works (doctor), whether a branch touches a screen, the screen library, the word pass, the gallery, and the design manifest',
     detail:
       'Design craft is off until the config sets design.enabled to true: then the skills read the ' +
       "design form, omni kb show design (the product, where its design system lives, what it does on " +
@@ -1575,7 +1575,20 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'library has none yet, exit 0. ' +
       'With no design.manifest all of them print one line saying the repository has no design manifest and ' +
       'exit 0; a manifest that fails its schema prints each refusal, one line naming the field, and ' +
-      'exits 1.',
+      'exits 1. connect <package> plugs a design system into the repository: the package declares ' +
+      'itself in its package.json under omni.design (name, setup, check, mcp, manifest). It refuses a ' +
+      'repository with no config, and with the package not installed prints the install line of the ' +
+      "repository's package manager (read from its lockfile) and the .npmrc lines and token a scoped " +
+      "package needs, changing nothing. Otherwise it runs the package's setup, writes design.system " +
+      '(with fleet: allow) and design.enabled: true into the config in place, keeping its comments, and ' +
+      'ends on the doctor; run again it changes nothing. Another system already set is a question: ' +
+      '--replace answers it, and under OMNI_UNATTENDED nothing changes and the question is a high ' +
+      'outbox item. doctor prints one line per check (config, package, mcp, check, fleet), each green, ' +
+      'orange (the fleet flag off only) or red with its fix; the mcp check starts the declared server ' +
+      'and asks it initialize and tools/list within 10 seconds. It exits 1 on a red line, and with no ' +
+      'design.system prints design system: none and exits 0. --json prints the lines as data; --fleet is ' +
+      "how a runner asks, and keeps no result. The doctor's last result is kept per configuration and day " +
+      'in an ignored file, for the design line of the session start (not checked yet without one).',
   },
   {
     name: 'e2e',
