@@ -610,6 +610,9 @@ work and `omni design component <name>` for each part they use, in place of the 
 prose. A repository with no `design.manifest` sees each command print one line saying so, and its
 skills read the form's `system` section as before.
 
+A design system that declares itself can be plugged in with one command, checked with `omni design
+doctor` and let into the fleet's jobs: see [Plug in your design system](/docs/design-system).
+
 ## Settings building blocks
 
 A settings screen is built from five parts of `@omni/ui`, listed with their usage on `/design`:
@@ -636,4 +639,4 @@ by Paul Bakaus, which started from Anthropic's frontend-design skill, both under
 and never block. The kit owns the copy: nothing is installed and nothing calls the network. The
 credit is in `kit/NOTICE.md`, and every change in `kit/porting/plugin--pixel-perfect.md`.
 
-[Next → Validate with e2e (beta)](/docs/validate-e2e)
+[Next → Plug in your design system](/docs/design-system)
