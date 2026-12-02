@@ -35,7 +35,7 @@ describe('the design server probe (PRD omni-loop-38)', () => {
   it('a server that answers initialize and tools/list is answered, with its tools counted, and stopped after', async () => {
     const dir = folder();
     const pidFile = join(dir, 'pid');
-    const result = await probeServer({ command: process.execPath, args: [SERVER, 'answer', pidFile] }, { cwd: dir });
+    const result = await probeServer({ command: process.execPath, args: [SERVER, 'answer', pidFile] }, { cwd: dir, env: process.env });
     expect(result).toEqual({ kind: 'answered', tools: 2 });
     expect(alive(Number(readFileSync(pidFile, 'utf8')))).toBe(false);
   });
@@ -43,24 +43,24 @@ describe('the design server probe (PRD omni-loop-38)', () => {
   it('AC-5: a server that never answers tools/list times out, and is stopped', async () => {
     const dir = folder();
     const pidFile = join(dir, 'pid');
-    const result = await probeServer({ command: process.execPath, args: [SERVER, 'hang', pidFile] }, { cwd: dir, timeoutMs: 1500 });
+    const result = await probeServer({ command: process.execPath, args: [SERVER, 'hang', pidFile] }, { cwd: dir, env: process.env, timeoutMs: 1500 });
     expect(result).toEqual({ kind: 'timeout', ms: 1500 });
     expect(alive(Number(readFileSync(pidFile, 'utf8')))).toBe(false);
   });
 
   it('a server that exits before it answers says so, with its error', async () => {
-    const result = await probeServer({ command: process.execPath, args: [SERVER, 'exit'] }, { cwd: folder() });
+    const result = await probeServer({ command: process.execPath, args: [SERVER, 'exit'] }, { cwd: folder(), env: process.env });
     expect(result).toMatchObject({ kind: 'exited', code: 3 });
     expect(result.kind === 'exited' ? result.stderr : '').toContain('cannot find the design tokens');
   });
 
   it('a command that does not exist fails to start', async () => {
-    const result = await probeServer({ command: 'acme-ui-mcp-not-installed', args: [] }, { cwd: folder() });
+    const result = await probeServer({ command: 'acme-ui-mcp-not-installed', args: [] }, { cwd: folder(), env: process.env });
     expect(result.kind).toBe('failed');
   });
 
   it('passes the entry env to the server', async () => {
-    const result = await probeServer({ command: process.execPath, args: [SERVER, 'hang'], env: { ACME_UI_MODE: 'answer' } }, { cwd: folder(), timeoutMs: 5000 });
+    const result = await probeServer({ command: process.execPath, args: [SERVER, 'hang'], env: { ACME_UI_MODE: 'answer' } }, { cwd: folder(), env: process.env, timeoutMs: 5000 });
     expect(result).toEqual({ kind: 'answered', tools: 2 });
   });
 });

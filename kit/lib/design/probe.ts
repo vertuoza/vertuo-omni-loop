@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import type { EnvSource } from '../env/read.ts';
 import { messageOf } from '../narrow.ts';
 
 /** How long the server gets to answer both questions. */
@@ -38,7 +39,7 @@ export type ProbeResult =
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** `${VAR}` and `${VAR:-default}` filled from `env`, as `.mcp.json` reads them; an unset one reads as empty. */
-function expand(text: string, env: Readonly<Record<string, string | undefined>>): string {
+function expand(text: string, env: EnvSource): string {
   return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_whole, name: string, fallback: string | undefined) => {
     const value = env[name];
     return value !== undefined && value !== '' ? value : (fallback ?? '');
@@ -49,7 +50,7 @@ function expand(text: string, env: Readonly<Record<string, string | undefined>>)
  * The server `name` in `<root>/.mcp.json`, its `${…}` filled from `env` (`CLAUDE_PROJECT_DIR` reads
  * as `root` unless set). Throws when the file does not read: the doctor's `attempt` grades that red.
  */
-export function readMcpEntry(root: string, name: string, env: Readonly<Record<string, string | undefined>> = process.env): McpEntryRead {
+export function readMcpEntry(root: string, name: string, env: EnvSource): McpEntryRead {
   const file = join(root, '.mcp.json');
   if (!existsSync(file)) return { kind: 'no-file' };
   let parsed: unknown;
@@ -74,8 +75,8 @@ export interface ProbeOptions {
   /** The folder the server starts in: the repository's root. */
   readonly cwd: string;
   readonly timeoutMs?: number;
-  /** The environment the server inherits, under the entry's own env; the process's by default. */
-  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** The environment the server inherits (the command's own, read through the env module), under the entry's own env. */
+  readonly env: EnvSource;
 }
 
 /** A JSON-RPC reply's id and its result or error, or null for a line that is no reply. */
@@ -102,7 +103,7 @@ export function probeServer(entry: { readonly command: string; readonly args: re
   return new Promise((resolve) => {
     let settled = false;
     let stderr = '';
-    const child = spawn(entry.command, [...entry.args], { cwd: options.cwd, env: { ...(options.env ?? process.env), ...entry.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: group });
+    const child = spawn(entry.command, [...entry.args], { cwd: options.cwd, env: { ...options.env, ...entry.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: group });
     const exited = new Promise<void>((done) => child.once('close', () => { done(); }));
     const stop = (): void => {
       if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
