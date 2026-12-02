@@ -373,8 +373,10 @@ function senderFields(row: JobRow, logins: Map<string, string>, keys: Map<string
 
 /** What the page and the terminal read of a stored outcome: the yolo hand-off's words and `human`; a bug fix's own end
  * reads as none, which the page shows as Done, as it did before PRD 2425. */
-const isPageOutcome = (outcome: StoredOutcome): outcome is NonNullable<Job['outcome']> => JOB_OUTCOMES.some((word) => word === outcome);
-const pageOutcome = (outcome: StoredOutcome | null | undefined): NonNullable<Job['outcome']> | null => (outcome && isPageOutcome(outcome) ? outcome : null);
+const isPageOutcome = (outcome: StoredOutcome): outcome is (typeof JOB_OUTCOMES)[number] => JOB_OUTCOMES.some((word) => word === outcome);
+const pageOutcome = (outcome: StoredOutcome | null | undefined): (typeof JOB_OUTCOMES)[number] | null => (outcome && isPageOutcome(outcome) ? outcome : null);
+/** The outcome the board's job carries (PRD 3480 s4): the page's, and `waiting-ci` for a bug fix parked for CI. */
+const boardOutcome = (outcome: StoredOutcome | null | undefined): Job['outcome'] => (outcome === WAITING_CI ? WAITING_CI : pageOutcome(outcome));
 
 /** What the page reads of a key's part in a job (PRD 2425): whom the key said it acted for, and the key that cancelled it, by its name. */
 function keyActionFields(row: JobRow, keys: Map<string, string>): Pick<Job, 'actingFor' | 'cancelledByKey'> {
@@ -398,7 +400,7 @@ export function jobOf(row: JobRow, logins: Map<string, string>, keys: Map<string
     id: row.id, line: row.line, repo: row.repo, toRunner: row.to_runner, toFleet: row.to_fleet, ...senderFields(row, logins, keys), ...keyActionFields(row, keys),
     status: row.status, runner: row.runner_id, cancelRequested: row.cancel_requested,
     logTail: row.log_tail, prUrl: row.pr_url, exitCode: row.exit_code, reason: row.reason, tokens: row.tokens ?? null, parts: row.parts ?? null,
-    released: row.released ?? null, releaseError: row.release_error ?? null, outcome: pageOutcome(row.outcome), slicesMerged: row.slices_merged ?? null, slicesTotal: row.slices_total ?? null, continues: row.continues ?? null, parent: row.parent_job_id ?? null,
+    released: row.released ?? null, releaseError: row.release_error ?? null, outcome: boardOutcome(row.outcome), ciWait: row.outcome === WAITING_CI ? row.ci_wait ?? null : null, slicesMerged: row.slices_merged ?? null, slicesTotal: row.slices_total ?? null, continues: row.continues ?? null, parent: row.parent_job_id ?? null,
     ...missionFields(row), ...resumeFields(row), queuedAt: row.queued_at, claimedAt: row.claimed_at, runningAt: row.running_at, endedAt: row.ended_at,
   };
 }
