@@ -160,3 +160,392 @@ Switching to the version number is one condition in parseLawVariants and the exp
 ```
 
 <!-- /omni-outbox-settled: s1-02-version-two-read-when-dimensions-declared -->
+
+<!-- omni-outbox-settled: s2-01-a-check-covers-only-the-value-its-setup-names -->
+
+## s2-01-a-check-covers-only-the-value-its-setup-names — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-12-02
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-12-02
+- Slice: s2
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s2-01-a-check-covers-only-the-value-its-setup-names
+prd: 3475
+slice: s2
+rank: medium
+bears-on: none
+raised: 2026-12-02
+wave: 2
+---
+
+## The question, in plain words
+
+When a country must be covered, should a check that names no country count for every country, at least when it says the law cannot be tested?
+
+## The decision, in plain words
+
+A check counts for a country only when its setup names that country, even a check that says the law cannot be tested. A law covered by country with only a check naming no country reads never checked for each country.
+
+## The intro, for fun
+
+A note pinned to no country at all walks into a room that asks for one per country.
+
+## The punchline, for fun
+
+It is told politely that it has to pick one.
+
+## The options, in plain words
+
+A. A check counts only for the covered values its setup names, untestable included (built).
+B. An untestable check that leaves a covered dimension out counts for every value of it; a live or code check still needs the value.
+C. Any check that leaves a covered dimension out counts for every value of it.
+
+## What I had to decide
+
+Whether a law check whose setup leaves out a covered dimension counts for each value of that dimension. The spec says the freshest record whose setup has that value decides, yet its own example records an untestable Legal entry with an empty setup.
+
+## What I did meanwhile
+
+lawStatus in kit/lib/knowledge/law-checks.ts matches a covered value only against records whose setup names it (setup[dimension] === value), untestable records included. With no covered dimension, any record of the id counts for the single slot.
+
+## What it costs to change later
+
+A constant: one filter in valueStatus. Letting an untestable record with no value cover every value is a two-line change, no file changes and no migration.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec's own example, an untestable L-PRIVACY-2 with an empty setup, reads never checked under this rule once a dimension is covered; the spec does not say whether that is intended.
+- (author) Whether a live or code check naming no covered value should ever cover them all was not asked; it does not, here.
+
+```
+
+<!-- /omni-outbox-settled: s2-01-a-check-covers-only-the-value-its-setup-names -->
+
+<!-- omni-outbox-settled: s2-02-product-wide-laws-count-in-every-domain -->
+
+## s2-02-product-wide-laws-count-in-every-domain — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-12-02
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-12-02
+- Slice: s2
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s2-02-product-wide-laws-count-in-every-domain
+prd: 3475
+slice: s2
+rank: medium
+bears-on: none
+raised: 2026-12-02
+wave: 2
+---
+
+## The question, in plain words
+
+Should a law of the whole product count in every domain's verification summary, so a domain is complete only when the product's own laws are verified too?
+
+## The decision, in plain words
+
+A law of the whole product counts in every domain's summary, as the business laws table already lists it under every domain. A product with only such laws gets one summary row of its own, named product.
+
+## The intro, for fun
+
+One law of the whole product shows up at every domain's roll call.
+
+## The punchline, for fun
+
+It answers present each time, and each domain counts it.
+
+## The options, in plain words
+
+A. A product-wide law counts in every domain's summary (built).
+B. Product-wide laws count in a product row of their own and in no domain.
+C. Product-wide laws count in no domain summary.
+
+## What I had to decide
+
+Which domains a product-wide business law counts in. The spec says a law counts in its domain and each Also: domain, as the Business laws table already lists it; a product law has no domain, and the table lists it under every domain.
+
+## What I did meanwhile
+
+domainSummary in kit/lib/knowledge/law-checks.ts counts a law listed in the domain as the page's filterLaws does: its folder, an Also: key, or the whole product's. domainSummaries lists every domain a law's folder or Also: names, in first-seen order, and the product alone when it has only product laws.
+
+## What it costs to change later
+
+A constant: one predicate in domainSummary. Counting product laws in no domain, or in a product row of their own, is a one-line change, no stored data.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec names only a law's domain and its Also: domains; product-wide laws are counted by following the table it points to.
+
+```
+
+<!-- /omni-outbox-settled: s2-02-product-wide-laws-count-in-every-domain -->
+
+<!-- omni-outbox-settled: s2-03-a-verified-law-shows-its-oldest-check -->
+
+## s2-03-a-verified-law-shows-its-oldest-check — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-12-02
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-12-02
+- Slice: s2
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s2-03-a-verified-law-shows-its-oldest-check
+prd: 3475
+slice: s2
+rank: medium
+bears-on: none
+raised: 2026-12-02
+wave: 2
+---
+
+## The question, in plain words
+
+When a law is verified on several countries, which check should its Verified line show, and which of two checks of the same day decides?
+
+## The decision, in plain words
+
+A verified law shows the oldest of the checks that keep it verified, the one that will go stale first. Of two checks of the same day on the same country, the one written later in the file decides.
+
+## The intro, for fun
+
+Two checks of the same day both raise their hand to speak for the law.
+
+## The punchline, for fun
+
+The one written last gets the microphone, and the oldest one sets the clock.
+
+## The options, in plain words
+
+A. Show the oldest check that keeps the law verified; the later of two same-day checks decides (built).
+B. Show the newest check; the later of two same-day checks decides.
+C. Show the oldest check; of two same-day checks, a live or code one decides over an untestable one.
+
+## What I had to decide
+
+Which record a verified law's status text names (the spec's example shows one record, `live 2026-11-30 · v3.16.0`, for a law covered on several values), and how a tie on the day between two records of one value is broken (the spec says only the freshest decides).
+
+## What I did meanwhile
+
+lawStatusText in kit/lib/knowledge/law-checks.ts names, for a verified law, the record of its verified values with the most days; freshest takes the later record in the file on the same day.
+
+## What it costs to change later
+
+A constant each: a reduce in lawStatusText and a comparison in freshest. No file format changes.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec shows a verified line with one record only and does not say which, nor how a same-day tie is broken.
+
+```
+
+<!-- /omni-outbox-settled: s2-03-a-verified-law-shows-its-oldest-check -->
+
+<!-- omni-outbox-settled: s2-04-a-check-always-writes-its-setup -->
+
+## s2-04-a-check-always-writes-its-setup — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-12-02
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-12-02
+- Slice: s2
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s2-04-a-check-always-writes-its-setup
+prd: 3475
+slice: s2
+rank: medium
+bears-on: none
+raised: 2026-12-02
+wave: 2
+---
+
+## The question, in plain words
+
+Should every check in the verification file have to write its setup, even an empty one, or may it leave the setup out?
+
+## The decision, in plain words
+
+Every check must write its setup, an empty one when nothing is to be named, and one that leaves it out is refused, naming where. Its release, reason and note may still be left out.
+
+## The intro, for fun
+
+A check arrives without saying where it looked.
+
+## The punchline, for fun
+
+The door asks it to write at least an empty address.
+
+## The options, in plain words
+
+A. A check must write its setup, empty when there is nothing to name (built).
+B. A check that leaves out its setup reads as an empty setup.
+
+## What I had to decide
+
+Whether checks[].setup is required or defaults to an empty setup. The spec's field table lists setup as an object, with defaults for release and note only, and does not say.
+
+## What I did meanwhile
+
+The schema in kit/lib/knowledge/law-checks.ts requires setup; a check without it is refused as `checks[<n>].setup — is missing`. release, reason and note default to null.
+
+## What it costs to change later
+
+A constant: adding a default to one schema field. Accepting a missing setup later breaks no file; refusing it later would.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) The spec's field table gives setup no default; BR-PRODUCT-179 lets a variant's check leave fields out, but it is about law-variants.json, not this file.
+
+```
+
+<!-- /omni-outbox-settled: s2-04-a-check-always-writes-its-setup -->
+
+<!-- omni-outbox-settled: s6-01-matrix-group-header-in-one-row -->
+
+## s6-01-matrix-group-header-in-one-row — adopted
+
+- Verdict: adopted
+- Approved by: nobody
+- Approved at: 2026-12-02
+- Basis: adopted-when-raised — a medium item is adopted the moment it is raised — nobody approves it, and it stands unless someone later objects
+- Closed: yes — adopted when it was raised; nothing to rework unless someone objects
+- Rank: medium
+- Bears on: none
+- Raised: 2026-12-02
+- Slice: s6
+- Wave: 2
+
+### The answer, as it was given
+
+```text
+Adopted the moment it was raised — nobody approved it, and it stands unless someone objects.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s6-01-matrix-group-header-in-one-row
+prd: 3475
+slice: s6
+rank: medium
+bears-on: none
+raised: 2026-12-02
+wave: 2
+---
+
+## The question, in plain words
+
+The Law variants table can only have one header row today, but the spec asks for a two-row header with one group per dimension. How should the groups be drawn?
+
+## The decision, in plain words
+
+Each value column names its dimension on a first line of its header, with the value under it, so the groups read as a two-row header without changing the shared table component.
+
+## The intro, for fun
+
+A table with one row of headings was asked to wear two.
+
+## The punchline, for fun
+
+It stacked the words instead of growing a second row.
+
+## The options, in plain words
+
+A. Name the dimension on a first line of each column's header, built in the page (built).
+B. Add a header-groups option to the shared table component, and draw a true two-row header with spanning cells.
+
+## What I had to decide
+
+The shared table component lives outside this slice's territory and the design check refuses a raw table in a page, so a true spanning header was not possible here. A one-dimension file is unchanged.
+
+## What I did meanwhile
+
+The page shows the dimension name above the first column of each group, and blank above the rest.
+
+## What it costs to change later
+
+Adding a header-groups option to the shared table component is a small change in its own slice.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) Whether a spanning header, which needs a change to the shared table component, was wanted over a stacked label.
+
+```
+
+<!-- /omni-outbox-settled: s6-01-matrix-group-header-in-one-row -->
