@@ -234,3 +234,87 @@ describe('law variants in the entries', () => {
     expect(byId('BL-QUOTES-1', entries(moved))?.body).toContain('Differs for:');
   });
 });
+
+describe('law setups and verification in the entries', () => {
+  const VARIANTS = JSON.stringify({
+    version: 2,
+    dimensions: [{ id: 'country', label: 'Country', cover: true, values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] }],
+    holds: { 'BL-QUOTES-1': { country: ['BE'] }, 'L-GDPR-2': { country: ['FR'] } },
+    variants: [],
+  });
+  const CHECKS = JSON.stringify({
+    version: 1,
+    checks: [
+      { id: 'BL-QUOTES-1', how: 'live', setup: { country: 'BE' }, on: '2026-11-30', release: 'v3.16.0', reason: null, note: null },
+      { id: 'L-GDPR-2', how: 'untestable', setup: { country: 'FR' }, on: '2026-11-28', release: null, reason: 'Only visible in the database', note: null },
+    ],
+  });
+  const file = (name: string, content: string) => ({ path: `.omni-loop/knowledge/product/${name}`, content });
+  const today = new Date('2026-12-01T00:00:00Z');
+  const entries = (files: readonly { path: string; content: string }[]) =>
+    knowledgeEntries({ ...sources({ lawHome: { repo: 'acme/widgets', files: [...widgets, ...files] } }), today });
+  const both = [file('law-variants.json', VARIANTS), file('law-checks.json', CHECKS)];
+
+  it('ends a restricted law with its Holds in and Verified paragraphs, the terminal\'s text', () => {
+    const body = byId('BL-QUOTES-1', entries(both))?.body ?? '';
+    expect(body.split('\n').slice(-2)).toEqual(['Holds in: Country Belgium', 'Verified: live 2026-11-30 · v3.16.0']);
+  });
+
+  it('puts them after the Differs for paragraph', () => {
+    const variants = JSON.stringify({
+      ...JSON.parse(VARIANTS) as object,
+      variants: [{
+        id: 'v', condition: { kind: 'flag', key: 'k' }, feature: 'F', on: 'a', off: 'b', audiences: { country: { BE: 'on' } },
+        laws: ['BL-QUOTES-1'], legal: [], checked: { how: 'live', on: '2026-11-27', release: null, note: null },
+      }],
+    });
+    const lines = (byId('BL-QUOTES-1', entries([file('law-variants.json', variants), file('law-checks.json', CHECKS)]))?.body ?? '').split('\n');
+    const at = (prefix: string) => lines.findIndex((line) => line.startsWith(prefix));
+    expect(at('Differs for:')).toBeGreaterThan(-1);
+    expect(at('Holds in:')).toBeGreaterThan(at('Differs for:'));
+    expect(at('Verified:')).toBeGreaterThan(at('Holds in:'));
+  });
+
+  it('gives a Legal entry with a record its Verified paragraph, and Holds in when restricted', () => {
+    const body = byId('L-GDPR-2', entries(both))?.body ?? '';
+    expect(body.split('\n').slice(-2)).toEqual(['Holds in: Country France', 'Verified: not testable — Only visible in the database']);
+  });
+
+  it('adds no Verified paragraph without law-checks.json, and Holds in still shows', () => {
+    const body = byId('BL-QUOTES-1', entries([file('law-variants.json', VARIANTS)]))?.body ?? '';
+    expect(body).not.toContain('Verified');
+    expect(body.endsWith('Holds in: Country Belgium')).toBe(true);
+  });
+
+  it('says never checked for a law with no record once the file exists', () => {
+    const only = JSON.stringify({ version: 1, checks: [] });
+    expect(byId('BL-PRODUCT-1', entries([file('law-checks.json', only)]))?.body.endsWith('Verified: never checked')).toBe(true);
+  });
+
+  it('leaves a Legal entry no record names without a Verified paragraph', () => {
+    const none = JSON.stringify({ version: 1, checks: [] });
+    expect(byId('L-GDPR-2', entries([file('law-checks.json', none)]))?.body).toBe(byId('L-GDPR-2')?.body);
+  });
+
+  it('ages a record on the caller\'s clock', () => {
+    const later = knowledgeEntries({ ...sources({ lawHome: { repo: 'acme/widgets', files: [...widgets, ...both] } }), today: new Date('2027-01-15T00:00:00Z') });
+    expect(byId('BL-QUOTES-1', later)?.body).toContain('Verified: stale — Belgium (live 2026-11-30 · v3.16.0)');
+  });
+
+  it('adds nothing when a file does not read', () => {
+    const broken = [file('law-variants.json', VARIANTS), file('law-checks.json', '{ nope')];
+    expect(byId('BL-QUOTES-1', entries(broken))?.body).not.toContain('Verified');
+    const noVariants = entries([file('law-variants.json', '{ nope'), file('law-checks.json', CHECKS)]);
+    expect(byId('BL-QUOTES-1', noVariants)?.body).not.toContain('Holds in');
+  });
+
+  it('reads the checks from the folder the pack\'s config names', () => {
+    const moved = [
+      { path: '.omni-loop/config.yml', content: 'kit: 1\npaths:\n  knowledge: docs/knowledge' },
+      { path: 'docs/knowledge/domains/quotes/business-laws.md', content: QUOTES_LAWS },
+      { path: 'docs/knowledge/product/law-checks.json', content: JSON.stringify({ version: 1, checks: [] }) },
+    ];
+    const built = knowledgeEntries({ ...sources({ lawHome: { repo: 'acme/widgets', files: moved } }), today });
+    expect(byId('BL-QUOTES-1', built)?.body).toContain('Verified: never checked');
+  });
+});

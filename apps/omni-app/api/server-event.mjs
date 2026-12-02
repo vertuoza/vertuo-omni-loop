@@ -812,9 +812,9 @@ async function saysSpent(res) {
   return SECONDARY.test(await res.clone().text().catch(() => ""));
 }
 var belowFloor = (remaining, limit) => remaining < limit * BACKGROUND_FLOOR;
-function worthWriting(known, reported, at4) {
+function worthWriting(known, reported, at5) {
   if (!known || known.limit !== reported.limit || known.resetAt !== reported.resetAt) return true;
-  return at4 - known.updatedAt >= BUDGET_FRESH_MS || Math.abs(known.remaining - reported.remaining) >= reported.limit * BUDGET_STEP || belowFloor(known.remaining, known.limit) !== belowFloor(reported.remaining, reported.limit);
+  return at5 - known.updatedAt >= BUDGET_FRESH_MS || Math.abs(known.remaining - reported.remaining) >= reported.limit * BUDGET_STEP || belowFloor(known.remaining, known.limit) !== belowFloor(reported.remaining, reported.limit);
 }
 function refusal(budget, priority, now) {
   if (!budget) return null;
@@ -849,14 +849,14 @@ function githubClient({ store, fetch: send = (url, init) => globalThis.fetch(url
       return null;
     }
   }
-  async function record(installation, resource, known, res, at4) {
+  async function record(installation, resource, known, res, at5) {
     const reported = budgetOf(res.headers);
     const answeredResource = res.headers.get("x-ratelimit-resource") || resource;
     const stale = answeredResource === resource ? known : null;
-    if (reported?.limit && worthWriting(stale, reported, at4)) await stored((s) => s.saveBudget(installation, answeredResource, { ...reported, at: at4 }));
-    const pauseUntil = await pauseOf(res, at4);
+    if (reported?.limit && worthWriting(stale, reported, at5)) await stored((s) => s.saveBudget(installation, answeredResource, { ...reported, at: at5 }));
+    const pauseUntil = await pauseOf(res, at5);
     if (pauseUntil === null) return;
-    await stored((s) => s.pause(installation, answeredResource, pauseUntil, at4));
+    await stored((s) => s.pause(installation, answeredResource, pauseUntil, at5));
     log2(`GitHub paused installation ${installation} (${answeredResource}) until ${new Date(pauseUntil).toISOString()}: answered ${res.status}, rate limit spent`);
     throw new GithubPaused(pauseUntil);
   }
@@ -864,16 +864,16 @@ function githubClient({ store, fetch: send = (url, init) => globalThis.fetch(url
     const conditional = (method ?? "GET").toUpperCase() === "GET" && resource === "core";
     return { conditional, kept: conditional ? await stored((s) => s.etag(installation, url)) : null };
   }
-  async function answerOf2(installation, url, res, { conditional, kept: kept3 }, at4) {
+  async function answerOf2(installation, url, res, { conditional, kept: kept3 }, at5) {
     if (res.status === 304 && kept3) {
-      if (at4 - kept3.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at4));
+      if (at5 - kept3.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at5));
       return fromStore(res, kept3);
     }
     const etag = res.headers.get("etag");
     if (!conditional || res.status !== 200 || !etag) return res;
     const body = await res.clone().text();
     if (body.length > MAX_STORED_BODY) return res;
-    await stored((s) => s.saveEtag(installation, url, { etag, body, contentType: res.headers.get("content-type"), at: at4 }));
+    await stored((s) => s.saveEtag(installation, url, { etag, body, contentType: res.headers.get("content-type"), at: at5 }));
     return res;
   }
   async function githubFetch(url, init) {
@@ -882,8 +882,8 @@ function githubClient({ store, fetch: send = (url, init) => globalThis.fetch(url
     const resource = resourceOf(url);
     const etag = await conditionalOf(installation, url, resource, rest.method);
     if (etag.kept && isGitObject(url)) {
-      const at4 = clock();
-      if (at4 - etag.kept.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at4));
+      const at5 = clock();
+      if (at5 - etag.kept.readAt >= TOUCH_EVERY_MS) await stored((s) => s.touchEtag(installation, url, at5));
       return storedObject(etag.kept);
     }
     const known = await stored((s) => s.budget(installation, resource));
@@ -951,21 +951,21 @@ function rememberingGithubStore(shared, memory = etagMemory()) {
       memory.set(key, copy(read2));
       return read2;
     },
-    async saveEtag(installation, url, { etag, body, contentType = null, at: at4 }) {
+    async saveEtag(installation, url, { etag, body, contentType = null, at: at5 }) {
       const key = keyOf2(installation, url);
       const known = memory.get(key);
-      if (known && known.body === body && known.contentType === contentType && at4 - known.readAt < TOUCH_EVERY_MS) {
+      if (known && known.body === body && known.contentType === contentType && at5 - known.readAt < TOUCH_EVERY_MS) {
         memory.set(key, { etag, body, contentType, readAt: known.readAt });
         return;
       }
-      await shared.saveEtag(installation, url, { etag, body, contentType, at: at4 });
-      memory.set(key, { etag, body, contentType, readAt: at4 });
+      await shared.saveEtag(installation, url, { etag, body, contentType, at: at5 });
+      memory.set(key, { etag, body, contentType, readAt: at5 });
     },
-    async touchEtag(installation, url, at4) {
-      await shared.touchEtag(installation, url, at4);
+    async touchEtag(installation, url, at5) {
+      await shared.touchEtag(installation, url, at5);
       const key = keyOf2(installation, url);
       const known = memory.get(key);
-      if (known) memory.set(key, { ...known, readAt: at4 });
+      if (known) memory.set(key, { ...known, readAt: at5 });
     },
     budget: (...args) => shared.budget(...args),
     saveBudget: (...args) => shared.saveBudget(...args),
@@ -1005,15 +1005,15 @@ function supabaseGithubStore(db) {
       const row = rowOf(StoredEtagRow, data, "github_etags");
       return row ? { etag: row.etag, body: row.body, contentType: row.content_type, readAt: ms(row.read_at) } : null;
     },
-    async saveEtag(installation, url, { etag, body, contentType = null, at: at4 }) {
+    async saveEtag(installation, url, { etag, body, contentType = null, at: at5 }) {
       const { error } = await db.etags().upsert(
-        { installation_id: installation, url, etag, body, content_type: contentType, read_at: iso(at4) },
+        { installation_id: installation, url, etag, body, content_type: contentType, read_at: iso(at5) },
         { onConflict: "installation_id,url" }
       );
       refused2("store an ETag", error);
     },
-    async touchEtag(installation, url, at4) {
-      const { error } = await db.etags().update({ read_at: iso(at4) }).eq("installation_id", installation).eq("url", url).select("url");
+    async touchEtag(installation, url, at5) {
+      const { error } = await db.etags().update({ read_at: iso(at5) }).eq("installation_id", installation).eq("url", url).select("url");
       refused2("mark an ETag read", error);
     },
     async budget(installation, resource) {
@@ -1023,19 +1023,19 @@ function supabaseGithubStore(db) {
       return row ? { limit: row.limit, remaining: row.remaining, resetAt: ms(row.reset_at), pausedUntil: row.paused_until === null ? null : ms(row.paused_until), updatedAt: ms(row.updated_at) } : null;
     },
     /** What an answer reported; the columns it leaves out (paused_until) keep their value. */
-    async saveBudget(installation, resource, { limit, remaining, resetAt, at: at4 }) {
+    async saveBudget(installation, resource, { limit, remaining, resetAt, at: at5 }) {
       const { error } = await db.budget().upsert(
-        { installation_id: installation, resource, limit, remaining, reset_at: iso(resetAt), updated_at: iso(at4) },
+        { installation_id: installation, resource, limit, remaining, reset_at: iso(resetAt), updated_at: iso(at5) },
         { onConflict: "installation_id,resource" }
       );
       refused2("store the GitHub budget", error);
     },
-    async pause(installation, resource, until, at4) {
-      const { data, error } = await db.budget().update({ paused_until: iso(until), updated_at: iso(at4) }).eq("installation_id", installation).eq("resource", resource).select("resource");
+    async pause(installation, resource, until, at5) {
+      const { data, error } = await db.budget().update({ paused_until: iso(until), updated_at: iso(at5) }).eq("installation_id", installation).eq("resource", resource).select("resource");
       refused2("pause the GitHub budget", error);
       if ((rowOf(PausedRows, data, "github_budget") ?? []).length > 0) return;
       const inserted = await db.budget().upsert(
-        { installation_id: installation, resource, limit: 0, remaining: 0, reset_at: iso(until), paused_until: iso(until), updated_at: iso(at4) },
+        { installation_id: installation, resource, limit: 0, remaining: 0, reset_at: iso(until), paused_until: iso(until), updated_at: iso(at5) },
         { onConflict: "installation_id,resource" }
       );
       refused2("pause the GitHub budget", inserted.error);
@@ -1352,10 +1352,10 @@ function splitSections(lines2) {
   return { head, sections };
 }
 function readHead(head) {
-  const at4 = head.findIndex((line3) => TITLE.test(line3));
-  if (at4 === -1) return { title: null, opener: null };
-  const opener = head.slice(at4 + 1).map((line3) => line3.trim()).find((line3) => line3 !== "" && !line3.startsWith("<!--"));
-  return { title: head[at4]?.match(TITLE)?.[1] ?? null, opener: opener ?? null };
+  const at5 = head.findIndex((line3) => TITLE.test(line3));
+  if (at5 === -1) return { title: null, opener: null };
+  const opener = head.slice(at5 + 1).map((line3) => line3.trim()).find((line3) => line3 !== "" && !line3.startsWith("<!--"));
+  return { title: head[at5]?.match(TITLE)?.[1] ?? null, opener: opener ?? null };
 }
 function readBody(raw) {
   const text21 = raw.replace(COMMENT, "").trim();
@@ -1368,8 +1368,8 @@ function readBody(raw) {
   return { kind: "text", text: text21, see: null, questions };
 }
 function readSection(heading, lines2) {
-  const at4 = lines2.findIndex((line3) => line3.trim() !== "");
-  const first = at4 === -1 ? "" : (lines2[at4] ?? "").trim();
+  const at5 = lines2.findIndex((line3) => line3.trim() !== "");
+  const first = at5 === -1 ? "" : (lines2[at5] ?? "").trim();
   if (!MARKER_START.test(first)) return { kind: "unmarked" };
   const marker2 = first.match(MARKER);
   if (!marker2) return { kind: "malformed", first };
@@ -1380,7 +1380,7 @@ function readSection(heading, lines2) {
     required: need === "required",
     by: by === OLD_BY ? "invade" : by ?? null,
     verified: verified ?? null,
-    body: readBody(lines2.slice(at4 + 1).join("\n"))
+    body: readBody(lines2.slice(at5 + 1).join("\n"))
   };
   return { kind: "slot", slot, oldBy: by === OLD_BY };
 }
@@ -1644,17 +1644,17 @@ function lineProblems(text21, field4) {
   return count4 > MAX_SENTENCES ? [`${field4} holds ${count4} sentences; two at most.`] : [];
 }
 function personaProblems(persona, i) {
-  const at4 = `personas[${i}]`;
-  if (!isRecord(persona)) return [`${at4} must be an object.`];
+  const at5 = `personas[${i}]`;
+  if (!isRecord(persona)) return [`${at5} must be an object.`];
   const problems = [];
-  if (!isText(persona.name)) problems.push(`${at4}.name must be a name.`);
-  if (!KNOWN_STANCES.includes(persona.stance)) problems.push(`${at4}.stance must be one of ${STANCES.join(", ")}.`);
+  if (!isText(persona.name)) problems.push(`${at5}.name must be a name.`);
+  if (!KNOWN_STANCES.includes(persona.stance)) problems.push(`${at5}.stance must be one of ${STANCES.join(", ")}.`);
   const { score } = persona;
   if (typeof score !== "number" || !Number.isInteger(score) || score < 1 || score > 5) {
-    problems.push(`${at4}.score must be a whole number from 1 to 5.`);
+    problems.push(`${at5}.score must be a whole number from 1 to 5.`);
   }
-  problems.push(...lineProblems(persona.reaction, `${at4}.reaction`));
-  problems.push(...citationProblems(persona.citations, `${at4}.citations`));
+  problems.push(...lineProblems(persona.reaction, `${at5}.reaction`));
+  problems.push(...citationProblems(persona.citations, `${at5}.citations`));
   return problems;
 }
 function objectionProblems(objection, names) {
@@ -1771,13 +1771,13 @@ function driftOf(ctx, prd, file) {
   const spacing = file.content !== void 0 && squeezed(file.content) === squeezed(content);
   return { kind: file.kind, file: tree, how: spacing ? "whitespace only" : "content" };
 }
-function judged(reply, { named, fileOf: fileOf2, drift: driftIn }) {
+function judged(reply, { named: named2, fileOf: fileOf2, drift: driftIn }) {
   const { url, approval, tech } = reply;
   const laws = parseLaws(reply.laws);
   const reading = (state, lines2, drift2 = []) => ({ state, lines: lines2, url, approval, drift: drift2, ...tech ? { tech } : {}, ...laws ? { laws } : {} });
   const waitsOn = techWaitsOn(tech);
-  const techLine = waitsOn === null ? [] : [`${named} \xB7 ${waitingForTech(waitsOn)}: ${url}`];
-  if (!approval) return reading("pending", techLine.length > 0 ? techLine : [`${named} waits for approval: ${url}`]);
+  const techLine = waitsOn === null ? [] : [`${named2} \xB7 ${waitingForTech(waitsOn)}: ${url}`];
+  if (!approval) return reading("pending", techLine.length > 0 ? techLine : [`${named2} waits for approval: ${url}`]);
   const voids = approval.voids ?? [];
   if (voids.length > 0) {
     const fileOfKind = (kind) => {
@@ -2182,9 +2182,9 @@ function stepOf(line3) {
   return keyword === void 0 ? null : { keyword, text: (step?.[2] ?? "").trim() };
 }
 function readScenario(block) {
-  const named = block.map((line3) => SCENARIO.exec(line3.trim())).find((match) => match !== null);
+  const named2 = block.map((line3) => SCENARIO.exec(line3.trim())).find((match) => match !== null);
   const steps = block.map((line3) => stepOf(line3.trim())).filter((step) => step !== null);
-  return { scenario: (named?.[1] ?? "").trim() || null, steps };
+  return { scenario: (named2?.[1] ?? "").trim() || null, steps };
 }
 function readHeading(rest) {
   const numbered = NUMBERED.exec(rest);
@@ -2198,9 +2198,9 @@ function readHeading(rest) {
   if (known === void 0) return { number, problem: `${name} has the kind "${word}": its kind is ${AC_KINDS.join(" or ")}` };
   return { number, kind: known };
 }
-function readBody2(lines2, at4, { number, kind }) {
+function readBody2(lines2, at5, { number, kind }) {
   const name = `AC-${number}`;
-  const block = gherkinBlock(lines2, at4 + 1);
+  const block = gherkinBlock(lines2, at5 + 1);
   if (block === null) return `${name} has no gherkin scenario: a \`\`\`gherkin block under its heading`;
   const { scenario, steps } = readScenario(block);
   const missing = REQUIRED_STEPS.filter((keyword) => !steps.some((step) => step.keyword === keyword));
@@ -2211,11 +2211,11 @@ function criterionName(rest) {
   const numbered = NUMBERED.exec(rest);
   return numbered ? `AC-${Number(numbered[1])}` : "AC";
 }
-function readCriterion(lines2, at4, rest, seen) {
+function readCriterion(lines2, at5, rest, seen) {
   const read2 = readHeading(rest);
   if (read2.number !== null && seen.has(read2.number)) return `AC-${read2.number} is written twice`;
   if (read2.number !== null) seen.add(read2.number);
-  return "problem" in read2 ? read2.problem : readBody2(lines2, at4, read2);
+  return "problem" in read2 ? read2.problem : readBody2(lines2, at5, read2);
 }
 function parseCriteria(spec) {
   const lines2 = readLines(spec);
@@ -2345,8 +2345,8 @@ function checkTargets(targets, issues) {
   targets.forEach(({ repo, knowledge, readAt, consumes = [] }, index) => {
     const own = targetShortName(repo);
     const others = names.filter((name) => name !== own);
-    consumes.forEach((name, at4) => {
-      const path = ["targets", index, "consumes", at4];
+    consumes.forEach((name, at5) => {
+      const path = ["targets", index, "consumes", at5];
       if (name === own) issues.addIssue({ code: "custom", path, message: `${name} is this target itself \u2014 a target never consumes itself` });
       else if (!others.includes(name)) {
         issues.addIssue({ code: "custom", path, message: `${name} names no other target of plan.targets by its short name (${others.join(", ") || "none"})` });
@@ -2786,12 +2786,12 @@ function dropUnrecognized(raw, issues) {
   let dropped = false;
   for (const issue of issues) {
     if (issue.code !== "unrecognized_keys") continue;
-    let at4 = raw;
-    for (const step of issue.path) at4 = isRecord2(at4) ? at4[String(step)] : void 0;
-    if (!isRecord2(at4)) continue;
+    let at5 = raw;
+    for (const step of issue.path) at5 = isRecord2(at5) ? at5[String(step)] : void 0;
+    if (!isRecord2(at5)) continue;
     for (const key of issue.keys) {
-      if (Object.hasOwn(at4, key)) {
-        Reflect.deleteProperty(at4, key);
+      if (Object.hasOwn(at5, key)) {
+        Reflect.deleteProperty(at5, key);
         dropped = true;
       }
     }
@@ -4459,9 +4459,9 @@ function exactPattern(path) {
   return `/${path.replace(/^\/+/, "").replace(/[\\\s#*?[\]!]/g, (char) => `\\${char}`)}`;
 }
 function lawCodeowners(owners) {
-  const named = owners.flatMap((entry) => typeof entry === "string" ? [entry] : [entry.login, entry.delegate]);
+  const named2 = owners.flatMap((entry) => typeof entry === "string" ? [entry] : [entry.login, entry.delegate]);
   const seen = /* @__PURE__ */ new Set();
-  return named.filter((owner) => {
+  return named2.filter((owner) => {
     const key = owner.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -4484,9 +4484,9 @@ function ownersBlock(paths, owners) {
   return lines2.join("\n");
 }
 function blockSpan(lines2) {
-  const at4 = (marker2) => lines2.flatMap((line3, index) => line3.trim() === marker2 ? [index] : []);
-  const begins = at4(OWNERS_BEGIN);
-  const ends = at4(OWNERS_END);
+  const at5 = (marker2) => lines2.flatMap((line3, index) => line3.trim() === marker2 ? [index] : []);
+  const begins = at5(OWNERS_BEGIN);
+  const ends = at5(OWNERS_END);
   if (begins.length === 0 && ends.length === 0) return null;
   const [begin] = begins;
   const [end] = ends;
@@ -4552,12 +4552,12 @@ function readBody3(raw) {
   return { statement: statement2, why: fieldValue(lines2, "Why") || null, also: fieldValue(lines2, "Also") };
 }
 function fieldValue(lines2, name) {
-  const at4 = lines2.findIndex((line3) => line3.match(FIELD)?.[1] === name);
-  if (at4 === -1) return null;
-  const rest = lines2.slice(at4 + 1);
+  const at5 = lines2.findIndex((line3) => line3.match(FIELD)?.[1] === name);
+  if (at5 === -1) return null;
+  const rest = lines2.slice(at5 + 1);
   const end = rest.findIndex((line3) => line3 === "" || FIELD.test(line3));
   const continued = end === -1 ? rest : rest.slice(0, end);
-  return [lines2[at4]?.match(FIELD)?.[2] ?? "", ...continued].join(" ").trim();
+  return [lines2[at5]?.match(FIELD)?.[2] ?? "", ...continued].join(" ").trim();
 }
 function idProblem(file, id, place2) {
   const code2 = place2.scope === "product" ? PRODUCT_CODE : codeOf(place2.domain);
@@ -5226,9 +5226,9 @@ function parseNumbersMarker(body, markers) {
   if (value === "") return [];
   return value.split(",").flatMap((entry) => {
     const [numberPart, rest = ""] = entry.split(/=(.*)/s);
-    const at4 = rest.lastIndexOf("@");
-    const id = OutboxItemIdSchema.safeParse(rest.slice(0, at4));
-    return id.success ? [{ number: Number(numberPart), id: id.data, since: rest.slice(at4 + 1) }] : [];
+    const at5 = rest.lastIndexOf("@");
+    const id = OutboxItemIdSchema.safeParse(rest.slice(0, at5));
+    return id.success ? [{ number: Number(numberPart), id: id.data, since: rest.slice(at5 + 1) }] : [];
   });
 }
 function assignNumbers({
@@ -5763,8 +5763,8 @@ function decodeEntities(text21) {
   return text21.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref) => (ref.startsWith("#") ? numericReference(ref) : NAMED[ref.toLowerCase()]) ?? whole);
 }
 function past(html, marker2, from) {
-  const at4 = html.indexOf(marker2, from);
-  return at4 === -1 ? html.length : at4 + marker2.length;
+  const at5 = html.indexOf(marker2, from);
+  return at5 === -1 ? html.length : at5 + marker2.length;
 }
 var top = ({ root, stack }) => stack[stack.length - 1] ?? root;
 function addText(reader, text21) {
@@ -5784,15 +5784,15 @@ function readEndTag(reader, lt) {
 }
 function readAttributes(html, cursor) {
   const attributes = /* @__PURE__ */ new Map();
-  let at4 = cursor;
-  let attribute = ATTRIBUTE.exec(html.slice(at4));
+  let at5 = cursor;
+  let attribute = ATTRIBUTE.exec(html.slice(at5));
   while (attribute?.[1]) {
     const name = attribute[1].toLowerCase();
     if (!attributes.has(name)) attributes.set(name, decodeEntities(attribute[2] ?? attribute[3] ?? attribute[4] ?? ""));
-    at4 += attribute[0].length;
-    attribute = ATTRIBUTE.exec(html.slice(at4));
+    at5 += attribute[0].length;
+    attribute = ATTRIBUTE.exec(html.slice(at5));
   }
-  return { attributes, end: at4 };
+  return { attributes, end: at5 };
 }
 function readRawBody(reader, element, from) {
   const closeAt = reader.html.toLowerCase().indexOf(`</${element.tag}`, from);
@@ -5821,11 +5821,11 @@ function readMarkup(reader, lt) {
 function parseHtml(html, { templates = false } = {}) {
   const root = { kind: "element", tag: "#document", attributes: /* @__PURE__ */ new Map(), children: [] };
   const reader = { html, root, stack: [], templates };
-  let at4 = 0;
-  while (at4 < html.length) {
-    const lt = html.indexOf("<", at4);
-    addText(reader, html.slice(at4, lt === -1 ? void 0 : lt));
-    at4 = lt === -1 ? html.length : readMarkup(reader, lt);
+  let at5 = 0;
+  while (at5 < html.length) {
+    const lt = html.indexOf("<", at5);
+    addText(reader, html.slice(at5, lt === -1 ? void 0 : lt));
+    at5 = lt === -1 ? html.length : readMarkup(reader, lt);
   }
   return root;
 }
@@ -5882,14 +5882,14 @@ function loadsNothing(url) {
 }
 var quiet = (attribute, value) => attribute === "srcset" ? value.trim() === "" : loadsNothing(value);
 function loadsOf({ tag, attributes }) {
-  const named = (attribute, value) => `<${tag} ${attribute}="${value}">`;
+  const named2 = (attribute, value) => `<${tag} ${attribute}="${value}">`;
   const read2 = LINKS.has(tag) ? FETCHED : [...FETCHED, ...REFERENCES];
   const found2 = read2.flatMap((attribute) => {
     const value = attributes.get(attribute);
-    return value === void 0 || quiet(attribute, value) ? [] : [named(attribute, value)];
+    return value === void 0 || quiet(attribute, value) ? [] : [named2(attribute, value)];
   });
   const data = attributes.get("data");
-  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found2.push(named("data", data));
+  if (tag === "object" && data !== void 0 && !loadsNothing(data)) found2.push(named2("data", data));
   return found2;
 }
 function metaVersion({ tag, attributes }) {
@@ -6011,9 +6011,9 @@ function sectionViolations(read2) {
     if (section4.tab !== PIXEL_PERFECT) found2.push(`${placeOf(section4)} sits outside the ${quote(PIXEL_PERFECT)} tab`);
     const held2 = read2.screens.filter((screen) => screen.section === index);
     if (section4.state === "filled" && held2.length === 0) found2.push(`${placeOf(section4)} is filled but holds no marked screen (data-screen)`);
-    const named = namedScreens(section4.text);
+    const named2 = namedScreens(section4.text);
     for (const name of new Set(held2.map((screen) => screen.name))) {
-      if (!named.has(name)) found2.push(`${placeOf(section4)}: its screens: line does not name screen ${quote(name)}`);
+      if (!named2.has(name)) found2.push(`${placeOf(section4)}: its screens: line does not name screen ${quote(name)}`);
     }
   }
   return found2;
@@ -6064,8 +6064,8 @@ function unrecognizedKeyMessage(key) {
   if (key === "plan") {
     return 'unexpected field "plan" \u2014 the plan is always the sibling plan.md, never a front-matter value';
   }
-  const named = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key) ? ` \u2014 an inbox spec names no ${key}` : "";
-  return `unexpected field "${key}"${named}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
+  const named2 = FORBIDDEN_STATUS_LIKE_FIELDS.includes(key) ? ` \u2014 an inbox spec names no ${key}` : "";
+  return `unexpected field "${key}"${named2}; an inbox spec's front matter holds only prd, title, blocked-by, spec, and an optional areas, proof and e2e`;
 }
 function parseSpec(text21, { file = null } = {}) {
   const blockMatch = text21.match(FRONT_MATTER_BLOCK3);
@@ -6575,10 +6575,10 @@ function prdFacts(ctx, prd) {
   return parsed3.ok ? { blockedBy: parsed3.record.blockedBy } : "unreadable";
 }
 function gradeRoadmapFile(ctx, entry) {
-  const at4 = (message) => `${entry.file}: ${message}`;
-  if (!existsSync18(join20(ctx.root, entry.file))) return { ...entry, roadmap: null, violations: [at4("roadmap.md is missing.")] };
+  const at5 = (message) => `${entry.file}: ${message}`;
+  if (!existsSync18(join20(ctx.root, entry.file))) return { ...entry, roadmap: null, violations: [at5("roadmap.md is missing.")] };
   const parsed3 = parseRoadmap(readRepoFile(ctx, entry.file));
-  if (!parsed3.ok) return { ...entry, roadmap: null, violations: parsed3.errors.map(at4) };
+  if (!parsed3.ok) return { ...entry, roadmap: null, violations: parsed3.errors.map(at5) };
   const { roadmap } = parsed3;
   const violations = [];
   if (roadmap.roadmap !== entry.number) {
@@ -6586,7 +6586,7 @@ function gradeRoadmapFile(ctx, entry) {
   }
   const targets = ctx.config.plan?.targets ?? null;
   violations.push(...gradeRoadmap(roadmap, { prdFacts: (prd) => prdFacts(ctx, prd), targets }));
-  return { ...entry, roadmap, violations: violations.map(at4) };
+  return { ...entry, roadmap, violations: violations.map(at5) };
 }
 function gradeRoadmaps(ctx) {
   return roadmapFiles(ctx).map((entry) => gradeRoadmapFile(ctx, entry));
@@ -6767,9 +6767,9 @@ function fixVerdict2(topic, { ctx, labels, changes, base, comments, now }) {
     ...laws.length > 0 ? ["Laws this range touches:", ...lawLines(laws)] : []
   ].join("\n");
   const { conclusion, title } = conclusionOf(result, { unaccounted: "unaccounted change", suffix: " to a law" });
-  const named = conclusion === "success" || laws.length === 0 ? title : `${title} \u2014 ${laws.map((law) => law.id).join(", ")}`;
+  const named2 = conclusion === "success" || laws.length === 0 ? title : `${title} \u2014 ${laws.map((law) => law.id).join(", ")}`;
   const comment = fix === null ? null : planComment(fix.number, { ctx: fixOutboxContext(ctx, fix.folder, fix.number), comments, now });
-  return { conclusion, title: named, summary: summary2, comment };
+  return { conclusion, title: named2, summary: summary2, comment };
 }
 var LAWS_PR = Object.freeze({ knowledge: "Knowledge PR", law: "Enforce PR" });
 function lawsVerdict(kind, { ctx, changes, base }) {
@@ -6900,17 +6900,17 @@ function driftOf2(pin, latest) {
 }
 function driftsOf(approval, latest) {
   const out = [];
-  const named = /* @__PURE__ */ new Set();
+  const named2 = /* @__PURE__ */ new Set();
   for (const pin of approval.files.filter((file) => file.kind !== "voice")) {
     const drift = driftOf2(pin, latest);
     if (drift) {
       out.push(drift);
-      named.add(pin.kind);
+      named2.add(pin.kind);
     }
   }
   for (const voided of approval.voids) {
-    if (named.has(voided.kind)) continue;
-    named.add(voided.kind);
+    if (named2.has(voided.kind)) continue;
+    named2.add(voided.kind);
     const pin = approval.files.find((file) => file.kind === voided.kind);
     out.push({ file: pin ? basename6(pin.path) : voided.kind, how: "voided", where: `${voided.pusher}'s push` });
   }
@@ -7798,20 +7798,20 @@ async function checkApproved({ octokitFor, readRecord: readRecord3, galaxyUrl, a
   const target2 = await steps.target(() => budgeted(async () => targetOf(await octokitFor(installationId), { owner, repo, prNumber })));
   if (!target2) return { ...SILENT };
   let verdict;
-  let named;
+  let named2;
   if (target2.kind === "product") {
     const reading = await steps.product(() => readingOf(readRecord3, repository, target2.prd, now, log2));
     verdict = approvedVerdict(target2.prd, reading);
-    named = target2.prd.id;
+    named2 = target2.prd.id;
   } else {
     const judged4 = await steps.repo(() => budgeted(async () => judgedAt(await octokitFor(installationId), target2, ask3)));
     if (!judged4) return { posted: false, reason: `PRD ${Number(target2.prd)} was born in its repository (\u25C7): its phase-0 PR approved it.` };
     verdict = repoApprovedVerdict(target2.prd, judged4.reading, judged4.head);
-    named = `${Number(target2.prd)}`;
+    named2 = `${Number(target2.prd)}`;
   }
   const anchor = target2.kind === "product" ? "attestation" : "approval";
   const checkRunId = await steps.publish(() => budgeted(async () => postApproved(await octokitFor(installationId), { owner, repo, headSha, name: target2.name, verdict, galaxyUrl, anchor })));
-  return { checkRunId, name: target2.name, prd: named, state: verdict.state, conclusion: verdict.conclusion };
+  return { checkRunId, name: target2.name, prd: named2, state: verdict.state, conclusion: verdict.conclusion };
 }
 async function targetOf(octokit, { owner, repo, prNumber }) {
   const pr2 = await readPull2(octokit, { owner, repo, prNumber });
@@ -7822,21 +7822,21 @@ async function targetOf(octokit, { owner, repo, prNumber }) {
   if (product) return { kind: "product", name, prd: product };
   const subject = subjectOf(pr2, config, `${owner}/${repo}`);
   if ("skip" in subject) return null;
-  let at4;
+  let at5;
   let which;
   if (subject.kind === "feature") {
-    at4 = { owner, repo, ref: pr2.headSha, config };
+    at5 = { owner, repo, ref: pr2.headSha, config };
     which = (folder2) => folder2.topic === subject.topic;
   } else {
     const feature = await featurePullOf(octokit, { slug: subject.repo, prd: subject.prd });
     if ("held" in feature) return { kind: "repo", name, prd: subject.prd, held: feature.held, head: pr2.headSha };
     const [planOwner = "", planRepo = ""] = subject.repo.split("/");
-    at4 = { owner: planOwner, repo: planRepo, ref: feature.pull.headSha, config: feature.config };
+    at5 = { owner: planOwner, repo: planRepo, ref: feature.pull.headSha, config: feature.config };
     which = (folder2) => folder2.prd === subject.prd;
   }
-  const folder = await prdFolderAt(octokit, { ...at4, which });
+  const folder = await prdFolderAt(octokit, { ...at5, which });
   if (!folder) return null;
-  const source = { owner: at4.owner, repo: at4.repo, ref: at4.ref, paths: at4.config.paths };
+  const source = { owner: at5.owner, repo: at5.repo, ref: at5.ref, paths: at5.config.paths };
   return { kind: "repo", name, prd: folder.prd, source, dir: folder.dir };
 }
 async function checkNameOf(octokit, { owner, repo, prNumber }) {
@@ -7905,9 +7905,9 @@ function approvedFailure({ octokitFor }) {
     await completeAsFailure(octokit, { owner, repo, headSha, name, reason: reason2, externalId: APPROVED_EXTERNAL_ID });
   };
 }
-async function mayBeChecked(octokit, at4) {
+async function mayBeChecked(octokit, at5) {
   try {
-    return await targetOf(octokit, at4) !== null;
+    return await targetOf(octokit, at5) !== null;
   } catch (error) {
     if (refusalIn(error)) throw error;
     return true;
@@ -8187,9 +8187,9 @@ function resolveTerritory(flow, territory) {
   const hooks = {};
   const replace = [];
   for (const { point } of FLOW_POINTS) {
-    const at4 = hooksAt(touched2, point);
-    hooks[point] = at4.hooks;
-    if (at4.conflict.length > 0) replace.push({ point, hooks: at4.conflict });
+    const at5 = hooksAt(touched2, point);
+    hooks[point] = at5.hooks;
+    if (at5.conflict.length > 0) replace.push({ point, hooks: at5.conflict });
   }
   return {
     areas,
@@ -8206,14 +8206,14 @@ function combinedRules(touched2) {
 }
 var uniqueHooks = (hooks) => hooks.filter((hook, index) => hooks.findIndex(({ area: area2, path }) => area2 === hook.area && path === hook.path) === index);
 function hooksAt(touched2, point) {
-  const at4 = touched2.flatMap(({ hooks }) => hooks[point] ?? []);
-  const replaces = uniqueHooks(at4.flatMap(({ replace }) => replace ? [replace] : []));
+  const at5 = touched2.flatMap(({ hooks }) => hooks[point] ?? []);
+  const replaces = uniqueHooks(at5.flatMap(({ replace }) => replace ? [replace] : []));
   const own = replaces.filter(({ area: area2 }) => area2 !== DEFAULT_AREA);
   return {
     hooks: {
-      before: uniqueHooks(at4.flatMap(({ before: before2 }) => before2)),
+      before: uniqueHooks(at5.flatMap(({ before: before2 }) => before2)),
       replace: own[0] ?? replaces[0] ?? null,
-      after: uniqueHooks(at4.flatMap(({ after: after2 }) => after2))
+      after: uniqueHooks(at5.flatMap(({ after: after2 }) => after2))
     },
     conflict: new Set(own.map(({ path }) => path)).size > 1 ? own : []
   };
@@ -8307,11 +8307,11 @@ function thesisProblems(thesis, entries, expected) {
     if (locked.length === 0) return [];
     return [`${thesis.file}: has no "## The laws" section, and ${locked.map(({ id }) => id).join(", ")} ${locked.length === 1 ? "is" : "are"} locked \u2014 add the section, one line per law.`];
   }
-  const named = new Set(thesis.laws.map(({ id }) => id));
+  const named2 = new Set(thesis.laws.map(({ id }) => id));
   const lockedIds = new Set(locked.map(({ id }) => id));
   return [
     ...thesis.laws.filter(({ id }) => !lockedIds.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is listed under "The laws", but it is not a locked law \u2014 remove the line, or have a person lock the entry.`),
-    ...locked.filter(({ id }) => !named.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is a locked law, but "The laws" does not list it \u2014 add "${id} \u2014 <plain sentence>. If broken: <what breaks, for whom>."`),
+    ...locked.filter(({ id }) => !named2.has(id)).map(({ id }) => `${thesis.file}: ${id} \u2014 is a locked law, but "The laws" does not list it \u2014 add "${id} \u2014 <plain sentence>. If broken: <what breaks, for whom>."`),
     ...thesis.laws.filter(({ id, sentence: sentence2 }) => lockedIds.has(id) && !/\bIf broken:/.test(sentence2)).map(({ id }) => `${thesis.file}: ${id} \u2014 its line says no "If broken:" \u2014 say what breaks, and for whom.`)
   ];
 }
@@ -8823,8 +8823,8 @@ function prdOfBranch(branch, { branches, folders }) {
     const topic = attempt(() => branchPattern(template).exec(branch)?.[1]);
     if (!topic) continue;
     for (const folder of folders) {
-      const named = parseFolderName(folder);
-      if (named && named.topic === topic) return named.prd;
+      const named2 = parseFolderName(folder);
+      if (named2 && named2.topic === topic) return named2.prd;
     }
   }
   return null;
@@ -9335,18 +9335,18 @@ function chronological(comments) {
   return [...comments].sort((a, b) => time(a.created_at) - time(b.created_at) || a.id - b.id);
 }
 function lastReaskedAt(comments, markers) {
-  const at4 = /* @__PURE__ */ new Map();
+  const at5 = /* @__PURE__ */ new Map();
   let highestRound = 0;
   for (const comment of comments) {
     const rounds = parseRoundMarkers([comment], markers);
     for (const [number, round] of rounds) {
       highestRound = Math.max(highestRound, round);
       const when = time(comment.created_at);
-      const previous2 = at4.get(number);
-      if (previous2 === void 0 || when > previous2) at4.set(number, when);
+      const previous2 = at5.get(number);
+      if (previous2 === void 0 || when > previous2) at5.set(number, when);
     }
   }
-  return { at: at4, highestRound };
+  return { at: at5, highestRound };
 }
 function answerableQuestions(numbering, items, adopted) {
   const itemsById = new Map(items.map((item) => [item.id, item]));
@@ -9646,7 +9646,7 @@ var OutboxServerError = class extends Error {
     this.status = status2;
   }
 };
-var heldLine = (at4) => `held \xB7 server unreachable since ${at4} \xB7 held, not failed`;
+var heldLine = (at5) => `held \xB7 server unreachable since ${at5} \xB7 held, not failed`;
 var ANSWERED_REFUSALS = /* @__PURE__ */ new Set([400, 409, 422]);
 var SettlementSchema = z33.object({
   verdict: z33.enum(["agreed", "drifted", ADOPTED_VERDICT]),
@@ -9719,8 +9719,8 @@ function serverOutboxStore({ ctx, connect, now }) {
   }
   return {
     async readItem(ref) {
-      const named = refParts(ref);
-      const row = named === null ? void 0 : (await openRows(named.prd)).find((open) => open.item === named.id);
+      const named2 = refParts(ref);
+      const row = named2 === null ? void 0 : (await openRows(named2.prd)).find((open) => open.item === named2.id);
       return row === void 0 ? { ok: false, code: "ENOENT" } : { ok: true, text: row.body };
     },
     // A settlement closes a row: there is nothing to remove.
@@ -9755,22 +9755,22 @@ function serverOutboxStore({ ctx, connect, now }) {
     async settle(ref, answer) {
       const given = ServerAnswerSchema.safeParse(answer, { error: KIT_MESSAGES });
       if (!given.success) return { ok: false, errors: answerErrors(given.error) };
-      const named = refParts(ref);
-      const row = named === null ? void 0 : (await openRows(named.prd)).find((open) => open.item === named.id);
-      const item = named === null || row === void 0 ? null : parsedRow(named.prd, row);
-      if (named === null || row === void 0 || item === null) return { ok: false, errors: [`${ref}: no such open item.`] };
+      const named2 = refParts(ref);
+      const row = named2 === null ? void 0 : (await openRows(named2.prd)).find((open) => open.item === named2.id);
+      const item = named2 === null || row === void 0 ? null : parsedRow(named2.prd, row);
+      if (named2 === null || row === void 0 || item === null) return { ok: false, errors: [`${ref}: no such open item.`] };
       const { text: text21, statedVerdict = null } = given.data;
       const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text21, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
         return { ok: false, errors: [undeterminedError(ref, judgement.reason)] };
       }
-      const { key, seq } = productPrdParts(named.prd);
+      const { key, seq } = productPrdParts(named2.prd);
       return answered(async () => {
-        await ask3((client) => client.settleOutboxItem({ key, seq, repo, item: named.id, verdict, basis: judgement.basis, answer: text21 }));
+        await ask3((client) => client.settleOutboxItem({ key, seq, repo, item: named2.id, verdict, basis: judgement.basis, answer: text21 }));
         const entryAnswer = { text: text21, approvedBy: given.data.approvedBy ?? "the signed-in person", approvedAt: given.data.approvedAt ?? new Date(now()).toISOString(), channel: null };
         const entry = renderSettledEntry({ item, itemText: row.body, answer: entryAnswer, judgement, markers: ctx.markers });
-        return { ok: true, verdict, basis: judgement.basis, entry, settledFile: ledgerOf2(named.prd), removedFile: ref };
+        return { ok: true, verdict, basis: judgement.basis, entry, settledFile: ledgerOf2(named2.prd), removedFile: ref };
       });
     },
     async relay(prd, dir, laws) {
@@ -10229,8 +10229,8 @@ function kept({ spec, reply, claims, constituents, legal, personas }) {
     if (cited.length === 0) continue;
     findings.push({ quote: finding.quote, claims: cited, why: finding.why });
   }
-  const named = personas.find((p) => plain(p.name) === plain(reply.persona.name));
-  const persona = named && reply.persona.line ? { name: named.name, line: reply.persona.line.slice(0, 200) } : null;
+  const named2 = personas.find((p) => plain(p.name) === plain(reply.persona.name));
+  const persona = named2 && reply.persona.line ? { name: named2.name, line: reply.persona.line.slice(0, 200) } : null;
   return { findings, persona };
 }
 var plural3 = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -10432,12 +10432,12 @@ function workingStart(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days2));
 }
 function addWorkingDays(start, days2) {
-  let at4 = workingStart(start);
+  let at5 = workingStart(start);
   for (let left = days2; left > 0; ) {
-    at4 = new Date(at4.getTime() + DAY_MS);
-    if (!isWeekend(at4)) left -= 1;
+    at5 = new Date(at5.getTime() + DAY_MS);
+    if (!isWeekend(at5)) left -= 1;
   }
-  return at4;
+  return at5;
 }
 var bare = (login) => login.replace(/^@/, "");
 var loginOf = (owner) => bare(typeof owner === "string" ? owner : owner.login);
@@ -10793,13 +10793,13 @@ var FixStampDataSchema = z40.looseObject({
 var FIX_ROW_STAMP_KIND = "fix-row-stamp";
 function fixRowStampHandler({ stamp, log: log2 = noteTo("fix-row-stamp") }) {
   return async (job) => {
-    const { repository, prNumber, kind, at: at4, bug } = FixStampDataSchema.parse(job.payload);
+    const { repository, prNumber, kind, at: at5, bug } = FixStampDataSchema.parse(job.payload);
     const pull = `${repository}#${String(prNumber)}`;
     if (!stamp) {
       log2(`fix stamp: ${pull} ${kind} stamps nothing: the App cannot reach the server here`);
       return { outcome: "skipped", reason: "the App cannot reach the server here" };
     }
-    const answer = await stamp({ repository, prNumber, kind, at: at4, bug });
+    const answer = await stamp({ repository, prNumber, kind, at: at5, bug });
     for (const shipped of answer.shipped) log2(`fix stamp: ${pull} merged, the last fix of ${shipped}: it ships`);
     if (answer.unmatched !== null) log2(`fix stamp: ${pull} merged, matching no row of ${answer.unmatched}: kept as unmatched merge ${pull.toLowerCase()}`);
     return { outcome: "done" };
@@ -10821,12 +10821,12 @@ var StampAnswerSchema = z41.object({
 });
 function fixRowStamper(connection) {
   const db = serviceDb(connection);
-  return async ({ repository, prNumber, kind, at: at4, bug }) => {
+  return async ({ repository, prNumber, kind, at: at5, bug }) => {
     const { data, error } = await db.rpc("fix_row_stamp", {
       p_repo: repository,
       p_pull: prNumber,
       p_event: kind,
-      p_at: at4,
+      p_at: at5,
       ...bug === null ? {} : { p_bug: bug }
     });
     if (error) throw new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
@@ -10952,10 +10952,10 @@ function fleetBoardStore(connection) {
       const [player] = rowsOf(PlayerRowSchema, await db.from("players").select(PLAYER).eq("workspace_id", workspace).eq("user_id", job.sent_by).not("team", "is", null).limit(1));
       return { found: true, fleet: player?.team ? await activeFleet(workspace, player.team) : null };
     },
-    async note({ workspace, fleet, projectUrl, note, at: at4 }) {
+    async note({ workspace, fleet, projectUrl, note, at: at5 }) {
       const written = rowsOf(
         TeamRowSchema,
-        await db.from("teams").update({ project_note: note.slice(0, NOTE_MAX), project_noted_at: at4 }).eq("workspace_id", workspace).eq("name", fleet).eq("project_url", projectUrl).select(TEAM)
+        await db.from("teams").update({ project_note: note.slice(0, NOTE_MAX), project_noted_at: at5 }).eq("workspace_id", workspace).eq("name", fleet).eq("project_url", projectUrl).select(TEAM)
       );
       return { noted: written.length > 0 };
     }
@@ -11201,8 +11201,8 @@ function conflictViolations({ slice: { id }, territory }) {
   return [
     ...merge.length > 0 ? [`flow: ${id} meets more than one merge method (${methods}) \u2014 split the slice so each part merges one way.`] : [],
     ...replace.map(({ point, hooks }) => {
-      const named = hooks.map(({ area: area2, path }) => `${area2}: ${path}`).join(", ");
-      return `flow: ${id} meets more than one replace hook at ${point} (${named}) \u2014 split the slice so one hook replaces the step.`;
+      const named2 = hooks.map(({ area: area2, path }) => `${area2}: ${path}`).join(", ");
+      return `flow: ${id} meets more than one replace hook at ${point} (${named2}) \u2014 split the slice so one hook replaces the step.`;
     })
   ];
 }
@@ -11254,9 +11254,9 @@ function aloneSplit(slice, flow) {
 }
 var landsAlone = (rules) => rules.plan.landingAlone;
 function areaNote(areas) {
-  const named = areas.filter((name) => name !== LANDINGS_ALIAS_AREA2);
-  if (named.length === 0) return "";
-  return ` (${named.length === 1 ? "area" : "areas"} ${named.join(", ")})`;
+  const named2 = areas.filter((name) => name !== LANDINGS_ALIAS_AREA2);
+  if (named2.length === 0) return "";
+  return ` (${named2.length === 1 ? "area" : "areas"} ${named2.join(", ")})`;
 }
 function landingAloneViolations(slices, flow) {
   if (![flow.defaultArea, ...flow.areas].some(({ rules }) => landsAlone(rules))) return [];
@@ -11615,20 +11615,20 @@ function plainCell(cell4) {
 }
 function parsePlanRepositories(markdown) {
   const rows = [];
-  for (const at4 of sectionTable(markdown, "repositories")) {
-    const repo = at4("repo");
+  for (const at5 of sectionTable(markdown, "repositories")) {
+    const repo = at5("repo");
     if (!repo) continue;
-    rows.push({ repo, role: at4("role"), readAt: at4("read at"), knowledge: at4("knowledge") });
+    rows.push({ repo, role: at5("role"), readAt: at5("read at"), knowledge: at5("knowledge") });
   }
   return rows;
 }
 function parsePlanLandings(markdown) {
   const rows = [];
-  for (const at4 of sectionTable(markdown, "landings")) {
-    const landing = at4("landing");
+  for (const at5 of sectionTable(markdown, "landings")) {
+    const landing = at5("landing");
     if (!landing) continue;
-    const mergeWhen = at4("merge when");
-    rows.push({ landing: Number(landing), name: at4("name"), mergeWhen: NOTHING.test(mergeWhen) ? "" : mergeWhen });
+    const mergeWhen = at5("merge when");
+    rows.push({ landing: Number(landing), name: at5("name"), mergeWhen: NOTHING.test(mergeWhen) ? "" : mergeWhen });
   }
   return rows;
 }
@@ -11694,11 +11694,11 @@ function collisionRows(slices, generated = []) {
   const waveOf = new Map(slices.map((slice) => [slice.id, slice.wave]));
   const landingOf = new Map(slices.map((slice) => [slice.id, slice.landing ?? 1]));
   const landed = slices.some((slice) => (slice.landing ?? 1) !== 1);
-  const at4 = (id) => `${landed ? `l${landingOf.get(id)}` : ""}w${waveOf.get(id)}`;
+  const at5 = (id) => `${landed ? `l${landingOf.get(id)}` : ""}w${waveOf.get(id)}`;
   return collisions(slices, generated).map(({ left, right, shared }) => ({
     pair: `${left} \xB7 ${right}`,
     shared: shared.map((ground) => `\`${ground}\``).join(", "),
-    resolved: `${left} ${at4(left)} \xB7 ${right} ${at4(right)}`
+    resolved: `${left} ${at5(left)} \xB7 ${right} ${at5(right)}`
   }));
 }
 
@@ -11791,8 +11791,8 @@ function repositoryFlowViolations(slices, { config, targets }) {
     const found2 = repo === null ? void 0 : targets.get(repo);
     const unreadable = found2 !== void 0 && !found2.ok ? [`flow: ${repo}'s imported flow at ${found2.file} cannot be read \u2014 ${found2.reason}`] : [];
     const own = repo === planName ? config : found2?.ok ? found2.config : NO_FLOW;
-    const named = planRuleViolations(group2, resolveFlow(own)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
-    return [...unreadable, ...named];
+    const named2 = planRuleViolations(group2, resolveFlow(own)).map((line3) => line3.replace(/^(\w+): /, `$1 (${repo}): `));
+    return [...unreadable, ...named2];
   });
 }
 function shortName3(slug) {
@@ -11828,8 +11828,8 @@ function unknownRepoViolations(slices, owners) {
 }
 function missingRowViolations(slices, repositories, owners) {
   const rows = new Set(repositories.map((row) => row.repo));
-  const named = new Set(slices.map((slice) => slice.repo).filter((name) => name !== null && owners.has(name)));
-  return [...named].filter((repo) => !rows.has(repo)).map((repo) => `## Repositories: ${repo} holds slices and has no row.`);
+  const named2 = new Set(slices.map((slice) => slice.repo).filter((name) => name !== null && owners.has(name)));
+  return [...named2].filter((repo) => !rows.has(repo)).map((repo) => `## Repositories: ${repo} holds slices and has no row.`);
 }
 function repositoryRowViolations(slices, repositories, { owners, planName }) {
   const violations = [];
@@ -12445,22 +12445,22 @@ var payloadOf = (raw) => checkPayloadOf(PullAtSchema, PR_INBOX_KIND, raw);
 function inboxHandler({ octokitFor, canon = null, laws = null }) {
   return async (job) => {
     const { installationId, ...where2 } = payloadOf(job.payload);
-    const at4 = where2;
+    const at5 = where2;
     const octokit = await octokitFor(installationId);
-    const started = await startAt(octokit, at4);
+    const started = await startAt(octokit, at5);
     if (!started) return { outcome: "skipped", reason: SILENT_REASON };
-    const verdict = await evaluateAt(octokit, { ...at4, canon, laws });
+    const verdict = await evaluateAt(octokit, { ...at5, canon, laws });
     if (!verdict) return { outcome: "skipped", reason: "the pull request is no longer a phase-0 PR of this repository" };
-    await publishAt(octokit, at4, started.checkRunId, verdict);
+    await publishAt(octokit, at5, started.checkRunId, verdict);
     const actions = canonActions(verdict.canon);
-    if (actions.length > 0) await addActionsAt(octokit, at4, started.checkRunId, actions);
+    if (actions.length > 0) await addActionsAt(octokit, at5, started.checkRunId, actions);
     return { outcome: "done" };
   };
 }
 function inboxFailureHook({ octokitFor }) {
   return async (job, reason2) => {
-    const { installationId, ...at4 } = payloadOf(job.payload);
-    await failInbox(await octokitFor(installationId), at4, reason2);
+    const { installationId, ...at5 } = payloadOf(job.payload);
+    await failInbox(await octokitFor(installationId), at5, reason2);
   };
 }
 async function phase0CheckName(octokit, { owner, repo, prNumber }) {
@@ -13152,17 +13152,17 @@ function failOutboxCheck(octokit, { owner, repo, prNumber, headSha }, reason2, l
     return { checkRunIds, name, reason: reason2 };
   });
 }
-async function targetOrUnknown(octokit, at4) {
+async function targetOrUnknown(octokit, at5) {
   try {
-    return await checkTarget(octokit, at4);
+    return await checkTarget(octokit, at5);
   } catch (error) {
     if (budgetRefusal(error)) throw error;
     return null;
   }
 }
-async function openRunsFailed(octokit, at4) {
+async function openRunsFailed(octokit, at5) {
   try {
-    return await completeAsFailure(octokit, { ...at4, create: false });
+    return await completeAsFailure(octokit, { ...at5, create: false });
   } catch (error) {
     if (budgetRefusal(error)) throw error;
     return [];
@@ -13496,8 +13496,8 @@ function firstReviews(pull, author) {
   for (const review of pull.reviews?.nodes ?? []) {
     const reviewer = loginOf2(review.author);
     if (!reviewer || !review.submittedAt || reviewer === author) continue;
-    const at4 = first.get(reviewer);
-    if (!at4 || Date.parse(review.submittedAt) < Date.parse(at4)) first.set(reviewer, review.submittedAt);
+    const at5 = first.get(reviewer);
+    if (!at5 || Date.parse(review.submittedAt) < Date.parse(at5)) first.set(reviewer, review.submittedAt);
   }
   return [...first].sort(([a], [b]) => a.localeCompare(b));
 }
@@ -13670,14 +13670,14 @@ var UUID2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var ServerEventSchema = z57.object({
   event: z57.enum(SERVER_EVENT_KINDS),
   dossier: z57.string().regex(UUID2),
-  at: z57.string().refine((at4) => !Number.isNaN(Date.parse(at4)))
+  at: z57.string().refine((at5) => !Number.isNaN(Date.parse(at5)))
 });
 var SERVER_EVENT_TRIGGER = "server-event";
 var MAX_TRIES = 4;
 var GONE = /* @__PURE__ */ new Set([404, 410]);
-function serverEventJob({ event, dossier, at: at4 }) {
+function serverEventJob({ event, dossier, at: at5 }) {
   const id = dossier.toLowerCase();
-  return { kind: SERVER_EVENT_KIND, key: id, subject: id, payload: { event, dossier, at: at4 }, maxTries: MAX_TRIES, delaySeconds: REFRESH_DELAY_SECONDS };
+  return { kind: SERVER_EVENT_KIND, key: id, subject: id, payload: { event, dossier, at: at5 }, maxTries: MAX_TRIES, delaySeconds: REFRESH_DELAY_SECONDS };
 }
 function refusalIn2(error, depth = 0) {
   if (error instanceof GithubPaused || error instanceof GithubDeferred) return error;
@@ -13776,7 +13776,7 @@ import {
 } from "node:fs";
 import { tmpdir as tmpdir10 } from "node:os";
 import { dirname as dirname14, join as join69 } from "node:path";
-import { z as z62 } from "zod";
+import { z as z63 } from "zod";
 
 // kit/lib/delivery/ship.ts
 import { execFileSync as execFileSync7 } from "node:child_process";
@@ -14098,30 +14098,56 @@ var CheckedSchema = z60.strictObject({
 }).superRefine((checked2, issues) => {
   if (checked2.how !== "unchecked" && checked2.on === null) issues.addIssue({ code: "custom", path: ["on"], message: "a live or code check needs its day" });
 });
-var AudienceSchema = z60.strictObject({ id: text13, label: text13, note: z60.string().optional() });
-var VariantSchema = z60.strictObject({
+var ValueSchema = z60.strictObject({ id: text13, label: text13, note: z60.string().optional() });
+var onOff = z60.enum(["on", "off"]);
+var nonEmpty = (map) => Object.keys(map).length > 0;
+var about = z60.string().refine((line3) => !line3.includes("\n"), "must be one line").optional();
+var staleAfterDays = z60.int().min(1).default(DEFAULT_STALE_AFTER_DAYS);
+var variantSchema = (audiences) => z60.strictObject({
   id: text13,
   condition: z60.strictObject({ kind: text13, key: text13 }),
   feature: text13,
   on: text13,
   off: text13,
-  audiences: z60.record(z60.string(), z60.enum(["on", "off"])).refine((map) => Object.keys(map).length > 0, "must map at least one audience"),
+  audiences,
   laws: z60.array(text13),
   legal: z60.array(legalId),
   checked: CheckedSchema
 });
-var LawVariantsSchema = z60.strictObject({
+var LawVariantsVersion1Schema = z60.strictObject({
   version: z60.literal(1),
-  about: z60.string().refine((about) => !about.includes("\n"), "must be one line").optional(),
-  staleAfterDays: z60.int().min(1).default(DEFAULT_STALE_AFTER_DAYS),
-  audiences: z60.array(AudienceSchema).min(1),
-  variants: z60.array(VariantSchema)
+  about,
+  staleAfterDays,
+  audiences: z60.array(ValueSchema).min(1),
+  variants: z60.array(variantSchema(z60.record(z60.string(), onOff).refine(nonEmpty, "must map at least one audience")))
 });
+var DimensionSchema = z60.strictObject({ id: text13, label: text13, cover: z60.boolean().default(false), values: z60.array(ValueSchema).min(1) });
+var LawVariantsVersion2Schema = z60.strictObject({
+  version: z60.literal(2),
+  about,
+  staleAfterDays,
+  dimensions: z60.array(DimensionSchema).min(1),
+  holds: z60.record(z60.string(), z60.record(z60.string(), z60.array(text13).min(1)).refine(nonEmpty, "must name at least one dimension")).default({}),
+  variants: z60.array(
+    variantSchema(z60.record(z60.string(), z60.record(z60.string(), onOff).refine(nonEmpty, "must map at least one value")).refine(nonEmpty, "must map at least one dimension"))
+  )
+});
+var VERSION_1_DIMENSION = "audience";
+function lawVariantsOfVersion1(file) {
+  const { audiences, variants, ...rest } = file;
+  return {
+    ...rest,
+    dimensions: [{ id: VERSION_1_DIMENSION, label: "Audience", cover: false, values: audiences }],
+    holds: {},
+    variants: variants.map(({ audiences: map, ...variant }) => ({ ...variant, audiences: { [VERSION_1_DIMENSION]: map } }))
+  };
+}
+var LawVariantsSchema = z60.union([LawVariantsVersion2Schema, LawVariantsVersion1Schema.transform(lawVariantsOfVersion1)]);
 function pathText(path) {
-  return path.reduce((at4, key) => typeof key === "number" ? `${at4}[${String(key)}]` : at4 === "" ? String(key) : `${at4}.${String(key)}`, "");
+  return path.reduce((at5, key) => typeof key === "number" ? `${at5}[${String(key)}]` : at5 === "" ? String(key) : `${at5}.${String(key)}`, "");
 }
 var problem = (path, why) => path.length === 0 ? why : `${pathText(path)} \u2014 ${why}`;
-var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object" };
+var KIND_WORDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object", boolean: "true or false" };
 function choices(values) {
   const quoted4 = values.map((value) => JSON.stringify(value));
   return quoted4.length < 2 ? quoted4.join("") : `${quoted4.slice(0, -1).join(", ")} or ${quoted4.at(-1) ?? ""}`;
@@ -14140,6 +14166,10 @@ function issueProblems(issue) {
   if (issue.code === "unrecognized_keys") return issue.keys.map((key) => problem([...issue.path, key], "not a known field"));
   return [problem(issue.path, whyOf(issue))];
 }
+function readWith(parsed3, model) {
+  return parsed3.success ? { ok: true, value: model(parsed3.data) } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+}
+var declaresDimensions = (json2) => typeof json2 === "object" && json2 !== null && !Array.isArray(json2) && "dimensions" in json2;
 function parseLawVariants(source) {
   let json2;
   try {
@@ -14147,43 +14177,86 @@ function parseLawVariants(source) {
   } catch (error) {
     return { ok: false, problems: [`does not parse as JSON: ${error instanceof Error ? error.message : String(error)}`] };
   }
-  const parsed3 = LawVariantsSchema.safeParse(json2, { reportInput: true });
-  return parsed3.success ? { ok: true, value: parsed3.data } : { ok: false, problems: parsed3.error.issues.flatMap(issueProblems) };
+  return declaresDimensions(json2) ? readWith(LawVariantsVersion2Schema.safeParse(json2, { reportInput: true }), (value) => value) : readWith(LawVariantsVersion1Schema.safeParse(json2, { reportInput: true }), lawVariantsOfVersion1);
 }
 function firstIndexes(ids) {
   const first = /* @__PURE__ */ new Map();
-  ids.forEach((id, at4) => {
-    if (!first.has(id)) first.set(id, at4);
+  ids.forEach((id, at5) => {
+    if (!first.has(id)) first.set(id, at5);
   });
   return first;
 }
-function duplicateAt(first, list2, id, at4, said5) {
-  const seen = first.get(id) ?? at4;
-  return seen === at4 ? [] : [problem([list2, at4, "id"], said5(`${list2}[${String(seen)}]`))];
+function duplicateAt(first, list2, id, at5, said5) {
+  const seen = first.get(id) ?? at5;
+  return seen === at5 ? [] : [problem([...list2, at5, "id"], said5(pathText([...list2, seen])))];
+}
+var declaredAt = (id) => (earlier) => `${id} is already declared at ${earlier}`;
+function duplicates(items, list2) {
+  const first = firstIndexes(items.map(({ id }) => id));
+  return items.flatMap(({ id }, at5) => duplicateAt(first, list2, id, at5, declaredAt(id)));
+}
+function dimensionsById(file) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const dimension of file.dimensions) if (!byId.has(dimension.id)) byId.set(dimension.id, dimension);
+  return byId;
+}
+var hasValue = (dimension, value) => dimension.values.some(({ id }) => id === value);
+function declarationProblems(file) {
+  if (file.version === 1) return file.dimensions.flatMap(({ values }) => duplicates(values, ["audiences"]));
+  const firstDimension = firstIndexes(file.dimensions.map(({ id }) => id));
+  return file.dimensions.flatMap(({ id, values }, at5) => [
+    ...duplicateAt(firstDimension, ["dimensions"], id, at5, declaredAt(id)),
+    ...duplicates(values, ["dimensions", at5, "values"])
+  ]);
+}
+function holdsProblems(file, known) {
+  const byId = dimensionsById(file);
+  return Object.entries(file.holds).flatMap(([id, restriction]) => [
+    ...LEGAL_ID_SHAPE.test(id) || known === null || known.has(id) ? [] : [problem(["holds", id], `${id} is none of this knowledge folder's business laws, nor shaped L-<CODE>-<n>`)],
+    ...Object.entries(restriction).flatMap(([key, values]) => {
+      const dimension = byId.get(key);
+      if (dimension === void 0) return [problem(["holds", id, key], "not a declared dimension")];
+      return values.flatMap((value, n) => hasValue(dimension, value) ? [] : [problem(["holds", id, key, n], `${value} is not a value of ${key}`)]);
+    })
+  ]);
+}
+function audienceProblems(file, variant, at5) {
+  const byId = dimensionsById(file);
+  return Object.entries(variant.audiences).flatMap(([key, map]) => {
+    const dimension = byId.get(key);
+    const undeclared = Object.keys(map).filter((value) => dimension === void 0 || !hasValue(dimension, value));
+    if (file.version === 1) return undeclared.map((value) => problem(["variants", at5, "audiences", value], "not a declared audience"));
+    if (dimension === void 0) return [problem(["variants", at5, "audiences", key], "not a declared dimension")];
+    return undeclared.map((value) => problem(["variants", at5, "audiences", key, value], `not a value of ${key}`));
+  });
 }
 function lawVariantProblems(file, { laws, today: today2 }) {
-  const declared = new Set(file.audiences.map(({ id }) => id));
   const known = laws === null ? null : new Set(laws);
-  const firstAudience = firstIndexes(file.audiences.map(({ id }) => id));
   const firstVariant = firstIndexes(file.variants.map(({ id }) => id));
-  const ofVariant = (variant, at4) => [
-    ...duplicateAt(firstVariant, "variants", variant.id, at4, (earlier) => `${variant.id} is already the id of ${earlier}`),
-    ...Object.keys(variant.audiences).filter((id) => !declared.has(id)).map((id) => problem(["variants", at4, "audiences", id], "not a declared audience")),
-    ...variant.laws.flatMap((id, n) => known === null || known.has(id) ? [] : [problem(["variants", at4, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
-    ...variant.checked.on !== null && variant.checked.on > dayOf(today2) ? [problem(["variants", at4, "checked", "on"], `${variant.checked.on} is after today, ${dayOf(today2)}`)] : []
+  const ofVariant = (variant, at5) => [
+    ...duplicateAt(firstVariant, ["variants"], variant.id, at5, (earlier) => `${variant.id} is already the id of ${earlier}`),
+    ...audienceProblems(file, variant, at5),
+    ...variant.laws.flatMap((id, n) => known === null || known.has(id) ? [] : [problem(["variants", at5, "laws", n], `${id} is none of this knowledge folder's business laws`)]),
+    ...variant.checked.on !== null && variant.checked.on > dayOf(today2) ? [problem(["variants", at5, "checked", "on"], `${variant.checked.on} is after today, ${dayOf(today2)}`)] : []
   ];
-  return [
-    ...file.audiences.flatMap(({ id }, at4) => duplicateAt(firstAudience, "audiences", id, at4, (earlier) => `${id} is already declared at ${earlier}`)),
-    ...file.variants.flatMap(ofVariant)
-  ];
+  return [...declarationProblems(file), ...holdsProblems(file, known), ...file.variants.flatMap(ofVariant)];
 }
-function freshnessOf(checked2, staleAfterDays, today2) {
+function variantCell(variant, dimension, value) {
+  const map = variant.audiences[dimension];
+  return map === void 0 ? "any" : map[value] ?? "unknown";
+}
+function freshnessOf(checked2, staleAfterDays2, today2) {
   if (checked2.how === "unchecked" || checked2.on === null) return { state: "unchecked" };
   const days2 = Math.floor((Date.parse(`${dayOf(today2)}T00:00:00Z`) - Date.parse(`${checked2.on}T00:00:00Z`)) / DAY_MS3);
-  return { state: days2 > staleAfterDays ? "stale" : "fresh", days: days2 };
+  return { state: days2 > staleAfterDays2 ? "stale" : "fresh", days: days2 };
 }
-function onLabels(file, variant) {
-  return file.audiences.filter(({ id }) => variant.audiences[id] === "on").map(({ label: label2 }) => label2);
+function audiencesIn(file, variant, state) {
+  return file.dimensions.filter(({ id }) => variant.audiences[id] !== void 0).map((dimension) => ({ dimension, labels: dimension.values.filter(({ id }) => variantCell(variant, dimension.id, id) === state).map(({ label: label2 }) => label2) })).filter(({ labels }) => labels.length > 0);
+}
+function audiencesText(file, variant, state) {
+  const groups = audiencesIn(file, variant, state);
+  if (file.dimensions.length === 1) return groups.flatMap(({ labels }) => labels).join(", ");
+  return groups.map(({ dimension, labels }) => `${dimension.label} ${labels.join(", ")}`).join("; ");
 }
 function checkText(file, checked2, today2) {
   const freshness = freshnessOf(checked2, file.staleAfterDays, today2);
@@ -14192,10 +14265,30 @@ function checkText(file, checked2, today2) {
 }
 function variantLines(file, id, today2) {
   return file.variants.filter((variant) => variant.laws.includes(id) || variant.legal.includes(id)).map((variant) => {
-    const labels = onLabels(file, variant);
-    const who = labels.length === 0 ? "none" : labels.join(", ");
+    const who = audiencesText(file, variant, "on") || "none";
     return `Differs for: ${who} \u2014 ${variant.feature} (${variant.condition.kind} ${variant.condition.key}) \xB7 ${checkText(file, variant.checked, today2)}`;
   });
+}
+function holdsOf(file, id) {
+  const restriction = file.holds[id];
+  if (restriction === void 0) return [];
+  return file.dimensions.flatMap((dimension) => {
+    const values = restriction[dimension.id];
+    if (values === void 0) return [];
+    const labelOf2 = (value) => dimension.values.find((one) => one.id === value)?.label ?? value;
+    return [{ dimension: { id: dimension.id, label: dimension.label }, values: values.map((value) => ({ id: value, label: labelOf2(value) })) }];
+  });
+}
+function holdsLines(file, id) {
+  const groups = holdsOf(file, id);
+  if (groups.length === 0) return [];
+  return [`Holds in: ${groups.map(({ dimension, values }) => `${dimension.label} ${values.map(({ label: label2 }) => label2).join(", ")}`).join("; ")}`];
+}
+function valuesHeldIn(file, id, dimension) {
+  const declared = file.dimensions.find((one) => one.id === dimension);
+  if (declared === void 0) return [];
+  const listed5 = file.holds[id]?.[dimension];
+  return declared.values.map((value) => value.id).filter((value) => listed5 === void 0 || listed5.includes(value));
 }
 function found(path, source) {
   const read2 = parseLawVariants(source);
@@ -14213,6 +14306,160 @@ function readLawVariants({ ctx, source = diskSource(ctx.root) }) {
   const path = `${productDir(ctx)}/${LAW_VARIANTS_FILE}`;
   const content = source.read(path);
   return { ...found(path, content), bytes: new TextEncoder().encode(content).length };
+}
+
+// kit/lib/knowledge/law-checks.ts
+import { z as z61 } from "zod";
+var LAW_CHECKS_FILE = "law-checks.json";
+var LAW_CHECKS_WARN_BYTES = 512 * 1024;
+var DAY_MS4 = 24 * 60 * 60 * 1e3;
+var dayOf2 = (date) => date.toISOString().slice(0, 10);
+var isCalendarDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && dayOf2(/* @__PURE__ */ new Date(`${value}T00:00:00Z`)) === value;
+var daysSince = (on, today2) => Math.floor((Date.parse(`${dayOf2(today2)}T00:00:00Z`) - Date.parse(`${on}T00:00:00Z`)) / DAY_MS4);
+var nonEmpty2 = z61.string().min(1);
+var CheckSchema = z61.strictObject({
+  id: nonEmpty2,
+  how: z61.enum(["live", "code", "untestable"]),
+  setup: z61.record(z61.string(), nonEmpty2),
+  on: z61.string().refine(isCalendarDay, "must be a real day, YYYY-MM-DD"),
+  release: z61.string().nullable().default(null),
+  reason: z61.string().nullable().default(null),
+  note: z61.string().nullable().default(null)
+}).superRefine(({ how, reason: reason2 }, issues) => {
+  const untestable = how === "untestable";
+  if (untestable && (reason2 === null || reason2.trim() === "")) issues.addIssue({ code: "custom", path: ["reason"], message: "an untestable check needs its reason" });
+  if (!untestable && reason2 !== null) issues.addIssue({ code: "custom", path: ["reason"], message: "only an untestable check carries a reason" });
+});
+var LawChecksSchema = z61.strictObject({
+  version: z61.literal(1),
+  about: z61.string().refine((line3) => !line3.includes("\n"), "must be one line").optional(),
+  staleAfterDays: z61.int().min(1).default(30),
+  checks: z61.array(CheckSchema)
+});
+var jsonPath = (path) => path.map((key, at5) => typeof key === "number" ? `[${String(key)}]` : at5 === 0 ? String(key) : `.${String(key)}`).join("");
+var at4 = (path, why) => path.length === 0 ? why : `${jsonPath(path)} \u2014 ${why}`;
+var KINDS = { string: "text", number: "a number", int: "a whole number", array: "a list", object: "an object", record: "an object", boolean: "true or false" };
+var oneOf2 = (values) => {
+  const words = values.map((value) => JSON.stringify(value));
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1) ?? ""}`;
+};
+var mustBe = (issue) => `must be ${issue.code === "invalid_type" ? KINDS[issue.expected] ?? issue.expected : oneOf2(issue.values)}`;
+function whyOf2(issue) {
+  if (issue.code === "invalid_type" || issue.code === "invalid_value") return issue.input === void 0 ? "is missing" : mustBe(issue);
+  if (issue.code === "too_small") return issue.origin === "string" ? "must not be empty" : `must be ${String(issue.minimum)} or more`;
+  return issue.message;
+}
+var problemsOf = (issue) => issue.code === "unrecognized_keys" ? issue.keys.map((key) => at4([...issue.path, key], "not a known field")) : [at4(issue.path, whyOf2(issue))];
+function parseLawChecks(source) {
+  let json2;
+  try {
+    json2 = JSON.parse(source);
+  } catch (error) {
+    return { ok: false, problems: [`does not parse as JSON: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  const parsed3 = LawChecksSchema.safeParse(json2, { reportInput: true });
+  return parsed3.success ? { ok: true, value: parsed3.data } : { ok: false, problems: parsed3.error.issues.flatMap(problemsOf) };
+}
+function setupProblems(check, n, variants) {
+  if (variants.state === "unreadable") return [];
+  return Object.entries(check.setup).flatMap(([key, value]) => {
+    const path = ["checks", n, "setup", key];
+    if (variants.state === "none") return [at4(path, `not a declared dimension: there is no ${LAW_VARIANTS_FILE}`)];
+    const dimension = variants.variants.dimensions.find(({ id }) => id === key);
+    if (dimension === void 0) return [at4(path, "not a declared dimension")];
+    if (!dimension.values.some(({ id }) => id === value)) return [at4(path, `${value} is not a value of ${key}`)];
+    const held2 = valuesHeldIn(variants.variants, check.id, key);
+    return held2.includes(value) ? [] : [at4(path, `${value} is outside where ${check.id} holds: ${key} ${held2.join(", ")}`)];
+  });
+}
+function lawCheckProblems(file, { laws, variants, today: today2 }) {
+  const known = laws === null ? null : new Set(laws);
+  return file.checks.flatMap((check, n) => [
+    ...LEGAL_ID_SHAPE.test(check.id) || known === null || known.has(check.id) ? [] : [at4(["checks", n, "id"], `${check.id} is none of this knowledge folder's business laws, nor shaped L-<CODE>-<n>`)],
+    ...setupProblems(check, n, variants),
+    ...check.on > dayOf2(today2) ? [at4(["checks", n, "on"], `${check.on} is after today, ${dayOf2(today2)}`)] : []
+  ]);
+}
+function valuesToCover(id, variants) {
+  if (variants === null) return [null];
+  const covered2 = variants.dimensions.filter(({ cover }) => cover);
+  const values = covered2.flatMap(
+    (dimension) => valuesHeldIn(variants, id, dimension.id).map((value) => ({
+      dimension: dimension.id,
+      value,
+      label: dimension.values.find((one) => one.id === value)?.label ?? value
+    }))
+  );
+  return values.length === 0 ? [null] : values;
+}
+var freshest = (records) => records.reduce((best, record) => best === null || record.on >= best.on ? record : best, null);
+function valueStatus(value, records, staleAfterDays2, today2) {
+  const check = freshest(value === null ? records : records.filter(({ setup }) => setup[value.dimension] === value.value));
+  if (check === null) return { value, state: "never checked", check: null, days: null };
+  const days2 = daysSince(check.on, today2);
+  const state = days2 > staleAfterDays2 ? "stale" : check.how === "untestable" ? "not testable" : "verified";
+  return { value, state, check, days: days2 };
+}
+function worstOf(values) {
+  if (values.some(({ state }) => state === "never checked")) return "never checked";
+  if (values.some(({ state }) => state === "stale")) return "stale";
+  return values.every(({ state }) => state === "not testable") ? "not testable" : "verified";
+}
+function lawStatus(id, variants, checks, today2) {
+  const records = checks.checks.filter((check) => check.id === id);
+  const values = valuesToCover(id, variants).map((value) => valueStatus(value, records, checks.staleAfterDays, today2));
+  const state = worstOf(values);
+  const behind = state === "verified" ? [] : state === "not testable" ? values : values.filter((one) => one.state === "never checked" || one.state === "stale");
+  return { id, state, values, behind };
+}
+function setupText(setup, variants) {
+  const order = (variants?.dimensions ?? []).map(({ id }) => id);
+  const rank = (key) => order.includes(key) ? order.indexOf(key) : order.length;
+  return Object.entries(setup).sort(([a], [b]) => rank(a) - rank(b)).map(([key, value]) => variants?.dimensions.find(({ id }) => id === key)?.values.find(({ id }) => id === value)?.label ?? value).join(", ");
+}
+var recordText = ({ how, on, release: release2 }) => release2 === null ? `${how} ${on}` : `${how} ${on} \xB7 ${release2}`;
+var nameOf2 = ({ value, check }, variants) => value?.label ?? (check === null ? "" : setupText(check.setup, variants));
+var named = (state, names) => {
+  const said5 = names.filter((name) => name !== "");
+  return said5.length === 0 ? state : `${state} \u2014 ${said5.join(", ")}`;
+};
+function lawStatusText(status2, variants) {
+  if (status2.state === "verified") {
+    const oldest = status2.values.filter(({ state }) => state === "verified").reduce((a, b) => (b.days ?? 0) > (a.days ?? 0) ? b : a);
+    return oldest.check === null ? "verified" : recordText(oldest.check);
+  }
+  if (status2.state === "not testable") return `not testable \u2014 ${[...new Set(status2.values.map(({ check }) => check?.reason ?? ""))].join("; ")}`;
+  const never = status2.behind.filter(({ state }) => state === "never checked");
+  const stale = status2.behind.filter(({ state }) => state === "stale");
+  return [
+    ...never.length === 0 ? [] : [named("never checked", never.map((one) => nameOf2(one, variants)))],
+    ...stale.length === 0 ? [] : [
+      `stale${stale.map((one, n) => {
+        const name = nameOf2(one, variants);
+        const record = one.check === null ? "" : ` (${recordText(one.check)})`;
+        return `${n === 0 ? name === "" ? "" : " \u2014 " : ", "}${name}${record}`;
+      }).join("")}`
+    ]
+  ].join("; ");
+}
+function verifiedLines(id, variants, checks, today2) {
+  return [`Verified: ${lawStatusText(lawStatus(id, variants, checks, today2), variants)}`];
+}
+function foundAt(path, source) {
+  const read2 = parseLawChecks(source);
+  if (read2.ok) return { state: "read", file: path, checks: read2.value };
+  return { state: "unreadable", file: path, problems: read2.problems, note: `law checks: ${path} does not read \u2014 ${read2.problems[0] ?? "no problem named"}` };
+}
+function lawChecksOfPackFiles(files, knowledgeRoot = ".omni-loop/knowledge") {
+  const path = `${knowledgeRoot}/product/${LAW_CHECKS_FILE}`;
+  const file = files.find((one) => one.path === path);
+  return file === void 0 ? { state: "none" } : foundAt(path, file.content);
+}
+function readLawChecks({ ctx, source = diskSource(ctx.root) }) {
+  if (!source.files(productDir(ctx)).includes(LAW_CHECKS_FILE)) return { state: "none" };
+  const path = `${productDir(ctx)}/${LAW_CHECKS_FILE}`;
+  const content = source.read(path);
+  return { ...foundAt(path, content), bytes: new TextEncoder().encode(content).length };
 }
 
 // kit/lib/codeowners-laws.ts
@@ -14762,6 +15009,12 @@ function findLawVariantViolations(ctx, today2) {
   const problems = read2.state === "unreadable" ? read2.problems : lawVariantProblems(read2.variants, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), today: today2 });
   return problems.map((problem2) => ({ text: `${read2.file}: ${problem2}` }));
 }
+function findLawCheckViolations(ctx, today2) {
+  const read2 = readLawChecks({ ctx });
+  if (read2.state === "none") return [];
+  const problems = read2.state === "unreadable" ? read2.problems : lawCheckProblems(read2.checks, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), variants: readLawVariants({ ctx }), today: today2 });
+  return problems.map((problem2) => ({ text: `${read2.file}: ${problem2}` }));
+}
 function findUnresolvedCitations(file, text21, resolve3) {
   return idsCitedIn(text21).filter((id) => !LEGAL_ID_SHAPE.test(id) && !resolve3(id)).map((id) => violation(file, id, `is cited in ${file} but does not resolve to any entry.`));
 }
@@ -14803,6 +15056,7 @@ function gradeKnowledge({
     ...findLevelContradictions(ctx),
     ...findBusinessLawViolations(ctx),
     ...findLawVariantViolations(ctx, now()),
+    ...findLawCheckViolations(ctx, now()),
     ...files.flatMap((file) => findUnresolvedCitations(file, readRepoFile(ctx, file), resolve3))
   ];
   return {
@@ -14815,7 +15069,7 @@ function gradeKnowledge({
 // kit/lib/knowledge/classify.ts
 import { existsSync as existsSync48, readFileSync as readFileSync45 } from "node:fs";
 import { join as join66 } from "node:path";
-import { z as z61 } from "zod";
+import { z as z62 } from "zod";
 
 // kit/lib/knowledge/look-rule.ts
 var LOOK_RULE = "An entry states what the product does and guarantees, never how it looks: no colour, size, layout, position, count of visual elements, font, or exact label or copy. A candidate that is only about the look stays local. A candidate that mixes both is written as the behaviour alone.";
@@ -14827,36 +15081,36 @@ var NEW_PRINCIPLE = "new";
 var CAPS = Object.freeze({ statement: 300, principle: 300, reason: 200 });
 var RECORD_ID = /^ADR-(\d{4})$/;
 function capped(field4, max) {
-  return z61.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`).max(max, `${field4} is over its cap of ${max} characters`);
+  return z62.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`).max(max, `${field4} is over its cap of ${max} characters`);
 }
-var text14 = (field4) => z61.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`);
+var text14 = (field4) => z62.string({ error: (issue) => issue.input === void 0 ? `${field4} is required` : `${field4} must be text` }).trim().min(1, `${field4} is required`);
 var statement = capped("statement", CAPS.statement);
 var reason = capped("reason", CAPS.reason);
 var MAX_ENFORCED_BY = 3;
-var enforcedBy = z61.array(text14("enforcedBy path"), { error: "enforcedBy must be a list of paths" }).min(1, "enforcedBy names at least one path, or is left out").max(MAX_ENFORCED_BY, `enforcedBy names at most ${MAX_ENFORCED_BY} paths`).optional();
-var worthALaw = z61.boolean({ error: "worthALaw must be true or false" }).optional();
-var ClassificationSchema = z61.discriminatedUnion(
+var enforcedBy = z62.array(text14("enforcedBy path"), { error: "enforcedBy must be a list of paths" }).min(1, "enforcedBy names at least one path, or is left out").max(MAX_ENFORCED_BY, `enforcedBy names at most ${MAX_ENFORCED_BY} paths`).optional();
+var worthALaw = z62.boolean({ error: "worthALaw must be true or false" }).optional();
+var ClassificationSchema = z62.discriminatedUnion(
   "kind",
   [
-    z61.object({
-      kind: z61.literal("adr"),
+    z62.object({
+      kind: z62.literal("adr"),
       title: text14("title").refine((value) => !value.includes("\n"), "title must be one line"),
       statement,
       reason
     }).strict(),
-    z61.object({ kind: z61.literal("invariant"), place: text14("place"), statement, enforcedBy, worthALaw, reason }).strict(),
-    z61.object({
-      kind: z61.literal("rule"),
+    z62.object({ kind: z62.literal("invariant"), place: text14("place"), statement, enforcedBy, worthALaw, reason }).strict(),
+    z62.object({
+      kind: z62.literal("rule"),
       place: text14("place"),
       statement,
       serves: text14("serves"),
-      principle: z61.object({ statement: capped("principle.statement", CAPS.principle), why: capped("principle.why", CAPS.principle) }).strict().optional(),
+      principle: z62.object({ statement: capped("principle.statement", CAPS.principle), why: capped("principle.why", CAPS.principle) }).strict().optional(),
       enforcedBy,
       worthALaw,
       reason
     }).strict(),
-    z61.object({ kind: z61.literal("covered"), covers: text14("covers"), reason }).strict(),
-    z61.object({ kind: z61.literal("stays-here"), statement, reason }).strict()
+    z62.object({ kind: z62.literal("covered"), covers: text14("covers"), reason }).strict(),
+    z62.object({ kind: z62.literal("stays-here"), statement, reason }).strict()
   ],
   { error: () => `kind must be one of: ${CLASSIFICATION_KINDS.join(", ")}` }
 ).superRefine((reply, context) => {
@@ -15265,13 +15519,13 @@ function addLedgerLine(text21, { id, line: line3, markers }) {
   if (open === -1) return null;
   const close = lines2.indexOf(markers.settledClose(id), open);
   const end = close === -1 ? lines2.length : close;
-  let at4 = -1;
+  let at5 = -1;
   for (let index = open + 1; index < end; index += 1) {
-    if (/^- [A-Za-z][A-Za-z ]*: /.test(lines2[index] ?? "")) at4 = index;
-    else if (at4 !== -1) break;
+    if (/^- [A-Za-z][A-Za-z ]*: /.test(lines2[index] ?? "")) at5 = index;
+    else if (at5 !== -1) break;
   }
-  if (at4 === -1) return null;
-  lines2.splice(at4 + 1, 0, line3);
+  if (at5 === -1) return null;
+  lines2.splice(at5 + 1, 0, line3);
   return lines2.join("\n");
 }
 function servedBy2(reply, nextPrinciple) {
@@ -15455,8 +15709,8 @@ function landLaw({
   const write2 = !yes || issue !== null;
   const entry = writeRegisterEntry({ ...run, reply, enforced: issue === null ? enforcedValue(proof.kept) : `pending #${issue}`, write: write2 });
   if (!write2) {
-    const at4 = { entry: defined(entry.landedAs[0], `the id of ${candidate.id}`), register: entry.path, statement: oneLine2(reply.statement), source };
-    return { heldBack: { id: candidate.id, ...at4, title: `Law: ${at4.statement}`, body: lawIssueBody(at4) } };
+    const at5 = { entry: defined(entry.landedAs[0], `the id of ${candidate.id}`), register: entry.path, statement: oneLine2(reply.statement), source };
+    return { heldBack: { id: candidate.id, ...at5, title: `Law: ${at5.statement}`, body: lawIssueBody(at5) } };
   }
   const extra = { enforcedBy: proof.kept, dropped: proof.dropped, ...yes ? { law: { ...chosen.worth, issue } } : {} };
   return { kind: reply.kind, touched: entry.touched, landedAs: entry.landedAs, status: null, note: null, extra };
@@ -15466,7 +15720,7 @@ function landLaw({
 var REFUSED_TWICE = "the model's reply was refused twice";
 var NO_PLACE = "this repository has no knowledge folder and no decision-record folder";
 var CLASSIFY_SYSTEM = "You place settled decisions of a software delivery loop into its knowledge base. You never invent an id, a file or a place. Reply with one JSON object.";
-var PullFilesSchema = z62.array(z62.looseObject({ filename: z62.string().min(1), status: z62.string() })).transform((files) => files.map((file) => ({ path: file.filename, status: file.status })));
+var PullFilesSchema = z63.array(z63.looseObject({ filename: z63.string().min(1), status: z63.string() })).transform((files) => files.map((file) => ({ path: file.filename, status: file.status })));
 function keptPaths(changed) {
   return changed.filter((file) => KEPT_STATUSES.includes(file.status)).map((file) => file.path);
 }
@@ -15948,23 +16202,23 @@ import { tmpdir as tmpdir12 } from "node:os";
 import { join as join71 } from "node:path";
 
 // apps/omni-app/src/knowledge-harvest/schema.ts
-import { z as z63 } from "zod";
-var HarvestEventSchema = z63.looseObject({
-  installationId: z63.number(),
-  owner: z63.string(),
-  repo: z63.string(),
+import { z as z64 } from "zod";
+var HarvestEventSchema = z64.looseObject({
+  installationId: z64.number(),
+  owner: z64.string(),
+  repo: z64.string(),
   prNumber: PrNumberSchema
 });
-var PullMergeSchema = z63.looseObject({
-  merged: z63.boolean().nullish(),
-  merged_at: z63.string().nullish(),
-  merged_by: z63.looseObject({ login: z63.string().nullish() }).nullish(),
-  merge_commit_sha: z63.string().nullish(),
-  html_url: z63.string().nullish()
+var PullMergeSchema = z64.looseObject({
+  merged: z64.boolean().nullish(),
+  merged_at: z64.string().nullish(),
+  merged_by: z64.looseObject({ login: z64.string().nullish() }).nullish(),
+  merge_commit_sha: z64.string().nullish(),
+  html_url: z64.string().nullish()
 });
-var RefSchema3 = z63.looseObject({ object: z63.looseObject({ sha: z63.string() }) });
-var OpenPullSchema = z63.looseObject({ head: z63.looseObject({ ref: z63.string().nullish() }).nullish() });
-var CommitSchema = z63.looseObject({ message: z63.string().nullish() });
+var RefSchema3 = z64.looseObject({ object: z64.looseObject({ sha: z64.string() }) });
+var OpenPullSchema = z64.looseObject({ head: z64.looseObject({ ref: z64.string().nullish() }).nullish() });
+var CommitSchema = z64.looseObject({ message: z64.string().nullish() });
 function parsedOr2(schema, value, context) {
   const parsed3 = schema.safeParse(value);
   if (parsed3.success) return parsed3.data;
@@ -15972,131 +16226,131 @@ function parsedOr2(schema, value, context) {
   const field4 = issue && issue.path.length > 0 ? issue.path.join(".") : "(answer)";
   throw new Error(`${context}: ${field4}: ${issue?.message ?? parsed3.error.message}`);
 }
-var MergeSchema2 = z63.object({ by: z63.string(), at: z63.string(), pr: PrNumberSchema, url: z63.string().exactOptional() });
-var QualifiedSchema = z63.union([
-  z63.object({ skip: z63.string() }),
-  z63.object({
-    skip: z63.null(),
+var MergeSchema2 = z64.object({ by: z64.string(), at: z64.string(), pr: PrNumberSchema, url: z64.string().exactOptional() });
+var QualifiedSchema = z64.union([
+  z64.object({ skip: z64.string() }),
+  z64.object({
+    skip: z64.null(),
     config: ConfigSchema,
-    prd: z63.object({ number: PrdNumberSchema, topic: z63.string(), title: z63.string() }),
+    prd: z64.object({ number: PrdNumberSchema, topic: z64.string(), title: z64.string() }),
     merge: MergeSchema2
   }),
-  z63.object({
-    skip: z63.null(),
+  z64.object({
+    skip: z64.null(),
     config: ConfigSchema,
-    landing: z63.object({ branch: z63.string(), prds: z63.array(z63.object({ number: PrdNumberSchema, topic: z63.string(), title: z63.string(), pr: PrNumberSchema })).min(1) }),
+    landing: z64.object({ branch: z64.string(), prds: z64.array(z64.object({ number: PrdNumberSchema, topic: z64.string(), title: z64.string(), pr: PrNumberSchema })).min(1) }),
     merge: MergeSchema2
   })
 ]);
-var TipSchema = z63.string().min(1);
-var MoveSchema = z63.object({ from: z63.string(), to: z63.string() });
-var EditsSchema = z63.object({
-  deletes: z63.array(z63.string()),
-  moves: z63.array(MoveSchema),
-  writes: z63.array(z63.object({ path: z63.string(), text: z63.string() }))
+var TipSchema = z64.string().min(1);
+var MoveSchema = z64.object({ from: z64.string(), to: z64.string() });
+var EditsSchema = z64.object({
+  deletes: z64.array(z64.string()),
+  moves: z64.array(MoveSchema),
+  writes: z64.array(z64.object({ path: z64.string(), text: z64.string() }))
 });
-var ItemSectionsSchema = z63.object({
-  questionPlain: z63.string().nullable().exactOptional(),
-  decisionPlain: z63.string().nullable().exactOptional(),
-  options: z63.array(z63.object({ letter: z63.string(), text: z63.string() })).nullable().exactOptional(),
-  personSteps: z63.string().nullable().exactOptional(),
-  whatIHadToDecide: z63.string().nullable().exactOptional(),
-  whatIDidMeanwhile: z63.string().nullable().exactOptional(),
-  whatItCostsToChangeLater: z63.string().nullable().exactOptional()
+var ItemSectionsSchema = z64.object({
+  questionPlain: z64.string().nullable().exactOptional(),
+  decisionPlain: z64.string().nullable().exactOptional(),
+  options: z64.array(z64.object({ letter: z64.string(), text: z64.string() })).nullable().exactOptional(),
+  personSteps: z64.string().nullable().exactOptional(),
+  whatIHadToDecide: z64.string().nullable().exactOptional(),
+  whatIDidMeanwhile: z64.string().nullable().exactOptional(),
+  whatItCostsToChangeLater: z64.string().nullable().exactOptional()
 });
-var CandidateSchema = z63.object({
-  id: z63.string(),
-  verdict: z63.string().nullable(),
-  answer: z63.string(),
-  itemText: z63.string(),
-  item: z63.object({ sections: ItemSectionsSchema.nullable().exactOptional() }).nullable()
+var CandidateSchema = z64.object({
+  id: z64.string(),
+  verdict: z64.string().nullable(),
+  answer: z64.string(),
+  itemText: z64.string(),
+  item: z64.object({ sections: ItemSectionsSchema.nullable().exactOptional() }).nullable()
 });
-var SummarySchema = z63.object({
-  places: z63.object({ adr: z63.boolean(), knowledge: z63.boolean() }),
-  domains: z63.array(z63.object({ name: z63.string(), firstLine: z63.string().nullable() })),
-  principles: z63.array(z63.object({ id: z63.string(), place: z63.string(), statement: z63.string() })),
-  decisions: z63.array(z63.object({ number: z63.string(), title: z63.string().nullable() })),
-  laws: z63.array(
-    z63.object({ id: z63.string(), kind: z63.enum(["principle", "rule", "invariant"]).nullable(), place: z63.string(), statement: z63.string() })
+var SummarySchema = z64.object({
+  places: z64.object({ adr: z64.boolean(), knowledge: z64.boolean() }),
+  domains: z64.array(z64.object({ name: z64.string(), firstLine: z64.string().nullable() })),
+  principles: z64.array(z64.object({ id: z64.string(), place: z64.string(), statement: z64.string() })),
+  decisions: z64.array(z64.object({ number: z64.string(), title: z64.string().nullable() })),
+  laws: z64.array(
+    z64.object({ id: z64.string(), kind: z64.enum(["principle", "rule", "invariant"]).nullable(), place: z64.string(), statement: z64.string() })
   )
 });
-var SettledSchema = z63.object({
-  tip: z63.string(),
-  prepared: z63.object({
-    ok: z63.literal(true),
+var SettledSchema = z64.object({
+  tip: z64.string(),
+  prepared: z64.object({
+    ok: z64.literal(true),
     prd: PrdNumberSchema,
     edits: EditsSchema,
-    settled: z63.array(z63.object({ id: z63.string(), from: z63.enum(["open", "drift"]) })),
-    shipped: z63.array(MoveSchema),
-    candidates: z63.array(CandidateSchema),
+    settled: z64.array(z64.object({ id: z64.string(), from: z64.enum(["open", "drift"]) })),
+    shipped: z64.array(MoveSchema),
+    candidates: z64.array(CandidateSchema),
     summary: SummarySchema,
-    changed: z63.array(z63.object({ path: z63.string(), status: z63.string() }))
+    changed: z64.array(z64.object({ path: z64.string(), status: z64.string() }))
   })
 });
-var ClassificationOutSchema = z63.object({
-  id: z63.string(),
+var ClassificationOutSchema = z64.object({
+  id: z64.string(),
   reply: ClassificationSchema.nullable(),
-  reason: z63.string().nullable(),
-  error: z63.string().nullable()
+  reason: z64.string().nullable(),
+  error: z64.string().nullable()
 });
-var PlacedSchema = z63.object({
-  id: z63.string(),
-  kind: z63.enum(["adr", "invariant", "rule", "covered", "stays-here"]),
-  landedAs: z63.array(z63.string()),
-  files: z63.array(z63.string()),
-  ledgerFile: z63.string(),
-  ledgerLine: z63.string(),
-  decided: z63.string(),
-  status: z63.string().nullable(),
-  proposed: z63.boolean(),
-  reason: z63.string(),
-  enforcedBy: z63.array(z63.string()).exactOptional(),
-  dropped: z63.array(z63.object({ path: z63.string(), reason: z63.string() })).exactOptional(),
-  law: z63.object({ worth: z63.boolean(), decidedBy: z63.string(), confidence: z63.number().nullable(), issue: IssueNumberSchema.nullable() }).exactOptional()
+var PlacedSchema = z64.object({
+  id: z64.string(),
+  kind: z64.enum(["adr", "invariant", "rule", "covered", "stays-here"]),
+  landedAs: z64.array(z64.string()),
+  files: z64.array(z64.string()),
+  ledgerFile: z64.string(),
+  ledgerLine: z64.string(),
+  decided: z64.string(),
+  status: z64.string().nullable(),
+  proposed: z64.boolean(),
+  reason: z64.string(),
+  enforcedBy: z64.array(z64.string()).exactOptional(),
+  dropped: z64.array(z64.object({ path: z64.string(), reason: z64.string() })).exactOptional(),
+  law: z64.object({ worth: z64.boolean(), decidedBy: z64.string(), confidence: z64.number().nullable(), issue: IssueNumberSchema.nullable() }).exactOptional()
 });
-var LawIssueSchema = z63.object({
-  id: z63.string(),
-  entry: z63.string(),
-  register: z63.string(),
-  statement: z63.string(),
-  source: z63.string(),
-  title: z63.string(),
-  body: z63.string()
+var LawIssueSchema = z64.object({
+  id: z64.string(),
+  entry: z64.string(),
+  register: z64.string(),
+  statement: z64.string(),
+  source: z64.string(),
+  title: z64.string(),
+  body: z64.string()
 });
-var WrittenSchema = z63.object({
+var WrittenSchema = z64.object({
   edits: EditsSchema,
-  placed: z63.array(PlacedSchema),
-  notPlaced: z63.array(z63.object({ id: z63.string(), reason: z63.string() })),
-  checks: z63.object({ knowledge: z63.array(z63.string()), outbox: z63.array(z63.string()) }),
-  commit: z63.object({
-    files: z63.array(z63.object({ path: z63.string(), content: z63.string() })),
-    moves: z63.array(MoveSchema),
-    deletes: z63.array(z63.string())
+  placed: z64.array(PlacedSchema),
+  notPlaced: z64.array(z64.object({ id: z64.string(), reason: z64.string() })),
+  checks: z64.object({ knowledge: z64.array(z64.string()), outbox: z64.array(z64.string()) }),
+  commit: z64.object({
+    files: z64.array(z64.object({ path: z64.string(), content: z64.string() })),
+    moves: z64.array(MoveSchema),
+    deletes: z64.array(z64.string())
   }),
-  taken: z63.array(z63.string()),
-  lawIssues: z63.array(LawIssueSchema)
+  taken: z64.array(z64.string()),
+  lawIssues: z64.array(LawIssueSchema)
 });
-var LawWorthStateSchema = z63.object({
-  statement: z63.string(),
-  why: z63.string().nullable(),
-  principle: z63.string().nullable(),
-  domain: z63.string().nullable(),
-  prdTitle: z63.string().nullable()
+var LawWorthStateSchema = z64.object({
+  statement: z64.string(),
+  why: z64.string().nullable(),
+  principle: z64.string().nullable(),
+  domain: z64.string().nullable(),
+  prdTitle: z64.string().nullable()
 });
-var LawQuestionsSchema = z63.array(z63.object({ id: z63.string(), state: LawWorthStateSchema, old: z63.boolean() }));
-var LawJudgementSchema = z63.object({
-  worth: z63.object({ worth: z63.boolean(), decidedBy: z63.string(), confidence: z63.number().nullable() }).nullable(),
-  reason: z63.string().nullable()
+var LawQuestionsSchema = z64.array(z64.object({ id: z64.string(), state: LawWorthStateSchema, old: z64.boolean() }));
+var LawJudgementSchema = z64.object({
+  worth: z64.object({ worth: z64.boolean(), decidedBy: z64.string(), confidence: z64.number().nullable() }).nullable(),
+  reason: z64.string().nullable()
 });
-var LawIssueOpenedSchema = z63.object({ number: IssueNumberSchema, created: z63.boolean() });
-var ListedIssueSchema = z63.looseObject({ number: IssueNumberSchema, title: z63.string().nullish(), pull_request: z63.unknown().optional() });
-var PublishedSchema = z63.object({
-  branch: z63.string(),
-  commit: z63.string(),
-  committed: z63.boolean(),
-  pr: z63.object({ number: PrNumberSchema, url: z63.string(), created: z63.boolean() })
+var LawIssueOpenedSchema = z64.object({ number: IssueNumberSchema, created: z64.boolean() });
+var ListedIssueSchema = z64.looseObject({ number: IssueNumberSchema, title: z64.string().nullish(), pull_request: z64.unknown().optional() });
+var PublishedSchema = z64.object({
+  branch: z64.string(),
+  commit: z64.string(),
+  committed: z64.boolean(),
+  pr: z64.object({ number: PrNumberSchema, url: z64.string(), created: z64.boolean() })
 }).nullable();
-var CommentedSchema = z63.object({ commentId: CommentIdSchema, created: z63.boolean() });
+var CommentedSchema = z64.object({ commentId: CommentIdSchema, created: z64.boolean() });
 
 // apps/omni-app/src/knowledge-harvest/github.ts
 var OPEN_PULLS_UNEXPECTED = "GitHub answered the open pull requests unexpectedly";
@@ -16133,8 +16387,8 @@ function harvestFetched(delivery2, prd) {
   return (path) => {
     if (!path.startsWith(root)) return true;
     const [, folder, ...rest] = path.slice(root.length).split("/");
-    const named = folder === void 0 ? void 0 : parseFolderName(folder)?.prd;
-    return folder === void 0 || rest.length === 0 || named !== void 0 && own.has(named);
+    const named2 = folder === void 0 ? void 0 : parseFolderName(folder)?.prd;
+    return folder === void 0 || rest.length === 0 || named2 !== void 0 && own.has(named2);
   };
 }
 async function withTreeAt(octokit, { owner, repo, sha, config, also = [], prd }, fn) {
@@ -16198,17 +16452,17 @@ async function openLawIssue(octokit, { owner, repo, label: label2, issue }) {
 }
 
 // apps/omni-app/src/knowledge-harvest/landing.ts
-import { z as z68 } from "zod";
+import { z as z69 } from "zod";
 
 // apps/omni-app/src/missions/landing.ts
 import { mkdtempSync as mkdtempSync13, rmSync as rmSync17 } from "node:fs";
 import { tmpdir as tmpdir13 } from "node:os";
 import { join as join72 } from "node:path";
-import { z as z67 } from "zod";
+import { z as z68 } from "zod";
 
 // apps/omni-app/src/missions/branch.ts
-import { z as z64 } from "zod";
-var RepoSchema = z64.looseObject({ default_branch: z64.string(), allow_rebase_merge: z64.boolean().optional() });
+import { z as z65 } from "zod";
+var RepoSchema = z65.looseObject({ default_branch: z65.string(), allow_rebase_merge: z65.boolean().optional() });
 var rebaseWhy = (repo) => `${repo} does not allow rebase merges: turn on "Allow rebase merging" in its settings, so the mission branch can land on the default branch; nothing was cut`;
 var notFoundWhy = (repo) => `${repo} is not found on GitHub, or the app is not installed on it: nothing was cut`;
 function missionBranches({ octokitFor }) {
@@ -16237,8 +16491,8 @@ var sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
 var planTargets = (plan, owner) => parsePlanRepositories(plan).map(({ repo }) => repo.trim()).filter((repo) => REPOSITORY.test(repo)).map((repo) => repo.includes("/") ? repo : `${owner}/${repo}`);
 var REPOSITORY = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)?$/;
 function scopeRepos({ repo, prds, targets }) {
-  const named = prds.flatMap((prd) => isProductPrdId(prd) ? targets.get(prd) ?? [] : [repo]);
-  return named.filter((one, at4) => named.findIndex((other) => sameRepo(other, one)) === at4);
+  const named2 = prds.flatMap((prd) => isProductPrdId(prd) ? targets.get(prd) ?? [] : [repo]);
+  return named2.filter((one, at5) => named2.findIndex((other) => sameRepo(other, one)) === at5);
 }
 async function prepareAll(branches, { installation, repos, branch }) {
   const cut5 = [];
@@ -16250,7 +16504,7 @@ async function prepareAll(branches, { installation, repos, branch }) {
   }
   return { cut: cut5, refused: refused10 };
 }
-var DefaultBranchSchema = z64.looseObject({ default_branch: z64.string() });
+var DefaultBranchSchema = z65.looseObject({ default_branch: z65.string() });
 async function missionRepo(octokitFor, { installation, repo: slug, branch }) {
   const [owner = "", repo = ""] = slug.split("/");
   const octokit = await octokitFor(installation);
@@ -16305,10 +16559,10 @@ function decisionsOf(events) {
   return out;
 }
 function carriedOf(event) {
-  const named = namedBy(event.sentence);
-  if (named === null) return null;
+  const named2 = namedBy(event.sentence);
+  if (named2 === null) return null;
   const rest = event.sentence.slice(event.sentence.indexOf(":", event.sentence.indexOf("PRD")) + 1);
-  return { ref: named.ref, verdicts: verdictsOf(rest), option: named.option, link: event.link ?? null, overturnedBy: null };
+  return { ref: named2.ref, verdicts: verdictsOf(rest), option: named2.option, link: event.link ?? null, overturnedBy: null };
 }
 function namedBy(sentence2) {
   const approved = APPROVED.exec(sentence2);
@@ -16389,12 +16643,12 @@ function deferredLines(deferred, links) {
 }
 
 // kit/lib/repair/retro.ts
-import { z as z66 } from "zod";
+import { z as z67 } from "zod";
 
 // kit/lib/repair/fingerprint.ts
 import { createHash as createHash4 } from "node:crypto";
-import { z as z65 } from "zod";
-var FingerprintSchema = z65.string().regex(/^[0-9a-f]{64}$/, "a fingerprint is 64 lowercase hex characters");
+import { z as z66 } from "zod";
+var FingerprintSchema = z66.string().regex(/^[0-9a-f]{64}$/, "a fingerprint is 64 lowercase hex characters");
 var REPAIR_CLASSES = ["code", "omni-loop", "flake", "person"];
 var VARYING = [
   [/(?:\/private)?\/(?:tmp|var\/folders)\/\S*/g, "<tmp>"],
@@ -16463,15 +16717,15 @@ function isOneSentence(text21) {
   return trimmed4.length > 0 && trimmed4.length <= SENTENCE_MAX && !/[\r\n]/.test(trimmed4) && !NEXT_SENTENCE.test(trimmed4);
 }
 var NO_TOKEN = "a retro never holds a credential in clear";
-var SentenceSchema = z66.string().refine(isOneSentence, `one sentence, on one line, at most ${String(SENTENCE_MAX)} characters`).refine((text21) => !holdsToken(text21), NO_TOKEN);
-var LineSchema = z66.string().trim().min(1).max(LINE_MAX).refine((text21) => !/[\r\n]/.test(text21), "on one line").refine((text21) => !holdsToken(text21), NO_TOKEN);
-var RepairClassSchema = z66.enum(REPAIR_CLASSES);
-var RepairRetroSchema = z66.object({
+var SentenceSchema = z67.string().refine(isOneSentence, `one sentence, on one line, at most ${String(SENTENCE_MAX)} characters`).refine((text21) => !holdsToken(text21), NO_TOKEN);
+var LineSchema = z67.string().trim().min(1).max(LINE_MAX).refine((text21) => !/[\r\n]/.test(text21), "on one line").refine((text21) => !holdsToken(text21), NO_TOKEN);
+var RepairClassSchema = z67.enum(REPAIR_CLASSES);
+var RepairRetroSchema = z67.object({
   cause: SentenceSchema,
   class: RepairClassSchema,
   place: LineSchema,
   signature: LineSchema,
-  evidence: z66.array(SentenceSchema).min(1).max(EVIDENCE_MAX),
+  evidence: z67.array(SentenceSchema).min(1).max(EVIDENCE_MAX),
   proposedFix: LineSchema,
   fingerprint: FingerprintSchema
 });
@@ -16689,34 +16943,34 @@ function eventsOfOne(bug) {
 }
 var outsideEvents = (states) => states.flatMap(eventsOfOne);
 function outsideLandingLine(bug) {
-  const named = `${bugName(bug)} (named by ${NAMER[bug.by]}): ${bug.sentence.replace(/[.!?]+$/, "")}`;
+  const named2 = `${bugName(bug)} (named by ${NAMER[bug.by]}): ${bug.sentence.replace(/[.!?]+$/, "")}`;
   switch (bug.state) {
     case "fixed":
-      return bug.pr === null ? `Fixed already \xB7 ${named}` : `Fixed by #${String(bug.pr)} \xB7 ${named}`;
+      return bug.pr === null ? `Fixed already \xB7 ${named2}` : `Fixed by #${String(bug.pr)} \xB7 ${named2}`;
     case "listed":
-      return `Not fixed, ${bug.why} \xB7 ${named}${bug.brainstorm === null ? "" : ` \xB7 design it first: \`${bug.brainstorm}\``}`;
+      return `Not fixed, ${bug.why} \xB7 ${named2}${bug.brainstorm === null ? "" : ` \xB7 design it first: \`${bug.brainstorm}\``}`;
     case "joining":
-      return `Fix #${String(bug.pr)} not joined yet \xB7 ${named}`;
+      return `Fix #${String(bug.pr)} not joined yet \xB7 ${named2}`;
     case "send":
     case "fixing":
-      return `Being fixed \xB7 ${named}`;
+      return `Being fixed \xB7 ${named2}`;
   }
 }
 var outsideLanding = (states) => states.map(outsideLandingLine);
 
 // apps/omni-app/src/missions/landing.ts
-var PullsSchema3 = z67.array(
-  z67.looseObject({
+var PullsSchema3 = z68.array(
+  z68.looseObject({
     number: PrNumberSchema,
-    html_url: z67.string(),
-    state: z67.string(),
-    title: z67.string(),
-    body: z67.string().nullish(),
-    merged_at: z67.string().nullish()
+    html_url: z68.string(),
+    state: z68.string(),
+    title: z68.string(),
+    body: z68.string().nullish(),
+    merged_at: z68.string().nullish()
   })
 );
-var CommitsSchema2 = z67.array(z67.looseObject({ sha: z67.string(), commit: z67.looseObject({ message: z67.string() }) }));
-var CompareSchema2 = z67.looseObject({ commits: z67.array(z67.looseObject({ sha: z67.string(), commit: z67.looseObject({ message: z67.string() }) })) });
+var CommitsSchema2 = z68.array(z68.looseObject({ sha: z68.string(), commit: z68.looseObject({ message: z68.string() }) }));
+var CompareSchema2 = z68.looseObject({ commits: z68.array(z68.looseObject({ sha: z68.string(), commit: z68.looseObject({ message: z68.string() }) })) });
 var PULLS_READ = 30;
 function prOfTitle(message) {
   const number = /\(#(\d+)\)\s*$/.exec(message.split("\n")[0] ?? "")?.[1];
@@ -16729,9 +16983,9 @@ function missionLandings({ octokitFor }) {
     return { owner, repo };
   };
   return {
-    async landings(at4) {
-      const { octokit, owner, repo, defaultBranch } = await missionRepo(octokitFor, at4);
-      const { branch } = at4;
+    async landings(at5) {
+      const { octokit, owner, repo, defaultBranch } = await missionRepo(octokitFor, at5);
+      const { branch } = at5;
       const listed5 = PullsSchema3.parse(
         (await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${branch}`, base: defaultBranch, state: "all", per_page: PULLS_READ, page: 1 })).data
       ).sort((a, b) => b.number - a.number);
@@ -16812,8 +17066,8 @@ var rowLine = (row, n) => [
 var answerLinks = ({ galaxyUrl, fleet, mission }) => (name, answer) => `${galaxyUrl}/app/ai-fleet?fleet=${encodeURIComponent(fleet)}&tab=missions&mission=${String(mission)}&decision=${encodeURIComponent(name)}&answer=${answer}`;
 function othersLines(others) {
   if (others.length === 0) return [];
-  const named = others.map(({ repo, number, url }) => number === null ? `${repo} (not opened yet)` : url === null ? `${repo}#${String(number)}` : `[${repo}#${String(number)}](${url})`);
-  return [`This mission has one pull request per repository. The others: ${named.join(", ")}.`, ""];
+  const named2 = others.map(({ repo, number, url }) => number === null ? `${repo} (not opened yet)` : url === null ? `${repo}#${String(number)}` : `[${repo}#${String(number)}](${url})`);
+  return [`This mission has one pull request per repository. The others: ${named2.join(", ")}.`, ""];
 }
 function proofWords(proof) {
   const where2 = proof.proof === null ? "" : `, \`${proof.proof}\``;
@@ -16876,7 +17130,7 @@ function missionPullBody({
 }
 
 // apps/omni-app/src/knowledge-harvest/landing.ts
-var CommitsSchema3 = z68.array(z68.looseObject({ commit: z68.looseObject({ message: z68.string() }) }));
+var CommitsSchema3 = z69.array(z69.looseObject({ commit: z69.looseObject({ message: z69.string() }) }));
 var literal = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function isMissionBranch(head, template) {
   const pattern2 = template.split(/(\{number\}|\{topic\})/).map((part) => part === "{number}" ? "[1-9][0-9]*" : part === "{topic}" ? "[a-z0-9][a-z0-9-]*" : literal(part)).join("");
@@ -17260,15 +17514,15 @@ function harvestFailureHook({ octokitFor }) {
 }
 
 // apps/omni-app/src/knowledge-harvest/law-judge.ts
-import { z as z69 } from "zod";
+import { z as z70 } from "zod";
 var LAW_JUDGE_SECRET_VAR = "LAW_JUDGE_SECRET";
 var JUDGE_TIMEOUT_MS3 = 55e3;
-var VerdictSchema3 = z69.looseObject({
-  answer: z69.enum(["true", "false"]),
-  confidence: z69.number().nullable().catch(null),
-  decidedBy: z69.string().nullable().catch(null)
+var VerdictSchema3 = z70.looseObject({
+  answer: z70.enum(["true", "false"]),
+  confidence: z70.number().nullable().catch(null),
+  decidedBy: z70.string().nullable().catch(null)
 });
-var RefusalSchema3 = z69.looseObject({ error: z69.string().optional().catch(void 0) });
+var RefusalSchema3 = z70.looseObject({ error: z70.string().optional().catch(void 0) });
 function lawJudgeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/laws/judge`;
 }
@@ -17302,22 +17556,22 @@ function lawJudge({ url, secret, fetch: post2 = fetch, timeoutMs = JUDGE_TIMEOUT
 }
 
 // apps/omni-app/src/main-watch/main-watch.ts
-import { z as z77 } from "zod";
+import { z as z78 } from "zod";
 
 // apps/omni-app/src/retro/retro.schema.ts
-import { z as z72 } from "zod";
+import { z as z73 } from "zod";
 
 // kit/lib/retro/outcome.ts
-import { z as z70 } from "zod";
-var LessonOutcomeSchema = z70.union([z70.object({ became: z70.string() }).strict(), z70.object({ staysHere: z70.string() }).strict()]);
-var LessonOutcomesSchema = z70.record(z70.string(), LessonOutcomeSchema);
+import { z as z71 } from "zod";
+var LessonOutcomeSchema = z71.union([z71.object({ became: z71.string() }).strict(), z71.object({ staysHere: z71.string() }).strict()]);
+var LessonOutcomesSchema = z71.record(z71.string(), LessonOutcomeSchema);
 function outcomeLine2(outcome3) {
   if ("became" in outcome3) return `- **Became:** \`${outcome3.became}\``;
   return `- **Stays here:** ${outcome3.staysHere.trim().split(/\s+/).join(" ")}`;
 }
 
 // apps/omni-app/src/retro/narrate.ts
-import { z as z71 } from "zod";
+import { z as z72 } from "zod";
 
 // apps/omni-app/src/retro/rules.ts
 var RULES_VERSION = 1;
@@ -17534,18 +17788,18 @@ function rulesSheet() {
 }
 
 // apps/omni-app/src/retro/narrate.ts
-var ReplyFindingSchema = z71.object({
-  title: z71.string().exactOptional(),
-  whyItMatters: z71.string().exactOptional(),
-  lesson: z71.string().exactOptional(),
-  keep: z71.boolean().exactOptional(),
-  why: z71.string().exactOptional()
+var ReplyFindingSchema = z72.object({
+  title: z72.string().exactOptional(),
+  whyItMatters: z72.string().exactOptional(),
+  lesson: z72.string().exactOptional(),
+  keep: z72.boolean().exactOptional(),
+  why: z72.string().exactOptional()
 });
-var ModelReplySchema = z71.object({
-  summary: z71.string(),
-  findings: z71.record(z71.string(), ReplyFindingSchema),
-  lessons: z71.array(z71.object({ text: z71.string(), findings: z71.array(z71.string()) })),
-  verdict: z71.object({ worthIt: z71.boolean(), reason: z71.string() }).nullable()
+var ModelReplySchema = z72.object({
+  summary: z72.string(),
+  findings: z72.record(z72.string(), ReplyFindingSchema),
+  lessons: z72.array(z72.object({ text: z72.string(), findings: z72.array(z72.string()) })),
+  verdict: z72.object({ worthIt: z72.boolean(), reason: z72.string() }).nullable()
 });
 var NO_MODEL_KEY = "no model key";
 var REPLY_INVALID = "model reply invalid";
@@ -17746,171 +18000,171 @@ function isObject(value) {
 }
 
 // apps/omni-app/src/retro/retro.schema.ts
-var text15 = z72.string();
-var maybeText = z72.string().nullable();
-var RunSchema = z72.enum(["merge", "day-14"]);
+var text15 = z73.string();
+var maybeText = z73.string().nullable();
+var RunSchema = z73.enum(["merge", "day-14"]);
 var pullFields = {
   number: PrNumberSchema,
   title: text15,
   url: maybeText,
-  merged: z72.boolean(),
+  merged: z73.boolean(),
   baseRef: text15,
   headRef: text15,
   headSha: text15,
   openedAt: maybeText,
   mergedAt: maybeText,
   mergeSha: maybeText,
-  labels: z72.array(text15)
+  labels: z73.array(text15)
 };
-var PullSchema3 = z72.object(pullFields);
-var FeaturePullSchema = z72.object({ ...pullFields, mergeSha: text15 });
-var PullIntoSchema = z72.object({
+var PullSchema3 = z73.object(pullFields);
+var FeaturePullSchema = z73.object({ ...pullFields, mergeSha: text15 });
+var PullIntoSchema = z73.object({
   number: PrNumberSchema,
   title: text15,
   url: maybeText,
   state: text15,
-  draft: z72.boolean(),
+  draft: z73.boolean(),
   headRef: text15,
   headSha: text15,
   openedAt: text15,
   closedAt: maybeText,
   mergedAt: maybeText,
-  labels: z72.array(text15)
+  labels: z73.array(text15)
 });
-var PrdFactsSchema = z72.object({
+var PrdFactsSchema = z73.object({
   number: PrdNumberSchema,
   topic: text15,
   title: text15,
   problem: text15,
-  state: z72.enum(["shipped", "inbox"]),
+  state: z73.enum(["shipped", "inbox"]),
   folder: text15,
   plan: maybeText,
   settled: maybeText
 });
-var QualifiedSchema2 = z72.union([
-  z72.object({ skip: z72.null(), pr: FeaturePullSchema, prd: PrdFactsSchema, config: ConfigSchema }),
-  z72.object({ skip: text15, pr: PullSchema3.exactOptional() })
+var QualifiedSchema2 = z73.union([
+  z73.object({ skip: z73.null(), pr: FeaturePullSchema, prd: PrdFactsSchema, config: ConfigSchema }),
+  z73.object({ skip: text15, pr: PullSchema3.exactOptional() })
 ]);
-var PullsIntoSchema = z72.array(PullIntoSchema);
-var EvidenceSchema = z72.object({ label: text15, url: maybeText, excerpt: text15.exactOptional() });
-var FindingSchema4 = z72.object({ id: text15, kind: text15, title: text15, happened: text15, evidence: z72.array(EvidenceSchema) });
-var SheetFindingSchema = z72.object({ ...FindingSchema4.shape, source: text15, ref: text15, repo: text15.exactOptional() });
-var TargetReadSchema = z72.discriminatedUnion("read", [
-  z72.object({
+var PullsIntoSchema = z73.array(PullIntoSchema);
+var EvidenceSchema = z73.object({ label: text15, url: maybeText, excerpt: text15.exactOptional() });
+var FindingSchema4 = z73.object({ id: text15, kind: text15, title: text15, happened: text15, evidence: z73.array(EvidenceSchema) });
+var SheetFindingSchema = z73.object({ ...FindingSchema4.shape, source: text15, ref: text15, repo: text15.exactOptional() });
+var TargetReadSchema = z73.discriminatedUnion("read", [
+  z73.object({
     name: text15,
     repo: text15,
-    read: z72.literal(true),
-    installationId: z72.number(),
-    featurePrs: z72.array(FeaturePullSchema).min(1),
-    pulls: z72.array(PullIntoSchema)
+    read: z73.literal(true),
+    installationId: z73.number(),
+    featurePrs: z73.array(FeaturePullSchema).min(1),
+    pulls: z73.array(PullIntoSchema)
   }),
-  z72.object({ name: text15, repo: text15, read: z72.literal(false), reason: text15 })
+  z73.object({ name: text15, repo: text15, read: z73.literal(false), reason: text15 })
 ]);
-var RepositoryFactsSchema = z72.object({
+var RepositoryFactsSchema = z73.object({
   repo: text15,
   name: text15,
-  plan: z72.boolean(),
-  read: z72.boolean(),
+  plan: z73.boolean(),
+  read: z73.boolean(),
   reason: text15.exactOptional(),
-  featurePrs: z72.array(z72.object({ number: PrNumberSchema, url: maybeText })),
-  kinds: z72.record(z72.string(), z72.unknown()).exactOptional()
+  featurePrs: z73.array(z73.object({ number: PrNumberSchema, url: maybeText })),
+  kinds: z73.record(z73.string(), z73.unknown()).exactOptional()
 });
-var RulesSheetSchema = z72.object({
-  version: z72.number(),
-  findingOrder: z72.array(z72.array(text15)),
-  issuesPerRun: z72.number(),
-  thresholds: z72.object({
-    slowSliceFactor: z72.number(),
-    repeatedRedCommits: z72.number(),
-    repeatedRedSlices: z72.number(),
-    failingTestRuns: z72.number(),
-    churnRangeCommits: z72.number(),
-    churnFilePercent: z72.number(),
-    churnFileLines: z72.number(),
-    afterMergeDays: z72.number()
+var RulesSheetSchema = z73.object({
+  version: z73.number(),
+  findingOrder: z73.array(z73.array(text15)),
+  issuesPerRun: z73.number(),
+  thresholds: z73.object({
+    slowSliceFactor: z73.number(),
+    repeatedRedCommits: z73.number(),
+    repeatedRedSlices: z73.number(),
+    failingTestRuns: z73.number(),
+    churnRangeCommits: z73.number(),
+    churnFilePercent: z73.number(),
+    churnFileLines: z73.number(),
+    afterMergeDays: z73.number()
   }),
-  limits: z72.object({ logTailLines: z72.number(), modelInputTokens: z72.number() }),
-  fieldCaps: z72.object({
-    summary: z72.number(),
-    title: z72.number(),
-    whyItMatters: z72.number(),
-    lesson: z72.number(),
-    reason: z72.number(),
-    why: z72.number()
+  limits: z73.object({ logTailLines: z73.number(), modelInputTokens: z73.number() }),
+  fieldCaps: z73.object({
+    summary: z73.number(),
+    title: z73.number(),
+    whyItMatters: z73.number(),
+    lesson: z73.number(),
+    reason: z73.number(),
+    why: z73.number()
   })
 });
 var factSheetFields = {
   run: RunSchema,
   rules: RulesSheetSchema,
-  prd: z72.object({ number: PrdNumberSchema, title: text15, topic: text15, state: text15, folder: text15 }),
-  featurePr: z72.object({ number: PrNumberSchema, title: text15, url: maybeText, openedAt: maybeText, mergedAt: maybeText, mergeSha: text15 }),
+  prd: z73.object({ number: PrdNumberSchema, title: text15, topic: text15, state: text15, folder: text15 }),
+  featurePr: z73.object({ number: PrNumberSchema, title: text15, url: maybeText, openedAt: maybeText, mergedAt: maybeText, mergeSha: text15 }),
   /** Each kind's facts, by its id; a reader parses the facts it reads with that kind's schema. */
-  kinds: z72.record(z72.string(), z72.unknown()),
-  findings: z72.array(SheetFindingSchema),
+  kinds: z73.record(z73.string(), z73.unknown()),
+  findings: z73.array(SheetFindingSchema),
   /** Every repository of a multi-repository PRD (PRD 1130); absent for a PRD of one repository. */
-  repositories: z72.array(RepositoryFactsSchema).exactOptional()
+  repositories: z73.array(RepositoryFactsSchema).exactOptional()
 };
-var FactSheetSchema = z72.object(factSheetFields);
-var DroppedSchema = z72.object({ dropped: text15 });
-var ProseFieldSchema = z72.union([text15, DroppedSchema]);
-var ProseFindingSchema = z72.object({
+var FactSheetSchema = z73.object(factSheetFields);
+var DroppedSchema = z73.object({ dropped: text15 });
+var ProseFieldSchema = z73.union([text15, DroppedSchema]);
+var ProseFindingSchema = z73.object({
   title: ProseFieldSchema.exactOptional(),
   whyItMatters: ProseFieldSchema.exactOptional(),
   lesson: ProseFieldSchema.exactOptional(),
-  keep: z72.boolean().exactOptional(),
+  keep: z73.boolean().exactOptional(),
   why: text15.exactOptional()
 });
-var LessonSchema = z72.object({ text: text15, findings: z72.array(text15) });
-var VerdictSchema4 = z72.union([z72.object({ worthIt: z72.boolean(), reason: text15 }), DroppedSchema]);
-var ProseSchema = z72.object({
+var LessonSchema = z73.object({ text: text15, findings: z73.array(text15) });
+var VerdictSchema4 = z73.union([z73.object({ worthIt: z73.boolean(), reason: text15 }), DroppedSchema]);
+var ProseSchema = z73.object({
   summary: ProseFieldSchema.exactOptional(),
-  findings: z72.record(z72.string(), ProseFindingSchema),
-  lessons: z72.array(LessonSchema),
+  findings: z73.record(z73.string(), ProseFindingSchema),
+  lessons: z73.array(LessonSchema),
   verdict: VerdictSchema4.optional()
 });
-var DroppedFieldSchema = z72.object({ field: text15, reason: text15 });
-var GuardedSchema = z72.object({ prose: ProseSchema.nullable(), dropped: z72.array(DroppedFieldSchema) });
-var NarratedSchema = z72.object({ model: maybeText, reply: ModelReplySchema.nullable(), reason: maybeText });
-var NarrationSchema = z72.object({ model: maybeText, reason: maybeText, dropped: z72.array(DroppedFieldSchema) });
-var IssueLinkSchema = z72.object({ number: IssueNumberSchema, url: text15, state: z72.enum(["open", "closed"]) });
-var IssueLinksSchema = z72.record(z72.string(), IssueLinkSchema);
-var RunRecordSchema = z72.object({
+var DroppedFieldSchema = z73.object({ field: text15, reason: text15 });
+var GuardedSchema = z73.object({ prose: ProseSchema.nullable(), dropped: z73.array(DroppedFieldSchema) });
+var NarratedSchema = z73.object({ model: maybeText, reply: ModelReplySchema.nullable(), reason: maybeText });
+var NarrationSchema = z73.object({ model: maybeText, reason: maybeText, dropped: z73.array(DroppedFieldSchema) });
+var IssueLinkSchema = z73.object({ number: IssueNumberSchema, url: text15, state: z73.enum(["open", "closed"]) });
+var IssueLinksSchema = z73.record(z73.string(), IssueLinkSchema);
+var RunRecordSchema = z73.object({
   ...factSheetFields,
   narration: NarrationSchema.exactOptional(),
   verdict: VerdictSchema4.nullable().exactOptional(),
-  lessons: z72.array(LessonSchema).exactOptional(),
+  lessons: z73.array(LessonSchema).exactOptional(),
   issues: IssueLinksSchema.exactOptional(),
   outcomes: LessonOutcomesSchema.exactOptional()
 });
-var KnownSchema = z72.object({
-  knowledge: z72.object({
-    principles: z72.array(z72.unknown()),
-    laws: z72.array(z72.unknown()),
-    decisions: z72.array(z72.unknown()),
-    playbook: z72.array(z72.object({ id: text15, line: text15 })).exactOptional()
+var KnownSchema = z73.object({
+  knowledge: z73.object({
+    principles: z73.array(z73.unknown()),
+    laws: z73.array(z73.unknown()),
+    decisions: z73.array(z73.unknown()),
+    playbook: z73.array(z73.object({ id: text15, line: text15 })).exactOptional()
   }),
-  lessons: z72.array(text15)
+  lessons: z73.array(text15)
 });
-var PublishedSchema2 = z72.object({
+var PublishedSchema2 = z73.object({
   branch: text15,
-  committed: z72.boolean(),
+  committed: z73.boolean(),
   commit: text15,
-  pr: z72.object({ number: PrNumberSchema, url: text15, created: z72.boolean() }).nullable(),
+  pr: z73.object({ number: PrNumberSchema, url: text15, created: z73.boolean() }).nullable(),
   apply: text15.nullable().exactOptional()
 });
-var QueuedSchema = z72.object({ job: text15.nullable(), created: z72.boolean(), reason: maybeText });
-var CommentedSchema2 = z72.object({ commentId: CommentIdSchema, created: z72.boolean() });
-var PublishedBeforeSchema = z72.object({
-  pr: z72.object({ branch: text15, commit: text15, number: PrNumberSchema, url: text15 }).nullable(),
-  comment: z72.object({ commentId: CommentIdSchema }).nullable()
+var QueuedSchema = z73.object({ job: text15.nullable(), created: z73.boolean(), reason: maybeText });
+var CommentedSchema2 = z73.object({ commentId: CommentIdSchema, created: z73.boolean() });
+var PublishedBeforeSchema = z73.object({
+  pr: z73.object({ branch: text15, commit: text15, number: PrNumberSchema, url: text15 }).nullable(),
+  comment: z73.object({ commentId: CommentIdSchema }).nullable()
 });
 
 // apps/omni-app/src/saved-parts.ts
 import { createHash as createHash5 } from "node:crypto";
-import { z as z73 } from "zod";
+import { z as z74 } from "zod";
 var PART_BYTES = 524288;
 var PARTS = "omni:parts";
-var HeadSchema = z73.strictObject({ [PARTS]: z73.strictObject({ hash: z73.string().min(1), count: z73.number().int().positive() }) });
+var HeadSchema = z74.strictObject({ [PARTS]: z74.strictObject({ hash: z74.string().min(1), count: z74.number().int().positive() }) });
 async function savedStepInParts(step, id, schema, fn, budget = PART_BYTES) {
   const saved = await step.run(id, async () => {
     const text21 = JSON.stringify(asSaved(await fn()));
@@ -18041,11 +18295,11 @@ function planTargets2({ config, plan, planSlug, topic }) {
 }
 function featureBranches({ config, plan, topic, name }) {
   const slices = slicesOf(plan);
-  const named = parsePlanLandings(plan);
+  const named2 = parsePlanLandings(plan);
   const numbers2 = [...new Set(slices.map((slice) => slice.landing))].sort((a, b) => a - b);
   const landings = numbers2.map((landing) => ({
     landing,
-    name: named.find((row) => row.landing === landing)?.name ?? `landing-${landing}`,
+    name: named2.find((row) => row.landing === landing)?.name ?? `landing-${landing}`,
     mergeWhen: null,
     slices: [],
     waves: []
@@ -18129,24 +18383,24 @@ async function gatherTarget({ step, octokitFor, kinds, scope }, target2) {
 }
 
 // apps/omni-app/src/main-watch/main-watch.schema.ts
-import { z as z74 } from "zod";
-var text16 = z74.string().min(1);
-var BreakSchema = z74.object({
-  kind: z74.enum(["ci-red", "revert", "regression"]),
+import { z as z75 } from "zod";
+var text16 = z75.string().min(1);
+var BreakSchema = z75.object({
+  kind: z75.enum(["ci-red", "revert", "regression"]),
   source: text16,
   url: text16,
   title: text16,
-  parent: z74.enum(["green", "red", "unknown"]).nullable(),
+  parent: z75.enum(["green", "red", "unknown"]).nullable(),
   at: text16
 });
-var ReadSchema = z74.object({ breaks: z74.array(BreakSchema), unread: z74.array(z74.enum(["ci", "reverts", "regressions"])) });
-var OpenedSchema = z74.object({ workspace: text16.nullable(), reason: text16.nullable(), opened: z74.number().int().min(0) });
-var RecordedSchema = z74.object({ added: z74.number().int().min(0) });
-var ClosedSchema = z74.object({ closed: z74.boolean() });
-var ProgressSchema2 = z74.object({ turn: z74.number().int().min(0), done: z74.array(text16), broke: z74.array(text16) });
+var ReadSchema = z75.object({ breaks: z75.array(BreakSchema), unread: z75.array(z75.enum(["ci", "reverts", "regressions"])) });
+var OpenedSchema = z75.object({ workspace: text16.nullable(), reason: text16.nullable(), opened: z75.number().int().min(0) });
+var RecordedSchema = z75.object({ added: z75.number().int().min(0) });
+var ClosedSchema = z75.object({ closed: z75.boolean() });
+var ProgressSchema2 = z75.object({ turn: z75.number().int().min(0), done: z75.array(text16), broke: z75.array(text16) });
 
 // apps/omni-app/src/main-watch/signals.ts
-import { z as z76 } from "zod";
+import { z as z77 } from "zod";
 
 // apps/omni-app/src/retro/kinds/churn-lines.ts
 var HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -18238,108 +18492,108 @@ function unique3(values) {
 }
 
 // apps/omni-app/src/retro/kinds/schema.ts
-import { z as z75 } from "zod";
-var IssueEventSchema = z75.looseObject({
-  event: z75.string(),
-  created_at: z75.string(),
-  label: z75.looseObject({ name: z75.string().nullish() }).nullish()
+import { z as z76 } from "zod";
+var IssueEventSchema = z76.looseObject({
+  event: z76.string(),
+  created_at: z76.string(),
+  label: z76.looseObject({ name: z76.string().nullish() }).nullish()
 });
-var WorkflowRunSchema = z75.looseObject({
-  id: z75.number(),
-  name: z75.string().nullish(),
-  head_sha: z75.string().nullish()
+var WorkflowRunSchema = z76.looseObject({
+  id: z76.number(),
+  name: z76.string().nullish(),
+  head_sha: z76.string().nullish()
 });
-var WorkflowRunsPageSchema = z75.looseObject({ workflow_runs: z75.array(WorkflowRunSchema).nullish() });
-var JobSchema = z75.looseObject({
-  id: z75.number(),
-  run_id: z75.number().nullish(),
-  workflow_name: z75.string().nullish(),
-  name: z75.string(),
-  head_sha: z75.string().nullish(),
-  run_attempt: z75.number().nullish(),
-  status: z75.string().nullish(),
-  conclusion: z75.string().nullish(),
-  html_url: z75.string().nullish(),
-  completed_at: z75.string().nullish()
+var WorkflowRunsPageSchema = z76.looseObject({ workflow_runs: z76.array(WorkflowRunSchema).nullish() });
+var JobSchema = z76.looseObject({
+  id: z76.number(),
+  run_id: z76.number().nullish(),
+  workflow_name: z76.string().nullish(),
+  name: z76.string(),
+  head_sha: z76.string().nullish(),
+  run_attempt: z76.number().nullish(),
+  status: z76.string().nullish(),
+  conclusion: z76.string().nullish(),
+  html_url: z76.string().nullish(),
+  completed_at: z76.string().nullish()
 });
-var JobsPageSchema = z75.looseObject({ jobs: z75.array(JobSchema).nullish() });
-var IssueSchema2 = z75.looseObject({
+var JobsPageSchema = z76.looseObject({ jobs: z76.array(JobSchema).nullish() });
+var IssueSchema2 = z76.looseObject({
   number: IssueNumberSchema,
-  title: z75.string().nullish(),
-  body: z75.string().nullish(),
-  html_url: z75.string(),
-  created_at: z75.string(),
-  closed_at: z75.string().nullish(),
-  pull_request: z75.unknown().optional()
+  title: z76.string().nullish(),
+  body: z76.string().nullish(),
+  html_url: z76.string(),
+  created_at: z76.string(),
+  closed_at: z76.string().nullish(),
+  pull_request: z76.unknown().optional()
 });
-var ClosedPullSchema = z75.looseObject({
+var ClosedPullSchema = z76.looseObject({
   number: PrNumberSchema,
-  title: z75.string().nullish(),
-  body: z75.string().nullish(),
-  html_url: z75.string(),
-  merged_at: z75.string().nullish(),
-  updated_at: z75.string().nullish(),
-  closed_at: z75.string().nullish()
+  title: z76.string().nullish(),
+  body: z76.string().nullish(),
+  html_url: z76.string(),
+  merged_at: z76.string().nullish(),
+  updated_at: z76.string().nullish(),
+  closed_at: z76.string().nullish()
 });
-var ChangedFileSchema = z75.looseObject({
-  filename: z75.string(),
-  previous_filename: z75.string().nullish(),
-  status: z75.string().nullish(),
-  additions: z75.number().nullish(),
-  deletions: z75.number().nullish(),
-  patch: z75.string().nullish()
+var ChangedFileSchema = z76.looseObject({
+  filename: z76.string(),
+  previous_filename: z76.string().nullish(),
+  status: z76.string().nullish(),
+  additions: z76.number().nullish(),
+  deletions: z76.number().nullish(),
+  patch: z76.string().nullish()
 });
-var PullCommitSchema = z75.looseObject({
-  sha: z75.string(),
-  parents: z75.array(z75.unknown()).nullish()
+var PullCommitSchema = z76.looseObject({
+  sha: z76.string(),
+  parents: z76.array(z76.unknown()).nullish()
 });
-var CommitPageSchema = z75.looseObject({
-  html_url: z75.string().nullish(),
-  files: z75.array(ChangedFileSchema).nullish()
+var CommitPageSchema = z76.looseObject({
+  html_url: z76.string().nullish(),
+  files: z76.array(ChangedFileSchema).nullish()
 });
-var IssueCommentSchema = z75.looseObject({
-  body: z75.string().nullish(),
-  html_url: z75.string().nullish(),
-  created_at: z75.string().nullish()
+var IssueCommentSchema = z76.looseObject({
+  body: z76.string().nullish(),
+  html_url: z76.string().nullish(),
+  created_at: z76.string().nullish()
 });
-var UserSchema = z75.looseObject({ login: z75.string().nullish(), type: z75.string().nullish() });
-var ReviewSchema = z75.looseObject({
-  html_url: z75.string().nullish(),
+var UserSchema = z76.looseObject({ login: z76.string().nullish(), type: z76.string().nullish() });
+var ReviewSchema = z76.looseObject({
+  html_url: z76.string().nullish(),
   user: UserSchema.nullish(),
-  state: z75.string().nullish(),
-  body: z75.string().nullish()
+  state: z76.string().nullish(),
+  body: z76.string().nullish()
 });
-var ThreadCommentSchema = z75.looseObject({
-  url: z75.string().nullish(),
-  body: z75.string().nullish(),
-  author: z75.looseObject({ login: z75.string().nullish(), __typename: z75.string().nullish() }).nullish()
+var ThreadCommentSchema = z76.looseObject({
+  url: z76.string().nullish(),
+  body: z76.string().nullish(),
+  author: z76.looseObject({ login: z76.string().nullish(), __typename: z76.string().nullish() }).nullish()
 });
-var ReviewThreadSchema = z75.looseObject({
-  isResolved: z75.boolean().nullish(),
-  isOutdated: z75.boolean().nullish(),
-  path: z75.string().nullish(),
-  comments: z75.looseObject({ nodes: z75.array(ThreadCommentSchema.nullable()).nullish() }).nullish()
+var ReviewThreadSchema = z76.looseObject({
+  isResolved: z76.boolean().nullish(),
+  isOutdated: z76.boolean().nullish(),
+  path: z76.string().nullish(),
+  comments: z76.looseObject({ nodes: z76.array(ThreadCommentSchema.nullable()).nullish() }).nullish()
 });
-var ReviewThreadsAnswerSchema = z75.looseObject({
-  data: z75.looseObject({
-    repository: z75.looseObject({
-      pullRequest: z75.looseObject({
-        reviewThreads: z75.looseObject({
-          pageInfo: z75.looseObject({ hasNextPage: z75.boolean().nullish(), endCursor: z75.string().nullish() }).nullish(),
-          nodes: z75.array(ReviewThreadSchema).nullish()
+var ReviewThreadsAnswerSchema = z76.looseObject({
+  data: z76.looseObject({
+    repository: z76.looseObject({
+      pullRequest: z76.looseObject({
+        reviewThreads: z76.looseObject({
+          pageInfo: z76.looseObject({ hasNextPage: z76.boolean().nullish(), endCursor: z76.string().nullish() }).nullish(),
+          nodes: z76.array(ReviewThreadSchema).nullish()
         }).nullish()
       }).nullish()
     }).nullish()
   }).nullish(),
-  errors: z75.array(z75.looseObject({ type: z75.string().nullish(), message: z75.string().nullish() })).nullish()
+  errors: z76.array(z76.looseObject({ type: z76.string().nullish(), message: z76.string().nullish() })).nullish()
 }).nullish();
 
 // apps/omni-app/src/retro/kinds/after-merge.reads.ts
 var FILES = "GET /repos/{owner}/{repo}/pulls/{pull_number}/files";
 var UNREADABLE = /* @__PURE__ */ new Set([403, 404, 410]);
-function within2(window, at4) {
-  if (!at4) return false;
-  const time3 = Date.parse(at4);
+function within2(window, at5) {
+  if (!at5) return false;
+  const time3 = Date.parse(at5);
   return time3 >= Date.parse(window.from) && time3 <= Date.parse(window.to);
 }
 async function listFiles(octokit, { owner, repo, number }) {
@@ -18382,36 +18636,36 @@ var COMMENTS = "GET /repos/{owner}/{repo}/issues/{issue_number}/comments";
 var GREEN = /* @__PURE__ */ new Set(["success"]);
 var RED = /* @__PURE__ */ new Set(["failure", "timed_out", "startup_failure"]);
 var TRIAGE_MARKER = "<!-- omni-bug:triage -->";
-var RunSchema2 = z76.looseObject({
-  id: z76.number(),
-  name: z76.string().nullish(),
-  html_url: z76.string().nullish(),
-  created_at: z76.string().nullish(),
-  updated_at: z76.string().nullish()
+var RunSchema2 = z77.looseObject({
+  id: z77.number(),
+  name: z77.string().nullish(),
+  html_url: z77.string().nullish(),
+  created_at: z77.string().nullish(),
+  updated_at: z77.string().nullish()
 });
-var RunsPageSchema = z76.looseObject({ workflow_runs: z76.array(RunSchema2).nullish() });
-var ParentsSchema = z76.looseObject({ parents: z76.array(z76.looseObject({ sha: z76.string() })).nullish() });
-var CommitSchema2 = z76.looseObject({
-  sha: z76.string(),
-  html_url: z76.string(),
-  commit: z76.looseObject({
-    message: z76.string(),
-    committer: z76.looseObject({ date: z76.string().nullish() }).nullish(),
-    author: z76.looseObject({ date: z76.string().nullish() }).nullish()
+var RunsPageSchema = z77.looseObject({ workflow_runs: z77.array(RunSchema2).nullish() });
+var ParentsSchema = z77.looseObject({ parents: z77.array(z77.looseObject({ sha: z77.string() })).nullish() });
+var CommitSchema2 = z77.looseObject({
+  sha: z77.string(),
+  html_url: z77.string(),
+  commit: z77.looseObject({
+    message: z77.string(),
+    committer: z77.looseObject({ date: z77.string().nullish() }).nullish(),
+    author: z77.looseObject({ date: z77.string().nullish() }).nullish()
   })
 });
-var LabelSchema = z76.union([z76.string(), z76.looseObject({ name: z76.string() })]);
-var IssueSchema3 = z76.looseObject({
-  number: z76.number(),
-  title: z76.string().nullish(),
-  body: z76.string().nullish(),
-  html_url: z76.string(),
-  created_at: z76.string(),
-  pull_request: z76.unknown().optional(),
-  user: z76.looseObject({ type: z76.string().nullish() }).nullish(),
-  labels: z76.array(LabelSchema).nullish()
+var LabelSchema = z77.union([z77.string(), z77.looseObject({ name: z77.string() })]);
+var IssueSchema3 = z77.looseObject({
+  number: z77.number(),
+  title: z77.string().nullish(),
+  body: z77.string().nullish(),
+  html_url: z77.string(),
+  created_at: z77.string(),
+  pull_request: z77.unknown().optional(),
+  user: z77.looseObject({ type: z77.string().nullish() }).nullish(),
+  labels: z77.array(LabelSchema).nullish()
 });
-var CommentSchema = z76.looseObject({ body: z76.string().nullish() });
+var CommentSchema = z77.looseObject({ body: z77.string().nullish() });
 async function readSignals(octokit, lane2, scope) {
   const unread2 = [];
   const breaks = [...await ciBreaks(octokit, lane2, unread2), ...await revertBreaks(octokit, lane2, unread2), ...await regressionBreaks(octokit, lane2, scope, unread2)];
@@ -18448,14 +18702,14 @@ async function redJobsOf(octokit, lane2, run, unread2) {
   }
   return [...red.values()];
 }
-function ciBreak(lane2, { run, name, url, at: at4 }, parent) {
+function ciBreak(lane2, { run, name, url, at: at5 }, parent) {
   return {
     kind: "ci-red",
     source: `${String(run.id)}/${name}`.slice(0, 200),
     url: https(url) ?? https(run.html_url) ?? `https://github.com/${lane2.lane}/commit/${lane2.mergeSha}`,
     title: `${run.name ?? "workflow"} \u203A ${name}`.slice(0, 300),
     parent,
-    at: at4 ?? run.updated_at ?? run.created_at ?? lane2.mergedAt
+    at: at5 ?? run.updated_at ?? run.created_at ?? lane2.mergedAt
   };
 }
 var jobKey = (workflow, job) => `${workflow ?? ""}\0${job}`;
@@ -18480,7 +18734,7 @@ async function revertBreaks(octokit, lane2, unread2) {
   const { owner, repo, base, mergedAt, watchUntil } = lane2;
   const commits = await readOrRefused(
     () => paginate(
-      (page) => octokit.request(COMMITS, { owner, repo, sha: base, since: mergedAt, until: watchUntil, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z76.array(CommitSchema2), data, COMMITS))
+      (page) => octokit.request(COMMITS, { owner, repo, sha: base, since: mergedAt, until: watchUntil, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z77.array(CommitSchema2), data, COMMITS))
     )
   );
   if (commits.status !== null) {
@@ -18520,7 +18774,7 @@ async function regressionBreaks(octokit, lane2, scope, unread2) {
   const { owner, repo, mergedAt, watchUntil } = lane2;
   const issues = await readOrRefused(
     () => paginate(
-      (page) => octokit.request(ISSUES, { owner, repo, state: "all", since: mergedAt, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z76.array(IssueSchema3), data, ISSUES))
+      (page) => octokit.request(ISSUES, { owner, repo, state: "all", since: mergedAt, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z77.array(IssueSchema3), data, ISSUES))
     )
   );
   if (issues.status !== null) {
@@ -18562,7 +18816,7 @@ function labelled(issue, label2) {
 async function triageOf(octokit, { owner, repo }, issue) {
   const comments = await readOrRefused(
     () => paginate(
-      (page) => octokit.request(COMMENTS, { owner, repo, issue_number: issue.number, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z76.array(CommentSchema), data, COMMENTS))
+      (page) => octokit.request(COMMENTS, { owner, repo, issue_number: issue.number, per_page: PER_PAGE, page }).then(({ data }) => parseGitHub(z77.array(CommentSchema), data, COMMENTS))
     )
   );
   if (comments.status !== null) return void 0;
@@ -18595,17 +18849,17 @@ function escape2(text21) {
 
 // apps/omni-app/src/main-watch/main-watch.ts
 var MAIN_WATCH_KIND = "main-watch";
-var DAY_MS4 = 24 * 60 * 60 * 1e3;
+var DAY_MS5 = 24 * 60 * 60 * 1e3;
 var WATCH_DAYS = 7;
 var REWIND_STEP = "queue-rewind";
 var MAX_LOOKS = 18;
-var MainWatchPayloadSchema = z77.looseObject({
-  installationId: z77.number(),
-  owner: z77.string().min(1),
-  repo: z77.string().min(1),
+var MainWatchPayloadSchema = z78.looseObject({
+  installationId: z78.number(),
+  owner: z78.string().min(1),
+  repo: z78.string().min(1),
   prNumber: PrNumberSchema,
-  mergeSha: z77.string().min(1),
-  mergedAt: z77.string().nullish()
+  mergeSha: z78.string().min(1),
+  mergedAt: z78.string().nullish()
 });
 function mainWatchHandler(deps) {
   return async (job, run) => mainWatch(deps, job.payload, job.progress ?? {}, run?.step ?? memorySteps());
@@ -18642,7 +18896,7 @@ async function mainWatch({ octokitFor, appOctokit = null, store, queue, now = Da
   return look(watch, state.data, now());
 }
 function waitsFor(now, progress) {
-  return { outcome: "later", at: new Date(now + DAY_MS4), progress: { turn: progress.turn, done: [...progress.done], broke: [...progress.broke] } };
+  return { outcome: "later", at: new Date(now + DAY_MS5), progress: { turn: progress.turn, done: [...progress.done], broke: [...progress.broke] } };
 }
 function lanesOf({ data, pr: pr2, pulls, targets }) {
   const mergedAt = data.mergedAt ?? pr2.mergedAt;
@@ -18671,7 +18925,7 @@ function lane({ slug, installationId, pr: pr2, pulls }) {
     base: pr2.baseRef,
     mergeSha: pr2.mergeSha,
     mergedAt,
-    watchUntil: new Date(Date.parse(mergedAt) + WATCH_DAYS * DAY_MS4).toISOString(),
+    watchUntil: new Date(Date.parse(mergedAt) + WATCH_DAYS * DAY_MS5).toISOString(),
     pulls: pulls.map(({ number, title }) => ({ number, title }))
   };
 }
@@ -18727,13 +18981,13 @@ async function finish(watch, broke, one, read2) {
 }
 
 // apps/omni-app/src/main-watch/store.ts
-import { z as z79 } from "zod";
+import { z as z80 } from "zod";
 
 // apps/omni-app/src/retro/runner-queue.ts
-import { z as z78 } from "zod";
+import { z as z79 } from "zod";
 var APP_SENDER = "omni-app";
-var IdRowSchema = z78.object({ id: z78.string().min(1) });
-var RemovedRowSchema = z78.object({ removed_at: z78.string().nullable() });
+var IdRowSchema = z79.object({ id: z79.string().min(1) });
+var RemovedRowSchema = z79.object({ removed_at: z79.string().nullable() });
 var RunnerRowSchema = IdRowSchema;
 function runnerQueue(connection) {
   const db = serviceDb(connection);
@@ -18760,10 +19014,10 @@ function runnerQueue(connection) {
 }
 
 // apps/omni-app/src/main-watch/store.ts
-var LaneRowSchema = z79.object({ lane: z79.string().min(1) });
-var RepositoryRowSchema = z79.object({ repository: z79.string().min(1) });
-var KeyRowSchema = z79.object({ key: z79.string().min(1) });
-var SourceRowSchema = z79.object({ source: z79.string().min(1) });
+var LaneRowSchema = z80.object({ lane: z80.string().min(1) });
+var RepositoryRowSchema = z80.object({ repository: z80.string().min(1) });
+var KeyRowSchema = z80.object({ key: z80.string().min(1) });
+var SourceRowSchema = z80.object({ source: z80.string().min(1) });
 function mainWatchStore(connection) {
   const db = serviceDb(connection);
   const watchOf = ({ workspace, repository, prd, lane: lane2 }) => ({ workspace_id: workspace, repository: repository.toLowerCase(), prd, lane: lane2.toLowerCase() });
@@ -18784,7 +19038,7 @@ function mainWatchStore(connection) {
       const watch = watchOf(key);
       let added = 0;
       if (breaks.length > 0) {
-        const rows = breaks.map(({ kind, source, url, title, parent, at: at4 }) => ({ ...watch, kind, source, url, title, parent, at: at4 }));
+        const rows = breaks.map(({ kind, source, url, title, parent, at: at5 }) => ({ ...watch, kind, source, url, title, parent, at: at5 }));
         added = rowsOf(SourceRowSchema, await db.from("prd_main_breaks").upsert(rows, { onConflict: "workspace_id,repository,prd,lane,kind,source", ignoreDuplicates: true }).select("source")).length;
       }
       const change2 = breaks.length > 0 ? { status: "broke", unread: [...unread2] } : { unread: [...unread2] };
@@ -18806,107 +19060,107 @@ function mainWatchStore(connection) {
 }
 
 // apps/omni-app/src/retro/retro.ts
-import { z as z84 } from "zod";
+import { z as z85 } from "zod";
 
 // apps/omni-app/src/retro/kinds/records.ts
-import { z as z80 } from "zod";
-var text17 = z80.string();
-var maybeText2 = z80.string().nullable();
-var BlockSchema = z80.tuple([z80.number(), z80.number(), z80.number(), z80.number()]);
-var TimelineRecordsSchema = z80.object({ readyAt: maybeText2 });
-var StuckCommentSchema = z80.object({ url: maybeText2, at: maybeText2, attempts: z80.number(), text: z80.string().nullish() });
-var ReviewRecordSchema = z80.object({
+import { z as z81 } from "zod";
+var text17 = z81.string();
+var maybeText2 = z81.string().nullable();
+var BlockSchema = z81.tuple([z81.number(), z81.number(), z81.number(), z81.number()]);
+var TimelineRecordsSchema = z81.object({ readyAt: maybeText2 });
+var StuckCommentSchema = z81.object({ url: maybeText2, at: maybeText2, attempts: z81.number(), text: z81.string().nullish() });
+var ReviewRecordSchema = z81.object({
   url: maybeText2,
   author: maybeText2,
-  bot: z80.boolean(),
+  bot: z81.boolean(),
   state: maybeText2,
-  red: z80.boolean(),
-  text: z80.string().nullish()
+  red: z81.boolean(),
+  text: z81.string().nullish()
 });
-var ThreadRecordSchema = z80.object({
+var ThreadRecordSchema = z81.object({
   url: maybeText2,
   author: maybeText2,
-  bot: z80.boolean(),
+  bot: z81.boolean(),
   path: maybeText2,
-  resolved: z80.boolean(),
-  outdated: z80.boolean(),
-  red: z80.boolean(),
+  resolved: z81.boolean(),
+  outdated: z81.boolean(),
+  red: z81.boolean(),
   text: maybeText2
 });
-var PullReadsSchema = z80.object({
-  files: z80.array(text17).nullable().exactOptional(),
-  stuck: z80.array(StuckCommentSchema).nullable().exactOptional(),
-  needsFix: z80.array(text17).nullable().exactOptional(),
-  reviews: z80.array(ReviewRecordSchema).nullable().exactOptional(),
-  threads: z80.array(ThreadRecordSchema).nullable().exactOptional()
+var PullReadsSchema = z81.object({
+  files: z81.array(text17).nullable().exactOptional(),
+  stuck: z81.array(StuckCommentSchema).nullable().exactOptional(),
+  needsFix: z81.array(text17).nullable().exactOptional(),
+  reviews: z81.array(ReviewRecordSchema).nullable().exactOptional(),
+  threads: z81.array(ThreadRecordSchema).nullable().exactOptional()
 });
-var DeliveryRecordsSchema = z80.object({ pulls: z80.record(z80.string(), PullReadsSchema.optional()) });
-var JobRecordSchema = z80.object({
-  id: z80.number(),
-  run: z80.number(),
+var DeliveryRecordsSchema = z81.object({ pulls: z81.record(z81.string(), PullReadsSchema.optional()) });
+var JobRecordSchema = z81.object({
+  id: z81.number(),
+  run: z81.number(),
   workflow: maybeText2,
   check: text17,
   slice: SliceIdSchema,
-  sha: z80.string().nullish(),
-  attempt: z80.number(),
-  status: z80.string().nullish(),
+  sha: z81.string().nullish(),
+  attempt: z81.number(),
+  status: z81.string().nullish(),
   conclusion: maybeText2,
   url: maybeText2,
   completedAt: maybeText2
 });
-var CiRecordsSchema = z80.object({
-  slices: z80.array(SliceIdSchema),
-  unread: z80.array(z80.object({ slice: SliceIdSchema, run: z80.number().exactOptional(), status: z80.number() })),
-  jobs: z80.array(JobRecordSchema),
-  logs: z80.record(z80.string(), z80.object({ tail: maybeText2, status: z80.number().exactOptional() }).optional())
+var CiRecordsSchema = z81.object({
+  slices: z81.array(SliceIdSchema),
+  unread: z81.array(z81.object({ slice: SliceIdSchema, run: z81.number().exactOptional(), status: z81.number() })),
+  jobs: z81.array(JobRecordSchema),
+  logs: z81.record(z81.string(), z81.object({ tail: maybeText2, status: z81.number().exactOptional() }).optional())
 });
-var CommitFileSchema = z80.object({
+var CommitFileSchema = z81.object({
   path: text17,
   previous: maybeText2,
-  status: z80.string().nullish(),
-  additions: z80.number(),
-  deletions: z80.number(),
-  blocks: z80.array(BlockSchema).nullable()
+  status: z81.string().nullish(),
+  additions: z81.number(),
+  deletions: z81.number(),
+  blocks: z81.array(BlockSchema).nullable()
 });
-var PullRecordSchema = z80.object({
+var PullRecordSchema = z81.object({
   number: PrNumberSchema,
   url: maybeText2,
   headRef: text17,
   mergedAt: maybeText2,
-  commits: z80.array(z80.object({ sha: text17, url: maybeText2, files: z80.array(CommitFileSchema).nullable() })).nullable()
+  commits: z81.array(z81.object({ sha: text17, url: maybeText2, files: z81.array(CommitFileSchema).nullable() })).nullable()
 });
-var ChurnRecordsSchema = z80.object({
+var ChurnRecordsSchema = z81.object({
   gitattributes: maybeText2,
-  final: z80.array(z80.object({ path: text17, additions: z80.number().nullish(), deletions: z80.number().nullish() })).nullable(),
-  pulls: z80.array(PullRecordSchema)
+  final: z81.array(z81.object({ path: text17, additions: z81.number().nullish(), deletions: z81.number().nullish() })).nullable(),
+  pulls: z81.array(PullRecordSchema)
 });
-var RangeSchema = z80.object({ path: text17, from: z80.number(), to: z80.number() });
-var AfterMergeRecordsSchema = z80.object({
-  window: z80.object({ from: text17, to: text17 }),
-  bugs: z80.array(z80.object({ number: IssueNumberSchema, url: text17, createdAt: text17, closedAt: maybeText2 })),
-  fixes: z80.array(
-    z80.object({
+var RangeSchema = z81.object({ path: text17, from: z81.number(), to: z81.number() });
+var AfterMergeRecordsSchema = z81.object({
+  window: z81.object({ from: text17, to: text17 }),
+  bugs: z81.array(z81.object({ number: IssueNumberSchema, url: text17, createdAt: text17, closedAt: maybeText2 })),
+  fixes: z81.array(
+    z81.object({
       number: PrNumberSchema,
       url: text17,
       mergedAt: text17,
-      closes: z80.array(IssueNumberSchema),
-      files: z80.array(z80.object({ path: text17, previous: maybeText2, blocks: z80.array(BlockSchema).nullable() })).nullable()
+      closes: z81.array(IssueNumberSchema),
+      files: z81.array(z81.object({ path: text17, previous: maybeText2, blocks: z81.array(BlockSchema).nullable() })).nullable()
     })
   ),
-  checks: z80.object({
+  checks: z81.object({
     commit: text17,
-    status: z80.number().nullable(),
-    jobs: z80.array(z80.object({ name: text17, workflow: maybeText2, conclusion: maybeText2, url: maybeText2 }))
+    status: z81.number().nullable(),
+    jobs: z81.array(z81.object({ name: text17, workflow: maybeText2, conclusion: maybeText2, url: maybeText2 }))
   }),
-  ranges: z80.array(RangeSchema),
-  unread: z80.array(
-    z80.object({ read: z80.enum(["bugs", "fixes", "files", "jobs"]), pr: PrNumberSchema.exactOptional(), run: z80.number().exactOptional(), status: z80.number() })
+  ranges: z81.array(RangeSchema),
+  unread: z81.array(
+    z81.object({ read: z81.enum(["bugs", "fixes", "files", "jobs"]), pr: PrNumberSchema.exactOptional(), run: z81.number().exactOptional(), status: z81.number() })
   )
 });
-var ChurnAtMergeSchema = z80.object({ ranges: z80.array(RangeSchema).exactOptional() }).nullish();
+var ChurnAtMergeSchema = z81.object({ ranges: z81.array(RangeSchema).exactOptional() }).nullish();
 
 // apps/omni-app/src/retro/kinds/after-merge.mega.ts
-import { z as z81 } from "zod";
+import { z as z82 } from "zod";
 
 // kit/lib/care/list.ts
 var FIX_PLAN_MARKER = "<!-- omni-bug:fix-plan -->";
@@ -18932,29 +19186,29 @@ function fixPlanRows(body) {
 }
 
 // apps/omni-app/src/retro/kinds/after-merge.mega.ts
-var text18 = z81.string();
-var BlockSchema2 = z81.tuple([z81.number(), z81.number(), z81.number(), z81.number()]);
-var RangeSchema2 = z81.object({ path: text18, from: z81.number(), to: z81.number() });
-var PlannedSchema = z81.object({
+var text18 = z82.string();
+var BlockSchema2 = z82.tuple([z82.number(), z82.number(), z82.number(), z82.number()]);
+var RangeSchema2 = z82.object({ path: text18, from: z82.number(), to: z82.number() });
+var PlannedSchema = z82.object({
   bug: IssueNumberSchema,
   repo: text18,
   number: PrNumberSchema,
   url: text18,
-  mergedAt: z81.string().nullable(),
-  files: z81.array(z81.object({ path: text18, previous: z81.string().nullable(), blocks: z81.array(BlockSchema2).nullable() })).nullable()
+  mergedAt: z82.string().nullable(),
+  files: z82.array(z82.object({ path: text18, previous: z82.string().nullable(), blocks: z82.array(BlockSchema2).nullable() })).nullable()
 });
-var MegaUnreadSchema = z81.object({
-  read: z81.enum(["bugs", "fix-plan", "fix", "files"]),
+var MegaUnreadSchema = z82.object({
+  read: z82.enum(["bugs", "fix-plan", "fix", "files"]),
   repo: text18,
-  number: z81.number().exactOptional(),
-  status: z81.number()
+  number: z82.number().exactOptional(),
+  status: z82.number()
 });
-var MegaRecordsSchema = z81.object({
+var MegaRecordsSchema = z82.object({
   plan: text18,
-  bugs: z81.array(IssueNumberSchema),
-  planned: z81.array(PlannedSchema),
-  targets: z81.array(z81.object({ repo: text18, name: text18, ranges: z81.array(RangeSchema2) })),
-  unread: z81.array(MegaUnreadSchema)
+  bugs: z82.array(IssueNumberSchema),
+  planned: z82.array(PlannedSchema),
+  targets: z82.array(z82.object({ repo: text18, name: text18, ranges: z82.array(RangeSchema2) })),
+  unread: z82.array(MegaUnreadSchema)
 });
 var ISSUES2 = "GET /repos/{owner}/{repo}/issues";
 var COMMENTS2 = "GET /repos/{owner}/{repo}/issues/{issue_number}/comments";
@@ -19051,13 +19305,13 @@ var BUG_LABEL = "bug";
 var ISSUES3 = "GET /repos/{owner}/{repo}/issues";
 var PULLS2 = "GET /repos/{owner}/{repo}/pulls";
 var RUNS2 = "GET /repos/{owner}/{repo}/actions/runs";
-var DAY_MS5 = 24 * 60 * 60 * 1e3;
+var DAY_MS6 = 24 * 60 * 60 * 1e3;
 var SHORT = 7;
 var GREEN2 = /* @__PURE__ */ new Set(["success"]);
 var RED2 = /* @__PURE__ */ new Set(["failure", "timed_out", "startup_failure"]);
 var CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)|([\w.-]+\/[\w.-]+)#(\d+)|#(\d+))(?!\d)/gi;
 function followUpAt(mergedAt) {
-  return new Date(Date.parse(mergedAt ?? "") + THRESHOLDS.afterMergeDays * DAY_MS5).toISOString();
+  return new Date(Date.parse(mergedAt ?? "") + THRESHOLDS.afterMergeDays * DAY_MS6).toISOString();
 }
 var afterMerge = Object.freeze({
   id: "after-merge",
@@ -19164,7 +19418,7 @@ function bugFacts(bug, { records, fixes }) {
   const facts = {
     number: bug.number,
     url: bug.url,
-    daysAfterMerge: Math.floor((Date.parse(bug.createdAt) - Date.parse(window.from)) / DAY_MS5),
+    daysAfterMerge: Math.floor((Date.parse(bug.createdAt) - Date.parse(window.from)) / DAY_MS6),
     closed: within2(window, bug.closedAt),
     fixes: own.map((fix) => fix.number),
     linked: own.flatMap((fix) => linksOf(fix, ranges))
@@ -20184,7 +20438,7 @@ function decisionFacts({ prd, config, links }) {
     drifts
   };
   const findings = drifts.map((drift) => {
-    const about = [drift.rank && `rank ${drift.rank}`, drift.slice && `slice ${drift.slice}`].filter(Boolean).join(", ");
+    const about2 = [drift.rank && `rank ${drift.rank}`, drift.slice && `slice ${drift.slice}`].filter(Boolean).join(", ");
     const rework = drift.reworkedBy ? `${drift.reworkedBy.startsWith("#") ? `rework ${drift.reworkedBy}` : "a rework"} brought the build back in line` : "no rework had closed it at the merge";
     const evidence = [{ label: SETTLED_FILE, url: links.blob(file) }];
     if (drift.reworkedBy) evidence.push({ label: drift.reworkedBy.startsWith("#") ? drift.reworkedBy : "rework", url: links.ref(drift.reworkedBy) });
@@ -20192,7 +20446,7 @@ function decisionFacts({ prd, config, links }) {
       id: `drift:${drift.id}`,
       kind: "drift",
       title: drift.slice ? `A decision of slice ${drift.slice} drifted` : "A decision drifted",
-      happened: `The answer to decision \`${drift.id}\`${about ? ` (${about})` : ""} disagreed with what was built; ${rework}.`,
+      happened: `The answer to decision \`${drift.id}\`${about2 ? ` (${about2})` : ""} disagreed with what was built; ${rework}.`,
       evidence: withUrls(evidence)
     };
   });
@@ -20294,7 +20548,7 @@ function frictionFacts({ subs, read: read2, config }) {
     else entry.stuck.push(...stuck.map((comment) => ({ pr: pull.number, ...comment })));
     const added = records.needsFix ?? null;
     if (added === null) counts2.eventsUnread += 1;
-    if (added && added.length > 0) entry.needsFix.push(...added.map((at4) => ({ pr: pull.number, at: at4 })));
+    if (added && added.length > 0) entry.needsFix.push(...added.map((at5) => ({ pr: pull.number, at: at5 })));
     else if (pull.labels.includes(label2)) entry.needsFix.push({ pr: pull.number, at: null });
   }
   const all = [...slices.values()];
@@ -20529,7 +20783,7 @@ var delivery = Object.freeze({
     const subs = slicePulls(pulls, config, prd.topic);
     const merged = new Set(mergedSlicePulls(subs).map(({ pull }) => pull.number));
     const read2 = {};
-    const at4 = (number) => {
+    const at5 = (number) => {
       const reads = read2[number] ?? {};
       read2[number] = reads;
       return reads;
@@ -20541,8 +20795,8 @@ var delivery = Object.freeze({
         readOrNull2(() => listStuckComments(octokit, ref)),
         readOrNull2(() => listLabelAdds(octokit, { ...ref, label: config.labels.needsFix }))
       ]);
-      if (files !== void 0) at4(pull.number).files = files;
-      Object.assign(at4(pull.number), { stuck, needsFix });
+      if (files !== void 0) at5(pull.number).files = files;
+      Object.assign(at5(pull.number), { stuck, needsFix });
     }
     for (const number of [pr2.number, ...merged]) {
       const ref = { owner, repo, number };
@@ -20550,7 +20804,7 @@ var delivery = Object.freeze({
         readOrNull2(() => listReviews(octokit, ref)),
         readOrNull2(() => listReviewThreads(octokit, ref))
       ]);
-      Object.assign(at4(number), { reviews, threads });
+      Object.assign(at5(number), { reviews, threads });
     }
     return { pulls: read2 };
   },
@@ -20750,16 +21004,16 @@ function median(values) {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  const at4 = (index) => sorted[index] ?? 0;
-  return sorted.length % 2 === 1 ? at4(middle) : Math.round((at4(middle - 1) + at4(middle)) / 2);
+  const at5 = (index) => sorted[index] ?? 0;
+  return sorted.length % 2 === 1 ? at5(middle) : Math.round((at5(middle - 1) + at5(middle)) / 2);
 }
 function statusOf8(error) {
   return typeof error === "object" && error !== null && "status" in error ? error.status : void 0;
 }
 
 // apps/omni-app/src/retro/kinds/index.ts
-var KINDS = Object.freeze([timeline, delivery, ci, churn, afterMerge]);
-function kindsFor(run, kinds = KINDS) {
+var KINDS2 = Object.freeze([timeline, delivery, ci, churn, afterMerge]);
+function kindsFor(run, kinds = KINDS2) {
   return kinds.filter((kind) => kind.runs.includes(run));
 }
 
@@ -20853,8 +21107,8 @@ function lineOf4(item) {
 }
 function rulesOf(paragraph) {
   const rows = paragraph.split("\n");
-  const starts = rows.flatMap((row, at4) => /^[-*] /.test(row) ? [at4] : []);
-  const items = starts.length > 0 ? starts.map((at4, k) => rows.slice(at4, starts[k + 1]).join(" ").slice(2)) : [paragraph];
+  const starts = rows.flatMap((row, at5) => /^[-*] /.test(row) ? [at5] : []);
+  const items = starts.length > 0 ? starts.map((at5, k) => rows.slice(at5, starts[k + 1]).join(" ").slice(2)) : [paragraph];
   return items.filter((item) => !NOT_PROSE.test(item.trim())).map(lineOf4).filter(Boolean);
 }
 function formLines(form2) {
@@ -21178,12 +21432,12 @@ function unsettledLessons(runs) {
 }
 
 // apps/omni-app/src/retro/render.ts
-import { z as z82 } from "zod";
+import { z as z83 } from "zod";
 var keptFacts = (run, id) => run.kinds?.[id];
-var TimelineFactsSchema = z82.object({
-  featurePr: z82.object({ minutes: z82.number().nullish() }).nullish(),
-  sliceCount: z82.number().exactOptional(),
-  waves: z82.object({ merged: z82.number(), planned: z82.number().nullable() })
+var TimelineFactsSchema = z83.object({
+  featurePr: z83.object({ minutes: z83.number().nullish() }).nullish(),
+  sliceCount: z83.number().exactOptional(),
+  waves: z83.object({ merged: z83.number(), planned: z83.number().nullable() })
 }).nullable();
 function mergeRuns(existing, record) {
   let doc = null;
@@ -21192,7 +21446,7 @@ function mergeRuns(existing, record) {
   } catch {
     doc = null;
   }
-  const runs = parseOrThrow(z82.array(RunRecordSchema), RetroDocSchema.parse(doc).runs, "The retro.json on the retro branch keeps a run of an unexpected shape");
+  const runs = parseOrThrow(z83.array(RunRecordSchema), RetroDocSchema.parse(doc).runs, "The retro.json on the retro branch keeps a run of an unexpected shape");
   const same2 = (run) => run.featurePr.number === record.featurePr.number && run.run === record.run;
   const index = runs.findIndex(same2);
   const next = index === -1 ? [...runs, record] : runs.map((run, i) => i === index ? withOutcomes(record, run) : run);
@@ -21210,7 +21464,7 @@ function render({
   doc,
   featurePr,
   prose = null,
-  kinds = KINDS,
+  kinds = KINDS2,
   apply = null
 }) {
   const runs = doc.runs.filter((run) => run.featurePr.number === featurePr);
@@ -21565,11 +21819,11 @@ function ranked(findings) {
 }
 
 // apps/omni-app/src/retro/target-comment.ts
-import { z as z83 } from "zod";
+import { z as z84 } from "zod";
 var targetMarker = (prefix) => `<!-- ${prefix}-retro-target -->`;
-var TargetCommentedSchema = z83.union([
-  z83.object({ comments: z83.array(z83.object({ prNumber: PrNumberSchema, commentId: CommentIdSchema, created: z83.boolean() })) }),
-  z83.object({ refused: z83.number() })
+var TargetCommentedSchema = z84.union([
+  z84.object({ comments: z84.array(z84.object({ prNumber: PrNumberSchema, commentId: CommentIdSchema, created: z84.boolean() })) }),
+  z84.object({ refused: z84.number() })
 ]);
 function targetComment({
   prd,
@@ -21638,14 +21892,14 @@ var verdictMarker2 = (prefix) => `<!-- ${prefix}-retro-verdict -->`;
 var VERDICT_MARKER2 = verdictMarker2(MARKER_PREFIX2);
 var NO_NEW_LESSON = "no new lesson";
 var NOT_JUDGED = "not judged";
-var RetroPayloadSchema = z84.object({
-  installationId: z84.number(),
-  owner: z84.string(),
-  repo: z84.string(),
+var RetroPayloadSchema = z85.object({
+  installationId: z85.number(),
+  owner: z85.string(),
+  repo: z85.string(),
   prNumber: PrNumberSchema,
-  mergeSha: z84.string(),
-  mergedAt: z84.string().nullish(),
-  owed: z84.boolean().optional()
+  mergeSha: z85.string(),
+  mergedAt: z85.string().nullish(),
+  owed: z85.boolean().optional()
 });
 function retroHandler(deps) {
   return async (job, run) => jobResultOf(await retro(deps, job.payload, run?.step ?? memorySteps()));
@@ -21655,7 +21909,7 @@ function jobResultOf(ran) {
   if ("waitsUntil" in ran && typeof ran.waitsUntil === "string") return { outcome: "later", at: new Date(ran.waitsUntil), progress: {} };
   return { outcome: "done" };
 }
-async function retro({ octokitFor, appOctokit = null, openrouter, fetch: fetch2, kinds = KINDS, followUp = false, queue = null, now = Date.now }, payload, step) {
+async function retro({ octokitFor, appOctokit = null, openrouter, fetch: fetch2, kinds = KINDS2, followUp = false, queue = null, now = Date.now }, payload, step) {
   const { installationId, owner, repo, prNumber, mergeSha, mergedAt, owed = false } = parsePayload(payload);
   const github = async () => octokitFor(installationId);
   const qualified = await savedStep(step, "qualify", QualifiedSchema2, async () => qualify(await github(), { owner, repo, prNumber, mergeSha }));
@@ -21888,17 +22142,17 @@ function retroFailureHook({ octokitFor }) {
 }
 
 // apps/omni-app/src/checkpoints/store.ts
-import { z as z85 } from "zod";
+import { z as z86 } from "zod";
 var CHECKPOINT_BUCKET = "runner-checkpoints";
-var KeptRowSchema = z85.object({
-  id: z85.string().min(1),
-  job_id: z85.string().min(1),
-  storage_path: z85.string().min(1),
-  created_at: z85.string().min(1),
-  keep_until: z85.string().min(1)
+var KeptRowSchema = z86.object({
+  id: z86.string().min(1),
+  job_id: z86.string().min(1),
+  storage_path: z86.string().min(1),
+  created_at: z86.string().min(1),
+  keep_until: z86.string().min(1)
 });
-var ResumeRowSchema = z85.object({ id: z85.string().min(1), resumes: z85.string().min(1) });
-var StatusRowSchema = z85.object({ id: z85.string().min(1), status: z85.string().min(1) });
+var ResumeRowSchema = z86.object({ id: z86.string().min(1), resumes: z86.string().min(1) });
+var StatusRowSchema = z86.object({ id: z86.string().min(1), status: z86.string().min(1) });
 var OVER = ["done", "failed", "cancelled"];
 var MAX_RESUMES = 2;
 function refused7(error) {
@@ -21936,22 +22190,22 @@ function checkpointStore(connection) {
       const { error } = await db.storage.from(CHECKPOINT_BUCKET).remove([...paths]);
       if (error) throw new Error(`the bucket refused: ${error.message}`);
     },
-    stamp: async (ids, at4) => {
+    stamp: async (ids, at5) => {
       if (ids.length === 0) return;
-      const { error } = await db.from("runner_checkpoints").update({ deleted_at: at4.toISOString() }).in("id", [...ids]);
+      const { error } = await db.from("runner_checkpoints").update({ deleted_at: at5.toISOString() }).in("id", [...ids]);
       if (error) throw refused7(error);
     }
   };
 }
 
 // apps/omni-app/src/missions/drop.ts
-import { z as z87 } from "zod";
+import { z as z88 } from "zod";
 
 // apps/omni-app/src/missions/keep-up.ts
 import { mkdtempSync as mkdtempSync14, rmSync as rmSync18 } from "node:fs";
 import { tmpdir as tmpdir14 } from "node:os";
 import { join as join73 } from "node:path";
-import { z as z86 } from "zod";
+import { z as z87 } from "zod";
 
 // kit/lib/generated/stale.ts
 function splitGenerated(entries, paths) {
@@ -21961,22 +22215,22 @@ function splitGenerated(entries, paths) {
 
 // apps/omni-app/src/missions/keep-up.ts
 var MAX_COMMITS3 = 100;
-var CompareSchema3 = z86.looseObject({
-  merge_base_commit: z86.looseObject({ sha: z86.string() }),
-  ahead_by: z86.number(),
-  behind_by: z86.number(),
-  commits: z86.array(
-    z86.looseObject({
-      sha: z86.string(),
-      parents: z86.array(z86.looseObject({ sha: z86.string() })),
-      commit: z86.looseObject({ message: z86.string(), author: z86.looseObject({ name: z86.string(), email: z86.string(), date: z86.string() }).nullish() })
+var CompareSchema3 = z87.looseObject({
+  merge_base_commit: z87.looseObject({ sha: z87.string() }),
+  ahead_by: z87.number(),
+  behind_by: z87.number(),
+  commits: z87.array(
+    z87.looseObject({
+      sha: z87.string(),
+      parents: z87.array(z87.looseObject({ sha: z87.string() })),
+      commit: z87.looseObject({ message: z87.string(), author: z87.looseObject({ name: z87.string(), email: z87.string(), date: z87.string() }).nullish() })
     })
   ),
-  files: z86.array(z86.looseObject({ filename: z86.string(), status: z86.string(), sha: z86.string().nullish() })).nullish()
+  files: z87.array(z87.looseObject({ filename: z87.string(), status: z87.string(), sha: z87.string().nullish() })).nullish()
 });
-var CommitSchema3 = z86.looseObject({ tree: z86.looseObject({ sha: z86.string() }), committer: z86.looseObject({ date: z86.string() }).nullish() });
-var MergedSchema = z86.looseObject({ commit: z86.looseObject({ tree: z86.looseObject({ sha: z86.string() }) }) });
-var PullSchema4 = z86.looseObject({ state: z86.string(), base: z86.looseObject({ ref: z86.string() }), head: z86.looseObject({ sha: z86.string() }) });
+var CommitSchema3 = z87.looseObject({ tree: z87.looseObject({ sha: z87.string() }), committer: z87.looseObject({ date: z87.string() }).nullish() });
+var MergedSchema = z87.looseObject({ commit: z87.looseObject({ tree: z87.looseObject({ sha: z87.string() }) }) });
+var PullSchema4 = z87.looseObject({ state: z87.string(), base: z87.looseObject({ ref: z87.string() }), head: z87.looseObject({ sha: z87.string() }) });
 async function generatedAt(octokit, { owner, repo, ref }) {
   const folder = mkdtempSync14(join73(tmpdir14(), "omni-keep-up-"));
   try {
@@ -22124,8 +22378,8 @@ function missionKeepUps({
 }
 var FILES_NAMED = 5;
 function filesWords(files) {
-  const named = files.slice(0, FILES_NAMED).join(", ");
-  return files.length > FILES_NAMED ? `${named} and ${String(files.length - FILES_NAMED)} more` : named;
+  const named2 = files.slice(0, FILES_NAMED).join(", ");
+  return files.length > FILES_NAMED ? `${named2} and ${String(files.length - FILES_NAMED)} more` : named2;
 }
 function keptWaits(kept3, branch) {
   const cannot = `${branch} cannot follow ${kept3.defaultBranch}`;
@@ -22139,7 +22393,7 @@ function keptWaits(kept3, branch) {
 var careLine = (prd, branch) => `/omni:pr-care ${String(prd)} --once --base ${branch}`;
 
 // apps/omni-app/src/missions/drop.ts
-var PullSchema5 = z87.looseObject({ number: PrNumberSchema, title: z87.string(), body: z87.string().nullish(), head: z87.looseObject({ ref: z87.string(), sha: z87.string() }) });
+var PullSchema5 = z88.looseObject({ number: PrNumberSchema, title: z88.string(), body: z88.string().nullish(), head: z88.looseObject({ ref: z88.string(), sha: z88.string() }) });
 var MAX_COMMITS4 = 100;
 async function listed(on, { branch, defaultBranch }) {
   const head = await on.head(branch);
@@ -22159,8 +22413,8 @@ async function replay2(on, { commits, first, removed }) {
   if (dropped === void 0) throw new Error("nothing to replay");
   let last = dropped.parent;
   let tree = (await on.commit(last)).tree.sha;
-  for (const [at4, one] of commits.entries()) {
-    if (at4 <= first || removed.has(at4)) continue;
+  for (const [at5, one] of commits.entries()) {
+    if (at5 <= first || removed.has(at5)) continue;
     const scratch = ShaSchema.parse((await on.octokit.request("POST /repos/{owner}/{repo}/git/commits", { owner, repo, message: "omni: dropping", tree, parents: [one.parent] })).data).sha;
     const merged = await on.mergedTree(scratch, one.sha);
     if (merged === null) return { conflict: one.message.split("\n")[0] ?? one.sha };
@@ -22224,7 +22478,7 @@ function missionDrops({ octokitFor }) {
 import { mkdtempSync as mkdtempSync15, rmSync as rmSync19 } from "node:fs";
 import { tmpdir as tmpdir15 } from "node:os";
 import { join as join74 } from "node:path";
-import { z as z89 } from "zod";
+import { z as z90 } from "zod";
 
 // kit/lib/ultra/landed.ts
 function saysPartOf(body, prd) {
@@ -22250,29 +22504,29 @@ async function landedIn(prd, reads) {
 }
 
 // kit/lib/review/verdict.ts
-import { z as z88 } from "zod";
+import { z as z89 } from "zod";
 var LAST_ROUND = 3;
 var MAX_FINDINGS = 5;
 var SEVERITIES = Object.freeze(["blocker", "major", "minor"]);
 var VERDICTS3 = Object.freeze(["pass", "changes"]);
 var ONE_LINE = "one line";
 var MAX_TEXT2 = 500;
-var line = (what) => z88.string({ error: `${what}, as text` }).trim().min(1, `${what}, never empty`).max(MAX_TEXT2, `${what}, at most ${String(MAX_TEXT2)} characters`).refine((text21) => !text21.includes("\n"), `${ONE_LINE}: ${what}`);
-var RepoPathSchema = z88.string({ error: "the file the finding is on, a path from the repository root" }).trim().min(1, "the file the finding is on, never empty").refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), "a path from the repository root, never absolute and never climbing out with ..");
-var FindingSchema5 = z88.strictObject({
+var line = (what) => z89.string({ error: `${what}, as text` }).trim().min(1, `${what}, never empty`).max(MAX_TEXT2, `${what}, at most ${String(MAX_TEXT2)} characters`).refine((text21) => !text21.includes("\n"), `${ONE_LINE}: ${what}`);
+var RepoPathSchema = z89.string({ error: "the file the finding is on, a path from the repository root" }).trim().min(1, "the file the finding is on, never empty").refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), "a path from the repository root, never absolute and never climbing out with ..");
+var FindingSchema5 = z89.strictObject({
   file: RepoPathSchema,
-  line: z88.number({ error: "the line the finding is on, a whole number from 1" }).int("a whole number from 1").positive("a whole number from 1"),
-  severity: z88.enum(SEVERITIES, { error: `one of ${SEVERITIES.join(", ")}` }),
+  line: z89.number({ error: "the line the finding is on, a whole number from 1" }).int("a whole number from 1").positive("a whole number from 1"),
+  severity: z89.enum(SEVERITIES, { error: `one of ${SEVERITIES.join(", ")}` }),
   rule: line("the rule it breaks: a law or rule id, a playbook form and section, or default \u203A <item>"),
   problem: line("what is wrong"),
   fix: line("what would fix it")
 });
-var VerdictSchema5 = z88.strictObject({
-  round: z88.union([z88.literal(1), z88.literal(2), z88.literal(3)], { error: `the round, 1 to ${String(LAST_ROUND)}` }),
-  verdict: z88.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
-  merge: z88.boolean({ error: "whether it is a merge review, true or false" }).optional(),
+var VerdictSchema5 = z89.strictObject({
+  round: z89.union([z89.literal(1), z89.literal(2), z89.literal(3)], { error: `the round, 1 to ${String(LAST_ROUND)}` }),
+  verdict: z89.enum(VERDICTS3, { error: `one of ${VERDICTS3.join(", ")}` }),
+  merge: z89.boolean({ error: "whether it is a merge review, true or false" }).optional(),
   summary: line("the summary").optional(),
-  findings: z88.array(FindingSchema5).default([])
+  findings: z89.array(FindingSchema5).default([])
 }).superRefine((verdict, context) => {
   const count4 = verdict.findings.length;
   if (verdict.verdict === "pass" && count4 > 0) {
@@ -22320,8 +22574,8 @@ function statusVerdict(status2) {
 function checksOf2(runs, statuses) {
   const byName = /* @__PURE__ */ new Map();
   for (const run of runs) byName.set(run.name, [...byName.get(run.name) ?? [], run]);
-  const judged4 = [...byName.values()].flatMap((named) => {
-    const run = judgedRun(named);
+  const judged4 = [...byName.values()].flatMap((named2) => {
+    const run = judgedRun(named2);
     return run === void 0 || isSkipped(run) ? [] : [runVerdict(run)];
   });
   return [...judged4, ...statuses.map(statusVerdict)].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -22386,37 +22640,37 @@ function judge3(pull, branch, answered = /* @__PURE__ */ new Set()) {
 }
 
 // apps/omni-app/src/missions/join.ts
-var TargetPullsSchema = z89.array(z89.looseObject({ number: z89.number().int().positive(), body: z89.string().nullish() }));
-var FoundSchema = z89.looseObject({ items: z89.array(z89.looseObject({ number: z89.number().int().positive() })) });
-var MergedSchema2 = z89.looseObject({
-  number: z89.number().int().positive(),
-  body: z89.string().nullish(),
-  merged_at: z89.string().nullish(),
-  merge_commit_sha: z89.string().nullish(),
-  base: z89.looseObject({ ref: z89.string() }),
-  head: z89.looseObject({ ref: z89.string() })
+var TargetPullsSchema = z90.array(z90.looseObject({ number: z90.number().int().positive(), body: z90.string().nullish() }));
+var FoundSchema = z90.looseObject({ items: z90.array(z90.looseObject({ number: z90.number().int().positive() })) });
+var MergedSchema2 = z90.looseObject({
+  number: z90.number().int().positive(),
+  body: z90.string().nullish(),
+  merged_at: z90.string().nullish(),
+  merge_commit_sha: z90.string().nullish(),
+  base: z90.looseObject({ ref: z90.string() }),
+  head: z90.looseObject({ ref: z90.string() })
 });
 var mergedOf = (one) => one.merged_at == null || one.merge_commit_sha == null ? null : { number: one.number, base: one.base.ref, head: one.head.ref, merge: one.merge_commit_sha };
-var PullSchema6 = z89.looseObject({
-  html_url: z89.string(),
-  title: z89.string(),
-  state: z89.string(),
-  draft: z89.boolean().nullish(),
-  merged: z89.boolean().nullish(),
-  merged_at: z89.string().nullish(),
-  base: z89.looseObject({ ref: z89.string(), repo: z89.looseObject({ default_branch: z89.string() }) }),
-  head: z89.looseObject({ sha: z89.string(), ref: z89.string().nullish() })
+var PullSchema6 = z90.looseObject({
+  html_url: z90.string(),
+  title: z90.string(),
+  state: z90.string(),
+  draft: z90.boolean().nullish(),
+  merged: z90.boolean().nullish(),
+  merged_at: z90.string().nullish(),
+  base: z90.looseObject({ ref: z90.string(), repo: z90.looseObject({ default_branch: z90.string() }) }),
+  head: z90.looseObject({ sha: z90.string(), ref: z90.string().nullish() })
 });
-var CheckRunsSchema2 = z89.looseObject({
-  check_runs: z89.array(
-    z89.looseObject({ id: z89.number(), name: z89.string(), status: z89.string(), conclusion: z89.string().nullish(), output: z89.looseObject({ title: z89.string().nullish() }).nullish() })
+var CheckRunsSchema2 = z90.looseObject({
+  check_runs: z90.array(
+    z90.looseObject({ id: z90.number(), name: z90.string(), status: z90.string(), conclusion: z90.string().nullish(), output: z90.looseObject({ title: z90.string().nullish() }).nullish() })
   )
 });
-var StatusSchema = z89.looseObject({ statuses: z89.array(z89.looseObject({ context: z89.string(), state: z89.string(), description: z89.string().nullish() })) });
-var ReviewsSchema = z89.array(z89.looseObject({ body: z89.string().nullish(), commit_id: z89.string().nullish() }));
+var StatusSchema = z90.looseObject({ statuses: z90.array(z90.looseObject({ context: z90.string(), state: z90.string(), description: z90.string().nullish() })) });
+var ReviewsSchema = z90.array(z90.looseObject({ body: z90.string().nullish(), commit_id: z90.string().nullish() }));
 var REFUSED2 = /* @__PURE__ */ new Set([405, 409, 422]);
 var CONFLICTS = /merge conflict/i;
-var CommitTimeSchema = z89.looseObject({ commit: z89.looseObject({ committer: z89.looseObject({ date: z89.string().nullish() }).nullish() }) });
+var CommitTimeSchema = z90.looseObject({ commit: z90.looseObject({ committer: z90.looseObject({ date: z90.string().nullish() }).nullish() }) });
 async function committedAt(octokit, { owner, repo, ref }) {
   return CommitTimeSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}", { owner, repo, ref })).data).commit.committer?.date ?? null;
 }
@@ -22487,8 +22741,8 @@ async function joinProduct(joins, {
 async function mergeAll(joins, installation, judged4) {
   const pulls = [];
   for (const { target: target2, pull, gate: gate2 } of judged4) {
-    const at4 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
-    const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+    const at5 = { installation, repo: target2.repo, prd: null, pr: target2.pr };
+    const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at5, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
     if (!merged.ok) return { joined: false, pulls, lacks: [lackOf(target2, merged.why)], ...merged.conflict === true ? { conflict: target2 } : {} };
     pulls.push({ ...target2, url: pull.url });
   }
@@ -22508,13 +22762,13 @@ function landedReads(octokit, { owner, repo, branch }) {
       return pulls.filter((one) => one !== null);
     },
     async from(head) {
-      const listed5 = z89.array(MergedSchema2).parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${head}`, state: "closed", per_page: PER_PAGE })).data);
+      const listed5 = z90.array(MergedSchema2).parse((await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo, head: `${owner}:${head}`, state: "closed", per_page: PER_PAGE })).data);
       const merged = await Promise.all(listed5.filter((one) => one.merged_at != null).map((one) => pull(one.number)));
       return merged.filter((one) => one !== null);
     },
     async within(sha) {
       try {
-        const compared = z89.looseObject({ status: z89.string() }).parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${sha}...${branch}`, per_page: 1 })).data);
+        const compared = z90.looseObject({ status: z90.string() }).parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { owner, repo, basehead: `${sha}...${branch}`, per_page: 1 })).data);
         return compared.status === "ahead" || compared.status === "identical";
       } catch (error) {
         if (statusOf(error) === 404) return false;
@@ -22610,7 +22864,7 @@ function missionJoins({ octokitFor }) {
 }
 
 // apps/omni-app/src/missions/job.ts
-import { z as z104 } from "zod";
+import { z as z105 } from "zod";
 
 // apps/omni-app/src/missions/expand.ts
 function rowsOfRoadmap(text21) {
@@ -22627,18 +22881,18 @@ function addRoadmap(scope, rows) {
   const byRow = new Map(rows.map((row) => [row.id, row.prd]));
   const inOrder = roadmapWaves({ prds: [...rows] }).flatMap((wave) => wave.rows);
   for (const row of inOrder) {
-    const named = row.blockedBy.flatMap((one) => {
+    const named2 = row.blockedBy.flatMap((one) => {
       const blocker = byRow.get(one);
       return blocker === void 0 || blocker === row.prd ? [] : [blocker];
     });
-    scope.set(row.prd, /* @__PURE__ */ new Set([...scope.get(row.prd) ?? [], ...named]));
+    scope.set(row.prd, /* @__PURE__ */ new Set([...scope.get(row.prd) ?? [], ...named2]));
   }
 }
 var heldWords = (prd, by, branch) => `PRD ${String(prd)} waits for ${by.map((one) => `PRD ${String(one)}`).join(", ")} to join ${branch ?? "the mission branch"}`;
 
 // kit/lib/mission/brief.ts
 import { parse as parse4 } from "yaml";
-import { z as z90 } from "zod";
+import { z as z91 } from "zod";
 var DEFAULT_PARALLEL = 2;
 var MISSION_LEVELS = ["with-you", "own-branch", "alone"];
 var DEFAULT_LEVEL = "with-you";
@@ -22656,53 +22910,53 @@ var GOAL_ONLY_PM_REFUSAL = "a goal-only mission needs the PM: ownPrds is 1 to 10
 var DEFAULT_RESUMES = 3;
 var MAX_MISSION_TOKENS = 1e9;
 var FLEET_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-var text19 = (max) => z90.string({ message: "must be text" }).trim().min(1, "is empty").max(max, `is over ${max} characters`);
+var text19 = (max) => z91.string({ message: "must be text" }).trim().min(1, "is empty").max(max, `is over ${max} characters`);
 var distinct = (list2) => new Set(list2).size === list2.length;
-var MeasureSchema = z90.object({ sign: text19(200), read: text19(200), target: text19(200) }, { message: "must be {sign, read, target}" }).strict();
-var ScopeSchema = z90.object(
+var MeasureSchema = z91.object({ sign: text19(200), read: text19(200), target: text19(200) }, { message: "must be {sign, read, target}" }).strict();
+var ScopeSchema = z91.object(
   {
-    prds: z90.array(z90.union([PrdNumberSchema, ProductPrdIdSchema]), { message: "must be a list of PRD numbers or product PRD ids" }).max(50, "holds 50 PRDs at most").refine(distinct, "names a PRD twice").default([]),
-    roadmaps: z90.array(z90.union([IssueNumberSchema, ProductRoadmapIdSchema]), { message: "must be a list of roadmap numbers or product roadmap ids" }).max(10, "holds 10 roadmaps at most").refine(distinct, "names a roadmap twice").default([])
+    prds: z91.array(z91.union([PrdNumberSchema, ProductPrdIdSchema]), { message: "must be a list of PRD numbers or product PRD ids" }).max(50, "holds 50 PRDs at most").refine(distinct, "names a PRD twice").default([]),
+    roadmaps: z91.array(z91.union([IssueNumberSchema, ProductRoadmapIdSchema]), { message: "must be a list of roadmap numbers or product roadmap ids" }).max(10, "holds 10 roadmaps at most").refine(distinct, "names a roadmap twice").default([])
   },
   { message: "must be {prds, roadmaps}" }
 ).strict();
 var REPOSITORY2 = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 var NO_SCOPE = { prds: [], roadmaps: [] };
 var TOKENS_RANGE = `is 1 to ${String(MAX_MISSION_TOKENS)}`;
-var MandateSchema = z90.object(
+var MandateSchema = z91.object(
   {
-    parallel: z90.number({ message: "must be a number" }).int("must be a whole number").min(1, "is 1 to 4").max(4, "is 1 to 4").default(DEFAULT_PARALLEL),
-    level: z90.enum(MISSION_LEVELS, { message: `is one of ${MISSION_LEVELS.join(", ")}` }).default(DEFAULT_LEVEL),
-    hardToRevert: z90.number({ message: "must be a number" }).min(0, "is 0 to 1").max(1, "is 0 to 1").default(DEFAULT_HARD_TO_REVERT),
-    ownPrds: z90.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").optional(),
-    resumes: z90.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").default(DEFAULT_RESUMES),
-    tokens: z90.number({ message: "must be a number" }).int("must be a whole number").min(1, TOKENS_RANGE).max(MAX_MISSION_TOKENS, TOKENS_RANGE).nullish()
+    parallel: z91.number({ message: "must be a number" }).int("must be a whole number").min(1, "is 1 to 4").max(4, "is 1 to 4").default(DEFAULT_PARALLEL),
+    level: z91.enum(MISSION_LEVELS, { message: `is one of ${MISSION_LEVELS.join(", ")}` }).default(DEFAULT_LEVEL),
+    hardToRevert: z91.number({ message: "must be a number" }).min(0, "is 0 to 1").max(1, "is 0 to 1").default(DEFAULT_HARD_TO_REVERT),
+    ownPrds: z91.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").optional(),
+    resumes: z91.number({ message: "must be a number" }).int("must be a whole number").min(0, "is 0 to 10").max(10, "is 0 to 10").default(DEFAULT_RESUMES),
+    tokens: z91.number({ message: "must be a number" }).int("must be a whole number").min(1, TOKENS_RANGE).max(MAX_MISSION_TOKENS, TOKENS_RANGE).nullish()
   },
   { message: "must be {parallel, level, hardToRevert, ownPrds, resumes, tokens}" }
 ).strict().transform(({ tokens, ...mandate }) => tokens == null ? mandate : { ...mandate, tokens });
 var DEFAULT_MANDATE = { parallel: DEFAULT_PARALLEL, level: DEFAULT_LEVEL, hardToRevert: DEFAULT_HARD_TO_REVERT, resumes: DEFAULT_RESUMES };
 var REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-var BriefSchema = z90.object({
+var BriefSchema = z91.object({
   mission: IssueNumberSchema,
   title: text19(200),
   fleet: text19(40).regex(FLEET_KEY, "is not a fleet's key (lowercase, dashes between words)"),
   goal: text19(500),
-  measures: z90.array(MeasureSchema, { message: "must be a list" }).max(5, "holds 5 at most").default([]),
-  kind: z90.enum(MISSION_KINDS, { message: `is one of ${MISSION_KINDS.join(", ")}` }).default(DEFAULT_KIND),
+  measures: z91.array(MeasureSchema, { message: "must be a list" }).max(5, "holds 5 at most").default([]),
+  kind: z91.enum(MISSION_KINDS, { message: `is one of ${MISSION_KINDS.join(", ")}` }).default(DEFAULT_KIND),
   scope: ScopeSchema.optional(),
-  repositories: z90.array(text19(200).regex(REPOSITORY2, "is not owner/name"), { message: "must be a list of owner/name" }).max(20, "holds 20 repositories at most").refine(distinct, "names a repository twice").optional(),
+  repositories: z91.array(text19(200).regex(REPOSITORY2, "is not owner/name"), { message: "must be a list of owner/name" }).max(20, "holds 20 repositories at most").refine(distinct, "names a repository twice").optional(),
   mandate: MandateSchema.default(DEFAULT_MANDATE),
   request: text19(36).regex(REQUEST_ID, "must be a uuid").optional()
 }).strict().transform(({ scope, repositories, request, mandate, ...rest }, ctx) => {
-  const named = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
-  for (const fault of briefFaults(rest.kind, named, mandate)) ctx.addIssue({ code: "custom", ...fault });
-  const ownPrds = mandate.ownPrds ?? (isGoalOnly(rest.kind, named) ? GOAL_ONLY_OWN_PRDS : DEFAULT_OWN_PRDS);
+  const named2 = (scope?.prds.length ?? 0) + (scope?.roadmaps.length ?? 0);
+  for (const fault of briefFaults(rest.kind, named2, mandate)) ctx.addIssue({ code: "custom", ...fault });
+  const ownPrds = mandate.ownPrds ?? (isGoalOnly(rest.kind, named2) ? GOAL_ONLY_OWN_PRDS : DEFAULT_OWN_PRDS);
   return { ...rest, mandate: { ...mandate, ownPrds }, scope: scope ?? NO_SCOPE, ...repositories === void 0 ? {} : { repositories }, ...request === void 0 ? {} : { request } };
 });
-var isGoalOnly = (kind, named) => kind !== "omni-bugs" && named === 0;
-function briefFaults(kind, named, mandate) {
-  if (kind === "omni-bugs") return named > 0 ? [{ path: ["scope"], message: "is empty for an omni-bugs mission" }] : [];
-  if (named > 0) return [];
+var isGoalOnly = (kind, named2) => kind !== "omni-bugs" && named2 === 0;
+function briefFaults(kind, named2, mandate) {
+  if (kind === "omni-bugs") return named2 > 0 ? [{ path: ["scope"], message: "is empty for an omni-bugs mission" }] : [];
+  if (named2 > 0) return [];
   return [
     ...mandate.level === "alone" ? [] : [{ path: ["mandate", "level"], message: GOAL_ONLY_LEVEL_REFUSAL }],
     ...mandate.ownPrds === 0 ? [{ path: ["mandate", "ownPrds"], message: GOAL_ONLY_PM_REFUSAL }] : []
@@ -22730,10 +22984,10 @@ function compareVersions(a, b) {
 }
 
 // apps/omni-app/src/missions/store.prd.ts
-import { z as z91 } from "zod";
-var PrdIdSchema = z91.union([
+import { z as z92 } from "zod";
+var PrdIdSchema = z92.union([
   ProductPrdIdSchema,
-  z91.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(PrdNumberSchema)
+  z92.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(PrdNumberSchema)
 ]);
 function prdColumns(prd) {
   if (prd === null) return { prd: null, product_prd: null };
@@ -23179,13 +23433,13 @@ function dropSet({
   keep: keep4,
   territory
 }) {
-  const at4 = order.indexOf(prd);
-  if (at4 < 0) return null;
+  const at5 = order.indexOf(prd);
+  if (at5 < 0) return null;
   const sharing = [];
   const ground = [];
   const first = territory(prd);
   if (first !== null) ground.push(first);
-  for (const later2 of order.slice(at4 + 1)) {
+  for (const later2 of order.slice(at5 + 1)) {
     const mine = territory(later2);
     if (mine === null || !ground.some((other) => sharedGround({ territory: [...other] }, { territory: [...mine] }).length > 0)) continue;
     sharing.push(later2);
@@ -23222,20 +23476,20 @@ function droppedOf(events) {
 var dropLine = (mission, prd) => `omni mission drop ${String(mission)} ${String(prd)}`;
 
 // kit/lib/committee/vote.ts
-import { z as z92 } from "zod";
+import { z as z93 } from "zod";
 var COMMITTEE_ROLES = Object.freeze(["pm", "architect", "reviewer"]);
-var CommitteeRoleSchema = z92.enum(COMMITTEE_ROLES);
+var CommitteeRoleSchema = z93.enum(COMMITTEE_ROLES);
 var VERDICT_ANSWERS = Object.freeze(["yes", "no", "unsure", "failed", "timeout"]);
 var SENTENCE_MAX2 = 200;
-var VerdictSchema6 = z92.object({
+var VerdictSchema6 = z93.object({
   role: CommitteeRoleSchema,
-  answer: z92.enum(VERDICT_ANSWERS),
-  sentence: z92.string().trim().min(1, "sentence: one sentence, not empty").max(SENTENCE_MAX2, `sentence: ${String(SENTENCE_MAX2)} characters at most`).refine((text21) => !/[\r\n]/.test(text21), "sentence: on one line")
+  answer: z93.enum(VERDICT_ANSWERS),
+  sentence: z93.string().trim().min(1, "sentence: one sentence, not empty").max(SENTENCE_MAX2, `sentence: ${String(SENTENCE_MAX2)} characters at most`).refine((text21) => !/[\r\n]/.test(text21), "sentence: on one line")
 });
 var NAMES2 = { pm: "PM", architect: "Architect", reviewer: "Reviewer" };
 var roleName = (role) => `the ${NAMES2[role]}`;
 var sitting = (author) => COMMITTEE_ROLES.filter((role) => role !== author);
-function whyOf2({ role, answer, sentence: sentence2 }) {
+function whyOf3({ role, answer, sentence: sentence2 }) {
   if (answer === "failed") return `${roleName(role)} failed, counted unsure: ${sentence2}`;
   if (answer === "timeout") return `${roleName(role)} timed out, counted unsure: ${sentence2}`;
   return `${roleName(role)} answered ${answer}: ${sentence2}`;
@@ -23246,10 +23500,10 @@ function tally(verdicts, author) {
   if (author !== null && verdicts.some((verdict) => verdict.role === author)) why.push(`${roleName(author)} wrote it and may not vote on it`);
   for (const role of COMMITTEE_ROLES) if (verdicts.filter((verdict) => verdict.role === role).length > 1) why.push(`${roleName(role)} answered twice`);
   const recorded = sitting(author).map((role) => verdicts.find((verdict) => verdict.role === role) ?? { role, answer: "failed", sentence: NO_VERDICT });
-  if (why.length === 0) why.push(...recorded.filter((verdict) => verdict.answer !== "yes").map(whyOf2));
+  if (why.length === 0) why.push(...recorded.filter((verdict) => verdict.answer !== "yes").map(whyOf3));
   return { outcome: why.length === 0 ? "carried" : "escalated", why, verdicts: recorded };
 }
-var VotesSchema = z92.object({ verdicts: z92.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1) });
+var VotesSchema = z93.object({ verdicts: z93.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1) });
 
 // kit/lib/committee/escalation.ts
 var listed2 = (ids) => ids.join(", ");
@@ -23287,25 +23541,25 @@ var TO_A_PERSON = "to a person";
 var routes = (facts) => escalations(facts).map((line3) => ({ case: line3, to: line3 === PHASE0_PR ? TO_A_PERSON : TO_THE_MEMBERS }));
 
 // kit/lib/committee/record.ts
-import { z as z93 } from "zod";
+import { z as z94 } from "zod";
 var COMMITTEE_LINE = "omni committee: ";
 var REASONS_MAX = 10;
 var REASON_MAX = 300;
-var ReadFileSchema = z93.object({ kind: z93.string().regex(/^[a-z][a-z-]*$/).max(40), sha256: z93.string().regex(/^[0-9a-f]{64}$/) });
+var ReadFileSchema = z94.object({ kind: z94.string().regex(/^[a-z][a-z-]*$/).max(40), sha256: z94.string().regex(/^[0-9a-f]{64}$/) });
 var RECORD2 = {
-  v: z93.literal(1),
+  v: z94.literal(1),
   prd: PrdNumberSchema,
   author: CommitteeRoleSchema.nullable(),
-  read: z93.array(ReadFileSchema).max(10),
-  escalations: z93.array(z93.string().min(1).max(REASON_MAX)).max(REASONS_MAX),
-  verdicts: z93.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1),
+  read: z94.array(ReadFileSchema).max(10),
+  escalations: z94.array(z94.string().min(1).max(REASON_MAX)).max(REASONS_MAX),
+  verdicts: z94.array(VerdictSchema6).max(COMMITTEE_ROLES.length + 1),
   /** `deferred` (PRD omni-loop-21 s2): an item the vote did not carry, settled meanwhile with option A, open for a person at landing. */
-  outcome: z93.enum(["carried", "deferred", "escalated"])
+  outcome: z94.enum(["carried", "deferred", "escalated"])
 };
-var CommitteeRecordSchema = z93.discriminatedUnion("kind", [
-  z93.object({ ...RECORD2, kind: z93.literal("approve") }),
+var CommitteeRecordSchema = z94.discriminatedUnion("kind", [
+  z94.object({ ...RECORD2, kind: z94.literal("approve") }),
   // An answer names a repository PRD by its number, or a product PRD by its id (bug #3363): an approval, a number only.
-  z93.object({ ...RECORD2, prd: z93.union([PrdNumberSchema, ProductPrdIdSchema]), kind: z93.literal("answer"), item: OutboxItemIdSchema, option: z93.string().regex(/^[A-Z]$/) })
+  z94.object({ ...RECORD2, prd: z94.union([PrdNumberSchema, ProductPrdIdSchema]), kind: z94.literal("answer"), item: OutboxItemIdSchema, option: z94.string().regex(/^[A-Z]$/) })
 ]);
 var STAMP2 = /^\d{2}:\d{2}:\d{2} /;
 function* recordsOf(log2) {
@@ -23414,10 +23668,10 @@ var DEFAULT_BOUND = 0.6;
 var LINE2 = /^\/omni:committee (\S+) --item ([a-z0-9-]+)(?: --bound [0-9.]+)?$/;
 var askLine = (prd, item, bound) => `/omni:committee ${String(prd)} --item ${item} --bound ${String(bound)}`;
 var askPrefix = (prd, item) => `/omni:committee ${String(prd)} --item ${item}`;
-function linePrd(named) {
-  const number = /^[1-9][0-9]*$/.test(named) ? PrdNumberSchema.safeParse(Number(named)) : null;
+function linePrd(named2) {
+  const number = /^[1-9][0-9]*$/.test(named2) ? PrdNumberSchema.safeParse(Number(named2)) : null;
   if (number?.success === true) return number.data;
-  const product = ProductPrdIdSchema.safeParse(named);
+  const product = ProductPrdIdSchema.safeParse(named2);
   return product.success ? product.data : null;
 }
 function itemOfLine(line3) {
@@ -23471,7 +23725,7 @@ function decidedWords(item, n, decision) {
 }
 
 // kit/lib/virtual-fleet/pm.ts
-import { z as z94 } from "zod";
+import { z as z95 } from "zod";
 
 // kit/lib/runner/line.ts
 var RUNNABLE_SKILLS = Object.freeze([
@@ -23514,16 +23768,16 @@ var PRD_SKILLS = Object.freeze(["yolo", "yolo-fix", "pr-care", "do-work", "wave"
 var OWN_PRDS_MAX = 10;
 var TITLE_MAX2 = 120;
 var UNWRITTEN_MAX = 20;
-var PmSkillSchema = z94.enum(["brainstorm", "roadmap", "mega-brainstorm", "mega-roadmap"]);
+var PmSkillSchema = z95.enum(["brainstorm", "roadmap", "mega-brainstorm", "mega-roadmap"]);
 var PM_LINE = "omni pm: ";
-var PmRecordSchema = z94.object({
-  v: z94.literal(1),
-  mission: z94.number().int().positive(),
+var PmRecordSchema = z95.object({
+  v: z95.literal(1),
+  mission: z95.number().int().positive(),
   skill: PmSkillSchema,
-  cap: z94.number().int().min(1).max(OWN_PRDS_MAX),
+  cap: z95.number().int().min(1).max(OWN_PRDS_MAX),
   /** One kind per record: the PRD numbers of a repository, or the ids of a product's PRDs (PRD omni-loop-26). */
-  prds: z94.union([z94.array(PrdNumberSchema).max(OWN_PRDS_MAX), z94.array(ProductPrdIdSchema).max(OWN_PRDS_MAX)]),
-  unwritten: z94.array(z94.string().trim().min(1).max(TITLE_MAX2).refine((text21) => !/[\r\n]/.test(text21))).max(UNWRITTEN_MAX)
+  prds: z95.union([z95.array(PrdNumberSchema).max(OWN_PRDS_MAX), z95.array(ProductPrdIdSchema).max(OWN_PRDS_MAX)]),
+  unwritten: z95.array(z95.string().trim().min(1).max(TITLE_MAX2).refine((text21) => !/[\r\n]/.test(text21))).max(UNWRITTEN_MAX)
 });
 function mixedOf(prds) {
   if (!Array.isArray(prds) || prds.length === 0) return void 0;
@@ -23576,11 +23830,11 @@ function lastRecordOf(log2, prefix, schema, match) {
   }
   return null;
 }
-var ReadPmRecordSchema = z94.unknown().transform((json2, context) => {
+var ReadPmRecordSchema = z95.unknown().transform((json2, context) => {
   const read2 = readPmRecord(json2);
   if (read2.ok) return read2.record;
   context.addIssue({ code: "custom", message: read2.reason });
-  return z94.NEVER;
+  return z95.NEVER;
 });
 function pmRecordOf(log2, mission) {
   return lastRecordOf(log2, PM_LINE, ReadPmRecordSchema, (record) => record.mission === mission);
@@ -23613,8 +23867,8 @@ var PLAN_ONLY_LINE = /^\/omni:mega-brainstorm --product ([a-z][a-z0-9-]*) --plan
 function planOfLine(line3) {
   const repository = PLAN_LINE.exec(line3);
   const product = PLAN_ONLY_LINE.exec(line3);
-  const named = repository === null ? product?.[2] : Number(repository[1]);
-  const prd = named === void 0 ? null : idOf(named);
+  const named2 = repository === null ? product?.[2] : Number(repository[1]);
+  const prd = named2 === void 0 ? null : idOf(named2);
   if (prd === null) return null;
   const kind = (repository ?? product)?.at(-1) === void 0 ? "plan" : "replan";
   if (repository !== null) return isProductPrdId(prd) ? null : { prd, kind };
@@ -23634,8 +23888,8 @@ var HELD = /^held: PRD (\S+) (?:is blocked by|waits on|waits for) (.+)$/i;
 var sibling = (prd, seq) => parseProductPrdId(`${productPrdParts(prd).key}-${String(seq)}`);
 function siblingsIn(text21, prd) {
   const { key } = productPrdParts(prd);
-  const named = [...text21.matchAll(/(?<![\w-])([a-z][a-z0-9-]*)-([1-9]\d{0,9})(?![\w-])/g)].flatMap((match) => match[1] === key ? [sibling(prd, Number(match[2]))] : []);
-  return [...new Set(named)].filter((one) => one !== prd);
+  const named2 = [...text21.matchAll(/(?<![\w-])([a-z][a-z0-9-]*)-([1-9]\d{0,9})(?![\w-])/g)].flatMap((match) => match[1] === key ? [sibling(prd, Number(match[2]))] : []);
+  return [...new Set(named2)].filter((one) => one !== prd);
 }
 function heldOnOf(log2, prd) {
   const lines2 = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").replaceAll("**", "").trim());
@@ -23681,13 +23935,13 @@ function specBlockersOf(spec, prd) {
   return [...new Set(read2.data.map((seq) => sibling(prd, seq)))].filter((one) => one !== prd);
 }
 function sentEarly(runs, events, { blockers, scope, done }) {
-  const at4 = (kind, match) => events.findIndex((event) => event.kind === kind && match(event));
+  const at5 = (kind, match) => events.findIndex((event) => event.kind === kind && match(event));
   const early = /* @__PURE__ */ new Set();
   for (const one of runs) {
-    const sent = at4("dispatched", (event) => event.job === one.job);
+    const sent = at5("dispatched", (event) => event.job === one.job);
     if (sent < 0) continue;
     const waits = [...blockers.get(one.prd) ?? [], ...one.attempts.at(-1)?.heldOn ?? []].filter((prd) => prd !== one.prd && scope.has(prd));
-    const joinedAt = (prd) => at4("prd-joined", (event) => (event.product ?? event.prd) === prd);
+    const joinedAt = (prd) => at5("prd-joined", (event) => (event.product ?? event.prd) === prd);
     if (waits.some((prd) => done.has(prd) ? joinedAt(prd) > sent : true)) early.add(one.job);
   }
   return early;
@@ -23701,10 +23955,10 @@ function fromReady(runs) {
   for (const one of runs.filter(endedReady)) first.set(one.prd, Math.min(first.get(one.prd) ?? one.run, one.run));
   return runs.filter((one) => one.run >= (first.get(one.prd) ?? Number.POSITIVE_INFINITY)).map((one) => one.job);
 }
-function heldBuildsOf(runs, events, at4) {
-  const early = sentEarly(runs, events, at4);
-  const named = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
-  return { early, held: /* @__PURE__ */ new Set([...early, ...named, ...fromReady(runs)]) };
+function heldBuildsOf(runs, events, at5) {
+  const early = sentEarly(runs, events, at5);
+  const named2 = runs.filter((one) => (one.attempts.at(-1)?.heldOn ?? []).length > 0).map((one) => one.job);
+  return { early, held: /* @__PURE__ */ new Set([...early, ...named2, ...fromReady(runs)]) };
 }
 function withoutHeld(view, held2) {
   if (held2.size === 0) return view;
@@ -24093,14 +24347,14 @@ function conclude({
   now,
   branch = null
 }) {
-  const at4 = new Date(now + WAKE_MS).toISOString();
+  const at5 = new Date(now + WAKE_MS).toISOString();
   if (mission.status === "draft" || mission.status === "delivered") return { status: mission.status, waitingOn: mission.waitingOn, nextWakeAt: null };
   const all = [...states.values()];
   if (facts.length > 0 && all.every((state) => state.state === "merged")) return { status: "delivered", waitingOn: null, nextWakeAt: null };
   if (mission.status === "paused") return { status: "paused", waitingOn: mission.waitingOn, nextWakeAt: null };
   const waitingOn = waitsOf(facts, states, branch);
-  if (sent > 0 || all.some((state) => MOVING.has(state.state))) return { status: "running", waitingOn, nextWakeAt: at4 };
-  if (waitingOn !== null) return { status: "waiting", waitingOn, nextWakeAt: at4 };
+  if (sent > 0 || all.some((state) => MOVING.has(state.state))) return { status: "running", waitingOn, nextWakeAt: at5 };
+  if (waitingOn !== null) return { status: "waiting", waitingOn, nextWakeAt: at5 };
   return { status: "stopped", waitingOn: stoppedWhy(facts, states), nextWakeAt: null };
 }
 function withWaits(next, waits) {
@@ -24340,11 +24594,11 @@ function heldBuild(fact, own, latest, last, { done, scope, early, landed }) {
   const end = endOf(last);
   if (end === "ready") return null;
   const inScope = (prd) => scope === void 0 || scope.has(prd);
-  const named = last.heldOn ?? [];
-  const by = [.../* @__PURE__ */ new Set([...fact.blockers, ...named])].filter((one) => one !== fact.prd && inScope(one) && !done.has(one));
+  const named2 = last.heldOn ?? [];
+  const by = [.../* @__PURE__ */ new Set([...fact.blockers, ...named2])].filter((one) => one !== fact.prd && inScope(one) && !done.has(one));
   if (by.length > 0) return { state: "blocked", by };
   if (early.has(latest.job)) return end === "failed" ? null : { state: "startable", run: latest.run + 1 };
-  return heldOutside(fact, own, latest, end, named.filter((one) => !inScope(one) && !done.has(one)), landed);
+  return heldOutside(fact, own, latest, end, named2.filter((one) => !inScope(one) && !done.has(one)), landed);
 }
 function heldOutside(fact, own, latest, end, outside, landed) {
   if (outside.length === 0) return null;
@@ -24493,8 +24747,8 @@ var NO_PRODUCT_WORDS = "this repository has no product: a goal-only mission need
 var serverOf = (home) => home?.phase0 === "server" ? { product: home.product } : null;
 var NONE2 = { next: "none" };
 function goalOnly({ scope, products, kind }) {
-  const named = scope.prds.length + scope.roadmaps.length + (products?.prds.length ?? 0) + (products?.roadmaps.length ?? 0);
-  return kind !== "omni-bugs" && named === 0;
+  const named2 = scope.prds.length + scope.roadmaps.length + (products?.prds.length ?? 0) + (products?.roadmaps.length ?? 0);
+  return kind !== "omni-bugs" && named2 === 0;
 }
 var triesOf = (mission) => 1 + Math.min(1, resumeCap(mission) ?? 0);
 var allowedOf = (mission, asks) => triesOf(mission) + (asks ?? 0);
@@ -24596,17 +24850,17 @@ var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
 var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
 
 // kit/lib/virtual-fleet/tech-record.ts
-import { z as z96 } from "zod";
+import { z as z97 } from "zod";
 
 // kit/lib/virtual-fleet/plan-record.ts
-import { z as z95 } from "zod";
+import { z as z96 } from "zod";
 var PLAN_LINE2 = "omni plan: ";
-var PlanShaSchema = z95.string().regex(/^[0-9a-f]{64}$/);
-var PlanRecordSchema = z95.object({
-  v: z95.literal(1),
+var PlanShaSchema = z96.string().regex(/^[0-9a-f]{64}$/);
+var PlanRecordSchema = z96.object({
+  v: z96.literal(1),
   prd: ProductPrdIdSchema,
   plan: PlanShaSchema,
-  outcome: z95.enum(["approved"])
+  outcome: z96.enum(["approved"])
 });
 var planRecordOf = (log2, prd) => lastRecordOf(log2, PLAN_LINE2, PlanRecordSchema, (record) => record.prd === prd);
 
@@ -24614,14 +24868,14 @@ var planRecordOf = (log2, prd) => lastRecordOf(log2, PLAN_LINE2, PlanRecordSchem
 var TECH_LINE = "omni tech: ";
 var POINTS_MAX = 10;
 var POINT_MAX = 300;
-var PointSchema = z96.string().trim().min(1).max(POINT_MAX).refine((text21) => !/[\r\n]/.test(text21));
-var TechRecordSchema = z96.object({
-  v: z96.literal(1),
+var PointSchema = z97.string().trim().min(1).max(POINT_MAX).refine((text21) => !/[\r\n]/.test(text21));
+var TechRecordSchema = z97.object({
+  v: z97.literal(1),
   prd: ProductPrdIdSchema,
   plan: PlanShaSchema,
-  settled: z96.array(PointSchema).max(POINTS_MAX),
-  open: z96.array(PointSchema).max(POINTS_MAX),
-  outcome: z96.enum(["approved", "escalated"])
+  settled: z97.array(PointSchema).max(POINTS_MAX),
+  open: z97.array(PointSchema).max(POINTS_MAX),
+  outcome: z97.enum(["approved", "escalated"])
 }).refine((record) => record.outcome === "escalated" || record.open.length === 0, { message: "an approved review leaves no open point", path: ["open"] });
 var techRecordOf = (log2, prd) => lastRecordOf(log2, TECH_LINE, TechRecordSchema, (record) => record.prd === prd);
 var techJobLine = (prd, mission) => `/omni:tech-review ${prd} --mission ${String(mission)}`;
@@ -24657,8 +24911,8 @@ function addedProductsOf(recorded) {
 var atWork2 = ({ status: status2 }) => status2 === "queued" || status2 === "claimed" || status2 === "running";
 var working2 = (view) => view.plans.some((one) => atWork2(one.attempt)) || view.techs.some((one) => atWork2(one.attempt));
 function sinceSentBack(all, job) {
-  const at4 = job === null ? -1 : all.findLastIndex((one) => one.job === job);
-  return at4 < 0 ? { mine: all, sentBack: false } : { mine: all.slice(at4 + 1), sentBack: true };
+  const at5 = job === null ? -1 : all.findLastIndex((one) => one.job === job);
+  return at5 < 0 ? { mine: all, sentBack: false } : { mine: all.slice(at5 + 1), sentBack: true };
 }
 function afterSentBack(view, all) {
   if (view.approval === "standing") return { state: "build" };
@@ -24671,21 +24925,21 @@ function escalatedWords(prd, decision) {
 }
 var spentWords2 = (prd) => `${roundsSpentWords(prd)} in ${String(ROUNDS2)} rounds; approve it on its page`;
 var decidedOf = (mine, kind) => mine.filter((one) => one.kind === kind && one.plan !== null).length;
-function afterTechFails(mine, at4, before2) {
-  return mine.slice(before2 + 1, at4).filter((other) => other.kind === "tech").length >= FAILS;
+function afterTechFails(mine, at5, before2) {
+  return mine.slice(before2 + 1, at5).filter((other) => other.kind === "tech").length >= FAILS;
 }
-function recovered(mine, at4) {
-  const one = mine[at4];
-  const before2 = mine.slice(0, at4).findLastIndex((other) => other.plan !== null);
+function recovered(mine, at5) {
+  const one = mine[at5];
+  const before2 = mine.slice(0, at5).findLastIndex((other) => other.plan !== null);
   const prior = mine[before2];
-  if (one?.kind !== "plan" || one.plan === null || prior === void 0 || before2 >= at4 - 1) return false;
-  return afterTechFails(mine, at4, before2) || prior.kind === "plan" && prior.outcome === "approved" && prior.plan === one.plan;
+  if (one?.kind !== "plan" || one.plan === null || prior === void 0 || before2 >= at5 - 1) return false;
+  return afterTechFails(mine, at5, before2) || prior.kind === "plan" && prior.outcome === "approved" && prior.plan === one.plan;
 }
 function confirming(mine, latest) {
   const last = mine.at(-1);
   return last?.kind === "tech" && last.outcome === "approved" && latest !== null && last.plan === latest;
 }
-var roundsOf = (mine) => mine.filter((one, at4) => one.kind === "plan" && one.plan !== null && !recovered(mine, at4)).length;
+var roundsOf = (mine) => mine.filter((one, at5) => one.kind === "plan" && one.plan !== null && !recovered(mine, at5)).length;
 function failsInRow(mine, kind) {
   const lastDecided = mine.findLastIndex((one) => one.plan !== null);
   return mine.slice(lastDecided + 1).filter((one) => one.kind === kind).length;
@@ -24768,23 +25022,23 @@ var sentAfter = (recorded, job, place2) => {
   const sent = placeOf5(recorded, job, "dispatched");
   return sent === -1 || sent > place2;
 };
-function planFirst(fact, state, at4, committees) {
+function planFirst(fact, state, at5, committees) {
   if (state.state !== "approvable" || fact.territory !== null) return null;
-  const plan = latestPlan(at4.plans, fact.prd, "plan");
+  const plan = latestPlan(at5.plans, fact.prd, "plan");
   const deciding = { state: "deciding", round: Math.max(1, roundOf4(committees)) };
   if (plan === void 0) return { state: deciding, send: "plan" };
   if (pmWorking(plan)) return { state: deciding };
   return { state: { state: "waits", on: "approve", why: `the PM's /omni:plan ${String(fact.prd)} ended and no plan is on its page` } };
 }
-function afterReplan(fact, replan, at4, committees) {
+function afterReplan(fact, replan, at5, committees) {
   const deciding = { state: "deciding", round: Math.max(1, roundOf4(committees)) };
   if (pmWorking(replan)) return { state: deciding };
-  const ended7 = placeOf5(at4.recorded, replan.job, "job-ended");
+  const ended7 = placeOf5(at5.recorded, replan.job, "job-ended");
   if (ended7 === -1) return { state: deciding };
-  const runs = at4.runs.filter((one) => one.prd === fact.prd);
-  if (runs.some((one) => sentAfter(at4.recorded, one.job, ended7))) return null;
+  const runs = at5.runs.filter((one) => one.prd === fact.prd);
+  if (runs.some((one) => sentAfter(at5.recorded, one.job, ended7))) return null;
   if (replan.attempt.status !== "done") return { state: { state: "stopped", why: `its repairs are spent, and the PM's replan ${replan.attempt.status === "cancelled" ? "was cancelled" : "failed"}` } };
-  return approvedAgain(committees.filter((one) => sentAfter(at4.recorded, one.job, ended7)), roundOf4(committees), runs);
+  return approvedAgain(committees.filter((one) => sentAfter(at5.recorded, one.job, ended7)), roundOf4(committees), runs);
 }
 function approvedAgain(since, round, runs) {
   const latest = since.reduce((last, one) => last === void 0 || one.round > last.round ? one : last, void 0);
@@ -24794,23 +25048,23 @@ function approvedAgain(since, round, runs) {
   const why = latest.decision.why.length > 0 ? `: ${latest.decision.why.join("; ")}` : "";
   return { state: { state: "stopped", why: `the committee refused its new plan${why}` }, retro: true };
 }
-function replanned(fact, state, at4, committees) {
+function replanned(fact, state, at5, committees) {
   if (state.state !== "stopped") return null;
-  const replan = latestPlan(at4.plans, fact.prd, "replan");
-  if (replan !== void 0) return afterReplan(fact, replan, at4, committees);
-  if (!repairsSpent(at4.repairs, fact.prd, latestJobOf(at4.runs, fact.prd))) return null;
+  const replan = latestPlan(at5.plans, fact.prd, "replan");
+  if (replan !== void 0) return afterReplan(fact, replan, at5, committees);
+  if (!repairsSpent(at5.repairs, fact.prd, latestJobOf(at5.runs, fact.prd))) return null;
   return { state: { state: "deciding", round: Math.max(1, roundOf4(committees)) }, send: "replan" };
 }
-function withPlans(states, at4) {
+function withPlans(states, at5) {
   const out = new Map(states);
   const send = [];
   let retro2 = false;
-  if (!at4.alone) return { states: out, send, retro: retro2 };
-  for (const fact of at4.facts) {
+  if (!at5.alone) return { states: out, send, retro: retro2 };
+  for (const fact of at5.facts) {
     const state = states.get(fact.prd);
     if (state === void 0) continue;
-    const committees = at4.committees.filter((one) => one.prd === fact.prd);
-    const over = planFirst(fact, state, at4, committees) ?? replanned(fact, state, at4, committees);
+    const committees = at5.committees.filter((one) => one.prd === fact.prd);
+    const over = planFirst(fact, state, at5, committees) ?? replanned(fact, state, at5, committees);
     if (over === null) continue;
     out.set(fact.prd, over.state);
     if (over.send !== void 0) send.push({ prd: fact.prd, kind: over.send });
@@ -24875,11 +25129,11 @@ function fileLink(file, { repo, branch }) {
   const link = `https://github.com/${repo}/blob/${branch}/${file}`;
   return link.length <= 500 ? link : null;
 }
-function retroEvents(one, at4) {
+function retroEvents(one, at5) {
   const said5 = (kind, sentence2, link = null) => ({ kind, role: "supervisor", prd: null, job: one.job, link, sentence: sentence2 });
   const words = milestoneWords(one.milestone);
   if (one.skipped !== null) return [said5("milestone-retro", `Retro skipped: ${one.skipped} (${words}).`)];
-  const retro2 = said5("milestone-retro", `Retro: ${words}.`, fileLink(one.file, at4));
+  const retro2 = said5("milestone-retro", `Retro: ${words}.`, fileLink(one.file, at5));
   return [retro2, ...one.targets.map((target2) => said5("item-proposed", `Proposes a change to ${target2}.`))];
 }
 var sentEvent = (job, { where: where2, mission }) => ({
@@ -24892,19 +25146,19 @@ var sentEvent = (job, { where: where2, mission }) => ({
 });
 
 // kit/lib/repair/line.ts
-import { z as z98 } from "zod";
+import { z as z99 } from "zod";
 
 // kit/lib/repair/scrub.ts
-import { z as z97 } from "zod";
+import { z as z98 } from "zod";
 var MESSAGE_MAX = 300;
-var KitVersionSchema = z97.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "a kit version");
-var CommandSchema = z97.string().regex(/^(?:\/omni:[a-z][a-z0-9-]*|omni(?: [a-z][a-z0-9-]*){1,2})$/, "a skill or an omni command");
+var KitVersionSchema = z98.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/, "a kit version");
+var CommandSchema = z98.string().regex(/^(?:\/omni:[a-z][a-z0-9-]*|omni(?: [a-z][a-z0-9-]*){1,2})$/, "a skill or an omni command");
 var COMMAND = /^(?:\/omni:[a-z][a-z0-9-]*|omni(?: (?!-)[a-z][a-z0-9-]*){1,2}(?= |$))/;
-var PublicReportSchema = z97.object({
+var PublicReportSchema = z98.object({
   kitVersion: KitVersionSchema,
   command: CommandSchema,
   class: RepairClassSchema,
-  message: z97.string().min(1).max(MESSAGE_MAX).refine((text21) => sensitiveShape(text21) === null, "a public message holds no path, repository, login, email, URL or token"),
+  message: z98.string().min(1).max(MESSAGE_MAX).refine((text21) => sensitiveShape(text21) === null, "a public message holds no path, repository, login, email, URL or token"),
   fingerprint: FingerprintSchema
 });
 var escape6 = (text21) => text21.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -24933,16 +25187,16 @@ function scrub(input) {
 var REPAIR_LINE = "omni repair: ";
 var REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 var STAMP5 = /^\d{2}:\d{2}:\d{2} /;
-var RepairRecordSchema = z98.object({
-  v: z98.literal(1),
-  mission: z98.number().int().positive(),
-  trigger: z98.enum(["failure", "stuck"]).optional(),
-  prd: z98.union([PrdNumberSchema, ProductPrdIdSchema]).nullable(),
+var RepairRecordSchema = z99.object({
+  v: z99.literal(1),
+  mission: z99.number().int().positive(),
+  trigger: z99.enum(["failure", "stuck"]).optional(),
+  prd: z99.union([PrdNumberSchema, ProductPrdIdSchema]).nullable(),
   fingerprint: FingerprintSchema,
   class: RepairClassSchema,
   retro: RepairRetroSchema,
   fix: PrNumberSchema.nullable(),
-  repo: z98.string().regex(REPO).optional(),
+  repo: z99.string().regex(REPO).optional(),
   report: PublicReportSchema.nullable()
 }).refine((record) => record.prd !== null || record.trigger === "stuck", "only a stuck repair may name no PRD").refine((record) => record.class === record.retro.class, "the record's class is its retro's").refine((record) => record.fingerprint === record.retro.fingerprint, "the record's fingerprint is its retro's").refine((record) => record.fix === null || record.class === "code", "only a code repair has a fix").refine((record) => record.repo === void 0 || record.fix !== null, "only a fix names its repository").refine((record) => record.report === null || record.class === "omni-loop", "only an omni-loop repair has a report").refine((record) => record.report === null || record.report.class === record.class && record.report.fingerprint === record.fingerprint, "the report is the record's");
 function withOwnFingerprint(record) {
@@ -24969,7 +25223,7 @@ function repairLine(log2) {
 }
 
 // apps/omni-app/src/bug-reports/job.ts
-import { z as z100 } from "zod";
+import { z as z101 } from "zod";
 
 // apps/omni-app/src/bug-reports/file.ts
 var OMNI_LOOP_REPOSITORY = "vertuoza/vertuo-omni-loop";
@@ -25018,23 +25272,23 @@ async function again2(known, report, store, issues) {
 }
 
 // apps/omni-app/src/bug-reports/follow.ts
-import { z as z99 } from "zod";
+import { z as z100 } from "zod";
 var BUG_STATES2 = ["open", "fixing", "pr-opened", "asked", "merged", "fixed", "wont-fix"];
 var BUG_FOLLOW_KIND = "bug-follow";
-var BugEventSchema = z99.discriminatedUnion("kind", [
-  z99.object({ kind: z99.literal("merged"), issue: IssueNumberSchema, pr: PrNumberSchema }),
-  z99.object({ kind: z99.literal("pr-closed"), pr: PrNumberSchema }),
-  z99.object({ kind: z99.literal("not-planned"), issue: IssueNumberSchema }),
-  z99.object({ kind: z99.literal("reopened"), issue: IssueNumberSchema }),
-  z99.object({ kind: z99.literal("released"), tag: z99.string().min(1) })
+var BugEventSchema = z100.discriminatedUnion("kind", [
+  z100.object({ kind: z100.literal("merged"), issue: IssueNumberSchema, pr: PrNumberSchema }),
+  z100.object({ kind: z100.literal("pr-closed"), pr: PrNumberSchema }),
+  z100.object({ kind: z100.literal("not-planned"), issue: IssueNumberSchema }),
+  z100.object({ kind: z100.literal("reopened"), issue: IssueNumberSchema }),
+  z100.object({ kind: z100.literal("released"), tag: z100.string().min(1) })
 ]);
-var BugFollowDataSchema = z99.object({ event: BugEventSchema, delivery: z99.string().min(1) });
-var DeliverySchema = z99.looseObject({
-  action: z99.string().nullish(),
-  repository: z99.looseObject({ full_name: z99.string().nullish() }).nullish(),
-  issue: z99.looseObject({ number: IssueNumberSchema, state_reason: z99.string().nullish(), pull_request: z99.unknown().optional() }).nullish(),
-  pull_request: z99.looseObject({ number: PrNumberSchema, merged: z99.boolean().nullish(), body: z99.string().nullish() }).nullish(),
-  release: z99.looseObject({ tag_name: z99.string().nullish(), draft: z99.boolean().nullish(), prerelease: z99.boolean().nullish() }).nullish()
+var BugFollowDataSchema = z100.object({ event: BugEventSchema, delivery: z100.string().min(1) });
+var DeliverySchema = z100.looseObject({
+  action: z100.string().nullish(),
+  repository: z100.looseObject({ full_name: z100.string().nullish() }).nullish(),
+  issue: z100.looseObject({ number: IssueNumberSchema, state_reason: z100.string().nullish(), pull_request: z100.unknown().optional() }).nullish(),
+  pull_request: z100.looseObject({ number: PrNumberSchema, merged: z100.boolean().nullish(), body: z100.string().nullish() }).nullish(),
+  release: z100.looseObject({ tag_name: z100.string().nullish(), draft: z100.boolean().nullish(), prerelease: z100.boolean().nullish() }).nullish()
 });
 function versionOf2(tag) {
   const found2 = /^v((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))$/.exec(tag);
@@ -25096,7 +25350,7 @@ async function followBugEvent({ event, repo = OMNI_LOOP_REPOSITORY, store, githu
 // apps/omni-app/src/bug-reports/job.ts
 var BUG_REPORT_KIND = "bug-report";
 var BUG_REPORT_LANE = "bug-report";
-var BugReportJobDataSchema = z100.object({ report: PublicReportSchema });
+var BugReportJobDataSchema = z101.object({ report: PublicReportSchema });
 async function submitBugReport({ input, attempt: attempt3, add }) {
   const scrubbed = scrub(input);
   if (!scrubbed.ok) return { ok: false, reason: scrubbed.reason };
@@ -25141,49 +25395,49 @@ function bugFollowHandler({
 }
 
 // apps/omni-app/src/missions/repair-run.ts
-var stepsOf = (at4) => [
-  ...at4.runs,
-  ...(at4.products ?? []).map(({ prd, run, job, attempts }) => ({ prd, run, step: "build", job, attempts }))
+var stepsOf = (at5) => [
+  ...at5.runs,
+  ...(at5.products ?? []).map(({ prd, run, job, attempts }) => ({ prd, run, step: "build", job, attempts }))
 ];
 var spends = (job) => {
   const status2 = job.attempts.at(-1)?.status;
   return status2 === "done" || status2 === "failed";
 };
-async function recordOfJob(at4, attempts, fits) {
+async function recordOfJob(at5, attempts, fits) {
   const last = attempts.at(-1);
-  const log2 = last?.status === "done" ? await at4.store.committeeLog(last.id) : null;
+  const log2 = last?.status === "done" ? await at5.store.committeeLog(last.id) : null;
   const read2 = log2 === null ? null : repairLine(log2);
-  return read2?.readable === true && read2.record.mission === at4.mission.number && fits(read2.record) ? read2.record : null;
+  return read2?.readable === true && read2.record.mission === at5.mission.number && fits(read2.record) ? read2.record : null;
 }
 function endsAt(row) {
   if (row.retro === null) return "not fixed";
   if (row.retro.class === "person" || row.retro.class === "omni-loop") return "stopped";
   return row.retro.class === "code" && row.fixPr === null ? "stopped" : null;
 }
-var jobRecord2 = (at4, job) => recordOfJob(at4, job.attempts, (record) => record.prd === job.prd);
+var jobRecord2 = (at5, job) => recordOfJob(at5, job.attempts, (record) => record.prd === job.prd);
 function overBudget(rows, { budget, round, fingerprint: fingerprint2 }) {
   const counted3 = rows.filter((row) => row.outcome !== "lost");
   if (counted3.length >= budget) return "mission";
   return counted3.filter((row) => row.round === round && row.fingerprint === fingerprint2).length >= CAUSE_REPAIRS ? "cause" : null;
 }
-var fixUrlOf = (at4, record) => record?.fix == null ? null : `https://github.com/${record.repo ?? at4.mission.repo}/pull/${String(record.fix)}`;
-async function endedAtOnce(at4, kept3) {
+var fixUrlOf = (at5, record) => record?.fix == null ? null : `https://github.com/${record.repo ?? at5.mission.repo}/pull/${String(record.fix)}`;
+async function endedAtOnce(at5, kept3) {
   const ends = endsAt(kept3);
   if (ends === null) return kept3;
-  await at4.store.endRepair(kept3.id, ends);
+  await at5.store.endRepair(kept3.id, ends);
   return { ...kept3, outcome: ends };
 }
-async function keepRow(at4, one, { round, rows }) {
+async function keepRow(at5, one, { round, rows }) {
   const fingerprint2 = one.record?.fingerprint ?? one.unreadable;
   const retro2 = one.record?.retro ?? null;
-  const spent2 = overBudget(rows, { budget: at4.budget, round, fingerprint: fingerprint2 });
+  const spent2 = overBudget(rows, { budget: at5.budget, round, fingerprint: fingerprint2 });
   if (spent2 !== null) return { spent: spent2, fingerprint: fingerprint2, retro: retro2 };
   const trigger = one.trigger === void 0 ? {} : { trigger: one.trigger };
-  const kept3 = await at4.store.keepRepair(at4.mission, { prd: one.prd, fingerprint: fingerprint2, round, failedJob: one.failedJob, job: one.job, retro: retro2, fixPr: fixUrlOf(at4, one.record), ...trigger });
-  return "spent" in kept3 ? { spent: kept3.spent, fingerprint: fingerprint2, retro: retro2 } : endedAtOnce(at4, kept3);
+  const kept3 = await at5.store.keepRepair(at5.mission, { prd: one.prd, fingerprint: fingerprint2, round, failedJob: one.failedJob, job: one.job, retro: retro2, fixPr: fixUrlOf(at5, one.record), ...trigger });
+  return "spent" in kept3 ? { spent: kept3.spent, fingerprint: fingerprint2, retro: retro2 } : endedAtOnce(at5, kept3);
 }
-async function keep2(at4, job, held2) {
-  return keepRow(at4, { record: await jobRecord2(at4, job), prd: job.prd, failedJob: job.failedJob, job: job.job, unreadable: unreadableFingerprint(job.prd) }, held2);
+async function keep2(at5, job, held2) {
+  return keepRow(at5, { record: await jobRecord2(at5, job), prd: job.prd, failedJob: job.failedJob, job: job.job, unreadable: unreadableFingerprint(job.prd) }, held2);
 }
 var failedRunOf = (runs, row) => runs.find((one) => one.prd === row.prd && one.attempts.some((attempt3) => attempt3.id === row.failedJob));
 function stepAfter(runs, row) {
@@ -25197,33 +25451,33 @@ var prOf2 = (url) => {
   const parsed3 = PrNumberSchema.safeParse(Number(/\/pull\/(\d+)$/.exec(url)?.[1]));
   return parsed3.success ? parsed3.data : null;
 };
-async function land(at4, fixPr, prd) {
+async function land(at5, fixPr, prd) {
   const pr2 = prOf2(fixPr);
-  if (at4.branch === null) return { state: "refused", why: "the mission has no branch of its own to land it on" };
+  if (at5.branch === null) return { state: "refused", why: "the mission has no branch of its own to land it on" };
   if (pr2 === null) return { state: "refused", why: "its link names no pull request" };
-  if (at4.joins === null || at4.installation === null) return { state: "waits", lacks: ["the app has no GitHub access here"] };
-  const where2 = { installation: at4.installation, repo: at4.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
-  const pull = await at4.joins.read(where2);
-  const judged4 = judgeFix(pull, at4.branch);
+  if (at5.joins === null || at5.installation === null) return { state: "waits", lacks: ["the app has no GitHub access here"] };
+  const where2 = { installation: at5.installation, repo: at5.mission.repo, prd: prd === null || isProductPrdId(prd) ? null : prd, pr: pr2 };
+  const pull = await at5.joins.read(where2);
+  const judged4 = judgeFix(pull, at5.branch);
   if (judged4.state !== "merge") return judged4;
-  const merged = await at4.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = await at5.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { state: "landed" } : { state: "refused", why: merged.why };
 }
-function fixRepoOf(at4, row) {
+function fixRepoOf(at5, row) {
   const repo = repoOf2(row.fixPr);
-  const own = at4.mission.repo.toLowerCase();
-  const allowed = row.prd !== null && isProductPrdId(row.prd) ? (at4.repos ?? [own]).map((one) => one.toLowerCase()) : [own];
+  const own = at5.mission.repo.toLowerCase();
+  const allowed = row.prd !== null && isProductPrdId(row.prd) ? (at5.repos ?? [own]).map((one) => one.toLowerCase()) : [own];
   if (repo === null || !allowed.includes(repo.toLowerCase())) return { why: `${repo ?? "its link"} holds no mission branch of this mission` };
   return { repo };
 }
-async function landAll(at4, rows) {
+async function landAll(at5, rows) {
   const landings = /* @__PURE__ */ new Map();
-  const steps = stepsOf(at4);
+  const steps = stepsOf(at5);
   for (const row of rows) {
     const fixPr = row.fixPr;
     if (row.job === null || row.outcome !== null || row.retro?.class !== "code" || fixPr === null || stepAfter(steps, row) !== null) continue;
-    const where2 = fixRepoOf(at4, { ...row, fixPr });
-    landings.set(row.job, "why" in where2 ? { state: "refused", why: where2.why } : await land({ ...at4, mission: { repo: where2.repo } }, fixPr, row.prd));
+    const where2 = fixRepoOf(at5, { ...row, fixPr });
+    landings.set(row.job, "why" in where2 ? { state: "refused", why: where2.why } : await land({ ...at5, mission: { repo: where2.repo } }, fixPr, row.prd));
   }
   return landings;
 }
@@ -25234,64 +25488,64 @@ function settledOf(runs, row) {
   if (next === null || last === void 0 || end === null || end === "cancelled") return null;
   return outcome2(end, next.run, last.reason, next.step).next === "stops" ? "not fixed" : "fixed";
 }
-async function settleAll(at4, rows) {
-  const steps = stepsOf(at4);
+async function settleAll(at5, rows) {
+  const steps = stepsOf(at5);
   for (const [n, row] of rows.entries()) {
     if (row.outcome !== null || row.retro?.class !== "code" && row.retro?.class !== "flake") continue;
     const settled2 = settledOf(steps, row);
     if (settled2 === null) continue;
-    await at4.store.endRepair(row.id, settled2);
+    await at5.store.endRepair(row.id, settled2);
     rows[n] = { ...row, outcome: settled2 };
   }
 }
-async function reportOne(at4, row, read2) {
-  const filed = await at4.store.bugIssue(row.fingerprint);
+async function reportOne(at5, row, read2) {
+  const filed = await at5.store.bugIssue(row.fingerprint);
   if (filed !== null) return { state: "filed", ...filed };
   const report = (await read2())?.report ?? null;
   if (report === null) return { state: "refused", why: "its repair could not make one it could prove clean" };
-  const known = await at4.store.names(at4.mission);
+  const known = await at5.store.names(at5.mission);
   const input = { kitVersion: report.kitVersion, command: report.command, class: report.class, message: report.message, fingerprint: row.fingerprint, known };
-  const submitted = await submitBugReport({ input, attempt: row.job, add: at4.store.addJob });
+  const submitted = await submitBugReport({ input, attempt: row.job, add: at5.store.addJob });
   return submitted.ok ? { state: "filing" } : { state: "refused", why: submitted.reason };
 }
-async function reportAll(at4, rows, jobs, round) {
+async function reportAll(at5, rows, jobs, round) {
   const reports = /* @__PURE__ */ new Map();
   for (const row of rows) {
     const id = row.job;
     if (id === null || row.retro?.class !== "omni-loop") continue;
     if (row.round !== round) {
-      const filed = await at4.store.bugIssue(row.fingerprint);
+      const filed = await at5.store.bugIssue(row.fingerprint);
       if (filed !== null) reports.set(id, { state: "filed", ...filed });
       continue;
     }
     const job = jobs.find((one) => one.job === id);
-    reports.set(id, await reportOne(at4, { ...row, job: id }, () => job === void 0 ? Promise.resolve(null) : jobRecord2(at4, job)));
+    reports.set(id, await reportOne(at5, { ...row, job: id }, () => job === void 0 ? Promise.resolve(null) : jobRecord2(at5, job)));
   }
   return reports;
 }
-async function readRepairs(at4) {
-  if (at4.budget === 0) return NO_REPAIRS;
-  const round = roundOf2(at4.recorded);
-  const read2 = await at4.store.repairs(at4.mission.id);
+async function readRepairs(at5) {
+  if (at5.budget === 0) return NO_REPAIRS;
+  const round = roundOf2(at5.recorded);
+  const read2 = await at5.store.repairs(at5.mission.id);
   const rows = [...read2.rows];
   const refused10 = /* @__PURE__ */ new Map();
   for (const job of read2.jobs) {
     if (!spends(job) || rows.some((row) => row.job === job.job)) continue;
-    const kept3 = await keep2(at4, job, { round, rows });
+    const kept3 = await keep2(at5, job, { round, rows });
     if ("spent" in kept3) refused10.set(job.job, kept3);
     else rows.push(kept3);
   }
   const own = rows.filter((row) => !isStuckRow(row));
-  const landings = await landAll(at4, own);
-  await settleAll(at4, own);
-  const reports = await reportAll(at4, own, read2.jobs, round);
+  const landings = await landAll(at5, own);
+  await settleAll(at5, own);
+  const reports = await reportAll(at5, own, read2.jobs, round);
   const settled2 = rows.map((row) => own.find((one) => one.id === row.id) ?? row);
-  return { budget: at4.budget, round, jobs: read2.jobs, rows: settled2, stuck: [], refused: refused10, landings, reports, ...await wayBackOf(at4, own, reports) };
+  return { budget: at5.budget, round, jobs: read2.jobs, rows: settled2, stuck: [], refused: refused10, landings, reports, ...await wayBackOf(at5, own, reports) };
 }
-async function wayBackOf(at4, rows, reports) {
-  const held2 = at4.mission.status === "paused" || at4.mission.status === "stopped";
-  if (held2 || !waitsOnFix(stepsOf(at4), rows, reports)) return { held: held2 };
-  return { held: held2, kit: await pinnedKit(at4) };
+async function wayBackOf(at5, rows, reports) {
+  const held2 = at5.mission.status === "paused" || at5.mission.status === "stopped";
+  if (held2 || !waitsOnFix(stepsOf(at5), rows, reports)) return { held: held2 };
+  return { held: held2, kit: await pinnedKit(at5) };
 }
 function waitsOnFix(runs, rows, reports) {
   return rows.some((row) => {
@@ -25299,43 +25553,43 @@ function waitsOnFix(runs, rows, reports) {
     return row.retro?.class === "omni-loop" && report?.state === "filed" && report.fix?.state === "fixed" && stepAfter(runs, row) === null;
   });
 }
-async function pinnedKit(at4) {
-  if (at4.kits == null || at4.installation === null) return null;
-  return at4.kits.pinned({ installation: at4.installation, repo: at4.mission.repo, ref: at4.branch });
+async function pinnedKit(at5) {
+  if (at5.kits == null || at5.installation === null) return null;
+  return at5.kits.pinned({ installation: at5.installation, repo: at5.mission.repo, ref: at5.branch });
 }
 var namerOf = (step) => step === "review:1" || step === "review:2" || step === "review:3" ? "reviewer" : step === "qa:1" || step === "qa:2" ? "qa" : null;
 var doneOf = (attempts) => {
   const last = attempts.at(-1);
   return last?.status === "done" ? last : null;
 };
-async function namingsOf(at4) {
+async function namingsOf(at5) {
   const ended7 = [
-    ...at4.runs.flatMap((one) => {
+    ...at5.runs.flatMap((one) => {
       const by = namerOf(one.step);
       const done = doneOf(one.attempts);
       return by === null || done === null ? [] : [{ by, prd: one.prd, job: done.id }];
     }),
-    ...at4.repairs.flatMap((one) => {
+    ...at5.repairs.flatMap((one) => {
       const done = doneOf(one.attempts);
       return done === null ? [] : [{ by: "repair", prd: one.prd === null || isProductPrdId(one.prd) ? null : one.prd, job: done.id }];
     })
   ];
   const namings = [];
-  for (const one of ended7) namings.push({ ...one, log: await at4.logOf(one.job) });
+  for (const one of ended7) namings.push({ ...one, log: await at5.logOf(one.job) });
   return namings;
 }
 var openedFix = (job) => {
   const last = job.attempts.at(-1);
   return last?.status === "done" && last.outcome === "pr-opened" && last.prUrl !== null ? last.prUrl : null;
 };
-async function readOutsideBugs(at4) {
-  const bugs = namedOutside(await namingsOf(at4), { repo: at4.mission.repo, scope: at4.mission.scope.prds });
-  const view = { repo: at4.mission.repo, branch: at4.branch, jobs: at4.jobs, landings: /* @__PURE__ */ new Map() };
+async function readOutsideBugs(at5) {
+  const bugs = namedOutside(await namingsOf(at5), { repo: at5.mission.repo, scope: at5.mission.scope.prds });
+  const view = { repo: at5.mission.repo, branch: at5.branch, jobs: at5.jobs, landings: /* @__PURE__ */ new Map() };
   const first = outsideStates(bugs, view);
   for (const bug of first) {
-    const job = bug.state === "joining" ? at4.jobs.find((one) => one.job === bug.job) : void 0;
+    const job = bug.state === "joining" ? at5.jobs.find((one) => one.job === bug.job) : void 0;
     const fix = job === void 0 ? null : openedFix(job);
-    if (job !== void 0 && fix !== null) view.landings.set(job.job, await land(at4, fix, null));
+    if (job !== void 0 && fix !== null) view.landings.set(job.job, await land(at5, fix, null));
   }
   return view.landings.size === 0 ? first : outsideStates(bugs, view);
 }
@@ -25350,37 +25604,37 @@ async function sendOutsideBugs(states, send) {
 
 // apps/omni-app/src/missions/qa-run.ts
 var NO_ACCESS = "the app has no GitHub access here";
-async function featureAt(at4, installation, prd, pr2) {
-  if (at4.joins === null || installation === null) return { why: NO_ACCESS };
-  return featureOf(await at4.joins.read({ installation, repo: at4.mission.repo, prd, pr: pr2 }));
+async function featureAt(at5, installation, prd, pr2) {
+  if (at5.joins === null || installation === null) return { why: NO_ACCESS };
+  return featureOf(await at5.joins.read({ installation, repo: at5.mission.repo, prd, pr: pr2 }));
 }
-async function land2(at4, installation, { prd, pr: pr2, branch }) {
-  if (at4.joins === null || installation === null) return { state: "waits", lacks: [NO_ACCESS] };
-  const where2 = { installation, repo: at4.mission.repo, prd, pr: pr2 };
-  const pull = await at4.joins.read(where2);
+async function land2(at5, installation, { prd, pr: pr2, branch }) {
+  if (at5.joins === null || installation === null) return { state: "waits", lacks: [NO_ACCESS] };
+  const where2 = { installation, repo: at5.mission.repo, prd, pr: pr2 };
+  const pull = await at5.joins.read(where2);
   const judged4 = judgeBugFix(pull, branch);
   if (judged4.state !== "merge") return judged4;
-  const merged = await at4.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = await at5.joins.merge({ ...where2, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { state: "landed" } : { state: "refused", why: merged.why };
 }
-async function readQa(at4) {
-  const picks = picksOf(at4.recorded);
-  if (at4.inPlan) return { ...NO_QA, skip: true, picks };
+async function readQa(at5) {
+  const picks = picksOf(at5.recorded);
+  if (at5.inPlan) return { ...NO_QA, skip: true, picks };
   const features = /* @__PURE__ */ new Map();
   const landings = /* @__PURE__ */ new Map();
-  let installation = at4.installation;
+  let installation = at5.installation;
   let asked = installation !== null;
-  for (const prd of new Set(at4.runs.map((one) => one.prd))) {
-    const need = needsFeature(at4.runs, prd, after);
+  for (const prd of new Set(at5.runs.map((one) => one.prd))) {
+    const need = needsFeature(at5.runs, prd, after);
     if (need === null) continue;
     if (!asked) {
-      installation = await at4.store.installation(at4.mission);
+      installation = await at5.store.installation(at5.mission);
       asked = true;
     }
-    const feature = await featureAt(at4, installation, prd, need.pr);
+    const feature = await featureAt(at5, installation, prd, need.pr);
     features.set(prd, feature);
     if (need.fix === null) continue;
-    landings.set(need.fix.job, "why" in feature ? { state: "waits", lacks: [feature.why] } : await land2(at4, installation, { prd, pr: need.fix.pr, branch: feature.branch }));
+    landings.set(need.fix.job, "why" in feature ? { state: "waits", lacks: [feature.why] } : await land2(at5, installation, { prd, pr: need.fix.pr, branch: feature.branch }));
   }
   return { skip: false, features, landings, picks };
 }
@@ -25395,8 +25649,8 @@ function reached(state) {
 }
 function wakeAt(now, oldestEnd) {
   const oldest = oldestEnd === null ? Number.NaN : Date.parse(oldestEnd);
-  const at4 = Number.isNaN(oldest) ? now + BUDGET_WINDOW_MS : Math.max(oldest + BUDGET_WINDOW_MS, now);
-  return new Date(at4).toISOString();
+  const at5 = Number.isNaN(oldest) ? now + BUDGET_WINDOW_MS : Math.max(oldest + BUDGET_WINDOW_MS, now);
+  return new Date(at5).toISOString();
 }
 function budgetNext(state) {
   const { stop, answer } = state;
@@ -25421,8 +25675,8 @@ var clockOf2 = (iso2) => new Date(iso2).toISOString().slice(11, 16);
 var said4 = (kind, sentence2) => ({ kind, role: "supervisor", prd: null, job: null, link: null, sentence: sentence2 });
 var time2 = (iso2) => iso2 === null ? Number.NEGATIVE_INFINITY : Date.parse(iso2);
 function stopOf(read2) {
-  const { named, open } = read2;
-  const latest = open !== null && (named === null || time2(open.createdAt) >= time2(named.createdAt)) ? open : named;
+  const { named: named2, open } = read2;
+  const latest = open !== null && (named2 === null || time2(open.createdAt) >= time2(named2.createdAt)) ? open : named2;
   if (latest?.answer === "stopped" && time2(read2.personResumedAt) > time2(latest.answeredAt)) return null;
   return latest;
 }
@@ -25452,10 +25706,10 @@ function holdAct(cap, read2, moving2) {
   const again3 = moving2 ? said4("paused", `Paused again: ${WHOSE[cap]} is still reached (${capWords(limit)}); its question waits for an answer.`) : null;
   return { act: "hold", words: pausedWords(cap, limit, spent2), event: again3 };
 }
-function wakeAct(at4, moving2) {
-  const words = `Paused: budget reached \xB7 ${WHOSE.fleet} \xB7 resumes by itself at ${clockOf2(at4)} UTC`;
-  const again3 = moving2 ? said4("paused", `Paused again: this fleet's daily cap is still reached; it resumes by itself at ${clockOf2(at4)} UTC.`) : null;
-  return { act: "wake", at: at4, words, event: again3 };
+function wakeAct(at5, moving2) {
+  const words = `Paused: budget reached \xB7 ${WHOSE.fleet} \xB7 resumes by itself at ${clockOf2(at5)} UTC`;
+  const again3 = moving2 ? said4("paused", `Paused again: this fleet's daily cap is still reached; it resumes by itself at ${clockOf2(at5)} UTC.`) : null;
+  return { act: "wake", at: at5, words, event: again3 };
 }
 function stopAct(cap, stop, status2) {
   if (status2 === "stopped") return { act: "quiet" };
@@ -25549,25 +25803,25 @@ function stuckJobsOf(line3) {
 var unreadableStuck = () => createHash7("sha256").update("omni repair: unreadable\nstuck", "utf8").digest("hex");
 var ENDS = /* @__PURE__ */ new Set(["job-ended", "held", "reviewed", "checked"]);
 var MOVES = /* @__PURE__ */ new Set(["prd-ready", "prd-joined", "prd-merged"]);
-function dispatchBeat(job, at4) {
-  const run = job === null ? void 0 : at4.byJob.get(job);
+function dispatchBeat(job, at5) {
+  const run = job === null ? void 0 : at5.byJob.get(job);
   if (run === void 0) return null;
   const rank = stepRank(run.step);
-  const furthest = at4.reached.get(run.prd) ?? -1;
+  const furthest = at5.reached.get(run.prd) ?? -1;
   if (rank <= furthest) return null;
-  at4.reached.set(run.prd, rank);
+  at5.reached.set(run.prd, rank);
   return { beat: "moved" };
 }
-function endBeat(job, at4) {
-  if (job === null || !at4.endedOn.has(job) || at4.counted.has(job)) return null;
-  at4.counted.add(job);
+function endBeat(job, at5) {
+  if (job === null || !at5.endedOn.has(job) || at5.counted.has(job)) return null;
+  at5.counted.add(job);
   return { beat: "end", job };
 }
-function beatOf(event, at4) {
+function beatOf(event, at5) {
   const { kind, prd, job } = event;
-  if (kind === "dispatched") return dispatchBeat(job, at4);
+  if (kind === "dispatched") return dispatchBeat(job, at5);
   if (MOVES.has(kind)) return { beat: "moved" };
-  if (ENDS.has(kind)) return endBeat(job, at4);
+  if (ENDS.has(kind)) return endBeat(job, at5);
   if (kind === "resumed" && prd === null) return { beat: "resumed" };
   return kind === "stuck" && prd === null ? { beat: "stuck", job: isStuckPause(event) ? null : job } : null;
 }
@@ -25576,9 +25830,9 @@ function beatsOf(events, runs) {
     const last = one.attempts.at(-1);
     return last !== void 0 && endOf(last) !== null ? [last.id] : [];
   }));
-  const at4 = { byJob: new Map(runs.map((one) => [one.job, one])), endedOn, reached: /* @__PURE__ */ new Map(), counted: /* @__PURE__ */ new Set() };
+  const at5 = { byJob: new Map(runs.map((one) => [one.job, one])), endedOn, reached: /* @__PURE__ */ new Map(), counted: /* @__PURE__ */ new Set() };
   return events.flatMap((event) => {
-    const beat = beatOf(event, at4);
+    const beat = beatOf(event, at5);
     return beat === null ? [] : [beat];
   });
 }
@@ -25685,53 +25939,53 @@ var pausedEvent = (why) => ({ kind: "stuck", role: "supervisor", prd: null, job:
 var pausedWords2 = (why) => `Paused: stuck \xB7 ${why}`;
 
 // apps/omni-app/src/missions/stuck-run.ts
-var stuckRecord = (at4, job) => recordOfJob(at4, job.attempts, (record) => record.trigger === "stuck");
-function wholeOf(at4, named) {
-  if (named === void 0 || named.length === 0) return null;
-  const ids = at4.runs.flatMap((one) => one.attempts.map((attempt3) => attempt3.id));
-  return ids.find((id) => id.startsWith(named)) ?? null;
+var stuckRecord = (at5, job) => recordOfJob(at5, job.attempts, (record) => record.trigger === "stuck");
+function wholeOf(at5, named2) {
+  if (named2 === void 0 || named2.length === 0) return null;
+  const ids = at5.runs.flatMap((one) => one.attempts.map((attempt3) => attempt3.id));
+  return ids.find((id) => id.startsWith(named2)) ?? null;
 }
-async function keepStuck(at4, job, held2) {
-  const record = await stuckRecord(at4, job);
-  const failedJob = wholeOf(at4, job.jobs.at(-1)) ?? job.job;
-  return keepRow(at4, { record, prd: record?.prd ?? null, failedJob, job: job.job, unreadable: unreadableStuck(), trigger: "stuck" }, held2);
+async function keepStuck(at5, job, held2) {
+  const record = await stuckRecord(at5, job);
+  const failedJob = wholeOf(at5, job.jobs.at(-1)) ?? job.job;
+  return keepRow(at5, { record, prd: record?.prd ?? null, failedJob, job: job.job, unreadable: unreadableStuck(), trigger: "stuck" }, held2);
 }
-async function landStuck(at4, rows) {
+async function landStuck(at5, rows) {
   const landings = /* @__PURE__ */ new Map();
   for (const [n, row] of rows.entries()) {
     if (row.job === null || row.outcome !== null || row.retro?.class !== "code" || row.fixPr === null) continue;
-    const landing = await land(at4, row.fixPr, row.prd);
+    const landing = await land(at5, row.fixPr, row.prd);
     landings.set(row.job, landing);
     if (landing.state !== "refused") continue;
-    await at4.store.endRepair(row.id, "not fixed");
+    await at5.store.endRepair(row.id, "not fixed");
     rows[n] = { ...row, outcome: "not fixed" };
   }
   return landings;
 }
-async function reportStuck(at4, rows, jobs, round) {
+async function reportStuck(at5, rows, jobs, round) {
   const reports = /* @__PURE__ */ new Map();
   for (const row of rows) {
     const job = jobs.find((one) => one.job === row.job);
     if (job === void 0 || row.round !== round || row.retro?.class !== "omni-loop") continue;
-    reports.set(job.job, await reportOne(at4, { ...row, job: job.job }, () => stuckRecord(at4, job)));
+    reports.set(job.job, await reportOne(at5, { ...row, job: job.job }, () => stuckRecord(at5, job)));
   }
   return reports;
 }
-async function readStuck(at4) {
-  const round = roundOf2(at4.recorded);
-  const jobs = at4.budget === 0 ? [] : await at4.retros.stucks(at4.mission.id);
-  if (jobs.length === 0) return { ...NO_STUCK, round, rows: at4.rows.filter(isStuckRow) };
-  const rows = [...at4.rows];
+async function readStuck(at5) {
+  const round = roundOf2(at5.recorded);
+  const jobs = at5.budget === 0 ? [] : await at5.retros.stucks(at5.mission.id);
+  if (jobs.length === 0) return { ...NO_STUCK, round, rows: at5.rows.filter(isStuckRow) };
+  const rows = [...at5.rows];
   const refused10 = /* @__PURE__ */ new Map();
   for (const job of jobs) {
     if (!spends(job) || rows.some((row) => row.job === job.job)) continue;
-    const kept3 = await keepStuck(at4, job, { round, rows });
+    const kept3 = await keepStuck(at5, job, { round, rows });
     if ("spent" in kept3) refused10.set(job.job, kept3);
     else rows.push(kept3);
   }
   const own = rows.filter(isStuckRow);
-  const landings = await landStuck(at4, own);
-  const reports = await reportStuck(at4, own, jobs, round);
+  const landings = await landStuck(at5, own);
+  const reports = await reportStuck(at5, own, jobs, round);
   return { round, jobs, rows: own, refused: refused10, landings, reports };
 }
 async function settleAll2(store, view, beats) {
@@ -25743,82 +25997,82 @@ async function settleAll2(store, view, beats) {
 var moving = (status2) => status2 === "running" || status2 === "waiting";
 var repairingNext = (next, words) => ({ ...withWaits(next, [words]), status: "running" });
 var pausedNext = (why) => ({ status: "paused", waitingOn: cut3(pausedWords2(why)), nextWakeAt: null, pausedBy: "stuck" });
-async function stuckStep(at4) {
-  const timeline2 = [...at4.recorded, ...at4.events.map(asRecorded)];
-  const beats = beatsOf(timeline2, at4.runs);
-  let view = await settleAll2(at4.store, at4.stuck, beats);
-  const decided = at4.sends && moving(at4.mission.status) && moving(at4.next.status) ? stuckNext(view, beats, at4.left) : { next: "none" };
-  let next = at4.next;
+async function stuckStep(at5) {
+  const timeline2 = [...at5.recorded, ...at5.events.map(asRecorded)];
+  const beats = beatsOf(timeline2, at5.runs);
+  let view = await settleAll2(at5.store, at5.stuck, beats);
+  const decided = at5.sends && moving(at5.mission.status) && moving(at5.next.status) ? stuckNext(view, beats, at5.left) : { next: "none" };
+  let next = at5.next;
   const pause = [];
   if (decided.next === "send") {
-    const job = await at4.retros.stuck({ mission: at4.mission, k: decided.k, jobs: decided.jobs, toFleet: at4.toFleet });
+    const job = await at5.retros.stuck({ mission: at5.mission, k: decided.k, jobs: decided.jobs, toFleet: at5.toFleet });
     if (job !== null) view = { ...view, jobs: [...view.jobs, { k: decided.k, job, jobs: decided.jobs, attempts: [{ id: job, status: "queued", outcome: null, reason: null, prUrl: null }] }] };
-    next = repairingNext(next, stuckWords({ number: 1, left: Math.max(0, at4.left - 1), why: null }));
+    next = repairingNext(next, stuckWords({ number: 1, left: Math.max(0, at5.left - 1), why: null }));
   } else if (decided.next === "repairing") next = repairingNext(next, stuckWords(decided));
   else if (decided.next === "pause") {
     next = pausedNext(decided.why);
     pause.push(pausedEvent(decided.why));
   }
-  const events = unrecorded([...stuckEvents(view, { where: at4.where, mission: at4.mission.number }), ...pause], recordedKeys(timeline2));
+  const events = unrecorded([...stuckEvents(view, { where: at5.where, mission: at5.mission.number }), ...pause], recordedKeys(timeline2));
   return { next, events, running: view.jobs.some((job) => !["done", "failed", "cancelled"].includes(job.attempts.at(-1)?.status ?? "")) };
 }
 
 // kit/lib/mission/retro.ts
-import { z as z103 } from "zod";
+import { z as z104 } from "zod";
 
 // kit/lib/mission/item.ts
-import { z as z102 } from "zod";
+import { z as z103 } from "zod";
 
 // kit/lib/mission/retro-cited.ts
-import { z as z101 } from "zod";
+import { z as z102 } from "zod";
 var CITE_KINDS = ["event", "prd", "pr", "repair"];
 var SENTENCES_MAX = 5;
 var LOG_STAMP = /^\d{2}:\d{2}:\d{2}\b/;
-var CiteSchema = z101.strictObject({
-  kind: z101.enum(CITE_KINDS),
-  ref: z101.number().int().positive()
+var CiteSchema = z102.strictObject({
+  kind: z102.enum(CITE_KINDS),
+  ref: z102.number().int().positive()
 });
-var CitedSentenceSchema = z101.strictObject({
-  text: z101.string().refine(isOneSentence, "one sentence, on one line, at most 240 characters").refine((text21) => !LOG_STAMP.test(text21.trim()), "a retro never holds a log excerpt").refine((text21) => !holdsToken(text21), "a retro never holds a credential in clear"),
-  cites: z101.array(CiteSchema)
+var CitedSentenceSchema = z102.strictObject({
+  text: z102.string().refine(isOneSentence, "one sentence, on one line, at most 240 characters").refine((text21) => !LOG_STAMP.test(text21.trim()), "a retro never holds a log excerpt").refine((text21) => !holdsToken(text21), "a retro never holds a credential in clear"),
+  cites: z102.array(CiteSchema)
 }).superRefine((sentence2, ctx) => {
   if (sentence2.cites.length === 0) {
     ctx.addIssue({ code: "custom", message: `the sentence "${sentence2.text}" cites no event, PRD, pull request or repair`, path: ["cites"] });
   }
 });
-var CitedSentencesSchema = z101.array(CitedSentenceSchema).min(1).max(SENTENCES_MAX);
+var CitedSentencesSchema = z102.array(CitedSentenceSchema).min(1).max(SENTENCES_MAX);
 
 // kit/lib/mission/item.ts
 var WORDING_MAX = 1200;
-var IdSchema = z102.string().trim().min(1).max(120).regex(/^[^\s]+$/, "an id has no space");
-var NameSchema = z102.string().trim().min(1).max(120).refine((text21) => !/[\r\n]/.test(text21), "on one line");
-var MissionItemTargetSchema = z102.discriminatedUnion("kind", [
-  z102.strictObject({ kind: z102.literal("rule"), id: IdSchema }),
-  z102.strictObject({ kind: z102.literal("law"), id: IdSchema }),
-  z102.strictObject({ kind: z102.literal("form"), form: NameSchema, section: NameSchema })
+var IdSchema = z103.string().trim().min(1).max(120).regex(/^[^\s]+$/, "an id has no space");
+var NameSchema = z103.string().trim().min(1).max(120).refine((text21) => !/[\r\n]/.test(text21), "on one line");
+var MissionItemTargetSchema = z103.discriminatedUnion("kind", [
+  z103.strictObject({ kind: z103.literal("rule"), id: IdSchema }),
+  z103.strictObject({ kind: z103.literal("law"), id: IdSchema }),
+  z103.strictObject({ kind: z103.literal("form"), form: NameSchema, section: NameSchema })
 ]);
-var MissionItemSchema = z102.strictObject({
+var MissionItemSchema = z103.strictObject({
   target: MissionItemTargetSchema,
-  wording: z102.string().trim().min(1).max(WORDING_MAX).refine((text21) => !holdsToken(text21), "an item never holds a credential in clear"),
+  wording: z103.string().trim().min(1).max(WORDING_MAX).refine((text21) => !holdsToken(text21), "an item never holds a credential in clear"),
   evidence: CitedSentencesSchema
 });
 
 // kit/lib/mission/retro.ts
 var RETRO_LINE = "omni retro: ";
 var STAMP6 = /^\d{2}:\d{2}:\d{2} /;
-var MissionRetroSchema = z103.strictObject({
+var MissionRetroSchema = z104.strictObject({
   wentWell: CitedSentencesSchema,
   toChange: CitedSentencesSchema
 });
-var MilestoneSchema = z103.union([z103.literal("mission"), z103.string().regex(/^[1-9]\d*$/, 'a roadmap number or "mission"')]);
-var FileSchema2 = z103.string().min(1).max(300).refine((path) => !path.startsWith("/") && !path.split("/").includes("..") && !/[\r\n\\]/.test(path), "a path inside the mission folder");
-var RetroRecordSchema = z103.strictObject({
-  v: z103.literal(1),
-  mission: z103.number().int().positive(),
+var MilestoneSchema = z104.union([z104.literal("mission"), z104.string().regex(/^[1-9]\d*$/, 'a roadmap number or "mission"')]);
+var FileSchema2 = z104.string().min(1).max(300).refine((path) => !path.startsWith("/") && !path.split("/").includes("..") && !/[\r\n\\]/.test(path), "a path inside the mission folder");
+var RetroRecordSchema = z104.strictObject({
+  v: z104.literal(1),
+  mission: z104.number().int().positive(),
   milestone: MilestoneSchema,
   retro: MissionRetroSchema,
   file: FileSchema2.nullable(),
-  items: z103.array(MissionItemSchema)
+  items: z104.array(MissionItemSchema)
 });
 function retroLine(log2) {
   const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP6, "")).findLast((line3) => line3.startsWith(RETRO_LINE));
@@ -25841,64 +26095,64 @@ function recordIn2(log2, mission, milestone) {
   const fits = read2.record.mission === mission.number && read2.record.milestone === milestone;
   return fits ? { record: read2.record } : { skipped: "its record line names another mission or milestone" };
 }
-async function readRecord2(at4, job) {
+async function readRecord2(at5, job) {
   const last = job.attempts.at(-1);
   if (last?.status === "cancelled") return { skipped: "its job was cancelled" };
   if (last?.status !== "done") return { skipped: "its job failed" };
-  return recordIn2(await at4.store.committeeLog(last.id), at4.mission, job.milestone);
+  return recordIn2(await at5.store.committeeLog(last.id), at5.mission, job.milestone);
 }
-async function recordOne(at4, job) {
-  const read2 = await readRecord2(at4, job);
-  const where2 = { repo: at4.mission.repo, branch: at4.branch };
+async function recordOne(at5, job) {
+  const read2 = await readRecord2(at5, job);
+  const where2 = { repo: at5.mission.repo, branch: at5.branch };
   const base = { milestone: job.milestone, job: job.job };
   if ("skipped" in read2) {
-    const id2 = await at4.retros.keepRetro(at4.mission, { ...base, skipped: read2.skipped });
+    const id2 = await at5.retros.keepRetro(at5.mission, { ...base, skipped: read2.skipped });
     return id2 === null ? null : { row: { id: id2, ...base, skipped: read2.skipped, file: null }, events: retroEvents({ ...base, file: null, skipped: read2.skipped, targets: [] }, where2) };
   }
   const file = fileOf(read2.record.file);
-  const id = await at4.retros.keepRetro(at4.mission, { ...base, retro: read2.record.retro, file });
+  const id = await at5.retros.keepRetro(at5.mission, { ...base, retro: read2.record.retro, file });
   if (id === null) return null;
   const items = itemRows(read2.record);
-  const kept3 = new Set(await at4.retros.keepItems(at4.mission, id, items));
+  const kept3 = new Set(await at5.retros.keepItems(at5.mission, id, items));
   const targets = items.filter((item) => kept3.has(item.number)).map((item) => item.target);
   return { row: { id, ...base, skipped: null, file }, events: retroEvents({ ...base, file, skipped: null, targets }, where2) };
 }
 var ended4 = (job) => ["done", "failed", "cancelled"].includes(job.attempts.at(-1)?.status ?? "");
-async function readMilestones(at4) {
-  const [roadmaps, read2] = await Promise.all([at4.retros.milestones(at4.mission), at4.retros.retros(at4.mission.id)]);
+async function readMilestones(at5) {
+  const [roadmaps, read2] = await Promise.all([at5.retros.milestones(at5.mission), at5.retros.retros(at5.mission.id)]);
   const rows = [...read2.rows];
   const events = [];
   for (const job of read2.jobs) {
     if (!ended4(job) || rows.some((row) => row.milestone === job.milestone)) continue;
-    const recorded = await recordOne(at4, job);
+    const recorded = await recordOne(at5, job);
     if (recorded === null) continue;
     rows.push(recorded.row);
     events.push(...recorded.events);
   }
   return { view: { roadmaps, jobs: read2.jobs, rows }, events };
 }
-async function actOn(at4, view, next) {
+async function actOn(at5, view, next) {
   const events = [];
   const rows = [...view.rows];
   for (const milestone of next.skip) {
-    const id = await at4.retros.keepRetro(at4.mission, { milestone, job: null, skipped: BUDGET_REACHED });
+    const id = await at5.retros.keepRetro(at5.mission, { milestone, job: null, skipped: BUDGET_REACHED });
     if (id === null) continue;
     rows.push({ id, milestone, job: null, skipped: BUDGET_REACHED, file: null });
-    events.push(...retroEvents({ milestone, job: null, file: null, skipped: BUDGET_REACHED, targets: [] }, { repo: at4.mission.repo, branch: at4.branch }));
+    events.push(...retroEvents({ milestone, job: null, file: null, skipped: BUDGET_REACHED, targets: [] }, { repo: at5.mission.repo, branch: at5.branch }));
   }
-  const sent = next.send === null ? null : await sendOne(at4, next.send);
-  if (sent !== null) events.push(sentEvent(sent, { where: at4.where, mission: at4.mission.number }));
+  const sent = next.send === null ? null : await sendOne(at5, next.send);
+  if (sent !== null) events.push(sentEvent(sent, { where: at5.where, mission: at5.mission.number }));
   return { view: { ...view, rows, jobs: sent === null ? view.jobs : [...view.jobs, sent] }, events };
 }
-async function sendOne(at4, milestone) {
-  const job = await at4.retros.retro({ mission: at4.mission, milestone, toFleet: at4.toFleet });
+async function sendOne(at5, milestone) {
+  const job = await at5.retros.retro({ mission: at5.mission, milestone, toFleet: at5.toFleet });
   return job === null ? null : { milestone, job, attempts: [{ id: job, status: "queued", outcome: null, reason: null, prUrl: null }] };
 }
 var retroAtWork = (view) => view.jobs.some((job) => !view.rows.some((row) => row.milestone === job.milestone));
-async function milestoneStep(at4) {
-  const read2 = await readMilestones(at4);
-  const held2 = at4.over ? "budget" : at4.sends ? null : "paused";
-  const acted = await actOn(at4, read2.view, milestoneNext(read2.view, { done: at4.done, delivered: at4.delivered, held: held2 }));
+async function milestoneStep(at5) {
+  const read2 = await readMilestones(at5);
+  const held2 = at5.over ? "budget" : at5.sends ? null : "paused";
+  const acted = await actOn(at5, read2.view, milestoneNext(read2.view, { done: at5.done, delivered: at5.delivered, held: held2 }));
   return { events: [...read2.events, ...acted.events], watching: retroAtWork(acted.view) };
 }
 
@@ -25929,20 +26183,20 @@ async function settle(team, mission, read2, jobs) {
   }
   return { bugs, events };
 }
-async function readIssues(at4, candidates) {
+async function readIssues(at5, candidates) {
   const none = /* @__PURE__ */ new Map();
-  if (at4.issues === null) return { issues: none, why: "the app cannot read the Omni Loop bugs' issues here: it has no GitHub access" };
-  const installation = await at4.store.installation(at4.mission);
+  if (at5.issues === null) return { issues: none, why: "the app cannot read the Omni Loop bugs' issues here: it has no GitHub access" };
+  const installation = await at5.store.installation(at5.mission);
   if (installation === null) return { issues: none, why: "the Omni Loop bugs' issues cannot be read: the workspace has not installed the Omni GitHub App" };
-  return { issues: await at4.issues.read({ installation, repo: at4.mission.repo, issues: candidates.map((bug) => bug.issue) }), why: null };
+  return { issues: await at5.issues.read({ installation, repo: at5.mission.repo, issues: candidates.map((bug) => bug.issue) }), why: null };
 }
-async function take(at4, team, mission, state) {
+async function take(at5, team, mission, state) {
   const candidates = candidatesOf(state.bugs, state.jobs);
   if (candidates.length === 0 || runningOf(state.bugs, state.jobs) >= mission.parallel) return { sent: 0, events: [], why: null };
-  const read2 = await readIssues({ ...at4, mission }, candidates);
+  const read2 = await readIssues({ ...at5, mission }, candidates);
   const picks = pickBugs({ bugs: state.bugs, jobs: state.jobs, issues: read2.issues, parallel: mission.parallel });
   if (picks.length === 0) return { sent: 0, events: [], why: read2.why };
-  const toFleet = await at4.store.fleetRunners(mission);
+  const toFleet = await at5.store.fleetRunners(mission);
   const events = [];
   let sent = 0;
   for (const bug of picks) {
@@ -25961,16 +26215,16 @@ function teamNext(mission, { running, waits, now }) {
   const waitingOn = waits.length > 0 ? cut3(waits.join(" \xB7 ")) : null;
   return { status: running ? "running" : "waiting", waitingOn, nextWakeAt: new Date(now + WAKE_MS).toISOString() };
 }
-async function bugTeamRun(at4) {
-  const { store, now } = at4;
-  const budget = await runBudget(store, at4.mission, now);
+async function bugTeamRun(at5) {
+  const { store, now } = at5;
+  const budget = await runBudget(store, at5.mission, now);
   const mission = budget.mission;
   const team = store.bugTeam ?? NO_TEAM;
   const [read2, jobs, recorded] = await Promise.all([team.bugs(mission.repo), team.jobs(mission.id), store.events(mission.id)]);
   const settled2 = await settle(team, mission, read2, jobs);
   const state = { bugs: settled2.bugs, jobs: [...jobs] };
   const moving2 = mission.status === "running" || mission.status === "waiting";
-  const taken = moving2 ? await take(at4, team, mission, state) : { sent: 0, events: [], why: null };
+  const taken = moving2 ? await take(at5, team, mission, state) : { sent: 0, events: [], why: null };
   const running = state.jobs.some(atWork);
   const waits = [...taken.why === null ? [] : [taken.why], ...askedWords(state.bugs)];
   const next = budget.finish(teamNext(mission, { running: running || taken.sent > 0, waits, now }));
@@ -25987,7 +26241,7 @@ function missionJob(id, repo) {
   const subject = repo.toLowerCase();
   return { kind: MISSION_KIND, key: `mission:${id}`, subject, payload: { mission: id }, lane: `mission:${id}`, delaySeconds: 0 };
 }
-var ProgressSchema3 = z104.looseObject({ laters: z104.number().int().min(0).optional() });
+var ProgressSchema3 = z105.looseObject({ laters: z105.number().int().min(0).optional() });
 async function supervise(store, sought, now, github) {
   const first = await readRun(store, sought, now);
   const { read: read2, runs, recorded, toFleet, inPlan, decided, pm, fleet } = first;
@@ -25996,13 +26250,13 @@ async function supervise(store, sought, now, github) {
   const skill = inPlan ? "ultra-yolo" : "yolo";
   const ready = await branchReady(store, mission, inPlan, github.branches);
   const unready = ready.waits;
-  const at4 = landingAt(mission, inPlan, ready.installation);
-  const dropped = await dropAll({ store, mission, at: at4, recorded, facts: read2, runs, now, drops: github.drops });
-  const landing = await landAll2({ at: at4, runs, joined: onBranchOf(dropped.recorded), landings: github.landings });
+  const at5 = landingAt(mission, inPlan, ready.installation);
+  const dropped = await dropAll({ store, mission, at: at5, recorded, facts: read2, runs, now, drops: github.drops });
+  const landing = await landAll2({ at: at5, runs, joined: onBranchOf(dropped.recorded), landings: github.landings });
   const { facts, joined: joined2 } = afterLanding(read2, dropped.recorded, landing.landed);
   const off = droppedOf(dropped.recorded);
   const kept3 = await keepUp({ store, mission, inPlan, facts, runs, joined: joined2, off, toFleet, installation: ready.installation, keepUps: github.keepUps });
-  const red = await redBranch({ mission, at: at4, joined: joined2, joins: github.joins });
+  const red = await redBranch({ mission, at: at5, joined: joined2, joins: github.joins });
   const held2 = holdOf(kept3, red);
   const { branch, joins } = await joinAll({ mission, inPlan, facts, runs, joined: joined2, off, installation: ready.installation, joins: github.joins, hold: held2.hold });
   const { products: productAsks, ...answered } = await answerAll({ store, mission, facts, runs, branch, recorded, installation: ready.installation, now, github });
@@ -26027,7 +26281,7 @@ async function supervise(store, sought, now, github) {
   const fresh = sent.length + approved.length + asked.length + repaired2.length;
   const products = await productAll({ store, mission, inPlan, states, installation: ready.installation, toFleet, sends: unready === null, github, pm: { jobs: [...pm.jobs, ...planned.jobs], authored: pm.products }, repairs: sentRepairs, early: productRead.early, landed: productRead.landed, asks: productAsks });
   const repairs = { ...sentRepairs, jobs: [...sentRepairs.jobs, ...products.repaired] };
-  const landed = await landingStep({ store, mission, at: at4, landing, hold: kept3.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now, github });
+  const landed = await landingStep({ store, mission, at: at5, landing, hold: kept3.hold, on: [...branch.joined], facts, runs, states, off, products, outside: outside.states, toFleet, now, github });
   const waited = withWaits(conclude({ mission, facts, states, sent: fresh, now, branch: branch.branch }), [...dropped.waits, ...kept3.waits, ...landingWaits(landed, red)]);
   const concluded = fleetAtWork(withProducts(withPm(waited, pm.writing || pmSent.length > 0, new Date(now + WAKE_MS).toISOString(), pmWait(pmView(mission, pm, inPlan))), products, now), landed.moving);
   const finished = budget.finish(unready === null || concluded.status === "delivered" || concluded.status === "paused" ? concluded : { ...concluded, status: "waiting", waitingOn: unready });
@@ -26044,8 +26298,8 @@ async function supervise(store, sought, now, github) {
 async function landedOutside(runs, scope, repos, { joins, installation, branch }) {
   const landed = /* @__PURE__ */ new Set();
   if (joins?.landed === void 0 || installation === null || branch === null) return landed;
-  const named = runs.flatMap((one) => one.attempts.at(-1)?.heldOn ?? []).filter((prd) => typeof prd === "string" && !scope.has(prd));
-  for (const prd of new Set(named)) {
+  const named2 = runs.flatMap((one) => one.attempts.at(-1)?.heldOn ?? []).filter((prd) => typeof prd === "string" && !scope.has(prd));
+  for (const prd of new Set(named2)) {
     if (await joins.landed({ installation, repos, prd, branch }).catch(() => false)) landed.add(prd);
   }
   return landed;
@@ -26053,44 +26307,44 @@ async function landedOutside(runs, scope, repos, { joins, installation, branch }
 async function productRepairAt(store, mission, facts, look2) {
   if (store.products === void 0 || mission.products === void 0) return { at: {}, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
   const runs = await store.products.runs(mission.id);
-  const at4 = { products: runs, repos: (await store.branches(mission.id)).map((one) => one.repo) };
-  if (runs.length === 0) return { at: at4, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
+  const at5 = { products: runs, repos: (await store.branches(mission.id)).map((one) => one.repo) };
+  if (runs.length === 0) return { at: at5, early: /* @__PURE__ */ new Set(), held: /* @__PURE__ */ new Set(), landed: /* @__PURE__ */ new Set() };
   const products = await store.products.facts(mission);
   const events = await store.events(mission.id);
   const done = /* @__PURE__ */ new Set([...productsJoined(events), ...facts.filter((fact) => fact.stage === "merged").map((fact) => fact.prd)]);
   const blockers = new Map(products.map((one) => [one.prd, one.blockers]));
   const scope = new Set(products.map((one) => one.prd));
-  return { at: at4, ...heldBuildsOf(runs, events, { blockers, scope, done }), landed: await landedOutside(runs, scope, at4.repos, look2) };
+  return { at: at5, ...heldBuildsOf(runs, events, { blockers, scope, done }), landed: await landedOutside(runs, scope, at5.repos, look2) };
 }
 var atWork3 = (states, retros) => retros || [...states.values()].some((state) => state.state === "running" || state.state === "repairing");
-async function repairsOf(at4) {
-  const read2 = await readRepairs(at4);
-  const stuck = at4.store.retros === void 0 ? NO_STUCK : await readStuck({ ...at4, retros: at4.store.retros, rows: read2.rows });
+async function repairsOf(at5) {
+  const read2 = await readRepairs(at5);
+  const stuck = at5.store.retros === void 0 ? NO_STUCK : await readStuck({ ...at5, retros: at5.store.retros, rows: read2.rows });
   return { repairView: { ...read2, rows: [...read2.rows.filter((row) => !isStuckRow(row)), ...stuck.rows], stuck: stuck.jobs }, stuck };
 }
-async function outsideAll(at4) {
-  const team = at4.store.bugTeam;
-  if (at4.mission.level !== "alone" || at4.mission.kind === "omni-bugs" || team === void 0 || !at4.sends || !sendsCommittees(at4.mission.status)) return { events: [], states: [] };
-  const repairs = [...at4.repairs.jobs, ...at4.repairs.stuck.map(({ attempts }) => ({ prd: null, attempts }))];
-  const jobs = await team.jobs(at4.mission.id);
-  const states = await readOutsideBugs({ ...at4, repairs, jobs, logOf: (job) => at4.store.committeeLog(job) });
-  const taken = await sendOutsideBugs(states, ({ issue, k, line: line3 }) => team.send({ mission: at4.mission, issue, k, line: line3, toFleet: at4.toFleet }));
-  return { events: unrecorded([...taken, ...outsideEvents(states)], recordedKeys(at4.recorded)), states };
+async function outsideAll(at5) {
+  const team = at5.store.bugTeam;
+  if (at5.mission.level !== "alone" || at5.mission.kind === "omni-bugs" || team === void 0 || !at5.sends || !sendsCommittees(at5.mission.status)) return { events: [], states: [] };
+  const repairs = [...at5.repairs.jobs, ...at5.repairs.stuck.map(({ attempts }) => ({ prd: null, attempts }))];
+  const jobs = await team.jobs(at5.mission.id);
+  const states = await readOutsideBugs({ ...at5, repairs, jobs, logOf: (job) => at5.store.committeeLog(job) });
+  const taken = await sendOutsideBugs(states, ({ issue, k, line: line3 }) => team.send({ mission: at5.mission, issue, k, line: line3, toFleet: at5.toFleet }));
+  return { events: unrecorded([...taken, ...outsideEvents(states)], recordedKeys(at5.recorded)), states };
 }
-async function retrosOf(at4) {
-  const retros = at4.store.retros;
-  if (retros === void 0) return { next: at4.next, events: [], running: false };
-  const where2 = whereOf2(at4.mission, at4.toFleet);
-  const stuck = await stuckStep({ ...at4, retros, where: where2 });
-  const done = (prd) => ["merged", "joined"].includes(at4.states.get(prd)?.state ?? "");
-  const sends = at4.sends && (stuck.next.status === "running" || stuck.next.status === "waiting" || stuck.next.status === "delivered");
-  const milestones = await milestoneStep({ store: at4.store, retros, mission: at4.mission, branch: baseOf(at4.mission, at4.inPlan), toFleet: at4.toFleet, where: where2, done, delivered: stuck.next.status === "delivered", over: at4.over, sends });
+async function retrosOf(at5) {
+  const retros = at5.store.retros;
+  if (retros === void 0) return { next: at5.next, events: [], running: false };
+  const where2 = whereOf2(at5.mission, at5.toFleet);
+  const stuck = await stuckStep({ ...at5, retros, where: where2 });
+  const done = (prd) => ["merged", "joined"].includes(at5.states.get(prd)?.state ?? "");
+  const sends = at5.sends && (stuck.next.status === "running" || stuck.next.status === "waiting" || stuck.next.status === "delivered");
+  const milestones = await milestoneStep({ store: at5.store, retros, mission: at5.mission, branch: baseOf(at5.mission, at5.inPlan), toFleet: at5.toFleet, where: where2, done, delivered: stuck.next.status === "delivered", over: at5.over, sends });
   return { next: stuck.next, events: [...stuck.events, ...milestones.events], running: stuck.running || milestones.watching };
 }
 async function deliveredRun(store, retros, mission, now) {
   const [toFleet, inPlan, over] = await Promise.all([store.fleetRunners(mission), store.planRepository(mission), overCap(store, mission, now)]);
-  const at4 = { store, retros, mission, branch: baseOf(mission, inPlan), toFleet, where: whereOf2(mission, toFleet) };
-  const step = await milestoneStep({ ...at4, done: () => true, delivered: true, over, sends: true });
+  const at5 = { store, retros, mission, branch: baseOf(mission, inPlan), toFleet, where: whereOf2(mission, toFleet) };
+  const step = await milestoneStep({ ...at5, done: () => true, delivered: true, over, sends: true });
   await store.record(mission.id, step.events, new Date(now));
   return step.watching;
 }
@@ -26126,8 +26380,8 @@ async function pmJobEvents(store, mission, events, jobs, plans) {
 var heldOf = (mission, known) => /* @__PURE__ */ new Set([...mission.scope.prds, ...mission.products?.prds ?? [], ...addedOf(known), ...addedProductsOf(known)]);
 function withProductsAdded(mission, added) {
   if (added.length === 0) return {};
-  const named = mission.products ?? { prds: [], roadmaps: [] };
-  return { products: { ...named, prds: [...named.prds, ...added.filter((prd) => !named.prds.includes(prd))] } };
+  const named2 = mission.products ?? { prds: [], roadmaps: [] };
+  return { products: { ...named2, prds: [...named2.prds, ...added.filter((prd) => !named2.prds.includes(prd))] } };
 }
 var PR_HOME = { phase0: "pr", product: null };
 async function pmRead(store, mission, events, jobs, now) {
@@ -26155,11 +26409,11 @@ async function sendPlans({ store, mission, send, jobs, toFleet, sends }) {
   }
   return out;
 }
-async function sendPmAll(at4) {
-  if (!at4.sends) return [];
-  const own = await sendPm(at4.store, at4.mission, at4.pm, at4.inPlan, at4.toFleet);
-  const retro2 = at4.retro ? await sendRetro(at4.store, at4.mission, at4.toFleet) : [];
-  return [...own, ...at4.planned, ...retro2];
+async function sendPmAll(at5) {
+  if (!at5.sends) return [];
+  const own = await sendPm(at5.store, at5.mission, at5.pm, at5.inPlan, at5.toFleet);
+  const retro2 = at5.retro ? await sendRetro(at5.store, at5.mission, at5.toFleet) : [];
+  return [...own, ...at5.planned, ...retro2];
 }
 async function sendRetro(store, mission, toFleet) {
   const retros = store.retros;
@@ -26233,11 +26487,11 @@ async function approveAll(store, mission, facts, states, toFleet, added) {
   return made;
 }
 var NOTHING_SENT = { sent: [], approved: [], asked: [], repaired: [] };
-async function sendEvery(at4) {
-  const sent = await sendAll(at4);
-  const approved = await approveAll(at4.store, at4.mission, at4.facts, at4.states, at4.toFleet, at4.added);
-  const asked = await askAll(at4);
-  const repaired2 = await repairAll(at4);
+async function sendEvery(at5) {
+  const sent = await sendAll(at5);
+  const approved = await approveAll(at5.store, at5.mission, at5.facts, at5.states, at5.toFleet, at5.added);
+  const asked = await askAll(at5);
+  const repaired2 = await repairAll(at5);
   return { sent, approved, asked, repaired: repaired2 };
 }
 var ended5 = ({ status: status2 }) => status2 === "done" || status2 === "failed" || status2 === "cancelled";
@@ -26354,14 +26608,14 @@ function landingAt(mission, inPlan, installation) {
 }
 var NO_LANDING = { landed: [], open: null, defaultBranch: null };
 async function landAll2({
-  at: at4,
+  at: at5,
   runs,
   joined: joined2,
   landings,
   always = false
 }) {
-  if (at4 === null || landings === null || joined2.size === 0 && !always) return NO_LANDING;
-  const read2 = await landings.landings(at4);
+  if (at5 === null || landings === null || joined2.size === 0 && !always) return NO_LANDING;
+  const read2 = await landings.landings(at5);
   const features = new Map([...joined2].flatMap((prd) => {
     const pr2 = featurePrOf(runs, prd);
     return pr2 === null ? [] : [[prd, pr2]];
@@ -26374,7 +26628,7 @@ function afterLanding(read2, recorded, landings) {
 }
 async function missionPull({
   store,
-  at: at4,
+  at: at5,
   mission,
   landing,
   on,
@@ -26382,14 +26636,14 @@ async function missionPull({
   runs,
   github
 }) {
-  if (at4 === null || on.length === 0) return;
-  const known = landing.defaultBranch === null ? await landAll2({ at: at4, runs, joined: /* @__PURE__ */ new Set(), landings: github.landings, always: true }) : landing;
+  if (at5 === null || on.length === 0) return;
+  const known = landing.defaultBranch === null ? await landAll2({ at: at5, runs, joined: /* @__PURE__ */ new Set(), landings: github.landings, always: true }) : landing;
   if (known.defaultBranch === null) return;
   const decisions = mission.level === "alone" ? decisionsOf(await store.fleetEvents(mission.id)) : [];
-  await writeMissionPull({ at: at4, mission, decisions, defaultBranch: known.defaultBranch, open: known.open, on, facts, runs, landings: github.landings, galaxyUrl: github.galaxyUrl });
+  await writeMissionPull({ at: at5, mission, decisions, defaultBranch: known.defaultBranch, open: known.open, on, facts, runs, landings: github.landings, galaxyUrl: github.galaxyUrl });
 }
 async function writeMissionPull({
-  at: at4,
+  at: at5,
   mission,
   decisions,
   defaultBranch,
@@ -26401,12 +26655,12 @@ async function writeMissionPull({
   galaxyUrl
 }) {
   if (landings === null || on.length === 0) return;
-  const { commits, link } = await landings.branch({ ...at4, defaultBranch });
+  const { commits, link } = await landings.branch({ ...at5, defaultBranch });
   const rows = rowsOf3({ on, commits, facts, runs, galaxyUrl });
   const title = missionPullTitle(mission);
-  const body = missionPullBody({ mission, branch: at4.branch, defaultBranch, rows, link, decisions });
+  const body = missionPullBody({ mission, branch: at5.branch, defaultBranch, rows, link, decisions });
   if (open !== null && open.title === title && open.body === body) return;
-  await landings.write({ ...at4, defaultBranch, pull: open?.number ?? null, title, body });
+  await landings.write({ ...at5, defaultBranch, pull: open?.number ?? null, title, body });
 }
 function rowsOf3({ on, commits, facts, runs, galaxyUrl }) {
   return on.map((prd) => {
@@ -26418,28 +26672,28 @@ function rowsOf3({ on, commits, facts, runs, galaxyUrl }) {
 var NO_RETEST = { criteria: [], proofs: [] };
 var SINCE_EVER = (/* @__PURE__ */ new Date(0)).toISOString();
 var NOT_LANDED = { events: [], waits: [], moving: false };
-async function landingStep(at4) {
-  if (at4.at === null) return NOT_LANDED;
-  const read2 = await decisionsRead(at4.store, at4.mission);
-  const waits = await agreeAll(at4, at4.at, read2.deferred);
-  const events = await reworkAll(at4, at4.at, read2.deferred);
-  if (at4.hold !== null) return { events, waits, moving: false };
-  if (!everyRowJoined(at4)) {
-    await missionPull({ store: at4.store, at: at4.at, mission: at4.mission, landing: at4.landing, on: at4.on, facts: at4.facts, runs: at4.runs, github: at4.github });
+async function landingStep(at5) {
+  if (at5.at === null) return NOT_LANDED;
+  const read2 = await decisionsRead(at5.store, at5.mission);
+  const waits = await agreeAll(at5, at5.at, read2.deferred);
+  const events = await reworkAll(at5, at5.at, read2.deferred);
+  if (at5.hold !== null) return { events, waits, moving: false };
+  if (!everyRowJoined(at5)) {
+    await missionPull({ store: at5.store, at: at5.at, mission: at5.mission, landing: at5.landing, on: at5.on, facts: at5.facts, runs: at5.runs, github: at5.github });
     return { events, waits, moving: false };
   }
-  const red = await redMissionPull(at4, at4.at, await landEvery(at4, at4.at, read2));
+  const red = await redMissionPull(at5, at5.at, await landEvery(at5, at5.at, read2));
   return { events: [...events, ...red.events], waits: [...red.waits, ...waits], moving: red.moving };
 }
 var landingWaits = (landed, red) => [...landed.waits, ...landed.moving ? [] : red.waits];
 var anyMoving = (...parts) => parts.some((part) => part.moving);
 var fleetAtWork = (next, moving2) => moving2 && next.status === "waiting" ? { ...next, status: "running" } : next;
-async function redMissionPull(at4, where2, open) {
-  const red = open === null || at4.mission.level !== "alone" ? null : await missionRed(at4, where2);
-  return red === null || open === null ? NOT_LANDED : careMissionPull(at4, where2, open, red);
+async function redMissionPull(at5, where2, open) {
+  const red = open === null || at5.mission.level !== "alone" ? null : await missionRed(at5, where2);
+  return red === null || open === null ? NOT_LANDED : careMissionPull(at5, where2, open, red);
 }
-async function missionRed(at4, where2) {
-  const joins = at4.github.joins;
+async function missionRed(at5, where2) {
+  const joins = at5.github.joins;
   if (joins?.checks === void 0) return null;
   const read2 = await joins.checks(where2);
   const failed3 = failedChecks(read2.runs);
@@ -26447,15 +26701,15 @@ async function missionRed(at4, where2) {
   const since = await joins.committedAt?.({ installation: where2.installation, repo: where2.repo, ref: read2.head }) ?? SINCE_EVER;
   return { checks: failed3.join(", "), since };
 }
-async function careMissionPull(at4, where2, open, { checks, since }) {
+async function careMissionPull(at5, where2, open, { checks, since }) {
   const line3 = `/omni:pr-care --pr ${String(open.number)} --once`;
   const pull = `the mission pull request ${where2.repo} #${String(open.number)}`;
-  const sent = await at4.store.cared(at4.mission.id, line3, SINCE_EVER);
+  const sent = await at5.store.cared(at5.mission.id, line3, SINCE_EVER);
   const why = redWaits(sent, since, { checks, line: line3 });
   if (why !== null) return { events: [], waits: [cut3(`${pull}: ${why}`)], moving: atWorkOf(sent) };
-  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  const job = await at5.store.care({ mission: at5.mission, line: line3, since, toFleet: at5.toFleet });
   if (job === null) return NOT_LANDED;
-  const sentence2 = `${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which follows its CI and reruns or fixes it (try ${String(sent.length + 1)} of ${String(RED_TRIES)}).`;
+  const sentence2 = `${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}, which follows its CI and reruns or fixes it (try ${String(sent.length + 1)} of ${String(RED_TRIES)}).`;
   return { events: [{ kind: "dispatched", role: "supervisor", prd: null, job, link: open.url, sentence: cut3(sentence2) }], waits: [], moving: true };
 }
 var atWorkOf = (sent) => {
@@ -26471,42 +26725,42 @@ function everyRowJoined({ on, facts, states, off, products }) {
   if (products.pending || on.length + products.on.length === 0) return false;
   return facts.every((fact) => off.has(fact.prd) || ["joined", "merged"].includes(states.get(fact.prd)?.state ?? ""));
 }
-async function agreeAll(at4, where2, deferred) {
-  const answers = at4.github.answers;
+async function agreeAll(at5, where2, deferred) {
+  const answers = at5.github.answers;
   if (answers?.agree === void 0) return [];
   const waits = [];
   for (const one of deferred) {
     if (one.answer?.answer !== "agree" || isProductPrdId(one.prd)) continue;
-    const settled2 = await answers.agree({ installation: where2.installation, repo: where2.repo, branch: where2.branch, prd: one.prd, item: one.item, login: one.answer.by, at: new Date(at4.now).toISOString() });
+    const settled2 = await answers.agree({ installation: where2.installation, repo: where2.repo, branch: where2.branch, prd: one.prd, item: one.item, login: one.answer.by, at: new Date(at5.now).toISOString() });
     if (!settled2.ok) waits.push(cut3(`${one.item} of PRD ${String(one.prd)}: ${one.answer.by}'s Agree is not settled on ${where2.branch} yet: ${settled2.why}`));
   }
   return waits;
 }
-var targetsOf = (at4, prd) => at4.products.rows.find((one) => one.prd === prd)?.targets ?? [at4.mission.repo];
-async function reworkAll(at4, where2, deferred) {
+var targetsOf = (at5, prd) => at5.products.rows.find((one) => one.prd === prd)?.targets ?? [at5.mission.repo];
+async function reworkAll(at5, where2, deferred) {
   const events = [];
   for (const prd of reworksOf(deferred)) {
-    const line3 = reworkLine(prd, isProductPrdId(prd) ? { bases: basesOf(targetsOf(at4, prd), where2.branch) } : { branch: where2.branch });
-    const job = await at4.store.care({ mission: at4.mission, line: line3, since: SINCE_EVER, toFleet: at4.toFleet });
+    const line3 = reworkLine(prd, isProductPrdId(prd) ? { bases: basesOf(targetsOf(at5, prd), where2.branch) } : { branch: where2.branch });
+    const job = await at5.store.care({ mission: at5.mission, line: line3, since: SINCE_EVER, toFleet: at5.toFleet });
     if (job === null) continue;
-    events.push({ kind: "dispatched", role: "supervisor", prd, job, link: null, sentence: cut3(`A person overturned a decision of PRD ${String(prd)}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}.`) });
+    events.push({ kind: "dispatched", role: "supervisor", prd, job, link: null, sentence: cut3(`A person overturned a decision of PRD ${String(prd)}: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}.`) });
   }
   return events;
 }
 var sameRepo2 = (a, b) => a.toLowerCase() === b.toLowerCase();
-function repoPlans(at4) {
-  const home = at4.mission.repo;
-  const named = [home, ...at4.products.on.flatMap((prd) => targetsOf(at4, prd))];
-  const repos = named.filter((repo, n) => named.findIndex((one) => sameRepo2(one, repo)) === n);
-  return repos.map((repo) => ({ repo, prds: [...sameRepo2(repo, home) ? at4.on : [], ...at4.products.on.filter((prd) => targetsOf(at4, prd).some((one) => sameRepo2(one, repo)))] })).filter((plan) => plan.prds.length > 0);
+function repoPlans(at5) {
+  const home = at5.mission.repo;
+  const named2 = [home, ...at5.products.on.flatMap((prd) => targetsOf(at5, prd))];
+  const repos = named2.filter((repo, n) => named2.findIndex((one) => sameRepo2(one, repo)) === n);
+  return repos.map((repo) => ({ repo, prds: [...sameRepo2(repo, home) ? at5.on : [], ...at5.products.on.filter((prd) => targetsOf(at5, prd).some((one) => sameRepo2(one, repo)))] })).filter((plan) => plan.prds.length > 0);
 }
-async function landEvery(at4, where2, read2) {
-  const landings = at4.github.landings;
+async function landEvery(at5, where2, read2) {
+  const landings = at5.github.landings;
   if (landings === null) return null;
   const repos = [];
-  for (const plan of repoPlans(at4)) repos.push(await repoLanding(at4, landings, { ...where2, repo: plan.repo }, plan.prds));
-  const title = missionPullTitle(at4.mission);
-  const bodyOf = (one) => landingBody2(at4, one, read2, repos);
+  for (const plan of repoPlans(at5)) repos.push(await repoLanding(at5, landings, { ...where2, repo: plan.repo }, plan.prds));
+  const title = missionPullTitle(at5.mission);
+  const bodyOf = (one) => landingBody2(at5, one, read2, repos);
   for (const one of repos.filter((each) => each.open === null)) {
     const body = bodyOf(one);
     const written = await landings.write({ ...one.at, defaultBranch: one.defaultBranch, pull: null, title, body });
@@ -26518,15 +26772,15 @@ async function landEvery(at4, where2, read2) {
     await landings.write({ ...one.at, defaultBranch: one.defaultBranch, pull: one.open.number, title, body });
     one.open = { ...one.open, title, body };
   }
-  return homeOpen(repos, at4.mission.repo);
+  return homeOpen(repos, at5.mission.repo);
 }
 var homeOpen = (repos, home) => repos.find((one) => sameRepo2(one.at.repo, home))?.open ?? null;
-async function repoLanding(at4, landings, where2, prds) {
-  const home = sameRepo2(where2.repo, at4.mission.repo);
-  const known = home && at4.landing.defaultBranch !== null ? { defaultBranch: at4.landing.defaultBranch, open: at4.landing.open } : await openOf(landings, where2);
+async function repoLanding(at5, landings, where2, prds) {
+  const home = sameRepo2(where2.repo, at5.mission.repo);
+  const known = home && at5.landing.defaultBranch !== null ? { defaultBranch: at5.landing.defaultBranch, open: at5.landing.open } : await openOf(landings, where2);
   const own = home ? await landings.branch({ ...where2, defaultBranch: known.defaultBranch }) : { commits: [], link: null };
-  const rows = home ? rowsOf3({ on: at4.on, commits: own.commits, facts: at4.facts, runs: at4.runs, galaxyUrl: at4.github.galaxyUrl }) : [];
-  const retest = { prds: await retestsOf(at4, where2, prds), outside: at4.outside.filter((bug) => sameRepo2(bug.repo, where2.repo)) };
+  const rows = home ? rowsOf3({ on: at5.on, commits: own.commits, facts: at5.facts, runs: at5.runs, galaxyUrl: at5.github.galaxyUrl }) : [];
+  const retest = { prds: await retestsOf(at5, where2, prds), outside: at5.outside.filter((bug) => sameRepo2(bug.repo, where2.repo)) };
   const open = known.open === null ? null : { number: known.open.number, url: known.open.url, title: known.open.title, body: known.open.body };
   return { at: where2, defaultBranch: known.defaultBranch, open, rows, link: own.link, prds, retest };
 }
@@ -26534,28 +26788,28 @@ async function openOf(landings, where2) {
   const read2 = await landings.landings(where2);
   return { defaultBranch: read2.defaultBranch, open: read2.pulls.find((one) => one.open) ?? null };
 }
-async function retestsOf(at4, where2, prds) {
-  const retests = at4.github.retests;
+async function retestsOf(at5, where2, prds) {
+  const retests = at5.github.retests;
   const out = [];
   for (const prd of prds) {
-    const pr2 = isProductPrdId(prd) ? null : featurePrOf(at4.runs, prd);
+    const pr2 = isProductPrdId(prd) ? null : featurePrOf(at5.runs, prd);
     const read2 = retests === null ? NO_RETEST : await retests.read({ installation: where2.installation, repo: where2.repo, prd, pr: pr2 });
     out.push({ prd, criteria: read2.criteria, proofs: read2.proofs, reworked: null });
   }
   return out;
 }
-function landingBody2(at4, one, read2, repos) {
-  const home = sameRepo2(one.at.repo, at4.mission.repo);
+function landingBody2(at5, one, read2, repos) {
+  const home = sameRepo2(one.at.repo, at5.mission.repo);
   const others = repos.filter((each) => each !== one).map((each) => ({ repo: each.at.repo, number: each.open?.number ?? null, url: each.open?.url ?? null }));
   const deferred = read2.deferred.filter((decision) => one.prds.includes(decision.prd));
-  const links = answerLinks({ galaxyUrl: at4.github.galaxyUrl, fleet: at4.mission.fleet, mission: at4.mission.number });
-  const answers = at4.mission.level === "alone" ? { deferred, links } : null;
-  return missionPullBody({ mission: at4.mission, branch: one.at.branch, defaultBranch: one.defaultBranch, rows: one.rows, link: one.link, decisions: home ? read2.fleet : [], answers, others, retest: one.retest });
+  const links = answerLinks({ galaxyUrl: at5.github.galaxyUrl, fleet: at5.mission.fleet, mission: at5.mission.number });
+  const answers = at5.mission.level === "alone" ? { deferred, links } : null;
+  return missionPullBody({ mission: at5.mission, branch: one.at.branch, defaultBranch: one.defaultBranch, rows: one.rows, link: one.link, decisions: home ? read2.fleet : [], answers, others, retest: one.retest });
 }
 async function dropAll({
   store,
   mission,
-  at: at4,
+  at: at5,
   recorded,
   facts,
   runs,
@@ -26564,7 +26818,7 @@ async function dropAll({
 }) {
   let current = [...recorded];
   const asks = standingAsks(recorded);
-  if (at4 === null || drops === null || asks.length === 0) return { recorded: current, waits: [] };
+  if (at5 === null || drops === null || asks.length === 0) return { recorded: current, waits: [] };
   const waits = [];
   for (const { prd, keep: keep4 } of asks) {
     const set = dropSet({ order: [...onBranchOf(current)], prd, keep: keep4, territory: (one) => facts.find((fact) => fact.prd === one)?.territory ?? null });
@@ -26573,16 +26827,16 @@ async function dropAll({
       const pr2 = featurePrOf(runs, one);
       return pr2 === null ? [] : [{ prd: one, pr: pr2 }];
     });
-    const done = await drops.drop({ installation: at4.installation, repo: at4.repo, branch: at4.branch, prds });
+    const done = await drops.drop({ installation: at5.installation, repo: at5.repo, branch: at5.branch, prds });
     if (!done.ok) {
-      waits.push(`PRD ${String(prd)} cannot be dropped from ${at4.branch}: ${done.why}`);
+      waits.push(`PRD ${String(prd)} cannot be dropped from ${at5.branch}: ${done.why}`);
       continue;
     }
     const events = [...done.removed, ...done.absent].map((one) => {
       const reopened = done.reopened.find((made) => made.prd === one);
       const how = done.absent.includes(one) ? "its commit was not on the branch" : dropHow(reopened);
       const why = one === prd ? "" : `, with PRD ${String(prd)}, which shares its territory`;
-      return { kind: "prd-dropped", role: "supervisor", prd: one, job: null, link: reopened?.url ?? null, sentence: `PRD ${String(one)} was dropped from ${at4.branch}${why}: ${how}.` };
+      return { kind: "prd-dropped", role: "supervisor", prd: one, job: null, link: reopened?.url ?? null, sentence: `PRD ${String(one)} was dropped from ${at5.branch}${why}: ${how}.` };
     });
     await store.record(mission.id, events, new Date(now));
     current = [...current, ...events.map(asRecorded2)];
@@ -26593,38 +26847,38 @@ function dropHow(reopened) {
   if (reopened?.pr != null) return `its commit is off the branch, #${String(reopened.pr)} reopened`;
   return reopened?.why == null ? "its commit is off the branch" : `its commit is off the branch, but ${reopened.why}`;
 }
-async function redBranch({ mission, at: at4, joined: joined2, joins }) {
+async function redBranch({ mission, at: at5, joined: joined2, joins }) {
   const last = [...joined2].at(-1);
-  if (at4 === null || last === void 0 || joins?.checks === void 0) return NOT_KEPT;
-  const read2 = await joins.checks({ installation: at4.installation, repo: at4.repo, branch: at4.branch });
+  if (at5 === null || last === void 0 || joins?.checks === void 0) return NOT_KEPT;
+  const read2 = await joins.checks({ installation: at5.installation, repo: at5.repo, branch: at5.branch });
   const failed3 = checksOf2(read2.runs, read2.statuses).filter(({ state }) => state === "fail");
   if (failed3.length === 0) return NOT_KEPT;
-  const why = `${at4.branch} is red (${failed3.map(({ name }) => name).join(", ")}) since PRD ${String(last)} joined: no further PRD joins; run ${dropLine(mission.number, last)} to take it off`;
+  const why = `${at5.branch} is red (${failed3.map(({ name }) => name).join(", ")}) since PRD ${String(last)} joined: no further PRD joins; run ${dropLine(mission.number, last)} to take it off`;
   return { waits: [why], hold: why };
 }
 var NO_PRODUCTS = { pending: false, moving: false, waits: [], events: [], sent: 0, rows: [], on: [], repaired: [], asked: [] };
 var NO_REVIEWS = { techs: [], decisions: [], events: [] };
 var notDoneWhy = ({ status: status2 }) => status2 === "done" ? [] : [status2 === "cancelled" ? "its job was cancelled" : "its job failed"];
-async function decideReviewed(at4, products, one) {
-  const log2 = one.attempt.status === "done" ? await at4.store.committeeLog(one.job) : null;
+async function decideReviewed(at5, products, one) {
+  const log2 = one.attempt.status === "done" ? await at5.store.committeeLog(one.job) : null;
   const record = log2 === null ? null : one.kind === "plan" ? planRecordOf(log2, one.prd) : techRecordOf(log2, one.prd);
-  const kept3 = await products.decidePlan(at4.mission, { prd: one.prd, job: one.job, kind: one.kind, record, why: notDoneWhy(one.attempt) });
+  const kept3 = await products.decidePlan(at5.mission, { prd: one.prd, job: one.job, kind: one.kind, record, why: notDoneWhy(one.attempt) });
   const settled2 = record !== null && "settled" in record && kept3.outcome === "approved" ? record.settled : [];
   return { kind: one.kind, prd: one.prd, job: one.job, plan: kept3.plan, outcome: kept3.outcome, why: kept3.why, settled: settled2 };
 }
-var fleetOwns = (at4, prd) => at4.mission.level === "alone" || at4.pm.authored.has(prd);
-async function reviewAll(at4, products) {
-  if (at4.mission.level !== "alone" && at4.pm.authored.size === 0) return NO_REVIEWS;
-  const read2 = await products.reviews(at4.mission.id);
+var fleetOwns = (at5, prd) => at5.mission.level === "alone" || at5.pm.authored.has(prd);
+async function reviewAll(at5, products) {
+  if (at5.mission.level !== "alone" && at5.pm.authored.size === 0) return NO_REVIEWS;
+  const read2 = await products.reviews(at5.mission.id);
   const decided = new Set(read2.decisions.map((one) => one.job));
   const ended7 = [
-    ...productPlansOf(at4.pm.jobs).map((one) => ({ kind: "plan", prd: one.prd, job: one.job, attempt: one.attempt })),
+    ...productPlansOf(at5.pm.jobs).map((one) => ({ kind: "plan", prd: one.prd, job: one.job, attempt: one.attempt })),
     ...read2.techs.map((one) => ({ kind: "tech", prd: one.prd, job: one.job, attempt: one.attempt }))
-  ].filter((one) => fleetOwns(at4, one.prd) && !pmWorking(one) && !decided.has(one.job));
+  ].filter((one) => fleetOwns(at5, one.prd) && !pmWorking(one) && !decided.has(one.job));
   const decisions = [...read2.decisions];
   const events = [];
   for (const one of ended7) {
-    const decision = await decideReviewed(at4, products, one);
+    const decision = await decideReviewed(at5, products, one);
     decisions.push(decision);
     events.push(decisionEvent(decision));
   }
@@ -26647,16 +26901,16 @@ function productsJoined(events) {
 function productsLanded(events) {
   return new Set(events.flatMap(({ kind, product }) => kind === "prd-merged" && product !== void 0 ? [product] : []));
 }
-async function productLanding(at4, facts, joined2, branch) {
-  const landed = await productLandings(at4, facts.filter((fact) => joined2.has(fact.prd)));
-  const events = landed.map(({ prd, pulls }) => productMerged(at4.mission.repo, prd, pulls));
+async function productLanding(at5, facts, joined2, branch) {
+  const landed = await productLandings(at5, facts.filter((fact) => joined2.has(fact.prd)));
+  const events = landed.map(({ prd, pulls }) => productMerged(at5.mission.repo, prd, pulls));
   const on = [...joined2].filter((prd) => !landed.some((one) => one.prd === prd));
-  const merged = [...at4.states.values()].every((state) => state.state === "merged");
+  const merged = [...at5.states.values()].every((state) => state.state === "merged");
   if (on.length === 0) return { ...NO_PRODUCTS, rows: facts, events, delivered: merged };
   return { ...NO_PRODUCTS, rows: facts, on, events, waits: [`every product PRD is on ${branch}: a person lands it`] };
 }
-async function productLandings(at4, facts) {
-  const where2 = landingReads(at4);
+async function productLandings(at5, facts) {
+  const where2 = landingReads(at5);
   if (where2 === null) return [];
   const merged = await mergedPulls(where2, facts);
   if ([...merged.values()].every((pulls) => pulls.length === 0)) return [];
@@ -26667,11 +26921,11 @@ async function productLandings(at4, facts) {
   }
   return landed;
 }
-function landingReads(at4) {
-  const branch = baseOf(at4.mission, at4.inPlan);
-  const { landings, joins } = at4.github;
-  if (branch === null || at4.installation === null || landings === null || joins?.targets === void 0) return null;
-  return { branch, installation: at4.installation, landings, targets: joins.targets };
+function landingReads(at5) {
+  const branch = baseOf(at5.mission, at5.inPlan);
+  const { landings, joins } = at5.github;
+  if (branch === null || at5.installation === null || landings === null || joins?.targets === void 0) return null;
+  return { branch, installation: at5.installation, landings, targets: joins.targets };
 }
 async function mergedPulls(where2, facts) {
   const merged = /* @__PURE__ */ new Map();
@@ -26682,8 +26936,8 @@ async function mergedPulls(where2, facts) {
   return merged;
 }
 function productMerged(home, prd, pulls) {
-  const named = pulls.map(({ repo, pr: pr2 }) => sameRepo2(repo, home) ? `#${String(pr2)}` : `${repo} #${String(pr2)}`).join(", ");
-  return { kind: "prd-merged", role: "supervisor", prd, job: null, link: pulls[0]?.url ?? null, sentence: cut3(`PRD ${String(prd)} landed on the default branch with ${named}: shipped.`) };
+  const named2 = pulls.map(({ repo, pr: pr2 }) => sameRepo2(repo, home) ? `#${String(pr2)}` : `${repo} #${String(pr2)}`).join(", ");
+  return { kind: "prd-merged", role: "supervisor", prd, job: null, link: pulls[0]?.url ?? null, sentence: cut3(`PRD ${String(prd)} landed on the default branch with ${named2}: shipped.`) };
 }
 function answeredOf(decisions) {
   const answered = /* @__PURE__ */ new Map();
@@ -26693,17 +26947,17 @@ function answeredOf(decisions) {
   }
   return answered;
 }
-async function productBranch(at4, facts) {
-  const branch = baseOf(at4.mission, at4.inPlan);
+async function productBranch(at5, facts) {
+  const branch = baseOf(at5.mission, at5.inPlan);
   if (branch === null) return { ok: false, why: "a product PRD is built on mission branches: run the mission above with-you" };
-  if (!at4.sends || at4.installation === null) return { ok: false, why: `the mission branch ${branch} is not ready` };
-  if (at4.github.branches === null) return { ok: false, why: `the mission branch ${branch} cannot be cut: the app has no GitHub access here` };
+  if (!at5.sends || at5.installation === null) return { ok: false, why: `the mission branch ${branch} is not ready` };
+  if (at5.github.branches === null) return { ok: false, why: `the mission branch ${branch} cannot be cut: the app has no GitHub access here` };
   const targets = new Map(facts.map((fact) => [fact.prd, fact.targets]));
-  const repos = scopeRepos({ repo: at4.mission.repo, prds: [...at4.mission.scope.prds, ...facts.map((fact) => fact.prd)], targets });
-  const others = repos.filter((repo) => repo.toLowerCase() !== at4.mission.repo.toLowerCase());
-  const { refused: refused10 } = await prepareAll(at4.github.branches, { installation: at4.installation, repos: others, branch });
-  for (const repo of repos.filter((one) => !refused10.has(one.toLowerCase()))) await at4.store.keepBranch(at4.mission, { repo, branch });
-  return { ok: true, branch, installation: at4.installation, held: heldByTarget(facts, refused10) };
+  const repos = scopeRepos({ repo: at5.mission.repo, prds: [...at5.mission.scope.prds, ...facts.map((fact) => fact.prd)], targets });
+  const others = repos.filter((repo) => repo.toLowerCase() !== at5.mission.repo.toLowerCase());
+  const { refused: refused10 } = await prepareAll(at5.github.branches, { installation: at5.installation, repos: others, branch });
+  for (const repo of repos.filter((one) => !refused10.has(one.toLowerCase()))) await at5.store.keepBranch(at5.mission, { repo, branch });
+  return { ok: true, branch, installation: at5.installation, held: heldByTarget(facts, refused10) };
 }
 function heldByTarget(facts, refused10) {
   const held2 = /* @__PURE__ */ new Map();
@@ -26713,147 +26967,147 @@ function heldByTarget(facts, refused10) {
   }
   return held2;
 }
-async function productAll(at4) {
-  const products = at4.store.products;
-  if (products === void 0 || at4.mission.products === void 0 || !sendsCommittees(at4.mission.status)) return NO_PRODUCTS;
-  const reviews = await reviewAll(at4, products);
-  const facts = await products.facts(at4.mission);
-  const recorded = await at4.store.events(at4.mission.id);
+async function productAll(at5) {
+  const products = at5.store.products;
+  if (products === void 0 || at5.mission.products === void 0 || !sendsCommittees(at5.mission.status)) return NO_PRODUCTS;
+  const reviews = await reviewAll(at5, products);
+  const facts = await products.facts(at5.mission);
+  const recorded = await at5.store.events(at5.mission.id);
   const joined2 = productsJoined(recorded);
   const shipped = productsLanded(recorded);
   if (facts.length === 0) return NO_PRODUCTS;
-  const branch = baseOf(at4.mission, at4.inPlan) ?? "the mission branch";
-  if (facts.every((fact) => joined2.has(fact.prd) || shipped.has(fact.prd))) return productLanding(at4, facts, joined2, branch);
-  const ready = await productBranch(at4, facts);
+  const branch = baseOf(at5.mission, at5.inPlan) ?? "the mission branch";
+  if (facts.every((fact) => joined2.has(fact.prd) || shipped.has(fact.prd))) return productLanding(at5, facts, joined2, branch);
+  const ready = await productBranch(at5, facts);
   if (!ready.ok) return { ...NO_PRODUCTS, rows: facts, on: [...joined2], pending: true, waits: [ready.why], events: reviews.events };
-  const runs = await products.runs(at4.mission.id);
-  const steps = await products.steps(at4.mission.id);
-  const answered = answeredOf(await at4.store.decisions(at4.mission.id));
-  const done = await productSteps({ ...at4, ...ready, products, runs, steps, joined: joined2, answered, reviews, rounds: nextPlanRound(at4.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
+  const runs = await products.runs(at5.mission.id);
+  const steps = await products.steps(at5.mission.id);
+  const answered = answeredOf(await at5.store.decisions(at5.mission.id));
+  const done = await productSteps({ ...at5, ...ready, products, runs, steps, joined: joined2, answered, reviews, rounds: nextPlanRound(at5.pm.jobs), sentBack: sentBackOf(recorded) }, facts);
   return { ...done, events: [...reviews.events, ...done.events] };
 }
-function reviewViewOf(at4, fact) {
-  if (!fleetOwns(at4, fact.prd)) return null;
-  const plans = productPlansOf(at4.pm.jobs).filter((one) => one.prd === fact.prd);
-  const techs = at4.reviews.techs.filter((one) => one.prd === fact.prd);
-  return { prd: fact.prd, latest: fact.plan ?? null, approval: fact.approval, plans, techs, decisions: at4.reviews.decisions, sentBack: at4.sentBack.get(fact.prd) ?? null };
+function reviewViewOf(at5, fact) {
+  if (!fleetOwns(at5, fact.prd)) return null;
+  const plans = productPlansOf(at5.pm.jobs).filter((one) => one.prd === fact.prd);
+  const techs = at5.reviews.techs.filter((one) => one.prd === fact.prd);
+  return { prd: fact.prd, latest: fact.plan ?? null, approval: fact.approval, plans, techs, decisions: at5.reviews.decisions, sentBack: at5.sentBack.get(fact.prd) ?? null };
 }
-function reviewOf(at4, fact) {
-  const view = reviewViewOf(at4, fact);
-  if (view === null || !at4.pm.authored.has(fact.prd) && fact.approval === "standing") return { state: "build" };
+function reviewOf(at5, fact) {
+  const view = reviewViewOf(at5, fact);
+  if (view === null || !at5.pm.authored.has(fact.prd) && fact.approval === "standing") return { state: "build" };
   return reviewStateOf(view);
 }
-async function reviewStep(at4, fact, state, step) {
+async function reviewStep(at5, fact, state, step) {
   if (state.state === "waits") {
     step.waits.push(cut3(state.why));
     return;
   }
   step.moving = true;
   if (state.state === "working") return;
-  const line3 = state.state === "plan" ? planJobLine(fact.prd, "plan", at4.mission.number) : techJobLine(fact.prd, at4.mission.number);
-  const job = state.state === "plan" ? await at4.store.pm({ mission: at4.mission, round: at4.rounds++, line: line3, toFleet: at4.toFleet }) : await at4.products.review({ mission: at4.mission, prd: fact.prd, k: state.k, line: line3, toFleet: at4.toFleet });
+  const line3 = state.state === "plan" ? planJobLine(fact.prd, "plan", at5.mission.number) : techJobLine(fact.prd, at5.mission.number);
+  const job = state.state === "plan" ? await at5.store.pm({ mission: at5.mission, round: at5.rounds++, line: line3, toFleet: at5.toFleet }) : await at5.products.review({ mission: at5.mission, prd: fact.prd, k: state.k, line: line3, toFleet: at5.toFleet });
   if (job === null) return;
-  const sent = reviewDispatched(fact.prd, job, line3, state, { retry: isRetry(fact.prd, at4.reviews.decisions), wrote: at4.pm.authored.has(fact.prd) });
+  const sent = reviewDispatched(fact.prd, job, line3, state, { retry: isRetry(fact.prd, at5.reviews.decisions), wrote: at5.pm.authored.has(fact.prd) });
   step.events.push({ ...sent, sentence: cut3(sent.sentence) });
 }
-function productWhere(at4, facts) {
-  const done = /* @__PURE__ */ new Set([...at4.joined, ...[...at4.states].flatMap(([prd, state]) => state.state === "merged" || state.state === "joined" ? [prd] : [])]);
-  const answers = { alone: at4.mission.level === "alone", asks: at4.asks ?? [] };
-  return { joined: at4.joined, done, branch: at4.branch, resumes: resumeCap(at4.mission), repairs: at4.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at4.early ?? /* @__PURE__ */ new Set(), landed: at4.landed ?? /* @__PURE__ */ new Set(), answers };
+function productWhere(at5, facts) {
+  const done = /* @__PURE__ */ new Set([...at5.joined, ...[...at5.states].flatMap(([prd, state]) => state.state === "merged" || state.state === "joined" ? [prd] : [])]);
+  const answers = { alone: at5.mission.level === "alone", asks: at5.asks ?? [] };
+  return { joined: at5.joined, done, branch: at5.branch, resumes: resumeCap(at5.mission), repairs: at5.repairs, scope: new Set(facts.map((fact) => fact.prd)), early: at5.early ?? /* @__PURE__ */ new Set(), landed: at5.landed ?? /* @__PURE__ */ new Set(), answers };
 }
-async function productSteps(at4, facts) {
-  const where2 = productWhere(at4, facts);
+async function productSteps(at5, facts) {
+  const where2 = productWhere(at5, facts);
   const busy = facts.filter((fact) => {
-    const state = productStateOf(fact, at4.runs, where2);
-    return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at4.steps).next === "running";
+    const state = productStateOf(fact, at5.runs, where2);
+    return ["running", "repairing"].includes(state.state) || state.state === "ready" && reviewNext(fact.prd, state.run.run, at5.steps).next === "running";
   }).length;
-  const step = { room: at4.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at4.repairs, repaired: [], asked: [] };
+  const step = { room: at5.mission.parallel - busy, moving: false, waits: [], events: [], repairs: at5.repairs, repaired: [], asked: [] };
   for (const fact of facts) {
-    const held2 = at4.held.get(fact.prd);
-    if (held2 !== void 0 && !at4.joined.has(fact.prd)) {
+    const held2 = at5.held.get(fact.prd);
+    if (held2 !== void 0 && !at5.joined.has(fact.prd)) {
       step.waits.push(held2);
       continue;
     }
-    const review = reviewOf(at4, fact);
-    if (review.state !== "build") await reviewStep(at4, fact, review, step);
-    else await productStep(at4, fact, productStateOf(fact, at4.runs, where2), step);
-    if (at4.joined.has(fact.prd)) where2.done.add(fact.prd);
+    const review = reviewOf(at5, fact);
+    if (review.state !== "build") await reviewStep(at5, fact, review, step);
+    else await productStep(at5, fact, productStateOf(fact, at5.runs, where2), step);
+    if (at5.joined.has(fact.prd)) where2.done.add(fact.prd);
   }
   const sent = step.events.filter((one) => one.kind === "dispatched").length;
-  const pending = facts.some((fact) => !at4.joined.has(fact.prd));
-  const waits = pending ? step.waits : [`every product PRD is on ${at4.branch}: a person lands it`];
-  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length + step.asked.length, rows: facts, on: [...at4.joined], repaired: step.repaired, asked: step.asked };
+  const pending = facts.some((fact) => !at5.joined.has(fact.prd));
+  const waits = pending ? step.waits : [`every product PRD is on ${at5.branch}: a person lands it`];
+  return { pending, moving: step.moving, waits, events: step.events, sent: sent + step.repaired.length + step.asked.length, rows: facts, on: [...at5.joined], repaired: step.repaired, asked: step.asked };
 }
-async function productStep(at4, fact, state, step) {
-  if (await productRepairStep(at4, fact, state, step)) return;
-  if (state.state === "answering") await askProduct(at4, fact.prd, state, step);
+async function productStep(at5, fact, state, step) {
+  if (await productRepairStep(at5, fact, state, step)) return;
+  if (state.state === "answering") await askProduct(at5, fact.prd, state, step);
   else if (state.state === "running") step.moving = true;
-  else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at4.branch));
+  else if (state.state === "blocked") step.waits.push(heldWords(fact.prd, state.by, at5.branch));
   else if (state.state === "waits") step.waits.push(state.why);
-  else if (state.state === "startable") await startStep(at4, fact, state, step);
-  else if (state.state === "ready") await joinStep(at4, fact, state.run.run, step);
+  else if (state.state === "startable") await startStep(at5, fact, state, step);
+  else if (state.state === "ready") await joinStep(at5, fact, state.run.run, step);
 }
-async function askProduct(at4, prd, state, step) {
+async function askProduct(at5, prd, state, step) {
   step.moving = true;
   step.waits.push(state.why);
   for (const item of state.send) {
-    const job = await at4.store.ask({ mission: at4.mission, prd, item, toFleet: at4.toFleet });
+    const job = await at5.store.ask({ mission: at5.mission, prd, item, toFleet: at5.toFleet });
     if (job !== null) step.asked.push({ prd, item, job, attempt: { id: job, status: "queued", outcome: null, reason: null, prUrl: null }, decision: null });
   }
 }
-async function joinStep(at4, fact, run, step) {
-  if (reviewNext(fact.prd, run, at4.steps).next === "running") {
+async function joinStep(at5, fact, run, step) {
+  if (reviewNext(fact.prd, run, at5.steps).next === "running") {
     step.moving = true;
     return;
   }
-  const joined2 = await joinOneProduct(at4, fact);
+  const joined2 = await joinOneProduct(at5, fact);
   if ("lacks" in joined2) {
     const { unreviewed, stale, unposted, conflict, failed: failed3 } = joined2.waiting ?? {};
-    if (conflict !== void 0) await conflictStep(at4, fact, conflict, joined2.lacks, step);
-    else if (unreviewed === true && await reviewerStep(at4, fact, run, reviewNext(fact.prd, run, at4.steps, { stale: stale === true, unposted: unposted === true }), step)) return;
-    else if (failed3 !== void 0) await redStep(at4, fact, failed3, joined2.lacks, step);
+    if (conflict !== void 0) await conflictStep(at5, fact, conflict, joined2.lacks, step);
+    else if (unreviewed === true && await reviewerStep(at5, fact, run, reviewNext(fact.prd, run, at5.steps, { stale: stale === true, unposted: unposted === true }), step)) return;
+    else if (failed3 !== void 0) await redStep(at5, fact, failed3, joined2.lacks, step);
     else step.waits.push(joined2.lacks);
     return;
   }
   step.events.push(joined2.event);
-  at4.joined.add(fact.prd);
+  at5.joined.add(fact.prd);
   step.moving = true;
 }
-async function conflictStep(at4, fact, target2, lacks, step) {
-  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
-  const head = await at4.github.joins?.movedAt?.({ installation: at4.installation, repo: target2.repo, branch: at4.branch }) ?? SINCE_EVER;
+async function conflictStep(at5, fact, target2, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at5.branch));
+  const head = await at5.github.joins?.movedAt?.({ installation: at5.installation, repo: target2.repo, branch: at5.branch }) ?? SINCE_EVER;
   const pull = `${target2.repo} #${String(target2.pr)}`;
-  const sent = await at4.store.cared(at4.mission.id, line3, head);
-  const again3 = conflictAgain(sent, fact.prd, at4.joined);
-  const job = sent.length > 0 && !("since" in again3) ? null : await at4.store.care({ mission: at4.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at4.toFleet });
+  const sent = await at5.store.cared(at5.mission.id, line3, head);
+  const again3 = conflictAgain(sent, fact.prd, at5.joined);
+  const job = sent.length > 0 && !("since" in again3) ? null : await at5.store.care({ mission: at5.mission, line: line3, since: "since" in again3 ? again3.since : head, toFleet: at5.toFleet });
   if (job === null) {
-    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at4.branch, lacks })));
+    step.waits.push(cut3(conflictWaits("since" in again3 ? { at: "work" } : again3, { pull, line: line3, branch: at5.branch, lacks })));
     return;
   }
   step.moving = true;
-  const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at4.branch}` : "";
-  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at4.branch}: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}${held2}, which merges the branch in and resolves it.`) });
+  const held2 = "since" in again3 ? ` again: its job before ended held on PRDs now on ${at5.branch}` : "";
+  step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`PRD ${fact.prd}: ${pull} conflicts with ${at5.branch}: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}${held2}, which merges the branch in and resolves it.`) });
 }
 var RED_TRIES = 3;
-async function redStep(at4, fact, failed3, lacks, step) {
-  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at4.branch));
+async function redStep(at5, fact, failed3, lacks, step) {
+  const line3 = lineOf5(fact.prd, "build", "ultra-yolo", basesOf(fact.targets, at5.branch));
   const pull = `${failed3.target.repo} #${String(failed3.target.pr)}`;
   const checks = failed3.checks.join(", ");
-  const since = await at4.github.joins?.committedAt?.({ installation: at4.installation, repo: failed3.target.repo, ref: failed3.head }) ?? SINCE_EVER;
-  const sent = await at4.store.cared(at4.mission.id, line3, SINCE_EVER);
+  const since = await at5.github.joins?.committedAt?.({ installation: at5.installation, repo: failed3.target.repo, ref: failed3.head }) ?? SINCE_EVER;
+  const sent = await at5.store.cared(at5.mission.id, line3, SINCE_EVER);
   const why = redWaits(sent, since, { checks, line: line3 });
   if (why !== null) {
     step.waits.push(cut3(`PRD ${fact.prd}: ${pull}: ${why}`));
     return;
   }
   const tries = sent.length;
-  const job = await at4.store.care({ mission: at4.mission, line: line3, since, toFleet: at4.toFleet });
+  const job = await at5.store.care({ mission: at5.mission, line: line3, since, toFleet: at5.toFleet });
   if (job === null) {
     step.waits.push(lacks);
     return;
   }
   step.moving = true;
-  const sentence2 = `PRD ${fact.prd}: ${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)}, which follows its CI and reruns or fixes it (try ${String(tries + 1)} of ${String(RED_TRIES)}).`;
+  const sentence2 = `PRD ${fact.prd}: ${pull}: ${checks} failed on its head: sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)}, which follows its CI and reruns or fixes it (try ${String(tries + 1)} of ${String(RED_TRIES)}).`;
   step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(sentence2) });
 }
 function redWaits(sent, since, { checks, line: line3 }) {
@@ -26877,31 +27131,31 @@ function conflictWaits(again3, { pull, line: line3, branch, lacks }) {
   if (again3.at === "held") return `${pull} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
   return `${pull} still conflicts with ${branch} once the fleet's ${line3} ended: resolve it by hand`;
 }
-async function reviewerStep(at4, fact, run, next, step) {
+async function reviewerStep(at5, fact, run, next, step) {
   if (next.next === "running") return false;
   if (next.next === "waits") {
     if (next.why !== null) step.waits.push(next.why);
     return next.why !== null;
   }
   step.moving = true;
-  const line3 = lineOf5(fact.prd, sentAs(next.step), "ultra-yolo", basesOf(fact.targets, at4.branch));
-  const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet, step: next.step, resume: next.resume });
+  const line3 = lineOf5(fact.prd, sentAs(next.step), "ultra-yolo", basesOf(fact.targets, at5.branch));
+  const job = await at5.products.send({ mission: at5.mission, prd: fact.prd, run, line: line3, toFleet: at5.toFleet, step: next.step, resume: next.resume });
   const resumed3 = next.resume === 0 ? "" : `, resume ${String(next.resume)}`;
-  if (job !== null) step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}, ${next.step}${resumed3}).`) });
+  if (job !== null) step.events.push({ kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)} (run ${String(run)}, ${next.step}${resumed3}).`) });
   return true;
 }
-async function productRepairStep(at4, fact, state, step) {
-  if (state.state === "repairable") await repairProduct(at4, fact, state, step);
+async function productRepairStep(at5, fact, state, step) {
+  if (state.state === "repairable") await repairProduct(at5, fact, state, step);
   else if (state.state === "repairing") {
     step.moving = true;
     step.waits.push(state.why);
   } else return false;
   return true;
 }
-async function repairProduct(at4, fact, state, step) {
+async function repairProduct(at5, fact, state, step) {
   step.moving = true;
   if (leftOf(step.repairs) === 0) return;
-  const job = await at4.store.repair({ mission: at4.mission, prd: fact.prd, k: state.k, failedJob: state.failedJob, toFleet: at4.toFleet });
+  const job = await at5.store.repair({ mission: at5.mission, prd: fact.prd, k: state.k, failedJob: state.failedJob, toFleet: at5.toFleet });
   if (job === null) return;
   const sent = { prd: fact.prd, k: state.k, job, failedJob: state.failedJob, attempts: [{ id: job, status: "queued", outcome: null, reason: null, prUrl: null }] };
   step.repaired.push(sent);
@@ -26909,45 +27163,45 @@ async function repairProduct(at4, fact, state, step) {
   const next = repairNext(step.repairs, fact.prd, state.failedJob, state.why);
   if (next?.next === "repairing") step.waits.push(`PRD ${fact.prd}: ${repairingWords(next)}`);
 }
-async function startStep(at4, fact, startable2, step) {
+async function startStep(at5, fact, startable2, step) {
   if (fact.targets.length === 0) {
-    await reviewStep(at4, fact, unnamedStateOf(fact.prd, reviewViewOf(at4, fact)), step);
+    await reviewStep(at5, fact, unnamedStateOf(fact.prd, reviewViewOf(at5, fact)), step);
     return;
   }
   if (step.room <= 0) return;
-  const sent = await sendProduct(at4, fact, startable2);
+  const sent = await sendProduct(at5, fact, startable2);
   if (sent !== null) step.events.push(sent);
   step.moving = true;
   step.room -= 1;
 }
-async function sendProduct(at4, fact, { run, fix }) {
-  const bases = basesOf(fact.targets, at4.branch);
+async function sendProduct(at5, fact, { run, fix }) {
+  const bases = basesOf(fact.targets, at5.branch);
   const line3 = fix === true ? reworkLine(fact.prd, { bases }) : lineOf5(fact.prd, "build", "ultra-yolo", bases);
-  const job = await at4.products.send({ mission: at4.mission, prd: fact.prd, run, line: line3, toFleet: at4.toFleet });
+  const job = await at5.products.send({ mission: at5.mission, prd: fact.prd, run, line: line3, toFleet: at5.toFleet });
   if (job === null) return null;
-  return { kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at4.mission, at4.toFleet)} (run ${String(run)}).`) };
+  return { kind: "dispatched", role: "supervisor", prd: fact.prd, job, link: null, sentence: cut3(`Sent ${line3} to ${whereOf2(at5.mission, at5.toFleet)} (run ${String(run)}).`) };
 }
-async function joinOneProduct(at4, fact) {
-  const joins = at4.github.joins;
-  const lacks = (why) => ({ lacks: cut3(`PRD ${fact.prd} waits to join ${at4.branch}: ${why}`) });
+async function joinOneProduct(at5, fact) {
+  const joins = at5.github.joins;
+  const lacks = (why) => ({ lacks: cut3(`PRD ${fact.prd} waits to join ${at5.branch}: ${why}`) });
   if (joins?.targets === void 0) return lacks("the app has no GitHub access to its target pull requests here");
-  const targets = await joins.targets({ installation: at4.installation, repos: fact.targets, prd: fact.prd, branch: at4.branch });
-  const answered = at4.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
-  const joined2 = await joinProduct(joins, { installation: at4.installation, targets, branch: at4.branch, items: fact.items, answered });
+  const targets = await joins.targets({ installation: at5.installation, repos: fact.targets, prd: fact.prd, branch: at5.branch });
+  const answered = at5.answered.get(fact.prd) ?? /* @__PURE__ */ new Set();
+  const joined2 = await joinProduct(joins, { installation: at5.installation, targets, branch: at5.branch, items: fact.items, answered });
   if (!joined2.joined) return { ...lacks(joined2.lacks.join("; ")), waiting: joined2 };
-  const named = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
+  const named2 = joined2.pulls.map(({ repo, pr: pr2 }) => `${repo} #${String(pr2)}`).join(", ");
   const link = joined2.pulls[0]?.url ?? null;
-  return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at4.branch}: ${named} squash-merged.`) } };
+  return { event: { kind: "prd-joined", role: "supervisor", prd: fact.prd, job: null, link, sentence: cut3(`PRD ${fact.prd} joined ${at5.branch}: ${named2} squash-merged.`) } };
 }
 async function joinOne({ mission, base, prd, runs, installation, joins }) {
   const pr2 = featurePrOf(runs, prd);
   if (pr2 === null) return { lacks: ["its feature pull request is not known to the mission"] };
   if (joins === null) return { lacks: ["the app has no GitHub access here"] };
-  const at4 = { installation, repo: mission.repo, prd, pr: pr2 };
-  const pull = await joins.read(at4);
+  const at5 = { installation, repo: mission.repo, prd, pr: pr2 };
+  const pull = await joins.read(at5);
   const gate2 = judge3(pull, base);
   if (gate2.decision === "waits") return { lacks: gate2.lacks };
-  const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at4, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
+  const merged = gate2.decision === "joined" ? { ok: true } : await joins.merge({ ...at5, head: pull.head, title: pull.title, base: pull.base, defaultBranch: pull.defaultBranch });
   return merged.ok ? { joined: { prd, pr: pr2, url: pull.url } } : { lacks: [merged.why] };
 }
 async function joinAll({
@@ -27000,26 +27254,26 @@ function missionHandler({
     const { mission: id } = checkPayloadOf(MissionJobDataSchema, MISSION_KIND, job.payload);
     const mission = await runnable(store, id);
     if (!("id" in mission)) return mission;
-    const at4 = now();
+    const at5 = now();
     if (mission.status === "delivered" && mission.kind !== "omni-bugs") {
       const retros = mission.store.retros;
-      return retros !== void 0 && await deliveredRun(mission.store, retros, mission, at4) ? laterOf({ job, refresh, mission, at: at4 }) : { outcome: "done" };
+      return retros !== void 0 && await deliveredRun(mission.store, retros, mission, at5) ? laterOf({ job, refresh, mission, at: at5 }) : { outcome: "done" };
     }
     const team = mission.kind === "omni-bugs";
-    const run = team ? await teamRun({ store: mission.store, mission, now: at4, issues: bugIssues2 }, refresh) : await supervise(mission.store, mission, at4, { branches, joins, keepUps, landings, drops, answers, kits, retests, galaxyUrl: galaxyUrl.replace(/\/+$/, "") });
+    const run = team ? await teamRun({ store: mission.store, mission, now: at5, issues: bugIssues2 }, refresh) : await supervise(mission.store, mission, at5, { branches, joins, keepUps, landings, drops, answers, kits, retests, galaxyUrl: galaxyUrl.replace(/\/+$/, "") });
     log2(`mission ${id}: ${team ? "the bug team " : ""}${run.next.status}, sent ${String(run.sent)}, ${String(run.events)} events${run.moved ? "" : ", its status changed meanwhile"}`);
-    return afterRun(run, { job, refresh, mission, at: at4 });
+    return afterRun(run, { job, refresh, mission, at: at5 });
   };
 }
-async function teamRun(at4, refresh) {
-  const run = await bugTeamRun(at4);
-  const holders = await at4.store.bugTeam?.holders?.() ?? [];
+async function teamRun(at5, refresh) {
+  const run = await bugTeamRun(at5);
+  const holders = await at5.store.bugTeam?.holders?.() ?? [];
   for (const one of holders) await refresh(missionJob(one.id, one.repo));
   return run;
 }
-function afterRun(run, at4) {
-  if (!watched(run) && run.moved) return wakeOf(run) === null ? Promise.resolve({ outcome: "done" }) : laterOf({ ...at4, until: wakeOf(run) });
-  return laterOf(at4);
+function afterRun(run, at5) {
+  if (!watched(run) && run.moved) return wakeOf(run) === null ? Promise.resolve({ outcome: "done" }) : laterOf({ ...at5, until: wakeOf(run) });
+  return laterOf(at5);
 }
 async function runnable(store, id) {
   if (!store) return { outcome: "skipped", reason: "no database to read the mission from" };
@@ -27029,8 +27283,8 @@ async function runnable(store, id) {
   return { ...mission, store };
 }
 var wakeOf = ({ next }) => next.status === "paused" && next.nextWakeAt !== null ? Date.parse(next.nextWakeAt) : null;
-async function laterOf({ job, refresh, mission, at: at4, until = null }) {
-  const due = new Date(until ?? at4 + WAKE_MS);
+async function laterOf({ job, refresh, mission, at: at5, until = null }) {
+  const due = new Date(until ?? at5 + WAKE_MS);
   const laters = (ProgressSchema3.parse(job.progress ?? {}).laters ?? 0) + 1;
   if (laters < LATERS_BEFORE_RENEW) return { outcome: "later", at: due, progress: { laters } };
   await refresh(missionJob(mission.id, mission.repo));
@@ -27038,15 +27292,15 @@ async function laterOf({ job, refresh, mission, at: at4, until = null }) {
 }
 
 // apps/omni-app/src/missions/bug-team.github.ts
-import { z as z105 } from "zod";
+import { z as z106 } from "zod";
 var ISSUES_READ = 20;
 var LINKED = 10;
-var IssueSchema4 = z105.looseObject({
-  state: z105.enum(["OPEN", "CLOSED"]),
-  closedByPullRequestsReferences: z105.looseObject({ nodes: z105.array(z105.looseObject({ number: PrNumberSchema, state: z105.string() }).nullable()) }).nullable()
+var IssueSchema4 = z106.looseObject({
+  state: z106.enum(["OPEN", "CLOSED"]),
+  closedByPullRequestsReferences: z106.looseObject({ nodes: z106.array(z106.looseObject({ number: PrNumberSchema, state: z106.string() }).nullable()) }).nullable()
 });
-var AnswerSchema3 = z105.looseObject({
-  data: z105.looseObject({ repository: z105.record(z105.string(), IssueSchema4.nullable()).nullable() }).nullable()
+var AnswerSchema3 = z106.looseObject({
+  data: z106.looseObject({ repository: z106.record(z106.string(), IssueSchema4.nullable()).nullable() }).nullable()
 });
 function issuesQuery(issues) {
   const fields = issues.map((issue) => `i${String(issue)}: issue(number: ${String(issue)}) { state closedByPullRequestsReferences(first: ${String(LINKED)}, includeClosedPrs: false) { nodes { number state } } }`).join(" ");
@@ -27081,13 +27335,13 @@ function missionBugIssues({ octokitFor }) {
 }
 
 // apps/omni-app/src/missions/repair.github.ts
-import { z as z106 } from "zod";
+import { z as z107 } from "zod";
 var STAMP7 = /define_OMNI_BUNDLE_default = \{[^}]*?\bversion: "([^"]+)"/;
 var stampOf = (text21) => parseVersion(STAMP7.exec(text21)?.[1]);
 var BIN = ".omni-loop/bin/omni.mjs";
 var HEAD_BYTES = 65535;
 var CONTENTS2 = "GET /repos/{owner}/{repo}/contents/{path}";
-var PackageSchema = z106.looseObject({ version: z106.unknown() });
+var PackageSchema = z107.looseObject({ version: z107.unknown() });
 function ownerAndName(full) {
   const match = /^([^/\s]+)\/([^/\s]+)$/.exec(full);
   const owner = match?.[1];
@@ -27127,12 +27381,12 @@ function missionKits({ octokitFor }) {
     async pinned({ installation, repo, ref }) {
       try {
         const octokit = await octokitFor(installation);
-        const at4 = { ...ownerAndName(repo), ref };
-        const bin = await rawText(octokit, { ...at4, path: BIN, bytes: HEAD_BYTES });
+        const at5 = { ...ownerAndName(repo), ref };
+        const bin = await rawText(octokit, { ...at5, path: BIN, bytes: HEAD_BYTES });
         if (bin === null) return null;
         const stamped = stampOf(bin);
         if (stamped !== null || !isShim(bin)) return stamped;
-        return packageVersion(await rawText(octokit, { ...at4, path: "package.json" }));
+        return packageVersion(await rawText(octokit, { ...at5, path: "package.json" }));
       } catch {
         return null;
       }
@@ -27141,13 +27395,13 @@ function missionKits({ octokitFor }) {
 }
 
 // apps/omni-app/src/bug-reports/github.ts
-import { z as z107 } from "zod";
-var InstallationSchema2 = z107.looseObject({ id: z107.number().int().positive() });
-var IssueCreatedSchema = z107.looseObject({ number: IssueNumberSchema });
-var IssueReadSchema = z107.looseObject({ state: z107.string(), state_reason: z107.string().nullish() });
-var PullReadSchema = z107.looseObject({ state: z107.string(), merged: z107.boolean().nullish(), merge_commit_sha: z107.string().nullish() });
-var ReleasesSchema = z107.array(z107.looseObject({ tag_name: z107.string(), draft: z107.boolean().nullish(), prerelease: z107.boolean().nullish() }));
-var CompareSchema4 = z107.looseObject({ status: z107.string() });
+import { z as z108 } from "zod";
+var InstallationSchema2 = z108.looseObject({ id: z108.number().int().positive() });
+var IssueCreatedSchema = z108.looseObject({ number: IssueNumberSchema });
+var IssueReadSchema = z108.looseObject({ state: z108.string(), state_reason: z108.string().nullish() });
+var PullReadSchema = z108.looseObject({ state: z108.string(), merged: z108.boolean().nullish(), merge_commit_sha: z108.string().nullish() });
+var ReleasesSchema = z108.array(z108.looseObject({ tag_name: z108.string(), draft: z108.boolean().nullish(), prerelease: z108.boolean().nullish() }));
+var CompareSchema4 = z108.looseObject({ status: z108.string() });
 var RELEASES_READ = 50;
 var split2 = (repo) => {
   const [owner, name, ...rest] = repo.split("/");
@@ -27155,21 +27409,21 @@ var split2 = (repo) => {
   return { owner, repo: name };
 };
 var repoClientOf = ({ octokitFor, app }) => async (repo) => {
-  const at4 = split2(repo);
-  const { data } = await (await app()).request("GET /repos/{owner}/{repo}/installation", at4);
-  return { at: at4, octokit: await octokitFor(InstallationSchema2.parse(data).id) };
+  const at5 = split2(repo);
+  const { data } = await (await app()).request("GET /repos/{owner}/{repo}/installation", at5);
+  return { at: at5, octokit: await octokitFor(InstallationSchema2.parse(data).id) };
 };
 function bugIssues(deps) {
   const clientFor = repoClientOf(deps);
   return {
     create: async ({ repo, title, body, labels }) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const { data } = await octokit.request("POST /repos/{owner}/{repo}/issues", { ...at4, title, body, labels: [...labels] });
+      const { at: at5, octokit } = await clientFor(repo);
+      const { data } = await octokit.request("POST /repos/{owner}/{repo}/issues", { ...at5, title, body, labels: [...labels] });
       return IssueCreatedSchema.parse(data).number;
     },
     comment: async ({ repo, issue, body }) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at4, issue_number: issue, body });
+      const { at: at5, octokit } = await clientFor(repo);
+      await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { ...at5, issue_number: issue, body });
     }
   };
 }
@@ -27177,45 +27431,45 @@ function bugGithub(deps) {
   const clientFor = repoClientOf(deps);
   return {
     issue: async (repo, issue) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = IssueReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { ...at4, issue_number: issue })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = IssueReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { ...at5, issue_number: issue })).data);
       return { open: read2.state === "open", notPlanned: read2.state_reason === "not_planned" };
     },
     pull: async (repo, pr2) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = PullReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { ...at4, pull_number: pr2 })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = PullReadSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { ...at5, pull_number: pr2 })).data);
       return { merged: read2.merged === true, open: read2.state === "open", mergeCommit: read2.merge_commit_sha ?? null };
     },
     releases: async (repo) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = ReleasesSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/releases", { ...at4, per_page: RELEASES_READ })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = ReleasesSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/releases", { ...at5, per_page: RELEASES_READ })).data);
       return read2.filter((one) => one.draft !== true && one.prerelease !== true).map((one) => one.tag_name);
     },
     holds: async (repo, sha, tag) => {
-      const { at: at4, octokit } = await clientFor(repo);
-      const read2 = CompareSchema4.parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { ...at4, basehead: `${sha}...${tag}` })).data);
+      const { at: at5, octokit } = await clientFor(repo);
+      const read2 = CompareSchema4.parse((await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", { ...at5, basehead: `${sha}...${tag}` })).data);
       return read2.status === "ahead" || read2.status === "identical";
     }
   };
 }
 
 // apps/omni-app/src/bug-reports/store.ts
-import { z as z108 } from "zod";
+import { z as z109 } from "zod";
 var REPORT_COLUMNS = "fingerprint, repo, issue, count";
-var ReportRowSchema = z108.object({
-  fingerprint: z108.string().regex(/^[0-9a-f]{64}$/),
-  repo: z108.string().min(1),
+var ReportRowSchema = z109.object({
+  fingerprint: z109.string().regex(/^[0-9a-f]{64}$/),
+  repo: z109.string().min(1),
   issue: IssueNumberSchema,
-  count: z108.number().int().positive()
+  count: z109.number().int().positive()
 });
 var TEAM_COLUMNS = "fingerprint, repo, issue, state, fix_pr, fixed_in";
-var TeamRowSchema2 = z108.object({
-  fingerprint: z108.string().regex(/^[0-9a-f]{64}$/),
-  repo: z108.string().min(1),
+var TeamRowSchema2 = z109.object({
+  fingerprint: z109.string().regex(/^[0-9a-f]{64}$/),
+  repo: z109.string().min(1),
   issue: IssueNumberSchema,
-  state: z108.enum(BUG_STATES2),
+  state: z109.enum(BUG_STATES2),
   fix_pr: PrNumberSchema.nullable(),
-  fixed_in: z108.string().nullable()
+  fixed_in: z109.string().nullable()
 });
 var teamBug = (row) => ({
   fingerprint: row.fingerprint,
@@ -27263,10 +27517,10 @@ function bugTeamStore(connection) {
 import { existsSync as existsSync52, mkdtempSync as mkdtempSync16, readFileSync as readFileSync49, rmSync as rmSync20 } from "node:fs";
 import { tmpdir as tmpdir16 } from "node:os";
 import { join as join75 } from "node:path";
-import { z as z109 } from "zod";
+import { z as z110 } from "zod";
 
 // kit/lib/mission/overturn.agree.ts
-function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
+function agreeEntry({ settled: settled2, markers, item, login, at: at5 }) {
   const latest = parseSettledEntries(settled2, markers).find((entry2) => entry2.id === item);
   if (latest === void 0) return { ok: false, why: `${item}: it has no settled entry on the mission branch`, gone: true };
   const by = latest.fields["Approved by"] ?? "";
@@ -27277,7 +27531,7 @@ function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
   const entry = renderSettledEntry({
     item: parsed3.item,
     itemText: latest.itemText,
-    answer: { text: [option, "", `${login} agreed with the answer ${by} gave, on the mission pull request.`].join("\n"), approvedBy: login, approvedAt: at4, channel: null },
+    answer: { text: [option, "", `${login} agreed with the answer ${by} gave, on the mission pull request.`].join("\n"), approvedBy: login, approvedAt: at5, channel: null },
     judgement: { verdict: "agreed", basis: "person", reason: `${login} agreed with the answer ${by} gave for the mission branch` },
     markers
   });
@@ -27285,11 +27539,11 @@ function agreeEntry({ settled: settled2, markers, item, login, at: at4 }) {
 }
 
 // apps/omni-app/src/missions/settle.ts
-var PullSchema7 = z109.looseObject({
-  html_url: z109.string(),
-  state: z109.string(),
-  base: z109.looseObject({ ref: z109.string(), repo: z109.looseObject({ default_branch: z109.string() }) }),
-  head: z109.looseObject({ ref: z109.string(), sha: z109.string() })
+var PullSchema7 = z110.looseObject({
+  html_url: z110.string(),
+  state: z110.string(),
+  base: z110.looseObject({ ref: z110.string(), repo: z110.looseObject({ default_branch: z110.string() }) }),
+  head: z110.looseObject({ ref: z110.string(), sha: z110.string() })
 });
 var messageOf5 = (item, prd, fleet) => `docs(outbox): ${item} answered by fleet ${fleet}
 
@@ -27325,7 +27579,7 @@ function missionAnswers({ octokitFor }) {
         rmSync20(folder, { recursive: true, force: true });
       }
     },
-    async agree({ installation, repo: slug, branch, prd, item, login, at: at4 }) {
+    async agree({ installation, repo: slug, branch, prd, item, login, at: at5 }) {
       const { octokit, owner, repo, defaultBranch } = await missionRepo(octokitFor, { installation, repo: slug, branch });
       const tip = RefSchema.parse((await octokit.request("GET /repos/{owner}/{repo}/git/ref/{ref}", { owner, repo, ref: `heads/${branch}` })).data).object.sha;
       const folder = mkdtempSync16(join75(tmpdir16(), "omni-agree-"));
@@ -27335,7 +27589,7 @@ function missionAnswers({ octokitFor }) {
         const outboxDir = read2.ctx.layout.outboxDir(prd);
         const settledFile = outboxDir === null ? null : `${outboxDir}/${SETTLED_FILE}`;
         if (settledFile === null || !existsSync52(join75(folder, settledFile))) return { ok: true, settled: false };
-        const agreed = agreeEntry({ settled: readFileSync49(join75(folder, settledFile), "utf8"), markers: read2.ctx.markers, item, login, at: at4 });
+        const agreed = agreeEntry({ settled: readFileSync49(join75(folder, settledFile), "utf8"), markers: read2.ctx.markers, item, login, at: at5 });
         if (!agreed.ok) return agreed.gone === true ? { ok: true, settled: false } : { ok: false, why: agreed.why };
         await addCommit(octokit, {
           owner,
@@ -27357,19 +27611,19 @@ Part of #${String(prd)}`,
 }
 
 // apps/omni-app/src/missions/store.ts
-import { z as z111 } from "zod";
+import { z as z112 } from "zod";
 
 // kit/lib/qa/verdict.ts
-import { z as z110 } from "zod";
+import { z as z111 } from "zod";
 var MAX_BUGS = 5;
-var QaRoundSchema = z110.union([z110.literal(1), z110.literal(2)]);
-var QaBugSchema = z110.strictObject({ issue: IssueNumberSchema });
-var QaVerdictSchema = z110.discriminatedUnion("verdict", [
-  z110.strictObject({ round: QaRoundSchema, verdict: z110.literal("pass") }),
-  z110.strictObject({
+var QaRoundSchema = z111.union([z111.literal(1), z111.literal(2)]);
+var QaBugSchema = z111.strictObject({ issue: IssueNumberSchema });
+var QaVerdictSchema = z111.discriminatedUnion("verdict", [
+  z111.strictObject({ round: QaRoundSchema, verdict: z111.literal("pass") }),
+  z111.strictObject({
     round: QaRoundSchema,
-    verdict: z110.literal("bugs"),
-    bugs: z110.array(QaBugSchema).min(1).max(MAX_BUGS).refine((bugs) => new Set(bugs.map((bug) => bug.issue)).size === bugs.length, "each bug is its own issue")
+    verdict: z111.literal("bugs"),
+    bugs: z111.array(QaBugSchema).min(1).max(MAX_BUGS).refine((bugs) => new Set(bugs.map((bug) => bug.issue)).size === bugs.length, "each bug is its own issue")
   })
 ]);
 var POSTED_PREFIX = "omni qa: posted ";
@@ -27437,161 +27691,161 @@ var PAUSE_EVENT = "kind, actor, at";
 var FLEET_MISSION = "id";
 var BRANCH2 = "repo, branch, cut_at";
 var FLEET_DECISION = "kind, prd_id, item, job_id, outcome, why, option, decided_at";
-var text20 = z111.string().min(1);
-var MissionRowSchema = z111.object({
+var text20 = z112.string().min(1);
+var MissionRowSchema = z112.object({
   id: text20,
   workspace_id: text20,
   repo: text20,
   fleet: text20,
   number: IssueNumberSchema,
   title: text20,
-  status: z111.enum(["draft", "running", "waiting", "paused", "delivered", "stopped"]),
-  waiting_on: z111.string().nullable(),
-  mandate: z111.object({
-    parallel: z111.number().int().min(1).max(4),
-    level: z111.enum(MISSION_LEVELS).default("with-you"),
-    hardToRevert: z111.number().min(0).max(1).default(DEFAULT_BOUND),
-    ownPrds: z111.number().int().min(0).max(10).default(0),
-    resumes: z111.number().int().min(0).max(RESUMES_MAX2).default(DEFAULT_RESUMES),
-    tokens: z111.number().int().min(1).nullable().default(null)
+  status: z112.enum(["draft", "running", "waiting", "paused", "delivered", "stopped"]),
+  waiting_on: z112.string().nullable(),
+  mandate: z112.object({
+    parallel: z112.number().int().min(1).max(4),
+    level: z112.enum(MISSION_LEVELS).default("with-you"),
+    hardToRevert: z112.number().min(0).max(1).default(DEFAULT_BOUND),
+    ownPrds: z112.number().int().min(0).max(10).default(0),
+    resumes: z112.number().int().min(0).max(RESUMES_MAX2).default(DEFAULT_RESUMES),
+    tokens: z112.number().int().min(1).nullable().default(null)
   }),
   /** PRD omni-loop-21: a product's ids beside the repository's numbers. */
-  scope: z111.object({ prds: z111.array(z111.union([PrdNumberSchema, ProductPrdIdSchema])), roadmaps: z111.array(z111.union([IssueNumberSchema, ProductRoadmapIdSchema])) }),
+  scope: z112.object({ prds: z112.array(z112.union([PrdNumberSchema, ProductPrdIdSchema])), roadmaps: z112.array(z112.union([IssueNumberSchema, ProductRoadmapIdSchema])) }),
   /** PRD 3065: `stuck` while paused by stuck. A row read before the column was added has none. */
-  paused_by: z111.enum(["stuck"]).nullable().default(null),
+  paused_by: z112.enum(["stuck"]).nullable().default(null),
   /** PRD 3088: `omni-bugs` for the Omni Loop bug team. A row read before the column was added is a mission of PRDs. */
-  kind: z111.enum(["prds", "omni-bugs"]).default("prds")
+  kind: z112.enum(["prds", "omni-bugs"]).default("prds")
 });
-var WorkspaceRowSchema2 = z111.object({ github_installation_id: z111.number().int().positive().nullable() });
-var RoadmapRowSchema = z111.object({ id: text20, number: IssueNumberSchema.nullable() });
-var RoadmapPrdRowSchema = z111.object({ roadmap_id: text20, position: z111.number().int(), row_id: text20, prd: PrdNumberSchema.nullable(), blockers: z111.array(z111.string()) });
-var StageRowSchema = z111.object({ prd: PrdNumberSchema, stage: text20 });
-var DossierRowSchema5 = z111.object({ id: text20, prd: PrdNumberSchema.nullable() });
-var ApprovalRowSchema2 = z111.object({ id: text20, dossier_id: text20, mission_id: z111.string().nullable(), approved_at: text20 });
-var FleetEventRowSchema = z111.object({ kind: text20, prd_id: PrdIdSchema.nullable(), sentence: text20, link: z111.string().nullable(), actor: z111.string().nullable() });
-var OverturnRowSchema = z111.object({ prd_id: PrdIdSchema.nullable(), at: text20 });
-var VoidRowSchema2 = z111.object({ approval_id: text20 });
-var PlanRowSchema = z111.object({ content: z111.string() });
-var JobRowSchema2 = z111.object({
+var WorkspaceRowSchema2 = z112.object({ github_installation_id: z112.number().int().positive().nullable() });
+var RoadmapRowSchema = z112.object({ id: text20, number: IssueNumberSchema.nullable() });
+var RoadmapPrdRowSchema = z112.object({ roadmap_id: text20, position: z112.number().int(), row_id: text20, prd: PrdNumberSchema.nullable(), blockers: z112.array(z112.string()) });
+var StageRowSchema = z112.object({ prd: PrdNumberSchema, stage: text20 });
+var DossierRowSchema5 = z112.object({ id: text20, prd: PrdNumberSchema.nullable() });
+var ApprovalRowSchema2 = z112.object({ id: text20, dossier_id: text20, mission_id: z112.string().nullable(), approved_at: text20 });
+var FleetEventRowSchema = z112.object({ kind: text20, prd_id: PrdIdSchema.nullable(), sentence: text20, link: z112.string().nullable(), actor: z112.string().nullable() });
+var OverturnRowSchema = z112.object({ prd_id: PrdIdSchema.nullable(), at: text20 });
+var VoidRowSchema2 = z112.object({ approval_id: text20 });
+var PlanRowSchema = z112.object({ content: z112.string() });
+var JobRowSchema2 = z112.object({
   id: text20,
-  mission_key: z111.string().nullable(),
-  resumes: z111.string().nullable(),
-  status: z111.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  outcome: z111.string().nullable(),
-  reason: z111.string().nullable(),
-  pr_url: z111.string().nullable(),
-  limited_until: z111.string().nullable().default(null),
+  mission_key: z112.string().nullable(),
+  resumes: z112.string().nullable(),
+  status: z112.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  outcome: z112.string().nullable(),
+  reason: z112.string().nullable(),
+  pr_url: z112.string().nullable(),
+  limited_until: z112.string().nullable().default(null),
   /** The job's parts, read only for whether the runner guessed the reset (PRD 2949). */
-  parts: z111.array(z111.looseObject({ guessed: z111.boolean().optional() })).nullable().default(null),
+  parts: z112.array(z112.looseObject({ guessed: z112.boolean().optional() })).nullable().default(null),
   /** When it ended (bug #3463): a product PRD's person answers count after its red build's end. */
-  ended_at: z111.string().nullable().default(null)
+  ended_at: z112.string().nullable().default(null)
 });
-var JobLogRowSchema = z111.object({ id: text20, log_tail: z111.string() });
+var JobLogRowSchema = z112.object({ id: text20, log_tail: z112.string() });
 var ASK2 = `${JOB2}, line, queued_at`;
-var AskRowSchema = JobRowSchema2.extend({ line: z111.string(), queued_at: z111.string().nullable().default(null) });
-var CareRowSchema = z111.object({ id: text20 });
+var AskRowSchema = JobRowSchema2.extend({ line: z112.string(), queued_at: z112.string().nullable().default(null) });
+var CareRowSchema = z112.object({ id: text20 });
 var CARED = `${JOB2}, queued_at, log_tail`;
-var CaredRowSchema = JobRowSchema2.extend({ queued_at: text20, log_tail: z111.string().nullable().default(null) });
-var EventRowSchema = z111.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z111.string().nullable() });
-var DecisionRowSchema = z111.object({ job_id: text20, outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
-var DecidedSchema = z111.object({ outcome: z111.enum(["carried", "escalated"]), why: z111.array(z111.string()) });
-var RunnerRowSchema2 = z111.object({ repos: z111.array(z111.string()) });
-var RoomRunnerRowSchema = z111.object({
+var CaredRowSchema = JobRowSchema2.extend({ queued_at: text20, log_tail: z112.string().nullable().default(null) });
+var EventRowSchema = z112.object({ kind: text20, prd_id: PrdIdSchema.nullable(), job_id: z112.string().nullable() });
+var DecisionRowSchema = z112.object({ job_id: text20, outcome: z112.enum(["carried", "escalated"]), why: z112.array(z112.string()) });
+var DecidedSchema = z112.object({ outcome: z112.enum(["carried", "escalated"]), why: z112.array(z112.string()) });
+var RunnerRowSchema2 = z112.object({ repos: z112.array(z112.string()) });
+var RoomRunnerRowSchema = z112.object({
   id: text20,
-  repos: z111.array(z111.string()),
-  slots: z111.number().int(),
+  repos: z112.array(z112.string()),
+  slots: z112.number().int(),
   last_seen_at: text20,
-  health: z111.looseObject({ at: text20, paused: z111.string().nullable().optional(), accounts: z111.array(z111.looseObject({ state: z111.string(), resetsAt: z111.string().optional() })).optional() }).nullable()
+  health: z112.looseObject({ at: text20, paused: z112.string().nullable().optional(), accounts: z112.array(z112.looseObject({ state: z112.string(), resetsAt: z112.string().optional() })).optional() }).nullable()
 });
-var RoomJobRowSchema = z111.object({ runner_id: z111.string().nullable() });
+var RoomJobRowSchema = z112.object({ runner_id: z112.string().nullable() });
 var CHAIN_MAX = 9;
-var ProductRowSchema3 = z111.object({ plan_repository: z111.string().nullable() });
-var IdRowSchema2 = z111.object({ id: text20 });
+var ProductRowSchema3 = z112.object({ plan_repository: z112.string().nullable() });
+var IdRowSchema2 = z112.object({ id: text20 });
 var PRODUCT_ITEM = "item, rank, outbox_settlements(verdict, settled_at)";
-var ProductItemRowSchema = z111.object({ item: text20, rank: text20, outbox_settlements: z111.array(z111.looseObject({ verdict: z111.enum(["agreed", "drifted", "adopted"]).optional(), settled_at: z111.string().optional() })) });
-var RepairRowSchema = z111.object({
+var ProductItemRowSchema = z112.object({ item: text20, rank: text20, outbox_settlements: z112.array(z112.looseObject({ verdict: z112.enum(["agreed", "drifted", "adopted"]).optional(), settled_at: z112.string().optional() })) });
+var RepairRowSchema = z112.object({
   id: text20,
   /** None only for a stuck repair whose cause is the mission's own (PRD 3065); a product PRD's id (PRD omni-loop-21 s3b). */
   prd_id: PrdIdSchema.nullable(),
-  trigger: z111.enum(["failure", "stuck"]).default("failure"),
-  fingerprint: z111.string().regex(/^[0-9a-f]{64}$/),
-  round: z111.number().int().min(1),
-  number: z111.number().int().min(1).max(3),
+  trigger: z112.enum(["failure", "stuck"]).default("failure"),
+  fingerprint: z112.string().regex(/^[0-9a-f]{64}$/),
+  round: z112.number().int().min(1),
+  number: z112.number().int().min(1).max(3),
   failed_job_id: text20,
-  job_id: z111.string().nullable(),
+  job_id: z112.string().nullable(),
   /** A retro that no longer reads as one is read as none: the repair counts, its words are not shown. */
   retro: RepairRetroSchema.nullable().catch(null),
-  fix_pr: z111.string().nullable(),
-  outcome: z111.enum(["fixed", "not fixed", "stopped", "lost"]).nullable()
+  fix_pr: z112.string().nullable(),
+  outcome: z112.enum(["fixed", "not fixed", "stopped", "lost"]).nullable()
 });
-var BugReportRowSchema = z111.object({ repo: text20, issue: IssueNumberSchema, state: z111.enum(BUG_STATES).default("open"), fixed_in: z111.string().nullable().default(null) });
-var TeamBugRowSchema = z111.object({
-  fingerprint: z111.string().regex(/^[0-9a-f]{64}$/),
+var BugReportRowSchema = z112.object({ repo: text20, issue: IssueNumberSchema, state: z112.enum(BUG_STATES).default("open"), fixed_in: z112.string().nullable().default(null) });
+var TeamBugRowSchema = z112.object({
+  fingerprint: z112.string().regex(/^[0-9a-f]{64}$/),
   issue: IssueNumberSchema,
-  count: z111.number().int().min(1),
+  count: z112.number().int().min(1),
   created_at: text20,
-  state: z111.enum(BUG_STATES),
-  attempts: z111.number().int().min(0).max(BUG_TRIES),
+  state: z112.enum(BUG_STATES),
+  attempts: z112.number().int().min(0).max(BUG_TRIES),
   fix_pr: PrNumberSchema.nullable(),
-  fixed_in: z111.string().nullable(),
-  asked_job: z111.string().nullable()
+  fixed_in: z112.string().nullable(),
+  asked_job: z112.string().nullable()
 });
 var TEAM_STATES = ["open", "fixing", "asked"];
-var MovedBugRowSchema = z111.object({ fingerprint: z111.string().regex(/^[0-9a-f]{64}$/) });
-var HolderRepairRowSchema = z111.object({ mission_id: text20, job_id: text20, fingerprint: z111.string().regex(/^[0-9a-f]{64}$/) });
-var ToldRowSchema = z111.object({ job_id: z111.string().nullable() });
-var HolderMissionRowSchema = z111.object({ id: text20, repo: text20 });
+var MovedBugRowSchema = z112.object({ fingerprint: z112.string().regex(/^[0-9a-f]{64}$/) });
+var HolderRepairRowSchema = z112.object({ mission_id: text20, job_id: text20, fingerprint: z112.string().regex(/^[0-9a-f]{64}$/) });
+var ToldRowSchema = z112.object({ job_id: z112.string().nullable() });
+var HolderMissionRowSchema = z112.object({ id: text20, repo: text20 });
 var MOVED_STATES = ["fixed", "wont-fix"];
 var HELD_STATUSES = ["paused", "stopped"];
-var RetroRowSchema = z111.object({ id: text20, milestone: text20, job_id: z111.string().nullable(), skipped: z111.string().nullable(), file: z111.string().nullable() });
-var RepositoryRowSchema2 = z111.object({ full_name: text20 });
-var ActorRowSchema = z111.object({ actor: z111.string().nullable() });
-var FleetCapRowSchema = z111.object({ daily_tokens: z111.number().int().positive().nullable() });
-var StopRowSchema = z111.object({
+var RetroRowSchema = z112.object({ id: text20, milestone: text20, job_id: z112.string().nullable(), skipped: z112.string().nullable(), file: z112.string().nullable() });
+var RepositoryRowSchema2 = z112.object({ full_name: text20 });
+var ActorRowSchema = z112.object({ actor: z112.string().nullable() });
+var FleetCapRowSchema = z112.object({ daily_tokens: z112.number().int().positive().nullable() });
+var StopRowSchema = z112.object({
   id: text20,
-  cap: z111.enum(["mission", "fleet"]),
-  cap_tokens: z111.number().int().positive(),
-  spent: z111.number().int().min(0),
-  missions: z111.array(text20),
-  answer: z111.enum(["raised", "tomorrow", "stopped"]).nullable(),
-  raised_to: z111.number().int().positive().nullable(),
+  cap: z112.enum(["mission", "fleet"]),
+  cap_tokens: z112.number().int().positive(),
+  spent: z112.number().int().min(0),
+  missions: z112.array(text20),
+  answer: z112.enum(["raised", "tomorrow", "stopped"]).nullable(),
+  raised_to: z112.number().int().positive().nullable(),
   created_at: text20,
-  answered_at: z111.string().nullable()
+  answered_at: z112.string().nullable()
 });
-var PauseEventRowSchema = z111.object({ kind: z111.enum(["paused", "resumed"]), actor: z111.string().nullable(), at: text20 });
-var FleetMissionRowSchema = z111.object({ id: text20 });
-var BranchRowSchema = z111.object({ repo: text20, branch: text20, cut_at: text20 });
-var ItemOutcomeSchema = z111.enum(["carried", "deferred", "escalated"]);
+var PauseEventRowSchema = z112.object({ kind: z112.enum(["paused", "resumed"]), actor: z112.string().nullable(), at: text20 });
+var FleetMissionRowSchema = z112.object({ id: text20 });
+var BranchRowSchema = z112.object({ repo: text20, branch: text20, cut_at: text20 });
+var ItemOutcomeSchema = z112.enum(["carried", "deferred", "escalated"]);
 var PLAN_DECISION = "kind, product_prd, job_id, plan, outcome, why, settled";
-var PlanDecisionRowSchema = z111.object({
-  kind: z111.enum(["plan", "tech"]),
+var PlanDecisionRowSchema = z112.object({
+  kind: z112.enum(["plan", "tech"]),
   product_prd: ProductPrdIdSchema,
   job_id: text20,
-  plan: z111.string().regex(/^[0-9a-f]{64}$/).nullable(),
-  outcome: z111.enum(["approved", "escalated"]),
-  why: z111.array(z111.string()),
-  settled: z111.array(z111.string())
+  plan: z112.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  outcome: z112.enum(["approved", "escalated"]),
+  why: z112.array(z112.string()),
+  settled: z112.array(z112.string())
 });
-var PlanDecidedSchema = z111.object({ outcome: z111.enum(["approved", "escalated"]), why: z111.array(z111.string()), plan: z111.string().nullable(), latest: z111.boolean().nullable() });
+var PlanDecidedSchema = z112.object({ outcome: z112.enum(["approved", "escalated"]), why: z112.array(z112.string()), plan: z112.string().nullable(), latest: z112.boolean().nullable() });
 var PLAN_VERSION = "sha256";
-var PlanVersionRowSchema = z111.object({ sha256: z111.string().regex(/^[0-9a-f]{64}$/) });
+var PlanVersionRowSchema = z112.object({ sha256: z112.string().regex(/^[0-9a-f]{64}$/) });
 var PHASE0 = "phase0";
-var Phase0RowSchema = z111.object({ phase0: z111.enum(["pr", "server"]) });
+var Phase0RowSchema = z112.object({ phase0: z112.enum(["pr", "server"]) });
 var HOME_PRODUCT = "product_id, products!inner(key, archived_at)";
-var HomeProductRowSchema = z111.object({ product_id: text20, products: z111.object({ key: text20, archived_at: z111.string().nullable() }) });
-var FleetDecisionRowSchema = z111.object({
-  kind: z111.enum(["approve", "answer"]),
+var HomeProductRowSchema = z112.object({ product_id: text20, products: z112.object({ key: text20, archived_at: z112.string().nullable() }) });
+var FleetDecisionRowSchema = z112.object({
+  kind: z112.enum(["approve", "answer"]),
   prd_id: PrdIdSchema,
-  item: z111.string().nullable(),
+  item: z112.string().nullable(),
   job_id: text20,
   outcome: ItemOutcomeSchema,
-  why: z111.array(z111.string()),
-  option: z111.enum(ITEM_OPTIONS).nullable(),
+  why: z112.array(z112.string()),
+  option: z112.enum(ITEM_OPTIONS).nullable(),
   decided_at: text20
 });
-var ItemDecidedSchema = z111.object({ outcome: ItemOutcomeSchema, why: z111.array(z111.string()), option: z111.enum(ITEM_OPTIONS).nullable() });
-var CountSchema = z111.coerce.number().int().min(0);
-var FleetTokensRowSchema = z111.object({ tokens: CountSchema, oldest_end: z111.string().nullable() });
+var ItemDecidedSchema = z112.object({ outcome: ItemOutcomeSchema, why: z112.array(z112.string()), option: z112.enum(ITEM_OPTIONS).nullable() });
+var CountSchema = z112.coerce.number().int().min(0);
+var FleetTokensRowSchema = z112.object({ tokens: CountSchema, oldest_end: z112.string().nullable() });
 var stopOf2 = (row) => ({
   id: row.id,
   cap: row.cap,
@@ -27611,7 +27865,7 @@ var STOP_MISSIONS = 100;
 var PAUSES_READ = 50;
 function madeOf(answer, none) {
   if (answer.error?.code === TAKEN) return null;
-  const [made] = rowsOf(z111.object({ id: text20 }), answer);
+  const [made] = rowsOf(z112.object({ id: text20 }), answer);
   if (!made) throw new Error(`the database ${none} and gave no reason`);
   return made.id;
 }
@@ -27732,8 +27986,8 @@ function missionStore(connection) {
     const answer = await db.from("runner_jobs").insert({ workspace_id: mission.workspace, repo: mission.repo, line: line3, sent_by_app: APP_SENDER2, to_fleet: toFleet ? mission.fleet : null, mission_id: mission.id, mission_key: key }).select("id");
     return madeOf(answer, "queued no job");
   }
-  async function fleetSpent(mission, at4) {
-    const [fleet] = rowsOf(FleetTokensRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: mission.workspace, p_fleet: mission.fleet, p_at: at4.toISOString() }));
+  async function fleetSpent(mission, at5) {
+    const [fleet] = rowsOf(FleetTokensRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: mission.workspace, p_fleet: mission.fleet, p_at: at5.toISOString() }));
     return { fleetSpent24h: fleet?.tokens ?? 0, oldestEnd: fleet?.oldest_end ?? null };
   }
   async function fleetCapOf(mission) {
@@ -27781,9 +28035,9 @@ function missionStore(connection) {
   };
   async function stopsOf(mission) {
     const stops = () => db.from("mission_budget_stops").select(STOP).eq("workspace_id", mission.workspace);
-    const named = rowsOf(StopRowSchema, await stops().contains("missions", [mission.id]).order("created_at", { ascending: false }).limit(1)).map(stopOf2);
+    const named2 = rowsOf(StopRowSchema, await stops().contains("missions", [mission.id]).order("created_at", { ascending: false }).limit(1)).map(stopOf2);
     const open = rowsOf(StopRowSchema, await stops().eq("fleet", mission.fleet).eq("cap", "fleet").is("answer", null).limit(1)).map(stopOf2);
-    return { named: named[0] ?? null, open: open[0] ?? null };
+    return { named: named2[0] ?? null, open: open[0] ?? null };
   }
   const bugTeam = {
     async bugs(repo) {
@@ -27809,7 +28063,7 @@ function missionStore(connection) {
     send: ({ mission, issue, k, toFleet, line: line3 }) => queue({ mission, toFleet, line: line3 ?? bugFixLine(issue), key: bugKey(mission.id, issue, k) }),
     async move(bug, { state, attempts, fixPr, askedJob }) {
       const moved = rowsOf(
-        z111.object({ fingerprint: text20 }),
+        z112.object({ fingerprint: text20 }),
         await db.from("omni_bug_reports").update({ state, attempts, fix_pr: fixPr, asked_job: askedJob, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("fingerprint", bug.fingerprint).eq("state", bug.state).eq("attempts", bug.attempts).select("fingerprint")
       );
       return moved.length > 0;
@@ -27851,18 +28105,18 @@ function missionStore(connection) {
     const rows = rowsOf(ProductItemRowSchema, await db.from("outbox_items").select(PRODUCT_ITEM).eq("dossier_id", dossier).order("raised_at").order("item"));
     const open = rows.filter((row) => row.outbox_settlements.length === 0).map(({ item, rank }) => ({ id: item, rank }));
     const settled2 = rows.flatMap(
-      ({ item, outbox_settlements: settlements }) => settlements.flatMap(({ verdict, settled_at: at4 }) => (verdict === "agreed" || verdict === "drifted") && at4 !== void 0 ? [{ item, verdict, at: at4 }] : [])
+      ({ item, outbox_settlements: settlements }) => settlements.flatMap(({ verdict, settled_at: at5 }) => (verdict === "agreed" || verdict === "drifted") && at5 !== void 0 ? [{ item, verdict, at: at5 }] : [])
     );
     return { items: { ranks: open.map(({ rank }) => rank), open }, settled: settled2 };
   }
-  async function productScope(mission, named) {
+  async function productScope(mission, named2) {
     const roadmaps = [];
-    for (const id of named.roadmaps) {
+    for (const id of named2.roadmaps) {
       const text21 = await latestOf4(await productDossier(mission, { ...productRoadmapParts(id), kind: "roadmap" }), "roadmap");
       const read2 = text21 === null ? null : rowsOfRoadmap(text21);
       if (read2?.ok === true) roadmaps.push(read2.rows);
     }
-    return expandMissionScope([...named.prds], roadmaps).filter((entry) => isProductPrdId(entry.prd));
+    return expandMissionScope([...named2.prds], roadmaps).filter((entry) => isProductPrdId(entry.prd));
   }
   const products = {
     async facts(mission) {
@@ -27870,13 +28124,13 @@ function missionStore(connection) {
       const owner = mission.repo.split("/")[0] ?? "";
       const out = [];
       const scope = await productScope(mission, mission.products);
-      const named = new Set(scope.map((entry) => entry.prd));
+      const named2 = new Set(scope.map((entry) => entry.prd));
       for (const { prd, blockers } of scope) {
         if (!isProductPrdId(prd)) continue;
         const page = await productDossier(mission, { ...productPrdParts(prd), kind: "prd" });
         const approved = page === null ? /* @__PURE__ */ new Map() : await approvals([page], mission.id, /* @__PURE__ */ new Map());
         const plan = await latestOf4(page, "plan");
-        const declared = specBlockersOf(await latestOf4(page, "spec"), prd).filter((one) => named.has(one));
+        const declared = specBlockersOf(await latestOf4(page, "spec"), prd).filter((one) => named2.has(one));
         const waits = [.../* @__PURE__ */ new Set([...blockers, ...declared])];
         out.push({ prd, approval: approvalOf(page === null ? null : approved.get(page) ?? null), blockers: waits, targets: plan === null ? [] : planTargets(plan, owner), ...await productItems(page), plan: await latestPlanSha(page) });
       }
@@ -28059,8 +28313,8 @@ function missionStore(connection) {
     async asks(id) {
       const rows = rowsOf(AskRowSchema, await missionJobs(ASK2, id).is("mission_key", null).like("line", "/omni:committee % --item %").order("queued_at"));
       return rows.flatMap((row) => {
-        const named = itemOfLine(row.line);
-        return named === null ? [] : [{ prd: named.prd, item: named.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
+        const named2 = itemOfLine(row.line);
+        return named2 === null ? [] : [{ prd: named2.prd, item: named2.item, job: row.id, attempt: attemptOf(row), ...sentOf(row) }];
       });
     },
     async ask({ mission, prd, item, toFleet }) {
@@ -28085,7 +28339,7 @@ function missionStore(connection) {
       return repairOf(kept3);
     },
     async endRepair(id, outcome3) {
-      rowsOf(z111.unknown(), await db.from("mission_repairs").update({ outcome: outcome3 }).eq("id", id).is("outcome", null).select("id"));
+      rowsOf(z112.unknown(), await db.from("mission_repairs").update({ outcome: outcome3 }).eq("id", id).is("outcome", null).select("id"));
     },
     async bugIssue(fingerprint2) {
       const [row] = rowsOf(BugReportRowSchema, await db.from("omni_bug_reports").select(BUG_REPORT).eq("fingerprint", fingerprint2).limit(1));
@@ -28098,11 +28352,11 @@ function missionStore(connection) {
       const names = [mission.repo, ...repositories.map((row) => row.full_name)].flatMap((full) => [full, ...full.split("/")]);
       return [...new Set([...names, ...actors.flatMap((row) => row.actor === null ? [] : [row.actor])].filter((name) => name.length > 0))];
     },
-    async record(id, events, at4) {
+    async record(id, events, at5) {
       if (events.length === 0) return;
       const rows = events.map((event, n) => ({
         mission_id: id,
-        at: new Date(at4.getTime() + n).toISOString(),
+        at: new Date(at5.getTime() + n).toISOString(),
         role: event.role,
         actor: "agent",
         kind: event.kind,
@@ -28111,20 +28365,20 @@ function missionStore(connection) {
         link: event.link,
         sentence: event.sentence
       }));
-      rowsOf(z111.unknown(), await db.from("mission_events").insert(rows).select("id"));
+      rowsOf(z112.unknown(), await db.from("mission_events").insert(rows).select("id"));
     },
     async update(id, from, { status: status2, waitingOn, nextWakeAt, pausedBy }) {
       const by = pausedBy === "stuck" ? { paused_by: pausedBy } : {};
       const moved = rowsOf(
-        z111.object({ id: text20 }),
+        z112.object({ id: text20 }),
         await db.from("missions").update({ status: status2, waiting_on: waitingOn, next_wake_at: nextWakeAt, updated_at: (/* @__PURE__ */ new Date()).toISOString(), ...by }).eq("id", id).eq("status", from).select("id")
       );
       return moved.length > 0;
     },
-    async budget(mission, at4) {
+    async budget(mission, at5) {
       const fleetCap = await fleetCapOf(mission);
       const spent2 = await missionSpent(mission);
-      const fleet = await fleetSpent(mission, at4);
+      const fleet = await fleetSpent(mission, at5);
       const stops = await stopsOf(mission);
       const pauses = rowsOf(PauseEventRowSchema, await db.from("mission_events").select(PAUSE_EVENT).eq("mission_id", mission.id).in("kind", ["paused", "resumed"]).is("prd_id", null).order("at", { ascending: false }).limit(PAUSES_READ));
       return { missionSpent: spent2, missionCap: mission.tokens ?? null, fleetCap, ...fleet, ...stops, ...pausesOf(pauses) };
@@ -28140,7 +28394,7 @@ function missionStore(connection) {
     async pause(ids, waitingOn) {
       if (ids.length === 0) return;
       rowsOf(
-        z111.unknown(),
+        z112.unknown(),
         await db.from("missions").update({ status: "paused", waiting_on: waitingOn, next_wake_at: null, updated_at: (/* @__PURE__ */ new Date()).toISOString() }).in("id", [...ids]).in("status", ["running", "waiting"]).select("id")
       );
     },
@@ -28150,7 +28404,7 @@ function missionStore(connection) {
     async keepBranch(mission, { repo, branch }) {
       const answer = await db.from("mission_branches").insert({ mission_id: mission.id, repo: repo.toLowerCase(), branch }).select("repo");
       if (answer.error?.code === TAKEN) return false;
-      if (rowsOf(z111.object({ repo: text20 }), answer).length === 0) throw new Error("the database kept no mission branch and gave no reason");
+      if (rowsOf(z112.object({ repo: text20 }), answer).length === 0) throw new Error("the database kept no mission branch and gave no reason");
       return true;
     },
     async decideItem(mission, { prd, item, job, verdicts, decision }) {
@@ -28183,18 +28437,18 @@ function missionStore(connection) {
 }
 
 // apps/omni-app/src/missions/notebook.ts
-import { z as z113 } from "zod";
+import { z as z114 } from "zod";
 
 // kit/lib/session/fleet-learned.ts
 import { readFileSync as readFileSync50, rmSync as rmSync21, writeFileSync as writeFileSync19 } from "node:fs";
 import { join as join76 } from "node:path";
-import { z as z112 } from "zod";
+import { z as z113 } from "zod";
 var FLEET_LEARNED_FILE = join76(LOCAL_DIR, "fleet-learned.json");
 var MAX_LINES = 50;
 var MAX_EVENTS = 10;
-var LearnedEventSchema = z112.object({ at: z112.string().min(1).max(40), kind: z112.string().min(1).max(40), sentence: z112.string().max(2e3) });
-var LearnedLineSchema = z112.object({ day: z112.string().min(1).max(40), line: z112.string().min(1).max(300), events: z112.array(LearnedEventSchema).max(MAX_EVENTS).default([]) });
-var FleetLearnedSchema = z112.object({ role: z112.string().min(1).max(40), lines: z112.array(LearnedLineSchema).max(MAX_LINES) });
+var LearnedEventSchema = z113.object({ at: z113.string().min(1).max(40), kind: z113.string().min(1).max(40), sentence: z113.string().max(2e3) });
+var LearnedLineSchema = z113.object({ day: z113.string().min(1).max(40), line: z113.string().min(1).max(300), events: z113.array(LearnedEventSchema).max(MAX_EVENTS).default([]) });
+var FleetLearnedSchema = z113.object({ role: z113.string().min(1).max(40), lines: z113.array(LearnedLineSchema).max(MAX_LINES) });
 var ESCAPED = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "|": "/" };
 var asData = (text21) => text21.replace(/\s+/g, " ").trim().replace(/[&<>|]/g, (mark) => ESCAPED[mark] ?? mark);
 
@@ -28204,8 +28458,8 @@ var NOTEBOOK_MODEL = "anthropic/claude-sonnet-5.5";
 var LINE_MAX3 = 300;
 var EVENTS_PER_LINE = 10;
 var BATCH_MAX = 5;
-var NotebookReplySchema = z113.object({
-  lines: z113.array(z113.object({ text: z113.string(), refs: z113.array(z113.string()).default([]) })).max(20)
+var NotebookReplySchema = z114.object({
+  lines: z114.array(z114.object({ text: z114.string(), refs: z114.array(z114.string()).default([]) })).max(20)
 });
 var NOTEBOOK_REPLY_SCHEMA = {
   name: "notebook_lines",
@@ -28226,11 +28480,11 @@ var NOTEBOOK_REPLY_SCHEMA = {
     }
   }
 };
-var DAY_MS6 = 24 * 60 * 60 * 1e3;
-var utcDayOf = (at4) => at4.toISOString().slice(0, 10);
-function yesterdayOf(at4) {
-  const to = /* @__PURE__ */ new Date(`${utcDayOf(at4)}T00:00:00.000Z`);
-  const from = new Date(to.getTime() - DAY_MS6);
+var DAY_MS7 = 24 * 60 * 60 * 1e3;
+var utcDayOf = (at5) => at5.toISOString().slice(0, 10);
+function yesterdayOf(at5) {
+  const to = /* @__PURE__ */ new Date(`${utcDayOf(at5)}T00:00:00.000Z`);
+  const from = new Date(to.getTime() - DAY_MS7);
   return { day: utcDayOf(from), from: from.toISOString(), to: to.toISOString() };
 }
 var NOTEBOOK_SYSTEM = [
@@ -28451,17 +28705,17 @@ async function batchesDue(store, now) {
   ];
 }
 var rowsOf4 = (batch, lines2) => lines2.map((line3, n) => ({ workspace: batch.mission.workspace, fleet: batch.mission.fleet, notebook: batch.notebook, mission: batch.mission.id, day: batch.day, place: n + 1, line: line3.line, events: line3.events }));
-async function eventsToAsk(store, batch, at4) {
+async function eventsToAsk(store, batch, at5) {
   const { mission, notebook } = batch;
   if (await store.written({ notebook, mission: mission.id, day: notebook === "mission" ? batch.day : null })) return { asked: false };
   const events = await store.events(mission.id, { from: batch.from, to: batch.to, limit: EVENTS_READ });
   if (events.length === 0) return { asked: false };
-  return await store.over(mission.workspace, mission.fleet, at4) ? { asked: false, over: true } : events;
+  return await store.over(mission.workspace, mission.fleet, at5) ? { asked: false, over: true } : events;
 }
-async function runBatch(store, model, batch, at4) {
+async function runBatch(store, model, batch, at5) {
   if (model === null) return { asked: false };
   const { mission, notebook } = batch;
-  const events = await eventsToAsk(store, batch, at4);
+  const events = await eventsToAsk(store, batch, at5);
   if (!Array.isArray(events)) return events;
   const missionLines = await store.lines({ notebook: "mission", mission: mission.id }, LINES_SHOWN);
   const kept3 = notebook === "mission" ? missionLines : await store.lines({ notebook: "fleet", workspace: mission.workspace, fleet: mission.fleet }, LINES_SHOWN);
@@ -28481,8 +28735,8 @@ async function runLearned(store, batch) {
   if (lines2.length === 0) return 0;
   return store.write(rowsOf4(batch, lines2).map((row) => ({ ...row, place: row.place + BATCH_MAX })));
 }
-async function runOne(store, model, batch, at4, summary2) {
-  const done = await runBatch(store, model, batch, at4);
+async function runOne(store, model, batch, at5, summary2) {
+  const done = await runBatch(store, model, batch, at5);
   if (batch.notebook === "fleet" && !("over" in done)) summary2.learned += await runLearned(store, batch);
   if (!done.asked) return false;
   summary2.dropped += done.dropped;
@@ -28527,26 +28781,26 @@ function notebookHandler({
 }
 
 // apps/omni-app/src/missions/notebook-store.ts
-import { z as z114 } from "zod";
+import { z as z115 } from "zod";
 var NOTE_MISSION = "id, workspace_id, fleet, number, title, status, teams!inner(kind)";
 var NOTE_EVENT = "id, at, role, kind, prd, sentence";
 var NOTE_LINE = "line";
 var NOTE_BATCH = "id";
 var NOTE_CAP = "daily_tokens";
-var NoteMissionRowSchema = z114.object({
-  id: z114.uuid(),
-  workspace_id: z114.uuid(),
-  fleet: z114.string().min(1),
-  number: z114.number().int().positive(),
-  title: z114.string(),
-  status: z114.string(),
-  teams: z114.object({ kind: z114.string() })
+var NoteMissionRowSchema = z115.object({
+  id: z115.uuid(),
+  workspace_id: z115.uuid(),
+  fleet: z115.string().min(1),
+  number: z115.number().int().positive(),
+  title: z115.string(),
+  status: z115.string(),
+  teams: z115.object({ kind: z115.string() })
 });
-var NoteEventRowSchema = z114.object({ id: z114.uuid(), at: z114.string(), role: z114.string(), kind: z114.string(), prd: PrdNumberSchema.nullable(), sentence: z114.string() });
-var NoteLineRowSchema = z114.object({ line: z114.string() });
-var NoteBatchRowSchema = z114.object({ id: z114.uuid() });
-var NoteCapRowSchema = z114.object({ daily_tokens: z114.number().int().positive().nullable() });
-var SpentRowSchema = z114.object({ tokens: z114.coerce.number().int().min(0) });
+var NoteEventRowSchema = z115.object({ id: z115.uuid(), at: z115.string(), role: z115.string(), kind: z115.string(), prd: PrdNumberSchema.nullable(), sentence: z115.string() });
+var NoteLineRowSchema = z115.object({ line: z115.string() });
+var NoteBatchRowSchema = z115.object({ id: z115.uuid() });
+var NoteCapRowSchema = z115.object({ daily_tokens: z115.number().int().positive().nullable() });
+var SpentRowSchema = z115.object({ tokens: z115.coerce.number().int().min(0) });
 var missionOf = (row) => ({
   id: row.id,
   workspace: row.workspace_id,
@@ -28581,10 +28835,10 @@ function notebookStore(connection) {
       const base = db.from("commander_notes").select(NOTE_BATCH).eq("notebook", notebook).eq("mission_id", mission);
       return rowsOf(NoteBatchRowSchema, await (day4 === null ? base : base.eq("day", day4)).limit(1)).length > 0;
     },
-    async over(workspace, fleet, at4) {
+    async over(workspace, fleet, at5) {
       const [team] = rowsOf(NoteCapRowSchema, await db.from("teams").select(NOTE_CAP).eq("workspace_id", workspace).eq("name", fleet).limit(1));
       if (!team?.daily_tokens) return false;
-      const [spent2] = rowsOf(SpentRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: workspace, p_fleet: fleet, p_at: at4.toISOString() }));
+      const [spent2] = rowsOf(SpentRowSchema, await db.rpc("fleet_tokens_24h", { p_workspace: workspace, p_fleet: fleet, p_at: at5.toISOString() }));
       return (spent2?.tokens ?? 0) >= team.daily_tokens;
     },
     async write(rows) {
@@ -28657,12 +28911,12 @@ function runnerJobsExpireHandler({
 }
 
 // apps/omni-app/src/jobs/runner-jobs-expire/store.ts
-import { z as z115 } from "zod";
-var ExpireCountsSchema = z115.object({
-  failed: z115.number().int().nonnegative(),
-  expired: z115.number().int().nonnegative(),
-  questions: z115.number().int().nonnegative(),
-  grouped: z115.number().int().nonnegative()
+import { z as z116 } from "zod";
+var ExpireCountsSchema = z116.object({
+  failed: z116.number().int().nonnegative(),
+  expired: z116.number().int().nonnegative(),
+  questions: z116.number().int().nonnegative(),
+  grouped: z116.number().int().nonnegative()
 });
 function expireStore(connection) {
   const db = serviceDb(connection);
@@ -28676,7 +28930,7 @@ function expireStore(connection) {
 }
 
 // apps/omni-app/src/supervisor/store.ts
-import { z as z116 } from "zod";
+import { z as z117 } from "zod";
 
 // apps/omni-app/src/supervisor/baselines.ts
 var BASELINE = /^Baseline ([a-z][a-z0-9-]*): (\d+(?:\.\d+)?) min\b/;
@@ -28701,64 +28955,64 @@ var SIGNAL = "id, fingerprint, opened_at, finding_id";
 var FINDING = "id, state, raised_by, looked_at";
 var HELD2 = "finding_id";
 var DISMISSAL = "evidence_key, supervisor_findings!inner(fingerprint)";
-var LaneRowSchema2 = z116.object({ workspace_id: z116.uuid() });
-var SeatRowSchema = z116.object({
-  workspace_id: z116.uuid(),
-  runner_id: z116.uuid(),
-  paused: z116.boolean(),
-  daily_tokens: z116.coerce.number(),
-  tokens_day: z116.string().nullable(),
-  tokens_used: z116.coerce.number(),
-  last_look_at: z116.string().nullable(),
-  placed_at: z116.string(),
-  runners: z116.object({ name: z116.string() }).nullable()
+var LaneRowSchema2 = z117.object({ workspace_id: z117.uuid() });
+var SeatRowSchema = z117.object({
+  workspace_id: z117.uuid(),
+  runner_id: z117.uuid(),
+  paused: z117.boolean(),
+  daily_tokens: z117.coerce.number(),
+  tokens_day: z117.string().nullable(),
+  tokens_used: z117.coerce.number(),
+  last_look_at: z117.string().nullable(),
+  placed_at: z117.string(),
+  runners: z117.object({ name: z117.string() }).nullable()
 });
-var AccountSchema = z116.object({ state: z116.enum(["ready", "active", "out"]) });
-var HealthSchema2 = z116.object({ paused: z116.string().nullable().optional(), accounts: z116.array(AccountSchema).optional() }).nullable().catch(null);
-var WatchRunnerRowSchema = z116.object({
-  id: z116.uuid(),
-  name: z116.string(),
-  fleet: z116.string().nullable(),
-  repos: z116.array(z116.string()),
-  last_seen_at: z116.string(),
-  health: z116.unknown()
+var AccountSchema = z117.object({ state: z117.enum(["ready", "active", "out"]) });
+var HealthSchema2 = z117.object({ paused: z117.string().nullable().optional(), accounts: z117.array(AccountSchema).optional() }).nullable().catch(null);
+var WatchRunnerRowSchema = z117.object({
+  id: z117.uuid(),
+  name: z117.string(),
+  fleet: z117.string().nullable(),
+  repos: z117.array(z117.string()),
+  last_seen_at: z117.string(),
+  health: z117.unknown()
 });
-var SampleRowSchema = z116.object({ runner_id: z116.uuid(), at: z116.string(), disk_free: z116.coerce.number().nullable() });
-var WatchJobRowSchema = z116.object({
-  id: z116.uuid(),
-  repo: z116.string(),
-  line: z116.string(),
-  status: z116.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  outcome: z116.string().nullable(),
-  reason: z116.string().nullable(),
-  runner_id: z116.uuid().nullable(),
-  to_runner: z116.uuid().nullable(),
-  to_fleet: z116.string().nullable(),
-  queued_at: z116.string(),
-  running_at: z116.string().nullable(),
-  ended_at: z116.string().nullable(),
-  resume_after: z116.string().nullable(),
-  attempt: z116.number().int()
+var SampleRowSchema = z117.object({ runner_id: z117.uuid(), at: z117.string(), disk_free: z117.coerce.number().nullable() });
+var WatchJobRowSchema = z117.object({
+  id: z117.uuid(),
+  repo: z117.string(),
+  line: z117.string(),
+  status: z117.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  outcome: z117.string().nullable(),
+  reason: z117.string().nullable(),
+  runner_id: z117.uuid().nullable(),
+  to_runner: z117.uuid().nullable(),
+  to_fleet: z117.string().nullable(),
+  queued_at: z117.string(),
+  running_at: z117.string().nullable(),
+  ended_at: z117.string().nullable(),
+  resume_after: z117.string().nullable(),
+  attempt: z117.number().int()
 });
-var FailedJobRowSchema = WatchJobRowSchema.extend({ log_tail: z116.string() });
-var LineAtRowSchema = z116.object({ at: z116.string() });
-var ContinuesRowSchema = z116.object({ continues: z116.uuid().nullable() });
-var WatchMissionRowSchema = z116.object({ id: z116.uuid(), number: z116.number().int(), title: z116.string(), status: z116.string(), updated_at: z116.string() });
-var EventAtRowSchema = z116.object({ at: z116.string() });
-var LedgerRowSchema = z116.object({ kind: z116.string(), state: z116.string() });
-var WatchRepairRowSchema = z116.object({ fingerprint: z116.string() });
-var ErrorRowSchema = z116.object({ route: z116.string(), status: z116.number().int(), created_at: z116.string() });
-var NoteRowSchema = z116.object({ line: z116.string() });
-var SignalRowSchema = z116.object({ id: z116.uuid(), fingerprint: z116.string(), opened_at: z116.string(), finding_id: z116.uuid().nullable() });
-var FindingRowSchema = z116.object({
-  id: z116.uuid(),
-  state: z116.enum(["open", "acted", "dismissed", "resolved"]),
-  raised_by: z116.enum(["check", "supervisor"]),
-  looked_at: z116.string().nullable()
+var FailedJobRowSchema = WatchJobRowSchema.extend({ log_tail: z117.string() });
+var LineAtRowSchema = z117.object({ at: z117.string() });
+var ContinuesRowSchema = z117.object({ continues: z117.uuid().nullable() });
+var WatchMissionRowSchema = z117.object({ id: z117.uuid(), number: z117.number().int(), title: z117.string(), status: z117.string(), updated_at: z117.string() });
+var EventAtRowSchema = z117.object({ at: z117.string() });
+var LedgerRowSchema = z117.object({ kind: z117.string(), state: z117.string() });
+var WatchRepairRowSchema = z117.object({ fingerprint: z117.string() });
+var ErrorRowSchema = z117.object({ route: z117.string(), status: z117.number().int(), created_at: z117.string() });
+var NoteRowSchema = z117.object({ line: z117.string() });
+var SignalRowSchema = z117.object({ id: z117.uuid(), fingerprint: z117.string(), opened_at: z117.string(), finding_id: z117.uuid().nullable() });
+var FindingRowSchema = z117.object({
+  id: z117.uuid(),
+  state: z117.enum(["open", "acted", "dismissed", "resolved"]),
+  raised_by: z117.enum(["check", "supervisor"]),
+  looked_at: z117.string().nullable()
 });
-var DismissalRowSchema = z116.object({ evidence_key: z116.string().nullable(), supervisor_findings: z116.object({ fingerprint: z116.string().nullable() }) });
-var HeldRowSchema = z116.object({ finding_id: z116.uuid().nullable() });
-var IdRowSchema3 = z116.object({ id: z116.uuid() });
+var DismissalRowSchema = z117.object({ evidence_key: z117.string().nullable(), supervisor_findings: z117.object({ fingerprint: z117.string().nullable() }) });
+var HeldRowSchema = z117.object({ finding_id: z117.uuid().nullable() });
+var IdRowSchema3 = z117.object({ id: z117.uuid() });
 function lastLineOf(tail) {
   const line3 = tail.split("\n").map((text21) => text21.trim()).filter((text21) => text21 !== "").at(-1);
   return line3 === void 0 ? null : maskSecrets(line3).slice(0, 600);
@@ -28885,31 +29139,31 @@ function watchStore(connection) {
     async setMissed(workspace, missed) {
       done(await db.from("supervisor_seats").update({ missed_looks: missed }).eq("workspace_id", workspace));
     },
-    async upsertSignals(workspace, fires, at4) {
+    async upsertSignals(workspace, fires, at5) {
       const open = new Map((await openSignals(workspace)).map((signal) => [signal.fingerprint, signal]));
       for (const fire of fires) {
-        const row = { check_line: fire.checkLine, figures: fire.figures, evidence: evidenceJson(fire.evidence), evidence_key: fire.evidenceKey, seen_at: at4 };
+        const row = { check_line: fire.checkLine, figures: fire.figures, evidence: evidenceJson(fire.evidence), evidence_key: fire.evidenceKey, seen_at: at5 };
         const known = open.get(fire.fingerprint);
         if (known) {
           done(await db.from("supervisor_signals").update(row).eq("id", known.id));
           continue;
         }
-        const answer = await db.from("supervisor_signals").insert({ ...row, workspace_id: workspace, fingerprint: fire.fingerprint, check_name: fire.check, kind: fire.kind, opened_at: at4 });
+        const answer = await db.from("supervisor_signals").insert({ ...row, workspace_id: workspace, fingerprint: fire.fingerprint, check_name: fire.check, kind: fire.kind, opened_at: at5 });
         if (answer.error?.code !== "23505") done(answer);
       }
       const fired = new Set(fires.map((fire) => fire.fingerprint));
       return (await openSignals(workspace)).filter((signal) => fired.has(signal.fingerprint));
     },
-    async closeSignals(ids, at4) {
-      done(await db.from("supervisor_signals").update({ closed_at: at4 }).in("id", [...ids]).is("closed_at", null));
+    async closeSignals(ids, at5) {
+      done(await db.from("supervisor_signals").update({ closed_at: at5 }).in("id", [...ids]).is("closed_at", null));
     },
-    async resolveFindings(ids, at4) {
+    async resolveFindings(ids, at5) {
       const held2 = new Set(rowsOf(HeldRowSchema, await db.from("supervisor_signals").select(HELD2).in("finding_id", [...ids]).is("closed_at", null).limit(1e3)).flatMap((row) => row.finding_id === null ? [] : [row.finding_id]));
       const free = ids.filter((id) => !held2.has(id));
       if (free.length === 0) return;
-      done(await db.from("supervisor_findings").update({ state: "resolved", closed_at: at4 }).in("id", free).eq("state", "open"));
+      done(await db.from("supervisor_findings").update({ state: "resolved", closed_at: at5 }).in("id", free).eq("state", "open"));
     },
-    async raise(finding, at4) {
+    async raise(finding, at5) {
       const [made] = rowsOf(IdRowSchema3, await db.from("supervisor_findings").insert({
         workspace_id: finding.workspace,
         fingerprint: finding.fingerprint,
@@ -28921,7 +29175,7 @@ function watchStore(connection) {
         evidence: evidenceJson(finding.evidence),
         evidence_key: finding.evidenceKey,
         raised_by: "check",
-        created_at: at4
+        created_at: at5
       }).select("id"));
       if (!made) throw new Error("the database wrote no finding");
       for (const suggestion of (finding.suggestions ?? []).slice(0, 2)) {
@@ -28937,8 +29191,8 @@ function watchStore(connection) {
       done(await db.from("supervisor_signals").update({ finding_id: made.id }).eq("id", finding.signalId));
       return made.id;
     },
-    async notified(findingId, at4) {
-      done(await db.from("supervisor_findings").update({ notified_at: at4 }).eq("id", findingId));
+    async notified(findingId, at5) {
+      done(await db.from("supervisor_findings").update({ notified_at: at5 }).eq("id", findingId));
     }
   };
 }
@@ -29377,19 +29631,19 @@ function supervisorWatchHandler({
 async function watchOnce({ store, notify, workspace, now, log: log2 }) {
   const seat = await store.seat(workspace);
   if (!seat) return { seat: "none", missed: 0, fires: 0, opened: 0, closed: 0, raised: 0, pushed: 0 };
-  const at4 = new Date(now).toISOString();
+  const at5 = new Date(now).toISOString();
   const missed = missedLooks(seat, now);
   await store.setMissed(workspace, missed);
   const state = seatState(seat, now);
   const fires = [...runChecks2(await store.snapshot(workspace, now)), ...seatOffline(seat, now)];
   const before2 = await store.openSignals(workspace);
-  const after2 = await store.upsertSignals(workspace, fires, at4);
+  const after2 = await store.upsertSignals(workspace, fires, at5);
   const linkedIds = [...new Set([...before2, ...after2].flatMap((signal) => signal.findingId === null ? [] : [signal.findingId]))];
   const linked = linkedIds.length > 0 ? await store.findings(linkedIds) : [];
   const dismissals = fires.length > 0 ? await store.dismissals(workspace, fires.map((fire) => fire.fingerprint)) : [];
   const plan = planWatch({ now, state, fires, before: before2, after: after2, linked, dismissals });
-  if (plan.close.length > 0) await store.closeSignals(plan.close, at4);
-  if (plan.resolve.length > 0) await store.resolveFindings(plan.resolve, at4);
+  if (plan.close.length > 0) await store.closeSignals(plan.close, at5);
+  if (plan.resolve.length > 0) await store.resolveFindings(plan.resolve, at5);
   let pushed = 0;
   for (const { fire, signal } of plan.raise) {
     const id = await store.raise({
@@ -29404,14 +29658,14 @@ async function watchOnce({ store, notify, workspace, now, log: log2 }) {
       evidence: fire.evidence,
       evidenceKey: fire.evidenceKey,
       ...fire.suggestions ? { suggestions: fire.suggestions } : {}
-    }, at4);
+    }, at5);
     if (fire.severity !== "high") continue;
     if (!notify) {
       log2("supervisor watch: a high finding was raised; no push is sent from the App, it waits with notified_at unset");
       continue;
     }
     if (await notify({ id, workspace, title: fire.title, checkLine: fire.checkLine })) {
-      await store.notified(id, at4);
+      await store.notified(id, at5);
       pushed += 1;
     }
   }
@@ -29429,7 +29683,7 @@ async function watchOnce({ store, notify, workspace, now, log: log2 }) {
 
 // apps/omni-app/src/jobs/embed.ts
 import { createHash as createHash9 } from "node:crypto";
-import { z as z118 } from "zod";
+import { z as z119 } from "zod";
 
 // kit/lib/knowledge/entries.ts
 var DEFAULTS = parseConfig("kit: 1\n");
@@ -29514,7 +29768,12 @@ function variantsOf(home) {
   const found2 = lawVariantsOfPackFiles(home.files, trimmed3(configOf(home.files).paths.knowledge));
   return found2.state === "read" ? found2.variants : null;
 }
-function lawEntries(home, differs) {
+function checksOf3(home) {
+  if (home === null) return null;
+  const found2 = lawChecksOfPackFiles(home.files, trimmed3(configOf(home.files).paths.knowledge));
+  return found2.state === "read" ? found2.checks : null;
+}
+function lawEntries(home, setups) {
   const config = configOf(home.files);
   const owners = config.laws.owners.map((owner) => lawOwnerParts(owner).owner);
   return lawsOfPackFiles(home.files, trimmed3(config.paths.knowledge)).map((law) => ({
@@ -29528,7 +29787,7 @@ function lawEntries(home, differs) {
       law.why !== null && `Why: ${law.why}`,
       `Domains: ${[law.domain, ...law.also].join(", ")}`,
       owners.length > 0 && `Owner: ${owners.join(", ")}`,
-      ...differs(law.id)
+      ...setups(law.id, false)
     ),
     file: law.file,
     status: null
@@ -29537,7 +29796,11 @@ function lawEntries(home, differs) {
 function knowledgeEntries(sources) {
   const variants = variantsOf(sources.lawHome);
   const today2 = sources.today ?? /* @__PURE__ */ new Date();
-  const differs = (id) => variants === null ? [] : variantLines(variants, id, today2);
+  const checks = checksOf3(sources.lawHome);
+  const setups = (id, legal2) => [
+    ...variants === null ? [] : [...variantLines(variants, id, today2), ...holdsLines(variants, id)],
+    ...checks === null || legal2 && !checks.checks.some((check) => check.id === id) ? [] : verifiedLines(id, variants, checks, today2)
+  ];
   const fromRepositories = sources.repositories.flatMap(({ repo, files }) => {
     if (files === null) return [];
     const config = configOf(files);
@@ -29551,7 +29814,7 @@ function knowledgeEntries(sources) {
     domain: null,
     file: null,
     status: null,
-    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...differs(row.id))
+    body: lines(row.statement, `Source: ${row.source}`, row.owner !== null && `Owner: ${row.owner}`, ...setups(row.id, true))
   }));
   const terms = sources.glossary.map((row) => ({
     id: `term:${row.term}`,
@@ -29573,18 +29836,18 @@ function knowledgeEntries(sources) {
     status: null,
     body: row.body
   }));
-  const all = [...sources.lawHome ? lawEntries(sources.lawHome, differs) : [], ...legal, ...fromRepositories, ...terms, ...never];
+  const all = [...sources.lawHome ? lawEntries(sources.lawHome, setups) : [], ...legal, ...fromRepositories, ...terms, ...never];
   return all.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 // apps/omni-app/src/jobs/search-eval-run.ts
-import { z as z117 } from "zod";
+import { z as z118 } from "zod";
 
 // kit/lib/knowledge/search-eval.ts
 var MISS_TOP = 5;
 function bestRank(ranked2, right) {
-  const at4 = ranked2.findIndex((id) => right.has(id));
-  return at4 < 0 ? null : at4 + 1;
+  const at5 = ranked2.findIndex((id) => right.has(id));
+  return at5 < 0 ? null : at5 + 1;
 }
 function recallAt(ranked2, right, k) {
   const found2 = new Set(ranked2.slice(0, k).filter((id) => right.has(id)));
@@ -29631,7 +29894,7 @@ var AGAIN_MS2 = 6e4;
 var PARALLEL = 4;
 var NO_CATEGORY = "other";
 var FIRST = 5;
-var PayloadSchema2 = z117.object({ slot: z117.string().min(1).max(80), productId: z117.string().min(1).optional() });
+var PayloadSchema2 = z118.object({ slot: z118.string().min(1).max(80), productId: z118.string().min(1).optional() });
 function searchEvalRunJob({ productId, slot }) {
   return { kind: SEARCH_EVAL_RUN_KIND, key: `${productId}@${slot}`, subject: productId, payload: { productId, slot }, lane: SEARCH_EVAL_RUN_KIND, maxTries: 3 };
 }
@@ -29640,9 +29903,9 @@ function ranksOf(ranked2, right) {
 }
 async function outcomesOf2(search, questions) {
   const outcomes2 = [];
-  for (let at4 = 0; at4 < questions.length; at4 += PARALLEL) {
+  for (let at5 = 0; at5 < questions.length; at5 += PARALLEL) {
     const batch = await Promise.all(
-      questions.slice(at4, at4 + PARALLEL).map(async (q) => {
+      questions.slice(at5, at5 + PARALLEL).map(async (q) => {
         const category = q.category ?? NO_CATEGORY;
         if (q.right.length === 0) return { id: q.id, category, ranked: [], right: [] };
         const ranked2 = await search({ workspaceId: q.workspaceId, productId: q.productId, question: q.question }).catch(() => null);
@@ -29715,9 +29978,9 @@ function payloadOf2(raw) {
 var EMBED_KIND = "knowledge-embed";
 var EMBED_BUDGET_MS = 15e4;
 var AGAIN_MS3 = 6e4;
-var EmbedPayloadSchema = z118.object({
-  repository: z118.string().regex(/^[^/\s]+\/[^/\s]+$/),
-  sha: z118.string().regex(/^[0-9a-f]{40}$/)
+var EmbedPayloadSchema = z119.object({
+  repository: z119.string().regex(/^[^/\s]+\/[^/\s]+$/),
+  sha: z119.string().regex(/^[0-9a-f]{40}$/)
 });
 function embedJob({ repository, sha }) {
   const subject = repository.toLowerCase();
@@ -29778,12 +30041,12 @@ function embedHandler({
       const byHash = textsByHash(packEntries(repository, pack2));
       texts2 += byHash.size;
       const missing = await store.missing(pack2.workspace, EMBED_MODEL, [...byHash.keys()]);
-      for (let at4 = 0; at4 < missing.length; at4 += EMBED_BATCH) {
+      for (let at5 = 0; at5 < missing.length; at5 += EMBED_BATCH) {
         if (clock() - start >= budgetMs) {
           log2(`knowledge embed: ${what} embedded ${String(embedded)} texts, out of time: again in a minute`);
           return { outcome: "later", at: new Date(clock() + AGAIN_MS3), progress: { embedded } };
         }
-        const hashes = missing.slice(at4, at4 + EMBED_BATCH);
+        const hashes = missing.slice(at5, at5 + EMBED_BATCH);
         const vectors = await embed(hashes.map((hash) => byHash.get(hash) ?? ""));
         await store.put(pack2.workspace, EMBED_MODEL, hashes.map((sha2562, i) => ({ sha256: sha2562, vector: vectors[i] ?? [] })));
         embedded += hashes.length;
@@ -29803,7 +30066,7 @@ function payloadOf3(raw) {
 }
 
 // apps/omni-app/src/jobs/pack.ts
-import { z as z120 } from "zod";
+import { z as z121 } from "zod";
 
 // apps/omni-app/src/knowledge-pack/files.ts
 import { createHash as createHash10 } from "node:crypto";
@@ -29838,12 +30101,12 @@ function packFiles(read2) {
 import { mkdtempSync as mkdtempSync17, readdirSync as readdirSync23, readFileSync as readFileSync51, rmSync as rmSync22, statSync as statSync16 } from "node:fs";
 import { tmpdir as tmpdir17 } from "node:os";
 import { join as join77 } from "node:path";
-import { z as z119 } from "zod";
-var PullFileSchema = z119.looseObject({ filename: z119.string().min(1), previous_filename: z119.string().nullish() });
+import { z as z120 } from "zod";
+var PullFileSchema = z120.looseObject({ filename: z120.string().min(1), previous_filename: z120.string().nullish() });
 async function changedPaths(octokit, { owner, repo, prNumber }) {
   const files = await paginate(async (page) => {
     const { data } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { owner, repo, pull_number: prNumber, per_page: PER_PAGE, page });
-    return z119.array(PullFileSchema).parse(data);
+    return z120.array(PullFileSchema).parse(data);
   });
   return files.map((file) => ({ path: file.filename, previous: file.previous_filename ?? null }));
 }
@@ -29891,8 +30154,8 @@ function repositoryPath3(path) {
 var within3 = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 function knowledgeFolders(config) {
   const { knowledge, adr, playbook, glossary } = config.paths;
-  const named = [knowledge, adr, playbook, glossary].map((path) => typeof path === "string" ? repositoryPath3(path) : null).filter((path) => path !== null);
-  const unique6 = [...new Set(named)];
+  const named2 = [knowledge, adr, playbook, glossary].map((path) => typeof path === "string" ? repositoryPath3(path) : null).filter((path) => path !== null);
+  const unique6 = [...new Set(named2)];
   return unique6.filter((folder) => !unique6.some((other) => other !== folder && within3(folder, other))).sort();
 }
 function hookFiles(hooks) {
@@ -29923,12 +30186,12 @@ function touchesPack(changed, { folders, files }) {
 
 // apps/omni-app/src/jobs/pack.ts
 var PACK_KIND = "knowledge-pack";
-var PackPayloadSchema = z120.object({
-  installationId: z120.number(),
-  owner: z120.string().min(1),
-  repo: z120.string().min(1),
-  sha: z120.string().regex(/^[0-9a-f]{40}$/),
-  committedAt: z120.string().min(1),
+var PackPayloadSchema = z121.object({
+  installationId: z121.number(),
+  owner: z121.string().min(1),
+  repo: z121.string().min(1),
+  sha: z121.string().regex(/^[0-9a-f]{40}$/),
+  committedAt: z121.string().min(1),
   prNumber: PrNumberSchema.optional()
 });
 function packHandler({
@@ -30047,12 +30310,12 @@ function searchCategorizeHandler({
     let grouped2 = 0;
     let started = 0;
     let categorized = 0;
-    for (let at4 = 0; at4 < searches.length; at4 += EMBED_BATCH) {
+    for (let at5 = 0; at5 < searches.length; at5 += EMBED_BATCH) {
       if (clock() - start >= budgetMs) {
         log2(`search categorize: ${String(grouped2)} of ${String(searches.length)} searches grouped, out of time: again in a minute`);
         return { outcome: "later", at: new Date(clock() + AGAIN_MS4), progress: { grouped: grouped2 } };
       }
-      const batch = searches.slice(at4, at4 + EMBED_BATCH);
+      const batch = searches.slice(at5, at5 + EMBED_BATCH);
       const vectors = await embed(batch.map((search) => search.question));
       for (const [i, search] of batch.entries()) {
         if (await groupSearch(store, search, vectors[i] ?? [], threshold)) started += 1;
@@ -30070,9 +30333,9 @@ function searchCategorizeHandler({
 }
 
 // apps/omni-app/src/search-categorize/galaxy.ts
-import { z as z121 } from "zod";
+import { z as z122 } from "zod";
 var TIMEOUT_MS2 = 2e4;
-var ReplySchema2 = z121.looseObject({ category: z121.string().nullable() });
+var ReplySchema2 = z122.looseObject({ category: z122.string().nullable() });
 function categorizeUrl(galaxyUrl) {
   return `${new URL(stageEventUrl(galaxyUrl)).origin}/api/search/categorize`;
 }
@@ -30095,10 +30358,10 @@ function galaxyCategorizer({ url, secret, fetch: post2 = fetch, timeoutMs = TIME
 }
 
 // apps/omni-app/src/search-categorize/store.ts
-import { z as z122 } from "zod";
-var UngroupedRowSchema = z122.object({ id: z122.string().min(1), product_id: z122.string().min(1), workspace_id: z122.string().min(1), query: z122.string().min(1) });
-var NearestRowSchema = z122.object({ group_id: z122.string().min(1), cosine: z122.number() });
-var GroupIdSchema = z122.object({ id: z122.string().min(1) });
+import { z as z123 } from "zod";
+var UngroupedRowSchema = z123.object({ id: z123.string().min(1), product_id: z123.string().min(1), workspace_id: z123.string().min(1), query: z123.string().min(1) });
+var NearestRowSchema = z123.object({ group_id: z123.string().min(1), cosine: z123.number() });
+var GroupIdSchema = z123.object({ id: z123.string().min(1) });
 var vectorText = (vector) => `[${vector.join(",")}]`;
 function refused8(error) {
   return new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
@@ -30116,7 +30379,7 @@ function searchStore(connection) {
     nearest: async (productId, model, vector) => {
       const { data, error } = await db.rpc("mcp_search_group_nearest", { p_product: productId, p_model: model, p_query: vectorText(vector) });
       if (error) throw refused8(error);
-      const [row] = z122.array(NearestRowSchema).parse(data);
+      const [row] = z123.array(NearestRowSchema).parse(data);
       return row ? { groupId: row.group_id, cosine: row.cosine } : null;
     },
     addGroup: async ({ productId, workspaceId, firstSearchId, question, model, vector }) => {
@@ -30136,13 +30399,13 @@ function searchStore(connection) {
 }
 
 // apps/omni-app/src/search-eval/galaxy.ts
-import { z as z123 } from "zod";
+import { z as z124 } from "zod";
 var TIMEOUT_MS3 = 2e4;
 var RELEVANT_MAX = 20;
-var VerdictsSchema = z123.looseObject({
-  verdicts: z123.array(z123.looseObject({ entryId: z123.string().min(1), relevant: z123.boolean().nullable(), confidence: z123.number().min(0).max(1).nullable().optional() }))
+var VerdictsSchema = z124.looseObject({
+  verdicts: z124.array(z124.looseObject({ entryId: z124.string().min(1), relevant: z124.boolean().nullable(), confidence: z124.number().min(0).max(1).nullable().optional() }))
 });
-var SearchSchema2 = z123.looseObject({ ids: z123.array(z123.string().min(1)) });
+var SearchSchema2 = z124.looseObject({ ids: z124.array(z124.string().min(1)) });
 var host = (galaxyUrl) => new URL(stageEventUrl(galaxyUrl)).origin;
 var relevantUrl = (galaxyUrl) => `${host(galaxyUrl)}/api/search/relevant`;
 var evalSearchUrl = (galaxyUrl) => `${host(galaxyUrl)}/api/search/eval-search`;
@@ -30178,19 +30441,19 @@ function galaxyEvalSearcher({ url, secret, fetch: post2 = fetch, timeoutMs = TIM
 }
 
 // apps/omni-app/src/search-eval/store.ts
-import { z as z124 } from "zod";
+import { z as z125 } from "zod";
 var PAGE3 = 1e3;
 var CHUNK = 50;
-var LogRowSchema = z124.object({ group_id: z124.string().min(1), product_id: z124.string().min(1), workspace_id: z124.string().min(1), category: z124.string().nullable() });
-var GroupRowSchema = z124.object({ group_id: z124.string().min(1) });
-var QuestionTextSchema = z124.object({ question: z124.string() });
-var OpenedRowSchema = z124.object({ opened_id: z124.string().min(1) });
-var ProductRowSchema4 = z124.object({ product_id: z124.string().min(1) });
-var HolderRowSchema5 = z124.object({ product_id: z124.string().min(1) });
-var LiveProductSchema = z124.object({ id: z124.string().min(1) });
-var QuestionRowSchema = z124.object({ id: z124.string().min(1), product_id: z124.string().min(1), workspace_id: z124.string().min(1), question: z124.string(), category: z124.string().nullable() });
-var AnswerRowSchema = z124.object({ question_id: z124.string().min(1), entry_id: z124.string().min(1) });
-var RunRowSchema = z124.object({ id: z124.string().min(1) });
+var LogRowSchema = z125.object({ group_id: z125.string().min(1), product_id: z125.string().min(1), workspace_id: z125.string().min(1), category: z125.string().nullable() });
+var GroupRowSchema = z125.object({ group_id: z125.string().min(1) });
+var QuestionTextSchema = z125.object({ question: z125.string() });
+var OpenedRowSchema = z125.object({ opened_id: z125.string().min(1) });
+var ProductRowSchema4 = z125.object({ product_id: z125.string().min(1) });
+var HolderRowSchema5 = z125.object({ product_id: z125.string().min(1) });
+var LiveProductSchema = z125.object({ id: z125.string().min(1) });
+var QuestionRowSchema = z125.object({ id: z125.string().min(1), product_id: z125.string().min(1), workspace_id: z125.string().min(1), question: z125.string(), category: z125.string().nullable() });
+var AnswerRowSchema = z125.object({ question_id: z125.string().min(1), entry_id: z125.string().min(1) });
+var RunRowSchema = z125.object({ id: z125.string().min(1) });
 function refused9(error) {
   return new Error(`the database refused: ${error.message}${error.code ? ` (${error.code})` : ""}`);
 }
@@ -30225,7 +30488,7 @@ function searchEvalStore(connection) {
     promote: async ({ productId, groupId, category }) => {
       const { data, error } = await db.rpc("search_eval_question_promote", { p_product: productId, p_group: groupId, p_category: category });
       if (error) throw refused9(error);
-      return z124.string().min(1).nullable().parse(data);
+      return z125.string().min(1).nullable().parse(data);
     },
     questionOf: async (questionId) => {
       const [row] = rowsOf(QuestionTextSchema, await db.from("search_eval_questions").select("question").eq("id", questionId).limit(1));
@@ -30238,7 +30501,7 @@ function searchEvalStore(connection) {
     answerJev: async ({ questionId, entryId, relevant: relevant2, confidence }) => {
       const { data, error } = await db.rpc("search_eval_answer_jev", { p_question: questionId, p_entry: entryId, p_relevant: relevant2, p_confidence: confidence });
       if (error) throw refused9(error);
-      return z124.boolean().parse(data);
+      return z125.boolean().parse(data);
     },
     evalProducts: async (filter) => {
       const withQuestions = await liveQuestionProducts();
@@ -30271,7 +30534,7 @@ function searchEvalStore(connection) {
         p_questions: questions
       });
       if (error) throw refused9(error);
-      return z124.string().min(1).nullable().parse(data);
+      return z125.string().min(1).nullable().parse(data);
     }
   };
 }
@@ -30313,15 +30576,15 @@ var SEARCH_EVAL_PROMOTE_KIND = "search-eval-promote";
 var HITS = 10;
 var BUDGET_MS3 = 15e4;
 var AGAIN_MS5 = 6e4;
-var DAY_MS7 = 864e5;
+var DAY_MS8 = 864e5;
 async function judge4({ store, search, ask: ask3, group: group2, questionId }) {
   const question = await store.questionOf(questionId);
   if (question === null) return null;
   const hits = await search({ workspaceId: group2.workspaceId, productId: group2.productId, question }) ?? [];
   const entries = [.../* @__PURE__ */ new Set([...hits.slice(0, HITS), ...await store.opened(group2.groupId)])];
   let kept3 = 0;
-  for (let at4 = 0; at4 < entries.length; at4 += RELEVANT_MAX) {
-    const verdicts = await ask3({ workspaceId: group2.workspaceId, productId: group2.productId, question, entryIds: entries.slice(at4, at4 + RELEVANT_MAX) });
+  for (let at5 = 0; at5 < entries.length; at5 += RELEVANT_MAX) {
+    const verdicts = await ask3({ workspaceId: group2.workspaceId, productId: group2.productId, question, entryIds: entries.slice(at5, at5 + RELEVANT_MAX) });
     for (const verdict of verdicts ?? []) {
       if (verdict.relevant === null) continue;
       if (await store.answerJev({ questionId, entryId: verdict.entryId, relevant: verdict.relevant, confidence: verdict.confidence })) kept3 += 1;
@@ -30341,7 +30604,7 @@ function searchEvalPromoteHandler({
 }) {
   return async () => {
     const start = clock();
-    const since = new Date(start - days2 * DAY_MS7).toISOString();
+    const since = new Date(start - days2 * DAY_MS8).toISOString();
     const picks = pickGroups(countGroups(await store.searches(since)), await store.joined(), top2);
     const counters = { promoted: 0, judged: 0, unjudged: 0 };
     for (const group2 of picks) {
@@ -30362,19 +30625,19 @@ function searchEvalPromoteHandler({
 }
 
 // kit/lib/ready/report.ts
-import { z as z125 } from "zod";
+import { z as z126 } from "zod";
 var ACCEPTANCE_REPORT_FORMAT = "omni-acceptance/1";
 var ACCEPTANCE_CHECK_NAME = "acceptance";
 var RESULT_STATES = ["passed", "failed", "skipped", "pending"];
-var ResultSchema = z125.object({
-  ac: z125.number().int().positive(),
-  kind: z125.enum(AC_KINDS),
-  state: z125.enum(RESULT_STATES),
+var ResultSchema = z126.object({
+  ac: z126.number().int().positive(),
+  kind: z126.enum(AC_KINDS),
+  state: z126.enum(RESULT_STATES),
   /** The test's title, `AC-<n>: …`. */
-  title: z125.string().min(1),
+  title: z126.string().min(1),
   /** Where the proof lives: the test file, or the e2e run's report. */
-  proof: z125.string().min(1).nullable().default(null),
-  why: z125.string().min(1).optional()
+  proof: z126.string().min(1).nullable().default(null),
+  why: z126.string().min(1).optional()
 }).strict().superRefine((result, issues) => {
   const proves = acNumberOfTitle(result.title);
   if (proves !== result.ac) {
@@ -30382,10 +30645,10 @@ var ResultSchema = z125.object({
     issues.addIssue({ code: "custom", path: ["title"], message: `${result.title} ${says3}` });
   }
 });
-var ReportSchema = z125.object({
-  format: z125.literal(ACCEPTANCE_REPORT_FORMAT),
-  commit: z125.string().regex(/^[0-9a-f]{7,40}$/, "the commit the proofs ran on, as a hexadecimal sha"),
-  results: z125.array(ResultSchema)
+var ReportSchema = z126.object({
+  format: z126.literal(ACCEPTANCE_REPORT_FORMAT),
+  commit: z126.string().regex(/^[0-9a-f]{7,40}$/, "the commit the proofs ran on, as a hexadecimal sha"),
+  results: z126.array(ResultSchema)
 }).strict();
 function parseAcceptanceReport(text21) {
   let raw;
@@ -30535,10 +30798,10 @@ function timeoutFindings(ends, positional) {
   return [...has2].filter(([key, value]) => value > (had.get(key) ?? -Infinity)).map(([key, value]) => ({ kind: "suppressions", what: `${key} raised (${String(had.get(key) ?? "none")} \u2192 ${String(value)})` }));
 }
 var isRecord4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-function numbers(value, at4) {
-  if (typeof value === "number") return [[at4, value]];
+function numbers(value, at5) {
+  if (typeof value === "number") return [[at5, value]];
   if (!isRecord4(value)) return [];
-  return Object.entries(value).flatMap(([key, inner]) => numbers(inner, at4 === "" ? key : `${at4}.${key}`));
+  return Object.entries(value).flatMap(([key, inner]) => numbers(inner, at5 === "" ? key : `${at5}.${key}`));
 }
 function json(text21) {
   try {
@@ -30559,25 +30822,25 @@ function floorFindings(file, ends) {
     return [{ kind: "suppressions", what: `the floor ${key} ${kept3 === void 0 ? "dropped" : "lowered"} (${String(value)} \u2192 ${String(kept3 ?? "none")})` }];
   });
 }
-function grown(before2, after2, at4) {
-  if (typeof after2 === "number") return grownNumber(before2, after2, at4);
-  if (Array.isArray(after2)) return grownList(before2, after2, at4);
-  return isRecord4(after2) ? grownRecord(before2, after2, at4) : null;
+function grown(before2, after2, at5) {
+  if (typeof after2 === "number") return grownNumber(before2, after2, at5);
+  if (Array.isArray(after2)) return grownList(before2, after2, at5);
+  return isRecord4(after2) ? grownRecord(before2, after2, at5) : null;
 }
-function grownNumber(before2, after2, at4) {
+function grownNumber(before2, after2, at5) {
   const had = typeof before2 === "number" ? before2 : null;
   if (had !== null && after2 <= had) return null;
-  return `${at4} ${String(had ?? "none")} \u2192 ${String(after2)}`;
+  return `${at5} ${String(had ?? "none")} \u2192 ${String(after2)}`;
 }
-function grownList(before2, after2, at4) {
+function grownList(before2, after2, at5) {
   const had = new Set((Array.isArray(before2) ? before2 : []).map((entry) => JSON.stringify(entry)));
   const added = after2.find((entry) => !had.has(JSON.stringify(entry)));
-  return added === void 0 ? null : `${at4}: ${JSON.stringify(added)}`;
+  return added === void 0 ? null : `${at5}: ${JSON.stringify(added)}`;
 }
-function grownRecord(before2, after2, at4) {
+function grownRecord(before2, after2, at5) {
   const had = isRecord4(before2) ? before2 : {};
   for (const [key, inner] of Object.entries(after2)) {
-    const found2 = grown(had[key], inner, at4 === "" ? key : `${at4}.${key}`);
+    const found2 = grown(had[key], inner, at5 === "" ? key : `${at5}.${key}`);
     if (found2 !== null) return found2;
   }
   return null;
@@ -30809,25 +31072,25 @@ function readyVerdict(facts) {
 }
 
 // apps/omni-app/src/ready-check/ready-check.ts
-import { z as z128 } from "zod";
+import { z as z129 } from "zod";
 
 // apps/omni-app/src/ready-check/facts.ts
 import { existsSync as existsSync53, readFileSync as readFileSync52 } from "node:fs";
 import { join as join79 } from "node:path";
-import { z as z126 } from "zod";
+import { z as z127 } from "zod";
 var read = (value) => ({ ok: true, value });
 var unread = (why) => ({ ok: false, why });
-var RunSchema3 = z126.looseObject({
-  name: z126.string(),
-  status: z126.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]),
-  conclusion: z126.string().nullish(),
-  html_url: z126.string().nullish(),
-  output: z126.looseObject({ title: z126.string().nullish(), summary: z126.string().nullish(), text: z126.string().nullish() }).nullish()
+var RunSchema3 = z127.looseObject({
+  name: z127.string(),
+  status: z127.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]),
+  conclusion: z127.string().nullish(),
+  html_url: z127.string().nullish(),
+  output: z127.looseObject({ title: z127.string().nullish(), summary: z127.string().nullish(), text: z127.string().nullish() }).nullish()
 });
-var RunsPageSchema2 = z126.looseObject({ check_runs: z126.array(RunSchema3) });
-var ComparePageSchema2 = z126.looseObject({
-  merge_base_commit: z126.looseObject({ sha: z126.string() }).nullish(),
-  files: z126.array(z126.looseObject({ filename: z126.string(), status: z126.string(), previous_filename: z126.string().nullish() })).nullish()
+var RunsPageSchema2 = z127.looseObject({ check_runs: z127.array(RunSchema3) });
+var ComparePageSchema2 = z127.looseObject({
+  merge_base_commit: z127.looseObject({ sha: z127.string() }).nullish(),
+  files: z127.array(z127.looseObject({ filename: z127.string(), status: z127.string(), previous_filename: z127.string().nullish() })).nullish()
 });
 var STATUS2 = Object.freeze({
   added: "added",
@@ -30854,13 +31117,13 @@ async function prdAtHead(octokit, ctx, { owner, repo, pr: pr2 }) {
     { dir: inbox, read: (name) => [`${inbox}/${name}`, `${outbox}/${name}`] },
     { dir: shipped, read: (name) => [`${shipped}/${name}`] }
   ];
-  const named = [];
+  const named2 = [];
   for (const { dir, read: readOf } of places) {
-    for (const name of await subfolders(octokit, { owner, repo, ref: pr2.headSha, dir })) named.push({ name, read: readOf(name) });
+    for (const name of await subfolders(octokit, { owner, repo, ref: pr2.headSha, dir })) named2.push({ name, read: readOf(name) });
   }
-  const prd = prdOfBranch(pr2.headRef, { branches: ctx.config.branches, folders: named.map(({ name }) => name) });
+  const prd = prdOfBranch(pr2.headRef, { branches: ctx.config.branches, folders: named2.map(({ name }) => name) });
   if (prd === null) return null;
-  const paths = named.filter(({ name }) => parseFolderName(name)?.prd === prd).flatMap((folder) => folder.read);
+  const paths = named2.filter(({ name }) => parseFolderName(name)?.prd === prd).flatMap((folder) => folder.read);
   await snapshot(octokit, { owner, repo, ref: pr2.headSha, paths, dest: ctx.root });
   return prd;
 }
@@ -30969,8 +31232,8 @@ async function diffOf(octokit, { owner, repo, pr: pr2, base, files }) {
     throw error;
   }
 }
-async function readyFacts(octokit, at4, { owner, repo, prNumber, pr: pr2, baseFolder }) {
-  const { prd, ctx } = at4;
+async function readyFacts(octokit, at5, { owner, repo, prNumber, pr: pr2, baseFolder }) {
+  const { prd, ctx } = at5;
   const runs = await runsOf2(octokit, { owner, repo, headSha: pr2.headSha });
   const { mergeBase, files } = await compareOf(octokit, { owner, repo, pr: pr2 });
   const specPath = ctx.layout.specPath(prd);
@@ -30987,15 +31250,15 @@ async function readyFacts(octokit, at4, { owner, repo, prNumber, pr: pr2, baseFo
     baseCriteria: read(base?.criteria ?? []),
     report,
     diff: await diffOf(octokit, { owner, repo, pr: pr2, base: mergeBase, files }),
-    area: areaOf2(at4),
-    ledger: read(ledgerOf3(at4)),
+    area: areaOf2(at5),
+    ledger: read(ledgerOf3(at5)),
     evidence: evidenceOf2({ owner, repo, prNumber, headSha: pr2.headSha, runs, planPath: ctx.layout.planPath(prd) }, full)
   };
   return { facts, criteria: head?.criteria ?? [], report: report.ok ? report.value : null };
 }
 
 // apps/omni-app/src/ready-check/runner-fallback.ts
-import { z as z127 } from "zod";
+import { z as z128 } from "zod";
 
 // apps/omni-app/src/ready-check/zip.ts
 import { inflateRawSync } from "node:zlib";
@@ -31006,25 +31269,25 @@ var STORED = 0;
 var DEFLATED = 8;
 var UNZIPPED_MAX = 1024 * 1024;
 function endOf2(zip) {
-  for (let at4 = zip.length - 22; at4 >= Math.max(0, zip.length - 22 - 65535); at4 -= 1) if (zip.readUInt32LE(at4) === END) return at4;
+  for (let at5 = zip.length - 22; at5 >= Math.max(0, zip.length - 22 - 65535); at5 -= 1) if (zip.readUInt32LE(at5) === END) return at5;
   return -1;
 }
 function entriesOf(zip) {
   const end = endOf2(zip);
   if (end === -1) return "the artifact is not a zip archive";
   const entries = [];
-  let at4 = zip.readUInt32LE(end + 16);
+  let at5 = zip.readUInt32LE(end + 16);
   for (let i = 0; i < zip.readUInt16LE(end + 10); i += 1) {
-    if (at4 + 46 > zip.length || zip.readUInt32LE(at4) !== CENTRAL) return "the archive's directory is broken";
-    const nameLength = zip.readUInt16LE(at4 + 28);
+    if (at5 + 46 > zip.length || zip.readUInt32LE(at5) !== CENTRAL) return "the archive's directory is broken";
+    const nameLength = zip.readUInt16LE(at5 + 28);
     entries.push({
-      path: zip.toString("utf8", at4 + 46, at4 + 46 + nameLength),
-      method: zip.readUInt16LE(at4 + 10),
-      size: zip.readUInt32LE(at4 + 20),
-      unzipped: zip.readUInt32LE(at4 + 24),
-      local: zip.readUInt32LE(at4 + 42)
+      path: zip.toString("utf8", at5 + 46, at5 + 46 + nameLength),
+      method: zip.readUInt16LE(at5 + 10),
+      size: zip.readUInt32LE(at5 + 20),
+      unzipped: zip.readUInt32LE(at5 + 24),
+      local: zip.readUInt32LE(at5 + 42)
     });
-    at4 += 46 + nameLength + zip.readUInt16LE(at4 + 30) + zip.readUInt16LE(at4 + 32);
+    at5 += 46 + nameLength + zip.readUInt16LE(at5 + 30) + zip.readUInt16LE(at5 + 32);
   }
   return entries;
 }
@@ -31053,11 +31316,11 @@ function unzipText(zip, name) {
 var KEPT_ARTIFACT = "acceptance-report";
 var KEPT_FILE = "report.json";
 var ACCEPTANCE_EXTERNAL_ID = "omni-acceptance";
-var ArtifactsSchema = z127.looseObject({
-  artifacts: z127.array(z127.looseObject({ id: z127.number(), expired: z127.boolean().nullish(), workflow_run: z127.looseObject({ head_sha: z127.string().nullish() }).nullish() }))
+var ArtifactsSchema = z128.looseObject({
+  artifacts: z128.array(z128.looseObject({ id: z128.number(), expired: z128.boolean().nullish(), workflow_run: z128.looseObject({ head_sha: z128.string().nullish() }).nullish() }))
 });
-var RunSchema4 = z127.looseObject({ id: z127.number(), status: z127.string().nullish(), conclusion: z127.string().nullish(), output: z127.looseObject({ title: z127.string().nullish(), summary: z127.string().nullish(), text: z127.string().nullish() }).nullish() });
-var RunsSchema = z127.looseObject({ check_runs: z127.array(RunSchema4).nullish() });
+var RunSchema4 = z128.looseObject({ id: z128.number(), status: z128.string().nullish(), conclusion: z128.string().nullish(), output: z128.looseObject({ title: z128.string().nullish(), summary: z128.string().nullish(), text: z128.string().nullish() }).nullish() });
+var RunsSchema = z128.looseObject({ check_runs: z128.array(RunSchema4).nullish() });
 async function keptReport(octokit, { owner, repo, headSha }) {
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/actions/artifacts", { owner, repo, name: KEPT_ARTIFACT, per_page: 100 });
   const own = ArtifactsSchema.parse(data).artifacts.filter((artifact) => artifact.workflow_run?.head_sha === headSha && artifact.expired !== true);
@@ -31209,9 +31472,9 @@ async function readyTarget(octokit, { store, request, head }) {
   }
   return { pr: pr2, config, prd, ctx };
 }
-var RunSchema5 = z128.looseObject({ id: z128.number(), status: z128.string().nullish(), conclusion: z128.string().nullish(), html_url: z128.string().nullish(), output: z128.looseObject({ title: z128.string().nullish(), summary: z128.string().nullish() }).nullish() });
-var RunsSchema2 = z128.looseObject({ check_runs: z128.array(RunSchema5).nullish() });
-var WrittenSchema2 = z128.looseObject({ id: z128.number(), html_url: z128.string().nullish() });
+var RunSchema5 = z129.looseObject({ id: z129.number(), status: z129.string().nullish(), conclusion: z129.string().nullish(), html_url: z129.string().nullish(), output: z129.looseObject({ title: z129.string().nullish(), summary: z129.string().nullish() }).nullish() });
+var RunsSchema2 = z129.looseObject({ check_runs: z129.array(RunSchema5).nullish() });
+var WrittenSchema2 = z129.looseObject({ id: z129.number(), html_url: z129.string().nullish() });
 var says2 = (run, output) => run.status === output.status && (run.conclusion ?? null) === (output.status === "completed" ? output.conclusion : null) && run.output?.title === output.title && run.output.summary === output.summary;
 async function postReady(octokit, { owner, repo, headSha, output }) {
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/commits/{ref}/check-runs", { owner, repo, ref: headSha, check_name: READY_CHECK_NAME, per_page: 100 });
@@ -31305,22 +31568,22 @@ function readyFailureHook({ octokitFor, store = null }) {
 }
 
 // apps/omni-app/src/ready-check/store.ts
-import { z as z129 } from "zod";
+import { z as z130 } from "zod";
 var LIVE_MISSIONS = Object.freeze(["running", "waiting", "paused"]);
-var AppJobRowSchema = z129.object({
-  status: z129.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
-  log_tail: z129.string(),
-  reason: z129.string().nullable()
+var AppJobRowSchema = z130.object({
+  status: z130.enum(["queued", "claimed", "running", "done", "failed", "cancelled"]),
+  log_tail: z130.string(),
+  reason: z130.string().nullable()
 });
-var MissionScopeRowSchema = z129.object({
-  scope: z129.object({
-    prds: z129.array(z129.union([PrdNumberSchema, ProductPrdIdSchema])),
-    roadmaps: z129.array(z129.union([z129.number().int().positive(), ProductRoadmapIdSchema]))
+var MissionScopeRowSchema = z130.object({
+  scope: z130.object({
+    prds: z130.array(z130.union([PrdNumberSchema, ProductPrdIdSchema])),
+    roadmaps: z130.array(z130.union([z130.number().int().positive(), ProductRoadmapIdSchema]))
   })
 });
-var RoadmapRowOfSchema = z129.object({ roadmap_id: z129.string().min(1) });
+var RoadmapRowOfSchema = z130.object({ roadmap_id: z130.string().min(1) });
 function scopesOf(answer, repo, warn) {
-  return rowsOf(z129.unknown(), answer).flatMap((row) => {
+  return rowsOf(z130.unknown(), answer).flatMap((row) => {
     const parsed3 = MissionScopeRowSchema.safeParse(row);
     if (parsed3.success) return [parsed3.data.scope];
     warn({ event: "ready-check", repo, message: `a live mission of ${repo} has a scope out of shape, left out: ${parsed3.error.message}` });

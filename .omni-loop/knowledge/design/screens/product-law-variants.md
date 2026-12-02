@@ -20,7 +20,8 @@ here.
 - **The sub-menu:** Law variants with its count, right after Business laws.
 - **Where they live:** "Read from `<home>` · newest merge".
 - **The matrix:** a row per variant (its feature, its condition under it), a column per declared audience in
-  the file's order, each cell `on`, `off` or `—`; then Laws, Legal and Checked (a badge, the date, the release).
+  the file's order (version 2: a header group per dimension, a column per value), each cell `on`, `off`, `—`, or `any` for a dimension the variant does not name; then Laws, Legal and Checked (a badge, the date, the release).
+- **Holds in:** under the matrix, a row per law or Legal entry `holds` restricts, its dimensions and values.
 - **A row's disclosure:** the on and off text and the check's note.
 - **The action:** a link to the file on GitHub.
 
@@ -34,7 +35,7 @@ here.
 
 ## Words
 
-Law variants · Variant · Differs for · on · off · Laws · Legal · Checked · not checked · stale · On and off.
+Law variants · Variant · Differs for · any · Holds in · on · off · Laws · Legal · Checked · not checked · stale · On and off.
 
 ## Refusals
 
@@ -48,3 +49,4 @@ Law variants · Variant · Differs for · on · off · Laws · Legal · Checked 
 ## Source
 
 - /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html
+- /omni:brainstorm, PRD 3475: .omni-loop/delivery/shipped/3475-law-setups-verification/before-after.html

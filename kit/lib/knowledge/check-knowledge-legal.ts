@@ -14,17 +14,23 @@
 // - The law variants (PRD 3375) ride it too: each `legal` id of `product/law-variants.json` is verified as
 //   a served one is, named by the file and its JSON path. A file that does not read is the offline grade's
 //   to refuse, so its ids are not asked. A file over 512 KiB is a warning among the notes, read or not.
+//   Each Legal id its `holds` restricts (version 2, PRD 3475) is verified the same way, named `holds.<id>`.
+// - The law checks (PRD 3475) ride it too: each Legal id of `product/law-checks.json` is verified the same
+//   way, named `checks[<n>].id`. A file that does not read is the offline grade's to refuse, so its ids are
+//   not asked; over 512 KiB is a warning. When `law-variants.json` does not read, the offline grade leaves
+//   the checks' setups ungraded, and one note here says so.
 import { signedInClient } from '../ask/credentials.ts';
 import { mainCheckout } from '../dossier/local.ts';
 import { messageOf } from '../narrow.ts';
 import { NOTHING_READ, productKnowledge, type ProductKnowledge } from '../product/knowledge.ts';
 import type { Fetch, TokenStore } from '../ask/client.ts';
 import type { Context, ExecText } from '../context.ts';
-import type { KnowledgeEntry } from './registers.ts';
+import { LEGAL_ID_SHAPE, type KnowledgeEntry } from './registers.ts';
 import { servedLegalIds } from './check-knowledge.ts';
 import { readBusinessLaws, type BusinessLaw } from './business-laws.ts';
 import { verifyBusinessLaws } from './check-knowledge-business.ts';
 import { LAW_VARIANTS_WARN_BYTES, readLawVariants } from './law-variants.ts';
+import { LAW_CHECKS_WARN_BYTES, readLawChecks } from './law-checks.ts';
 
 /** What a test hands the check beyond its own io: the sign-in, the app and the clock. */
 export type LegalReach = {
@@ -45,7 +51,7 @@ function unverified(reason: string, { legal, laws }: { legal: boolean; laws: boo
   return [...(legal ? [`Legal not verified: ${reason}`] : []), ...(laws ? [`Business laws not verified: ${reason}`] : [])];
 }
 
-/** The violations and notes for every `L-` id the entries serve or the law variants name, and for the business laws the checkout holds. */
+/** The violations and notes for every `L-` id the entries serve or the law variants and checks name, and for the business laws the checkout holds. */
 export async function verifyServedLegal({ ctx, entries, cwd, exec, reach }: {
   ctx: Context;
   entries: readonly KnowledgeEntry[];
@@ -54,18 +60,31 @@ export async function verifyServedLegal({ ctx, entries, cwd, exec, reach }: {
   reach: LegalReach;
 }): Promise<LegalVerdict> {
   const variants = readLawVariants({ ctx });
+  const checks = readLawChecks({ ctx });
   const named: NamedLegal[] = [
     ...servedLegalIds(entries).map(({ id, entry }) => ({ id, where: `${entry.file}: ${entry.id}`, verb: 'serves' as const })),
     ...(variants.state === 'read'
-      ? variants.variants.variants.flatMap(({ legal }, at) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at)}].legal[${String(n)}]`, verb: 'names' as const })))
+      ? [
+          ...variants.variants.variants.flatMap(({ legal }, at) => legal.map((id, n) => ({ id, where: `${variants.file}: variants[${String(at)}].legal[${String(n)}]`, verb: 'names' as const }))),
+          ...Object.keys(variants.variants.holds).filter((id) => LEGAL_ID_SHAPE.test(id)).map((id) => ({ id, where: `${variants.file}: holds.${id}`, verb: 'names' as const })),
+        ]
+      : []),
+    ...(checks.state === 'read'
+      ? checks.checks.checks.flatMap(({ id }, at) => (LEGAL_ID_SHAPE.test(id) ? [{ id, where: `${checks.file}: checks[${String(at)}].id`, verb: 'names' as const }] : []))
       : []),
   ];
   const verdict = await verifyOnline({ ctx, named, cwd, exec, reach });
-  const big = variants.state !== 'none' && (variants.bytes ?? 0) > LAW_VARIANTS_WARN_BYTES;
-  const warning = big
-    ? [`warning: ${variants.file}: ${String(Math.floor((variants.bytes ?? 0) / 1024))} KiB — over 512 KiB: a pack leaves out a file over 1 MiB, and the Omni page would not see it.`]
+  const ungraded = checks.state === 'read' && variants.state === 'unreadable'
+    ? [`law checks: ${checks.file}: setups not graded — ${variants.file} does not read.`]
     : [];
-  return { violations: verdict.violations, notes: [...warning, ...verdict.notes] };
+  return { violations: verdict.violations, notes: [...oversized(variants, LAW_VARIANTS_WARN_BYTES), ...oversized(checks, LAW_CHECKS_WARN_BYTES), ...ungraded, ...verdict.notes] };
+}
+
+/** The warning for a product file past `limit` bytes, read or not: a pack would soon leave it out. */
+function oversized(found: { state: string; file?: string; bytes?: number }, limit: number): string[] {
+  const bytes = found.bytes ?? 0;
+  if (found.file === undefined || bytes <= limit) return [];
+  return [`warning: ${found.file}: ${String(Math.floor(bytes / 1024))} KiB — over 512 KiB: a pack leaves out a file over 1 MiB, and the Omni page would not see it.`];
 }
 
 /** The signed-in client of the Omni page and this repository's slug; `null` with no page, no slug or no sign-in. */

@@ -339,7 +339,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'kb',
     kind: 'command',
     who: 'you',
-    usage: ['omni kb show <form> [--json] [--all]', 'omni kb status [--json]', 'omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json]', 'omni kb graph --product <key> <id> [--depth <1-3>] [--json]', 'omni kb graph push', 'omni kb index [--json]', 'omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]', 'omni kb get <id> [--json]', 'omni kb legal', 'omni kb glossary', 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', '  [--product <name>] [--json]', 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', '  [--product <name>] [--json]', 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb domains', 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', '  [--product <name>] [--json]', 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', '  [--product <name>] [--json]', 'omni kb business-laws [--domain <key> | --spec <file>] [--json]', 'omni kb law-variants [--base <ref>]', 'omni kb next-id <prefix> [--json]', 'omni kb init'],
+    usage: ['omni kb show <form> [--json] [--all]', 'omni kb status [--json]', 'omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json]', 'omni kb graph --product <key> <id> [--depth <1-3>] [--json]', 'omni kb graph push', 'omni kb index [--json]', 'omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]', 'omni kb get <id> [--json]', 'omni kb legal', 'omni kb glossary', 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', '  [--product <name>] [--json]', 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', '  [--product <name>] [--json]', 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb domains', 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', '  [--product <name>] [--json]', 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', '  [--product <name>] [--json]', 'omni kb business-laws [--domain <key> | --spec <file>] [--json]', 'omni kb law-variants [--base <ref>]', 'omni kb law-checks [--domain <key>] [--base <ref>]', 'omni kb next-id <prefix> [--json]', 'omni kb init'],
     label: 'omni kb show <form>',
     summary: 'one form of the playbook',
     detail:
@@ -382,6 +382,15 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'how recently it was checked (PRD 3375). law-variants prints the law variants of the law home ' +
       '(product/law-variants.json) in words, a block per variant; --base <ref> prints only what changed in this ' +
       "checkout's file since <ref>, each changed field as old → new, and exits 0 whatever it finds. " +
+      'A law variants file of version 2 (PRD 3475) names its dimensions: business-laws prints Differs for by ' +
+      'dimension, a Holds in line under a law that holds only in some setups, and, once product/law-checks.json ' +
+      'exists, a Verified line (verified, stale, never checked or not testable, each naming the setup behind it); ' +
+      'law-variants prints who gets on and off dimension by dimension and lists what holds where. law-checks ' +
+      '(omni kb law-checks) prints a line per domain (laws verified, stale, not testable, never checked, and ' +
+      'complete when none is stale or never checked), each law that is not verified with the setup behind it, ' +
+      'and the Legal entries the file names; --domain <key> keeps one domain, --base <ref> prints only the ' +
+      'records added, removed or changed in this checkout\'s law-checks.json since <ref>, each changed field as ' +
+      'old → new, and with no file it names the file to add. ' +
       'next-id <prefix> (PRD 3015) ' +
       'prints the next free id of a register prefix (an id without its number, as BR-PIPELINE or N-PRODUCT): ' +
       'one past the highest number in the working tree, on the default branch as last fetched and in the head ' +

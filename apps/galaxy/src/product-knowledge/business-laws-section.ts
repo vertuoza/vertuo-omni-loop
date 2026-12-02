@@ -1,5 +1,6 @@
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
-import { freshnessOf, type LawVariantCheck, type LawVariants, type LawVariantsFound } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { domainSummary, lawStatus, lawStatusText, type CheckState, type LawChecksFound } from 'omni-loop/kit/lib/knowledge/law-checks.ts';
+import { audiencesIn, freshnessOf, holdsOf, type LawVariantCheck, type LawVariants, type LawVariantsFound } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import type { Query } from '../nav/query';
 import { domainFilterOf } from './knowledge-sections';
 import { knowledgeTabHref } from './product-knowledge.contract';
@@ -28,11 +29,12 @@ export type LawsNoneWhy = 'no-repository' | 'set-plan' | 'no-pack' | 'unreadable
 /**
  * A product's laws as the section draws them: read from its law home's pack, or why there are none to read.
  * `variants` are the law variants of the same pack (PRD 3375): none, read, or a file that does not read with
- * its note, never a reason for the laws to be unreadable. `today` is the clock the read was made on, so what
+ * its note, never a reason for the laws to be unreadable. `checks` are the law checks of the same pack (PRD 3475):
+ * none (or absent), read, or a file that does not read, as the variants are. `today` is the clock the read was made on, so what
  * is drawn from it (a check's age) is pure.
  */
 export type LawsRead =
-  | { state: 'read'; home: string; sha: string; laws: BusinessLaw[]; owners: string[]; variants: LawVariantsFound; today: Date }
+  | { state: 'read'; home: string; sha: string; laws: BusinessLaw[]; owners: string[]; variants: LawVariantsFound; checks?: LawChecksFound; today: Date }
   | { state: 'none'; why: LawsNoneWhy };
 
 /** The reason a product has no law home: several repositories and no plan repository, or no repository at all. */
@@ -90,8 +92,10 @@ export const variantHref = (product: string, id: string): string => `${knowledge
 /** One variant naming a law, as the Differs for column draws it. */
 export interface VariantView {
   id: string;
-  /** The labels of the audiences it is `on` for, in the file's order. */
+  /** The labels of the values it is `on` for, dimension after dimension, each in the file's order. */
   audiences: string[];
+  /** The same labels per dimension it names, for a file of several dimensions (`Rollout group Internal · Beta`); empty for a file of one, which draws `audiences` as it always did. */
+  groups: { dimension: string; labels: string[] }[];
   feature: string;
   condition: string;
   check: VariantCheckView;
@@ -104,7 +108,8 @@ function variantsOfLaw(variants: LawVariants, lawId: string, { product, today }:
     .filter((variant) => variant.laws.includes(lawId) || variant.legal.includes(lawId))
     .map((variant) => ({
       id: variant.id,
-      audiences: variants.audiences.filter(({ id }) => variant.audiences[id] === 'on').map(({ label }) => label),
+      audiences: audiencesIn(variants, variant, 'on').flatMap(({ labels }) => labels),
+      groups: variants.dimensions.length > 1 ? audiencesIn(variants, variant, 'on').map(({ dimension, labels }) => ({ dimension: dimension.label, labels })) : [],
       feature: variant.feature,
       condition: variant.condition.key,
       check: variantCheckView(variant.checked, variants.staleAfterDays, today),
@@ -118,3 +123,79 @@ export const hasDiffersColumn = (read: Extract<LawsRead, { state: 'read' }>): bo
 /** The variants of the read's file naming `lawId`; none when there is no file or it does not read. */
 export const variantsFor = (read: Extract<LawsRead, { state: 'read' }>, lawId: string, product: string): VariantView[] =>
   read.variants.state === 'read' ? variantsOfLaw(read.variants.variants, lawId, { product, today: read.today }) : [];
+
+/** Where a law holds, as the chip draws it: the values' ids under the law's id, the dimensions and labels in its title. */
+export interface HoldsView {
+  /** `BE`, or `BE, pro` over several dimensions. */
+  chip: string;
+  /** `Holds in: Country Belgium`. */
+  title: string;
+}
+
+/** The chip of a law `holds` restricts; none when it holds everywhere, or there is no readable variants file. */
+export function holdsFor(read: Extract<LawsRead, { state: 'read' }>, lawId: string): HoldsView | null {
+  if (read.variants.state !== 'read') return null;
+  const groups = holdsOf(read.variants.variants, lawId);
+  if (groups.length === 0) return null;
+  return {
+    chip: groups.flatMap(({ values }) => values.map(({ id }) => id)).join(', '),
+    title: `Holds in: ${groups.map(({ dimension, values }) => `${dimension.label} ${values.map(({ label }) => label).join(', ')}`).join('; ')}`,
+  };
+}
+
+/** How a law's verification reads in the Verified column: `live · 3d`, `stale · Belgium`, `never · France`, `not testable`. */
+export interface VerifiedView {
+  text: string;
+  tone: 'fresh' | 'stale' | 'never' | 'untestable';
+  /** The status in full, with the setup behind it and, for not testable, its reason. */
+  title: string;
+}
+
+/** Whether the table draws its Verified column: only when `law-checks.json` exists and reads. */
+export const hasVerifiedColumn = (read: Extract<LawsRead, { state: 'read' }>): boolean => read.checks?.state === 'read';
+
+/** The note of a `law-checks.json` that does not read, shown above the table; none otherwise. */
+export const checksNote = (read: Extract<LawsRead, { state: 'read' }>): string | null => (read.checks?.state === 'unreadable' ? read.checks.note : null);
+
+const TONES: Record<CheckState, VerifiedView['tone']> = { verified: 'fresh', stale: 'stale', 'never checked': 'never', 'not testable': 'untestable' };
+
+/** A law's verification on the caller's clock; none without a readable checks file. A stale or never-checked law names the setup behind it. */
+export function verifiedFor(read: Extract<LawsRead, { state: 'read' }>, lawId: string): VerifiedView | null {
+  if (read.checks?.state !== 'read') return null;
+  const variants = read.variants.state === 'read' ? read.variants.variants : null;
+  const status = lawStatus(lawId, variants, read.checks.checks, read.today);
+  const title = lawStatusText(status, variants);
+  const names = (state: CheckState): string => status.behind.filter((one) => one.state === state).map((one) => one.value?.label ?? '').filter((name) => name !== '').join(', ');
+  const tone = TONES[status.state];
+  if (status.state === 'verified') {
+    const oldest = status.values.filter(({ state }) => state === 'verified').reduce((a, b) => ((b.days ?? 0) > (a.days ?? 0) ? b : a));
+    return { text: oldest.check === null ? 'verified' : `${oldest.check.how} · ${String(oldest.days ?? 0)}d`, tone, title };
+  }
+  if (status.state === 'not testable') return { text: 'not testable', tone, title };
+  const state = status.state === 'never checked' ? 'never' : 'stale';
+  const named = names(status.state);
+  return { text: named === '' ? state : `${state} · ${named}`, tone, title };
+}
+
+/** A domain's summary line above its laws: the counts, and whether it is complete. */
+export interface DomainSummaryView {
+  domain: string;
+  /** `12 laws · 9 verified · 1 stale · 1 not testable · 1 never checked`. */
+  text: string;
+  complete: boolean;
+}
+
+/** The summary of domain `key`, on the caller's clock; none without a readable checks file. */
+export function domainSummaryFor(read: Extract<LawsRead, { state: 'read' }>, key: string): DomainSummaryView | null {
+  if (read.checks?.state !== 'read') return null;
+  const variants = read.variants.state === 'read' ? read.variants.variants : null;
+  const summary = domainSummary(key, read.laws, variants, read.checks.checks, read.today);
+  const text = [
+    `${String(summary.laws)} ${summary.laws === 1 ? 'law' : 'laws'}`,
+    `${String(summary.verified)} verified`,
+    `${String(summary.stale)} stale`,
+    `${String(summary.notTestable)} not testable`,
+    `${String(summary.neverChecked)} never checked`,
+  ].join(' · ');
+  return { domain: key, text, complete: summary.complete };
+}
