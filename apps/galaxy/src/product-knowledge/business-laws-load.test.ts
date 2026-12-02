@@ -97,14 +97,47 @@ describe('the law variants of a law home', () => {
   });
 });
 
+// The law checks (PRD 3475 s5) ride the same pack read, from the same folder.
+describe('the law checks of a law home', () => {
+  const CHECKS = JSON.stringify({ version: 1, checks: [{ id: 'BL-QUOTES-1', how: 'live', setup: {}, on: '2026-11-20' }] });
+  const read = (files: { path: string; content: string }[]) =>
+    readLawsOf(fakeDb([{ data: [PACK], error: null }, { data: files.map((file) => ({ ...file, sha256: 'x' })), error: null }]), 'acme/plan');
+  const law = { path: '.omni-loop/knowledge/domains/quotes/business-laws.md', content: LAW };
+
+  it('returns the checks of the same pack, from the folder its config names', async () => {
+    const config = { path: '.omni-loop/config.yml', content: 'kit: 1\npaths:\n  knowledge: docs/knowledge/\n' };
+    const result = await read([
+      { path: 'docs/knowledge/domains/quotes/business-laws.md', content: LAW },
+      { path: 'docs/knowledge/product/law-checks.json', content: CHECKS },
+      { path: '.omni-loop/knowledge/product/law-checks.json', content: '{ not json' },
+      config,
+    ]);
+    expect(result.state === 'read' && result.checks).toMatchObject({ state: 'read', checks: { checks: [{ id: 'BL-QUOTES-1' }] } });
+  });
+
+  it('has no checks when the pack holds no file', async () => {
+    expect(await read([law])).toMatchObject({ state: 'read', checks: { state: 'none' } });
+  });
+
+  it('returns the laws and a note, never unreadable, when the file does not read', async () => {
+    const result = await read([law, { path: '.omni-loop/knowledge/product/law-checks.json', content: '{ "version": 2 }' }]);
+    expect(result.state).toBe('read');
+    if (result.state !== 'read') return;
+    expect(result.laws).toHaveLength(1);
+    expect(result.checks?.state === 'unreadable' && result.checks.note).toBe('law checks: .omni-loop/knowledge/product/law-checks.json does not read — version — must be 1');
+  });
+});
+
 describe('the demo', () => {
-  it('shows one fictional variant on the fictional law, with no database', async () => {
+  it('shows a two-dimension variants file and a checks file on fictional laws, with no database', async () => {
     reader.kind = 'demo';
     const demo = await loadBusinessLaws('demo-product-1');
     reader.kind = 'unreadable';
     expect(demo.state).toBe('read');
-    if (demo.state !== 'read' || demo.variants.state !== 'read') throw new Error('the demo reads its variants');
+    if (demo.state !== 'read' || demo.variants.state !== 'read' || demo.checks?.state !== 'read') throw new Error('the demo reads its variants and its checks');
+    expect(demo.variants.variants.dimensions.map((d) => d.id)).toEqual(['country', 'rollout']);
     expect(demo.variants.variants.variants).toHaveLength(1);
-    expect(demo.variants.variants.variants[0]?.laws).toEqual(demo.laws.map((l) => l.id));
+    expect(demo.variants.variants.variants[0]?.laws).toEqual(['BL-INVOICING-1']);
+    expect(demo.checks.checks.checks.length).toBeGreaterThan(0);
   });
 });

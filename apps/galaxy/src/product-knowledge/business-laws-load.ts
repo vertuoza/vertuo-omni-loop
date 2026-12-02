@@ -2,7 +2,9 @@ import 'server-only';
 import { cache } from 'react';
 import { log } from 'omni-loop/kit/lib/log/log.ts';
 import { lawOwnerParts, parseConfig } from 'omni-loop/kit/lib/config.ts';
-import { lawVariantsOfPackFiles, lawVariantsOfVersion1, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
+import { lawChecksOfPackFiles, parseLawChecks, type LawChecks } from 'omni-loop/kit/lib/knowledge/law-checks.ts';
+import { lawVariantsOfPackFiles, parseLawVariants, type LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { lawsOfPackFiles } from '../business-laws/law-home';
 import { knowledgePacksRepository, type FileRow, type KnowledgePacksDb } from '../knowledge-packs/knowledge-packs.repository';
 import { knowledgeReader } from './constituents/knowledge-reader';
@@ -40,34 +42,69 @@ export async function readLawsOf(db: KnowledgePacksDb, home: string): Promise<La
   const files = await packs.files(pack.value.id);
   if (!files.ok) return { state: 'none', why: 'unreadable' };
   const { knowledgeRoot, owners } = configOf(files.value, home);
-  return { state: 'read', home, sha: pack.value.sha, laws: lawsOfPackFiles(files.value, knowledgeRoot), owners, variants: lawVariantsOfPackFiles(files.value, knowledgeRoot), today: new Date() };
+  return { state: 'read', home, sha: pack.value.sha, laws: lawsOfPackFiles(files.value, knowledgeRoot), owners, variants: lawVariantsOfPackFiles(files.value, knowledgeRoot), checks: lawChecksOfPackFiles(files.value, knowledgeRoot), today: new Date() };
 }
 
-/** A fictional variant on the fictional law, checked ten days before the demo's day, so the column can be seen without a database; a version 1 file, in the model. */
-const DEMO_VARIANTS: LawVariants = lawVariantsOfVersion1({
-  version: 1, about: 'What differs between user types in the demo.', staleAfterDays: 30,
-  audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
+/** A fictional two-dimension variants file for the demo (PRD 3475): Country, which a verification covers, and Rollout group; one variant on a rollout, one law that holds only in Belgium. */
+const DEMO_VARIANTS_FILE = {
+  version: 2, about: 'What differs, and where, in the demo.', staleAfterDays: 30,
+  dimensions: [
+    { id: 'country', label: 'Country', cover: true, values: [{ id: 'FR', label: 'France' }, { id: 'BE', label: 'Belgium' }] },
+    { id: 'rollout', label: 'Rollout group', values: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }] },
+  ],
+  holds: { 'BL-INVOICING-2': { country: ['BE'] } },
   variants: [{
     id: 'zero-total-warning', condition: { kind: 'flag', key: 'zero-total-warning' }, feature: 'Warns before an empty invoice',
     on: 'Warns when the total is zero.', off: 'Refuses without saying why.',
-    audiences: { INTERNAL: 'on', BETA: 'on', GENERAL: 'off' }, laws: ['BL-INVOICING-1'], legal: [],
+    audiences: { rollout: { INTERNAL: 'on', BETA: 'on', GENERAL: 'off' } }, laws: ['BL-INVOICING-1'], legal: [],
     checked: { how: 'live', on: '2026-11-20', release: 'v1.4.0', note: null },
   }],
+};
+
+/** Fictional checks for the demo, a law of each status on the demo's day: verified, stale in Belgium, never checked, not testable. */
+const DEMO_CHECKS_FILE = {
+  version: 1, staleAfterDays: 30,
+  checks: [
+    { id: 'BL-INVOICING-1', how: 'live', setup: { country: 'FR' }, on: '2026-11-27', release: 'v1.4.0' },
+    { id: 'BL-INVOICING-1', how: 'live', setup: { country: 'BE' }, on: '2026-11-20', release: 'v1.4.0' },
+    { id: 'BL-INVOICING-2', how: 'code', setup: { country: 'BE' }, on: '2026-09-01' },
+    { id: 'BL-INVOICING-4', how: 'untestable', setup: { country: 'FR' }, on: '2026-11-25', reason: 'Only visible in the database' },
+    { id: 'BL-INVOICING-4', how: 'untestable', setup: { country: 'BE' }, on: '2026-11-25', reason: 'Only visible in the database' },
+  ],
+};
+
+function demoVariants(): LawVariants {
+  const read = parseLawVariants(JSON.stringify(DEMO_VARIANTS_FILE));
+  if (!read.ok) throw new Error(`the demo's law variants do not read: ${read.problems.join('; ')}`);
+  return read.value;
+}
+
+function demoChecks(): LawChecks {
+  const read = parseLawChecks(JSON.stringify(DEMO_CHECKS_FILE));
+  if (!read.ok) throw new Error(`the demo's law checks do not read: ${read.problems.join('; ')}`);
+  return read.value;
+}
+
+const demoLaw = (n: number, statement: string, why: string): BusinessLaw => ({
+  id: `BL-INVOICING-${String(n)}`, statement, why, also: [], scope: 'domain', domain: 'invoicing',
+  file: '.omni-loop/knowledge/domains/invoicing/business-laws.md', problems: [],
 });
 
-/** A fictional law for the demo, so the section can be seen without a database. */
+/** Fictional laws for the demo, so the section can be seen without a database. */
 const DEMO: LawsRead = {
   state: 'read',
   home: 'demo/widgets',
   sha: '0000000000000000000000000000000000000000',
   owners: ['anna'],
-  variants: { state: 'read', file: '.omni-loop/knowledge/product/law-variants.json', variants: DEMO_VARIANTS },
+  variants: { state: 'read', file: '.omni-loop/knowledge/product/law-variants.json', variants: demoVariants() },
+  checks: { state: 'read', file: '.omni-loop/knowledge/product/law-checks.json', checks: demoChecks() },
   today: new Date('2026-11-30T00:00:00Z'),
-  laws: [{
-    id: 'BL-INVOICING-1', statement: 'An invoice can be sent only when its total including tax is above zero.',
-    why: 'A customer who receives an empty invoice stops trusting the contractor.', also: [], scope: 'domain', domain: 'invoicing',
-    file: '.omni-loop/knowledge/domains/invoicing/business-laws.md', problems: [],
-  }],
+  laws: [
+    demoLaw(1, 'An invoice can be sent only when its total including tax is above zero.', 'A customer who receives an empty invoice stops trusting the contractor.'),
+    demoLaw(2, 'A Belgian invoice carries the contractor\'s company number.', 'The tax office refuses an invoice without it.'),
+    demoLaw(3, 'An invoice number is never reused.', 'Two invoices with one number cannot both be booked.'),
+    demoLaw(4, 'Sent invoices are kept for ten years.', 'The contractor must be able to show them to the tax office.'),
+  ],
 };
 
 async function readLaws(product: string): Promise<LawsRead> {
