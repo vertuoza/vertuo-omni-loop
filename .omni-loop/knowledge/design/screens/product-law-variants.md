@@ -49,4 +49,4 @@ Law variants · Variant · Differs for · any · Holds in · on · off · Laws �
 ## Source
 
 - /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html
-- /omni:brainstorm, PRD 3475: .omni-loop/delivery/inbox/3475-law-setups-verification/before-after.html
+- /omni:brainstorm, PRD 3475: .omni-loop/delivery/shipped/3475-law-setups-verification/before-after.html

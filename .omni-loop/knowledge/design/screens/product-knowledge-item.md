@@ -50,4 +50,4 @@ Created by · Created · Updated · History · retired · removed.
 
 - /omni:brainstorm, PRD 2240: .omni-loop/delivery/shipped/2240-product-knowledge-home/before-after.html
 - /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html
-- /omni:brainstorm, PRD 3475: .omni-loop/delivery/inbox/3475-law-setups-verification/before-after.html
+- /omni:brainstorm, PRD 3475: .omni-loop/delivery/shipped/3475-law-setups-verification/before-after.html

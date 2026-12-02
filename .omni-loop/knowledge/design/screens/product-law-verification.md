@@ -47,4 +47,4 @@ Verification · Verified · Stale · Not testable · Never checked · Complete �
 
 ## Source
 
-- /omni:brainstorm, PRD 3475: .omni-loop/delivery/inbox/3475-law-setups-verification/before-after.html
+- /omni:brainstorm, PRD 3475: .omni-loop/delivery/shipped/3475-law-setups-verification/before-after.html
