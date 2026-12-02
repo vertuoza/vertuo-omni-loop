@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterAnswersWords, answeredOf, cannotRunReason, cancelledByWords, canAnswer, canCancel, canResume, fixLineOf, canSendAgain, failedWhy, madeByWords, prdLineOf, prdPageLink, prWords, retroLineOf, senderWords, slicesWords, stateWords, statusTone, statusWords, targetOf } from './model';
+import { afterAnswersWords, answeredOf, cannotRunReason, cannotRunTitle, cancelledByWords, canAnswer, canCancel, canResume, fixLineOf, canSendAgain, failedWhy, madeByWords, prdLineOf, prdPageLink, prWords, retroLineOf, senderWords, slicesWords, stateWords, statusTone, statusWords, targetOf } from './model';
 
 // The Runners page's words and rules (PRD 1830 s3), pure: how long ago, where a job is sent again, and
 // which jobs take Cancel or Send again.
@@ -361,6 +361,52 @@ describe('cannotRunReason', () => {
 
   it('is null for a job that is not queued', () => {
     for (const status of ['claimed', 'running', 'done', 'failed', 'cancelled'] as const) expect(cannotRunReason({ ...queued, status }, [], fleets)).toBeNull();
+  });
+
+  // PRD omni-loop-38: a runner whose design doctor is red holds the repository back, and runner_claim() hands it none of its jobs.
+  describe('a design hold', () => {
+    const hold = { repo: 'acme/widgets', check: 'tool server acme-ui did not answer in 10 s', fix: 'run the setup from the installed package' };
+    const held = (id: string, name: string, holdsBack = [hold], fleet: string | null = null) => ({ ...runner(id, name, fleet, holds), designHolds: holdsBack });
+
+    it('AC-8: reads Design system unreachable on the one able runner that holds the repository back', () => {
+      expect(cannotRunReason(queued, [held('a', 'atlas-01')], fleets)).toBe('Design system unreachable on atlas-01');
+      expect(cannotRunReason({ ...queued, toRunner: 'a' }, [held('a', 'atlas-01'), runner('b', 'bob', null, holds)], fleets)).toBe('Design system unreachable on atlas-01');
+      expect(cannotRunReason({ ...queued, toFleet: 'comets' }, [held('a', 'atlas-01', [hold], 'comets'), runner('b', 'bob', null, holds)], fleets))
+        .toBe('Design system unreachable on atlas-01');
+    });
+
+    it('AC-8: counts the runners when several hold it back', () => {
+      expect(cannotRunReason(queued, [held('a', 'atlas-01'), held('b', 'atlas-02')], fleets)).toBe('Design system unreachable on 2 runners');
+    });
+
+    it('AC-8: gives no such reason while one able runner holds no design hold on the repository', () => {
+      expect(cannotRunReason(queued, [held('a', 'atlas-01'), runner('b', 'bob', null, holds)], fleets)).toBeNull();
+      expect(cannotRunReason(queued, [held('a', 'atlas-01'), { ...runner('b', 'bob', null, holds), designHolds: [] }], fleets)).toBeNull();
+      expect(cannotRunReason(queued, [held('a', 'atlas-01', [{ ...hold, repo: 'acme/other' }])], fleets)).toBeNull();
+    });
+
+    it('does not count a held runner that could not take the job anyway', () => {
+      expect(cannotRunReason(queued, [held('a', 'atlas-01', [hold], 'comets'), runner('b', 'bob', null, holds)], fleets)).toBeNull();
+      expect(cannotRunReason(queued, [held('a', 'atlas-01', [hold], 'comets')], fleets)).toBe('No runner holds acme/widgets');
+    });
+
+    it("says to update the kit when the runners free of a hold registered no App", () => {
+      expect(cannotRunReason(queued, [held('a', 'atlas-01'), runner('b', 'bob', null, holds, false)], fleets)).toBe("Update the runner's kit");
+    });
+
+    it('AC-8: titles the reason with the failing check and its fix, one line per distinct hold', () => {
+      expect(cannotRunTitle(queued, [held('a', 'atlas-01')])).toBe('tool server acme-ui did not answer in 10 s · run the setup from the installed package');
+      const other = { ...hold, check: 'vui check-page exited 1', fix: 'run vui check-page and fix what it names' };
+      expect(cannotRunTitle(queued, [held('a', 'atlas-01'), held('b', 'atlas-02'), held('c', 'atlas-03', [other])])).toBe(
+        'tool server acme-ui did not answer in 10 s · run the setup from the installed package\nvui check-page exited 1 · run vui check-page and fix what it names',
+      );
+    });
+
+    it('has no title for a job that is not held back by a design hold', () => {
+      expect(cannotRunTitle(queued, [held('a', 'atlas-01'), runner('b', 'bob', null, holds)])).toBeNull();
+      expect(cannotRunTitle(queued, [runner('b', 'bob', null, ['acme/other'])])).toBeNull();
+      expect(cannotRunTitle({ ...queued, status: 'running' }, [held('a', 'atlas-01')])).toBeNull();
+    });
   });
 
   it('reads Cannot run in the fail tone, only for a queued job', () => {

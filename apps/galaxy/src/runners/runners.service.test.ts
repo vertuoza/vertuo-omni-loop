@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIssue, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
 import type { OutboxStand } from '../dossier/page/stage';
 import { canResume, canSendAgain } from './page/model';
-import { ENDED_JOBS_SHOWN, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
+import { ENDED_JOBS_SHOWN, HealthReportSchema, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
 import type { ContinuationsRepository, JobLineRow, JobRow, QuestionsRow, RunnerRow, SampleRow } from './runners.repository';
 import { continuationsService, cutLogTail, NEXT_POLL_MS, runnersService, runnerState } from './runners.service';
 import {
@@ -984,6 +984,44 @@ describe('a runner\'s health (PRD 2102)', () => {
     expect(shared?.samples?.map((s) => [s.at, s.cpu])).toEqual([[at(-30).toISOString(), 40], [at(-15).toISOString(), 63.5]]);
     expect(shared?.samples?.[0]).toEqual({ at: at(-30).toISOString(), cpu: 40, memUsed: GB, memTotal: 16 * GB, diskFree: 40 * GB, tokens5h: null });
     expect(board.runners.find((r) => r.id === CIA_BOX)).toMatchObject({ health: null, samples: [] });
+  });
+
+  // PRD omni-loop-38: a runner whose design doctor is red reports a design hold per repository it holds back, which the
+  // health report stores (runner_report_health() copies it into runners.design_holds, which runner_claim() reads).
+  describe('its design holds (PRD omni-loop-38)', () => {
+    const HOLD = { repo: 'acme/widgets', check: 'tool server acme-ui did not answer in 10 s', fix: 'run the setup from the installed package' };
+
+    it('stores the design holds a report carries with its last health', async () => {
+      const w = world();
+      value(await w.service.health(OLGA, SHARED, { ...REPORT, designHolds: [HOLD] }));
+      expect(w.state.runners.find((r) => r.id === SHARED)?.health).toEqual({ ...REPORT, designHolds: [HOLD], at: T0.toISOString() });
+    });
+
+    it('accepts a report without design holds, from an older runner', () => {
+      expect(HealthReportSchema.safeParse(REPORT).success).toBe(true);
+      expect(HealthReportSchema.parse({ ...REPORT, designHolds: [] })).toEqual({ ...REPORT, designHolds: [] });
+    });
+
+    it('refuses more than 50 holds, a text past 160 characters, an empty one, a repository out of shape or another field', () => {
+      expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: Array.from({ length: 50 }, () => HOLD) }).success).toBe(true);
+      expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: Array.from({ length: 51 }, () => HOLD) }).success).toBe(false);
+      expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: [{ ...HOLD, check: 'x'.repeat(160) }] }).success).toBe(true);
+      for (const bad of [
+        { ...HOLD, check: 'x'.repeat(161) }, { ...HOLD, fix: 'x'.repeat(161) }, { ...HOLD, check: '' }, { ...HOLD, fix: '' },
+        { ...HOLD, repo: 'widgets' }, { ...HOLD, line: 'omni design doctor --fleet' }, { repo: HOLD.repo, check: HOLD.check },
+      ]) {
+        expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: [bad] }).success).toBe(false);
+      }
+    });
+
+    it('gives the Runners page each runner\'s design holds from its last health, none for a runner without', async () => {
+      const w = world({
+        runners: [runnerRow({ id: SHARED, name: 'shared', health: { ...REPORT, designHolds: [HOLD], at: at(-15).toISOString() } }), runnerRow({ id: CIA_BOX, name: 'cia-box', fleet: 'cia' })],
+      });
+      const board = value(await w.service.board(MO, RUNNERS[0]?.workspace_id ?? ''));
+      expect(board.runners.find((r) => r.id === SHARED)?.designHolds).toEqual([HOLD]);
+      expect(board.runners.find((r) => r.id === CIA_BOX)?.designHolds).toEqual([]);
+    });
   });
 });
 
