@@ -1,0 +1,110 @@
+// PRD 3480, slice s5: on a runner (`OMNI_UNATTENDED` set) `/omni:bug-fix` parks where it would wait for CI: at step 7,
+// on the reproduction's red, and at step 12 level B, on the fix's green. It ends on `Outcome: waiting-ci` and a
+// `Waiting for CI:` line the runner reads into `ciWait`, and Omni resumes it with `--ci <job>`. The skill's text is
+// held to that here; a person's terminal keeps `--wait 30`.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { bugFixReading } from '../lib/runner/log.ts';
+
+const TEXT = readFileSync(new URL('../plugin/skills/bug-fix/SKILL.md', import.meta.url), 'utf8');
+
+/** A text with each run of whitespace made one space: prose wraps its lines anywhere. */
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** The body of the `## ` section whose heading starts with `start`, a fenced block never ending one. */
+function section(text: string, start: string): string {
+  const lines = text.split('\n');
+  let fenced = false;
+  let inside = false;
+  const body: string[] = [];
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) fenced = !fenced;
+    if (!fenced && line.startsWith('## ')) inside = line.slice(3).startsWith(start);
+    else if (inside) body.push(line);
+  }
+  return flat(body.join('\n'));
+}
+
+describe('the bug fix parks for CI (PRD 3480, s5)', () => {
+  const step7 = section(TEXT, '7. Prove red');
+  const step12 = section(TEXT, '12. Ship');
+  const parking = section(TEXT, 'Parking for CI');
+  const resuming = section(TEXT, 'Resuming after a park');
+
+  it('AC-10: parks on the reproduction\'s red at step 7, on a runner, before any fix is written', () => {
+    const park = step7.slice(step7.indexOf('**Park `red`, on a runner.**'), step7.indexOf('**The red on the reproduction counts no attempt.**'));
+    expect(park).toContain('`OMNI_UNATTENDED` is set');
+    expect(park).toContain('omni.mjs bug ci <n> --once --pr <pr> --reproduction <reproduction sha> --fix none');
+    expect(park).toContain('Exit 3');
+    expect(park).toContain('writes **no fix**');
+    expect(park).toContain('`wait red`');
+    expect(park).toContain('go on to step 8');
+    expect(step7.indexOf('**Park `red`, on a runner.**')).toBeGreaterThan(step7.indexOf('gh pr create --draft'));
+  });
+
+  it('parks on the fix\'s green at step 12 level B, on a runner', () => {
+    const park = step12.slice(step12.indexOf('**Park `green`, on a runner.**'), step12.indexOf('**Level C, the machine that made the fix.**'));
+    expect(park).toContain('`OMNI_UNATTENDED` is set');
+    expect(park).toContain('`--once`');
+    expect(park).toContain('Exit 3');
+    expect(park).toContain('`wait green`');
+  });
+
+  it('keeps a person\'s terminal on --wait 30, unchanged', () => {
+    expect(step12).toContain('With `OMNI_UNATTENDED` unset, level B waits as written (`--wait`, 30 minutes), unchanged.');
+    expect(step7).toContain('With `OMNI_UNATTENDED` unset, nothing here runs');
+    expect(parking).toContain('A person in a terminal has it unset and nothing here applies');
+    expect(flat(section(TEXT, 'Never'))).toContain('Never park unless `OMNI_UNATTENDED` is set');
+  });
+
+  it('never parks on gh failed: it is level B\'s reason and the ladder goes on', () => {
+    expect(parking).toContain('**No park** on `gh failed: <its last line>`');
+    expect(parking).toContain('the ladder goes on to C and D');
+    expect(step12).toContain('`gh failed: <its last line>` is no park');
+  });
+
+  it('writes the two hand-off lines once, and the runner reads them back as the park', () => {
+    const block = /```text\n(Outcome: waiting-ci\nWaiting for CI: .*)\n```/.exec(TEXT)?.[1];
+    expect(block).toBeDefined();
+    expect(parking).toContain('once, before the hand-off\'s closing line');
+    const filled = (block ?? '')
+      .replace('<owner/repo>#<pr>', 'demo-org/example#7')
+      .replace('<red|green>', 'red')
+      .replace('<sha>', 'abc1234')
+      .replace('<sha|none>', 'none')
+      .replace('<name>', 'it saves once')
+      .replace('<k>', '0');
+    const reading = bugFixReading(`${filled}\n`);
+    expect(reading.outcome).toBe('waiting-ci');
+    expect(reading.ciWait).toEqual({ repo: 'demo-org/example', pr: 7, wait: 'red', reproduction: 'abc1234', fix: null, test: 'it saves once', attempt: 0 });
+    expect(parking).toContain('`## Still open` (step 11) says that the job parked and on what');
+    expect(flat(section(TEXT, 'The outcome line'))).toContain('| `waiting-ci` |');
+  });
+
+  it('AC-11: a red CI cannot see sends step 12 straight to level C, and never parks twice', () => {
+    const afterRed = resuming.slice(resuming.indexOf('**After `wait red`.**'), resuming.indexOf('**After `wait green`.**'));
+    for (const reason of ['`job <name> skipped`', '`every check passed on <commit>`', '`no failed log names <test>`', '`the runs did not finish within 120 minutes`']) expect(afterRed).toContain(reason);
+    expect(afterRed).toContain('go **straight to level C**');
+    expect(afterRed).toContain('**Never park a second time on a red CI cannot see**');
+    expect(afterRed).toContain('never on a second `waiting-ci`');
+    expect(afterRed).toContain('Exit 0, red proven: go on to step 8, as written');
+  });
+
+  it('resumes with --ci <job> through omni runner ci, and stops on a park it cannot read', () => {
+    expect(flat(section(TEXT, 'Input'))).toContain('`--ci <job>`');
+    expect(resuming).toContain('Only with `--ci <job>`');
+    expect(resuming).toContain('node .omni-loop/bin/omni.mjs runner ci <job>');
+    expect(resuming).toContain('stop with the line it printed and touch nothing (stop rule 6)');
+    expect(section(TEXT, 'Stop rules')).toContain('`--ci <job>` whose park `omni runner ci` cannot read');
+  });
+
+  it('bounds the attempts after a wait green: a red on a fix commit counts, one on the reproduction never does', () => {
+    const afterGreen = resuming.slice(resuming.indexOf('**After `wait green`.**'));
+    expect(afterGreen).toContain('one more attempt (stop rule 5)');
+    expect(afterGreen).toContain('`attempt` + 1');
+    expect(afterGreen).toContain('`limits.attempts`');
+    expect(afterGreen).toContain('stop as stop rule 5 says');
+    expect(afterGreen).toContain('A red on the reproduction commit is never an attempt');
+    expect(afterGreen).toContain('the runs did not finish within 120 minutes');
+  });
+});
