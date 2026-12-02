@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="omni-before-after" content="3">
+<title>PRD 3475: before and after</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #1b1f24; --muted: #6a737d; --line: #d8dee4; --panel: #f6f8fa;
+  --accent: #0b5fff; --add-bg: #e6f6ea; --add-fg: #116329; --del-bg: #fdebec; --del-fg: #a40e26;
+  --warn-bg: #fff4d6; --warn-fg: #7a4b00; --info-bg: #e7efff; --info-fg: #0b3fa8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --fg: #e6e9ed; --muted: #9aa4af; --line: #2c333b; --panel: #171b21;
+    --accent: #6ea1ff; --add-bg: #12301b; --add-fg: #7ee2a0; --del-bg: #3a1a1e; --del-fg: #ff9aa6;
+    --warn-bg: #3a2c0a; --warn-fg: #ffd37a; --info-bg: #14264d; --info-fg: #a9c6ff;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 16px 64px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1, .tabs { max-width: 1040px; margin-left: auto; margin-right: auto; }
+h1 { font-size: 22px; margin-top: 0; margin-bottom: 16px; }
+h3 { font-size: 16px; margin: 16px 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tab-input { position: absolute; opacity: 0; pointer-events: none; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs label { padding: 8px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs label small { font-weight: 600; color: var(--muted); }
+#tab-functional:checked ~ .tabs label[for="tab-functional"],
+#tab-technical:checked ~ .tabs label[for="tab-technical"],
+#tab-pixel-perfect:checked ~ .tabs label[for="tab-pixel-perfect"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+#tab-functional:focus-visible ~ .tabs label[for="tab-functional"],
+#tab-technical:focus-visible ~ .tabs label[for="tab-technical"],
+#tab-pixel-perfect:focus-visible ~ .tabs label[for="tab-pixel-perfect"] { outline: 2px solid var(--accent); }
+[data-tab] { display: none; max-width: 1040px; margin: 0 auto; }
+#tab-functional:checked ~ [data-tab="functional"],
+#tab-technical:checked ~ [data-tab="technical"],
+#tab-pixel-perfect:checked ~ [data-tab="pixel-perfect"] { display: block; }
+[data-tab="pixel-perfect"] { max-width: none; }
+[data-service] { border: 1px solid var(--line); border-radius: 8px; padding: 4px 16px 16px; margin: 16px 0; }
+[data-section] { margin: 12px 0; }
+[data-section] > h4 { font-size: 13px; margin: 0 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+[data-state="na"] { color: var(--muted); }
+[data-state="gap"] > h4::after { content: " · to settle"; color: var(--warn-fg); }
+.badge { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 1px 8px; border-radius: 999px; background: var(--info-bg); color: var(--info-fg); text-transform: uppercase; }
+.badge.breaking { background: var(--del-bg); color: var(--del-fg); }
+.badge.deploy { background: var(--warn-bg); color: var(--warn-fg); }
+.badge.added { background: var(--add-bg); color: var(--add-fg); }
+[data-unit] { margin: 12px 0; }
+[data-unit] > h5 { font-size: 14px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.badge.new { background: var(--add-bg); color: var(--add-fg); }
+.badge.changed { background: var(--warn-bg); color: var(--warn-fg); }
+.badge.removed { background: var(--del-bg); color: var(--del-fg); }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .compare { grid-template-columns: 1fr; } }
+.compare > div > .label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+pre { margin: 0; padding: 8px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+pre .line { display: block; padding: 0 12px; white-space: pre; }
+.add { background: var(--add-bg); color: var(--add-fg); }
+.del { background: var(--del-bg); color: var(--del-fg); text-decoration: line-through; }
+.ctx { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.no-change { color: var(--muted); font-style: italic; }
+.diagram svg { max-width: 100%; height: auto; }
+details > summary { cursor: pointer; color: var(--muted); }
+.index { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.index[hidden] { display: none; }
+.ref { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; text-decoration: none; cursor: pointer; }
+.ref[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.pair { --vw: 1280; display: grid; gap: 16px; margin: 10px 0 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--vw) * 0.5px)), 1fr)); align-items: start; scroll-margin-top: 48px; }
+.shot { margin: 0; min-width: 0; }
+.shot figcaption { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.when { font-weight: 700; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; }
+.when.today { background: var(--panel); color: var(--fg); border-color: var(--line); }
+.when.after { background: var(--add-bg); color: var(--add-fg); }
+.zoom { margin-left: auto; font: 600 12px system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+.zoom[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.fit { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.fit.full { overflow: auto; }
+.fit > [data-screen] { transform-origin: 0 0; }
+.absent { margin: 0; padding: 28px 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>PRD 3475: before and after</h1>
+<!-- Every section carries data-state: filled (the design covers it), na ("N/A — one-line reason") or gap ("To settle — what is missing"). -->
+<input type="radio" name="tab" id="tab-functional" class="tab-input" checked>
+<input type="radio" name="tab" id="tab-technical" class="tab-input">
+<input type="radio" name="tab" id="tab-pixel-perfect" class="tab-input">
+<div class="tabs"><label for="tab-functional">Functional</label><label for="tab-technical">Technical</label><label for="tab-pixel-perfect">Pixel perfect<small data-count></small></label></div>
+<section data-tab="functional">
+<div data-service="kit">
+<h3>kit</h3>
+<div data-section="functional" data-state="filled">
+<h4>Functional</h4>
+<div class="compare"><div><div class="label">Today</div><ul><li><code>law-variants.json</code> has <b>one flat list of audiences</b> (Internal, Beta, General, Final, New tenants). It cannot say "on for Beta, only on Enterprise", because rollout group and pack get mixed.</li><li>Nothing says that a law holds <b>only in one country</b>.</li><li>A law has no verification. Only a variant has a <code>checked</code> block.</li><li><code>omni kb business-laws</code> prints a law, its <code>Why:</code> and its <code>Differs for:</code> lines.</li></ul></div><div><div class="label">After</div><ul><li><code>law-variants.json</code> <b>version 2</b> declares <b>dimensions</b> (country, rollout group, pack, tenant). A variant maps each dimension it names, and <code>holds</code> says where a law holds. <b>Version 1 files read as they do today.</b></li><li>A new <code>product/law-checks.json</code> records each check of a law or a Legal entry: <i>live</i>, <i>code</i> or <i>not testable</i> (with its reason), with its setup, its day and its release. A law with no record is <i>never checked</i>.</li><li><code>omni kb business-laws</code> adds <code>Holds in: Country Belgium</code> and <code>Verified: stale — Belgium (live 2026-10-02 · v3.14.0)</code>. Each Differs for line names its dimensions.</li><li><code>omni kb law-checks</code> prints a line per domain, <i>12 laws · 9 verified · 1 stale · 1 not testable · 1 never checked</i> or <i>complete</i>, then what to verify, with the setup behind each status. <code>--base</code> prints the changes in words.</li><li><code>omni check knowledge</code> refuses a wrong setup, value or reason, naming it by its path. The knowledge MCP adds Holds in and Verified to a law's or a Legal entry's body.</li></ul></div></div>
+</div>
+</div>
+<div data-service="galaxy">
+<h3>galaxy</h3>
+<div data-section="functional" data-state="filled">
+<h4>Functional</h4>
+<div class="compare"><div><div class="label">Today</div><ul><li><b>Business laws</b>: a Differs for column with every audience in one row of badges.</li><li><b>Law variants</b>: one header row with a column per audience.</li><li>Nothing says whether a law was verified, and nothing summarises a domain.</li></ul></div><div><div class="label">After</div><ul><li><b>Business laws</b>: a <b>Holds in</b> chip on a restricted law, Differs for badges <b>grouped per dimension</b>, and a <b>Verified</b> column (<i>live · 3d</i>, <i>stale · Belgium</i>, <i>never · France</i>, <i>not testable</i>), shown only when <code>law-checks.json</code> exists.</li><li><b>Law variants</b>: a two-row header, one group per dimension. A cell reads <i>on</i>, <i>off</i>, <i>—</i> or <i>any</i>, and a Holds in table sits under the matrix.</li><li><b>Verification</b>, a new section: a row per domain with its counts and <b>Complete</b> or what blocks it, then <b>To verify</b> with the setup to check for each law.</li><li>A domain's page shows its summary line, and a Legal entry's page a Verified block. Demo mode shows everything with no database.</li></ul></div></div>
+</div>
+</div>
+</section>
+<section data-tab="technical">
+<div data-section="flow" data-state="gap">
+<h4>Flow</h4>
+<p>To settle — diagram not rendered: <code>omni before-after render</code> hung for 30 minutes (headless browser) and was stopped.</p>
+<p>In words: the product's flag tool and QA runs write <code>law-variants.json</code> and <code>law-checks.json</code>; a pull request runs <code>omni check knowledge</code> on both; the merge refreshes the knowledge pack; the kit modules read both files from the pack for <code>omni kb</code>, the knowledge MCP and the Omni page.</p>
+<details><summary>Diagram source</summary><pre>
+flowchart LR
+  QA[Product's QA run or person] --&gt;|writes| LC[product/law-checks.json]
+  FT[Product's flag tool or person] --&gt;|writes| LV[product/law-variants.json v1 or v2]
+  LV --&gt; PR[Pull request: omni check knowledge grades both files]
+  LC --&gt; PR
+  PR --&gt;|merge| PK[(Knowledge pack: Supabase, newest merge of the law home)]
+  PK --&gt; KIT[kit: law-variants.ts and law-checks.ts]
+  KIT --&gt; CLI[omni kb business-laws / law-checks / law-variants]
+  KIT --&gt; MCP[knowledge MCP get_knowledge]
+  KIT --&gt; PAGE[Omni page: Business laws, Law variants, Verification, domain, Legal]
+</pre></details>
+</div>
+<div data-section="deploy" data-state="filled">
+<h4>Deploy order</h4>
+<ol><li><b>kit</b> and <b>galaxy</b> ship together, in one feature PR. No migration and no coordinated deploy.</li><li>The kit release comes before any product moves its file to version 2 or adds <code>law-checks.json</code>. An older kit reads <code>version: 2</code> as a file that does not read, shows one note, and keeps showing the laws.</li></ol>
+</div>
+<div data-service="kit">
+<h3>kit <span class="badge" data-role>CLI</span></h3>
+<div data-section="structure" data-state="filled">
+<h4>Structure</h4>
+<div data-unit="law-variants.ts"><h5><code>kit/lib/knowledge/law-variants.ts</code> <span class="badge changed">changed</span></h5><p>version 2 schema (dimensions, holds, cover), the v1 → v2 model, multi-dimension lines and diff, a variant's state in a setup</p></div>
+<div data-unit="law-checks.ts"><h5><code>kit/lib/knowledge/law-checks.ts</code> <span class="badge new">new</span></h5><p>schema, parser, problems, <code>lawStatus</code>, <code>domainSummary</code>, lines, diff, pack and disk reads</p></div>
+<div data-unit="check-knowledge.ts"><h5><code>kit/lib/knowledge/check-knowledge.ts</code>, <code>check-knowledge-legal.ts</code> <span class="badge changed">changed</span></h5><p>grade both files, plus the online Legal ids</p></div>
+<div data-unit="entries.ts"><h5><code>kit/lib/knowledge/entries.ts</code> <span class="badge changed">changed</span></h5><p>Holds in and Verified paragraphs</p></div>
+<div data-unit="kb.ts"><h5><code>kit/bin/commands/kb.ts</code>, <code>kit/lib/knowledge/business-laws-text.ts</code>, <code>kit/lib/help/entries.ts</code> <span class="badge changed">changed</span></h5><p>the new lines, <code>kb law-checks</code>, its help entry</p></div>
+<div data-unit="knowledge.md"><h5><code>docs/guide/knowledge.md</code> <span class="badge changed">changed</span></h5><p>both shapes and the commands</p></div>
+</div>
+<div data-section="db" data-state="na">
+<h4>Database</h4>
+<p>N/A — no table, column or migration: both files ride the knowledge pack.</p>
+</div>
+<div data-section="api" data-state="filled">
+<h4>API / schema</h4>
+<table><tr><th>element</th><th>kind</th><th>before</th><th>after</th><th>service</th></tr>
+<tr><td><code>law-variants.json</code> <code>version</code></td><td>changed</td><td><code>1</code></td><td><code>1 | 2</code></td><td>kit</td></tr>
+<tr><td><code>dimensions[]</code>, <code>holds</code>, <code>cover</code></td><td>added</td><td>—</td><td>version 2 only</td><td>kit</td></tr>
+<tr><td><code>variants[].audiences</code></td><td>changed</td><td>audience → on/off</td><td>v2: dimension → value → on/off (v1 unchanged)</td><td>kit</td></tr>
+<tr><td><code>product/law-checks.json</code></td><td>added</td><td>—</td><td>version 1</td><td>kit</td></tr>
+<tr><td><code>omni kb law-checks [--domain] [--base]</code></td><td>added</td><td>—</td><td>new command</td><td>kit</td></tr></table>
+<p>None is breaking: version 1 files read as before (rule: removing or retyping an element breaks; the repository's conventions pages add nothing stricter).</p>
+<div class="compare"><div><div class="label">BEFORE · a variant</div><pre><span class="line ctx">"audiences": {</span><span class="line ctx">  "INTERNAL": "on", "BETA": "on",</span><span class="line ctx">  "GENERAL": "off", "FINAL": "off"</span><span class="line ctx">}</span></pre></div><div><div class="label">AFTER · version 2</div><pre><span class="line add">"audiences": {</span><span class="line add">  "rollout": { "INTERNAL": "on", "BETA": "on", "GENERAL": "off", "FINAL": "off" },</span><span class="line add">  "pack": { "starter": "off", "pro": "off", "enterprise": "on" }</span><span class="line add">}</span></pre></div></div>
+</div>
+<div data-section="behaviour" data-state="filled">
+<h4>Behaviour</h4>
+<div class="compare"><div><div class="label">Today</div><p><code>omni kb business-laws</code>: <code>Differs for: Internal, Beta — Planning suggests a crew (flag smart-planning) · checked live 2026-11-27</code></p></div><div><div class="label">After</div><p>A one-dimension file prints the same line, byte for byte. A version 2 file prints <code>Differs for: Rollout group Internal, Beta; Pack Enterprise — …</code>, then <code>Holds in:</code> and <code>Verified:</code> when they apply.</p></div></div>
+</div>
+</div>
+<div data-service="galaxy">
+<h3>galaxy <span class="badge" data-role>FRONT-END</span></h3>
+<div data-section="structure" data-state="filled">
+<h4>Structure</h4>
+<div data-unit="business-laws-load.ts"><h5><code>apps/galaxy/src/product-knowledge/business-laws-load.ts</code> <span class="badge changed">changed</span></h5><p>returns the checks with the laws and variants</p></div>
+<div data-unit="BusinessLawsSection.tsx"><h5><code>BusinessLawsSection.tsx</code>, <code>business-laws-section.ts</code>, <code>BusinessLawsRegion.tsx</code> <span class="badge changed">changed</span></h5><p>Holds in chip, grouped Differs for, Verified column, domain summary line</p></div>
+<div data-unit="LawVariantsSection.tsx"><h5><code>LawVariantsSection.tsx</code>, <code>law-variants-section.ts</code> <span class="badge changed">changed</span></h5><p>two-row header, <i>any</i> cells, Holds in table</p></div>
+<div data-unit="VerificationSection.tsx"><h5><code>VerificationSection.tsx</code>, <code>verification-section.ts</code> <span class="badge new">new</span></h5><p>the Verification section</p></div>
+<div data-unit="knowledge-sections.ts"><h5><code>knowledge-sections.ts</code>, <code>[section]/page.tsx</code>, <code>KnowledgeItem.tsx</code> <span class="badge changed">changed</span></h5><p>the <code>verification</code> key and the Legal Verified block</p></div>
+</div>
+<div data-section="db" data-state="na">
+<h4>Database</h4>
+<p>N/A — reads the same knowledge pack row as today, as the signed-in person.</p>
+</div>
+<div data-section="api" data-state="na">
+<h4>API / schema</h4>
+<p>N/A — no route or schema: the page reads the pack server-side through the kit modules.</p>
+</div>
+<div data-section="behaviour" data-state="filled">
+<h4>Behaviour</h4>
+<div class="compare"><div><div class="label">Today</div><p>Without <code>law-checks.json</code>: the Business laws table as today.</p></div><div><div class="label">After</div><p>Without <code>law-checks.json</code>: still as today (no Verified column). The Verification section says "No check yet."</p></div></div>
+</div>
+</div>
+</section>
+<section data-tab="pixel-perfect">
+<nav class="index" aria-label="References" data-index hidden></nav>
+<!-- Pixel perfect, once for the page. Filled: the screens: line, then every state of every screen whole, each side of it one element
+     carrying data-screen (its library name), data-ref (2.C: the screen's number, the state's letter, never renumbered),
+     data-when (today or after) and data-viewport (its width in CSS pixels), its markup in a template element inside it,
+     written at that width; a heading or a note may sit before a reference's screens. The page frames them: today beside after, scaled to fit, the reference opening a frame at 100 %,
+     and the index. The screens' styles go once, in the screen-css template below; their fonts in this page's own style. -->
+<div data-section="pixel-perfect" data-state="filled">
+<h4>Pixel perfect</h4>
+<p class="screens">screens: product-business-laws · product-law-variants · product-law-verification · product-knowledge-item</p>
+<p>1 · Business laws: the Holds in chip, Differs for grouped by dimension, the Verified column. On a domain, its summary line.</p>
+<div data-screen="product-business-laws" data-ref="1.A" data-when="today" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><b>Business laws 5</b><span>Law variants 2</span><span>Pitch</span></nav><h2>Business laws</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><table class="t"><tr><th>Law</th><th>Statement</th><th>Domains</th><th>Differs for</th><th>Owner</th></tr><tr><td class="id">BL-PLANNING-2</td><td><span data-content>A job is planned only with a crew available that day.</span></td><td>planning</td><td><p class="vl"><span class="b">Internal</span><span class="b">Beta</span><a>Planning suggests a crew</a> <code>smart-planning</code><span class="chk ok">live · 5d</span></p></td><td>@lea</td></tr><tr><td class="id">BL-INVOICING-3</td><td><span data-content>An invoice carries the contractor's registration number.</span></td><td>invoicing</td><td>—</td><td>@sam</td></tr><tr><td class="id">BL-INVOICING-4</td><td><span data-content>An invoice total is rounded once, on the total.</span></td><td>invoicing</td><td>—</td><td>@sam</td></tr></table><p><a class="btn" data-primary>Open the files on GitHub</a></p></div></template></div>
+<div data-screen="product-business-laws" data-ref="1.A" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><b>Business laws 5</b><span>Law variants 2</span><span>Verification</span><span>Pitch</span></nav><h2>Business laws</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><table class="t"><tr><th>Law</th><th>Statement</th><th>Domains</th><th>Differs for</th><th>Verified</th><th>Owner</th></tr><tr><td class="id">BL-PLANNING-2</td><td><span data-content>A job is planned only with a crew available that day.</span></td><td>planning</td><td><p class="vl"><span class="dim">Rollout</span><span class="b">Internal</span><span class="b">Beta</span></p><p class="vl"><span class="dim">Pack</span><span class="b">Enterprise</span></p><p class="vl"><a>Planning suggests a crew</a> <code>smart-planning</code><span class="chk ok">live · 5d</span></p></td><td><span class="chk none">never · Belgium</span></td><td>@lea</td></tr><tr><td class="id">BL-INVOICING-3<br><span class="chip" title="Belgium">BE</span></td><td><span data-content>An invoice carries the contractor's registration number.</span></td><td>invoicing</td><td>—</td><td><span class="chk stale">stale · Belgium</span></td><td>@sam</td></tr><tr><td class="id">BL-INVOICING-4</td><td><span data-content>An invoice total is rounded once, on the total.</span></td><td>invoicing</td><td>—</td><td><span class="chk ok">live · 3d</span></td><td>@sam</td></tr></table><p><a class="btn" data-primary>Open the files on GitHub</a></p></div></template></div>
+<div data-screen="product-business-laws" data-ref="1.B" data-when="today" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><b>Business laws 5</b><span>Law variants 2</span><span>Pitch</span></nav><h2>Business laws · invoicing</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><table class="t"><tr><th>Law</th><th>Statement</th><th>Domains</th><th>Differs for</th><th>Owner</th></tr><tr><td class="id">BL-INVOICING-3</td><td><span data-content>An invoice carries the contractor's registration number.</span></td><td>invoicing</td><td>—</td><td>@sam</td></tr><tr><td class="id">BL-INVOICING-4</td><td><span data-content>An invoice total is rounded once, on the total.</span></td><td>invoicing</td><td>—</td><td>@sam</td></tr></table><p><a class="btn" data-primary>Open the files on GitHub</a></p></div></template></div>
+<div data-screen="product-business-laws" data-ref="1.B" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><b>Business laws 5</b><span>Law variants 2</span><span>Verification</span><span>Pitch</span></nav><h2>Business laws · invoicing</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><div class="sum"><b>2 laws</b><span>1 verified</span><span>1 stale</span><span>0 not testable</span><span>0 never checked</span><span class="chk stale">Not complete · 1 stale</span></div><table class="t"><tr><th>Law</th><th>Statement</th><th>Domains</th><th>Differs for</th><th>Verified</th><th>Owner</th></tr><tr><td class="id">BL-INVOICING-3<br><span class="chip" title="Belgium">BE</span></td><td><span data-content>An invoice carries the contractor's registration number.</span></td><td>invoicing</td><td>—</td><td><span class="chk stale">stale · Belgium</span></td><td>@sam</td></tr><tr><td class="id">BL-INVOICING-4</td><td><span data-content>An invoice total is rounded once, on the total.</span></td><td>invoicing</td><td>—</td><td><span class="chk ok">live · 3d</span></td><td>@sam</td></tr></table><p><a class="btn" data-primary>Open the files on GitHub</a></p></div></template></div>
+<p>2 · Law variants: one header group per dimension, <i>any</i> for a dimension the variant does not name, and the Holds in table.</p>
+<div data-screen="product-law-variants" data-ref="2.A" data-when="today" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><b>Law variants 2</b><span>Pitch</span></nav><h2>Law variants</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><table class="t m"><tr><th>Variant</th><th>Internal</th><th>Beta</th><th>General</th><th>Final</th><th>New tenants</th><th>Laws</th><th>Checked</th></tr><tr><th><b>Planning suggests a crew</b><br><small class="mut">flag smart-planning</small></th><td class="c on">on</td><td class="c on">on</td><td class="c off">off</td><td class="c off">off</td><td class="c">—</td><td><a>BL-PLANNING-2</a></td><td><span class="chk ok">live · 5d</span></td></tr><tr><th><b>Quick quote</b><br><small class="mut">flag quick-quote</small></th><td class="c on">on</td><td class="c off">off</td><td class="c off">off</td><td class="c off">off</td><td class="c on">on</td><td><a>—</a></td><td><span class="chk none">not checked</span></td></tr></table><p><a class="btn" data-primary>Open the file on GitHub</a></p></div></template></div>
+<div data-screen="product-law-variants" data-ref="2.A" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><b>Law variants 2</b><span>Verification</span><span>Pitch</span></nav><h2>Law variants</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><table class="t m"><tr class="grp"><th></th><th colspan="4">Rollout group</th><th colspan="3">Pack</th><th colspan="2">Tenant</th><th></th><th></th></tr><tr><th>Variant</th><th>Internal</th><th>Beta</th><th>General</th><th>Final</th><th>Starter</th><th>Pro</th><th>Enterprise</th><th>New</th><th>Existing</th><th>Laws</th><th>Checked</th></tr><tr><th><b>Planning suggests a crew</b><br><small class="mut">flag smart-planning</small></th><td class="c on">on</td><td class="c on">on</td><td class="c off">off</td><td class="c off">off</td><td class="c off">off</td><td class="c off">off</td><td class="c on">on</td><td class="c any">any</td><td class="c any">any</td><td><a>BL-PLANNING-2</a></td><td><span class="chk ok">live · 5d</span></td></tr><tr><th><b>Quick quote</b><br><small class="mut">flag quick-quote</small></th><td class="c on">on</td><td class="c off">off</td><td class="c off">off</td><td class="c off">off</td><td class="c any">any</td><td class="c any">any</td><td class="c any">any</td><td class="c on">on</td><td class="c">—</td><td><a>—</a></td><td><span class="chk none">not checked</span></td></tr></table><h3>Holds in</h3><table class="t"><tr><th>Law or Legal entry</th><th>Holds in</th></tr><tr><td class="id">BL-INVOICING-3</td><td><span class="dim">Country</span>Belgium</td></tr></table><p><a class="btn" data-primary>Open the file on GitHub</a></p></div></template></div>
+<p>3 · Verification, a new section: the domains, then what to verify. A: with checks. B: no file. C: a file that does not read.</p>
+<div data-screen="product-law-verification" data-ref="3.A" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><span>Law variants 2</span><b>Verification</b><span>Pitch</span></nav><h2>Verification</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><table class="t"><tr><th>Domain</th><th>Laws</th><th>Verified</th><th>Stale</th><th>Not testable</th><th>Never checked</th><th>Status</th></tr><tr><td><a>invoicing</a></td><td>2</td><td>1</td><td>1</td><td>0</td><td>0</td><td><span class="chk stale">1 stale</span></td></tr><tr><td><a>planning</a></td><td>2</td><td>1</td><td>0</td><td>0</td><td>1</td><td><span class="chk none">1 never checked</span></td></tr><tr><td><a>quotes</a></td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td><span class="chk ok">Complete</span></td></tr></table><h3>To verify</h3><table class="t"><tr><th>Law</th><th>Status</th><th>Setup to check</th></tr><tr><td><a class="id">BL-INVOICING-3</a></td><td><span class="chk stale">stale</span></td><td>Belgium · last live 2026-10-02 · v3.14.0</td></tr><tr><td><a class="id">BL-PLANNING-2</a></td><td><span class="chk none">never checked</span></td><td>Belgium · France live 2026-11-29</td></tr></table><p><a class="btn" data-primary>Open the file on GitHub</a></p></div></template></div>
+<div data-screen="product-law-verification" data-ref="3.B" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><span>Law variants 2</span><b>Verification</b><span>Pitch</span></nav><h2>Verification</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><div class="empty"><p><b>No check yet.</b></p><p>Add <code>product/law-checks.json</code> in <a>acme/plan</a>.</p></div><p><a class="btn" data-primary>Open the folder on GitHub</a></p></div></template></div>
+<div data-screen="product-law-verification" data-ref="3.C" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><span>Legal 4</span><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><span>Law variants 2</span><b>Verification</b><span>Pitch</span></nav><h2>Verification</h2><p class="mut">Read from <a>acme/plan</a> · newest merge</p><div class="notice"><p><b><code>law-checks.json</code> does not read at <code>4f2a9c1</code>.</b></p><p data-content>checks[4].setup.country — ES is not a value of country</p></div><p><a class="btn" data-primary>Open the file on GitHub</a></p></div></template></div>
+<p>4 · A Legal entry: its Verified block.</p>
+<div data-screen="product-knowledge-item" data-ref="4.A" data-when="today" data-viewport="1280"><template><div class="scr"><nav class="sub"><b>Legal 4</b><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><span>Law variants 2</span><span>Pitch</span></nav><div class="card"><div class="bar"><span class="id">L-PRIVACY-2</span><span class="mut">Owner @sam</span></div><p data-content>Passwords are never stored in clear.</p><dl><dt>Source</dt><dd>GDPR Art. 32</dd></dl></div><p><a class="btn" data-primary>Edit</a></p></div></template></div>
+<div data-screen="product-knowledge-item" data-ref="4.A" data-when="after" data-viewport="1280"><template><div class="scr"><nav class="sub"><b>Legal 4</b><span>Glossary</span><span>Domains 3</span><span>Business laws 5</span><span>Law variants 2</span><span>Verification</span><span>Pitch</span></nav><div class="card"><div class="bar"><span class="id">L-PRIVACY-2</span><span class="mut">Owner @sam</span></div><p data-content>Passwords are never stored in clear.</p><dl><dt>Source</dt><dd>GDPR Art. 32</dd></dl><div class="df"><h3>Verified</h3><p><span class="chk none">not testable</span> <span data-content>Only visible in the database</span> · 2026-11-28</p></div></div><p><a class="btn" data-primary>Edit</a></p></div></template></div>
+</div>
+</section>
+<template id="screen-css"><style>
+/* The screens' one stylesheet: the library mockups' tokens and rules (product-law-variants.html), plus the new group header, any cell, chip and summary rules. */
+
+/* The screens' one stylesheet: the app pages' reading tokens (--ask-*, as the library mockups use them) and the table, badge and notice rules. */
+:root{--g:#07061c;--s:#120f3a;--l:#1a2170;--ls:#5a60c4;--i:#f2f4ff;--m:#8a90d6;--p:#ffd84a;--op:#07061c;--c:#5ee7ff;--gr:#4ee08a;--w:#ffb547;--r:#ff3b5c}
+.scr{background:var(--g);color:var(--i);font:14px/1.5 "Atkinson Hyperlegible Next",system-ui,sans-serif;padding:28px;min-height:440px;box-sizing:border-box}
+.sub{display:flex;gap:14px;font-size:13px;color:var(--m);border-bottom:1px solid var(--ls);padding-bottom:8px;margin-bottom:14px}
+.sub b{color:var(--i)}
+h2{margin:0 0 4px;font-size:22px}h3{margin:14px 0 6px;font-size:15px;color:var(--c)}
+.mut{color:var(--m);margin:0 0 10px}a{color:var(--c)}
+.t{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 14px}
+.t th,.t td{border-bottom:1px solid var(--l);padding:7px 9px;text-align:left;vertical-align:top}
+.t tr:first-child th{color:var(--m);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.id{font:600 12px ui-monospace,Menlo,monospace;color:var(--p)}
+code{font:12px ui-monospace,Menlo,monospace;color:var(--c)}
+.b{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--l);color:var(--i);margin-right:4px}
+.vl{margin:0 0 6px}
+.chk{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:4px}
+.chk.ok{background:#12301b;color:var(--gr)}.chk.stale{background:#3a2c0a;color:var(--w)}.chk.none{background:var(--s);color:var(--m);border:1px dashed var(--ls)}
+.btn{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--p);color:var(--op);font-weight:700;font-size:13px;text-decoration:none}
+.btn2{display:inline-block;padding:6px 12px;border-radius:8px;border:1.5px solid var(--ls);color:var(--i);font-weight:700;font-size:13px}
+.card{background:var(--s);border:1px solid var(--l);border-radius:8px;padding:18px;max-width:760px}
+.bar{display:flex;justify-content:space-between;align-items:center}
+dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;margin:10px 0}dt{color:var(--m)}dd{margin:0}
+.df{border-top:1px solid var(--ls);margin-top:12px;padding-top:4px}
+.m .c{text-align:center;font-weight:700}.m .c.on{color:var(--gr)}.m .c.off{color:var(--m)}
+.m tr.open td{background:var(--s)}details p{margin:4px 0}summary{color:var(--m);cursor:pointer}
+.empty{border:1px dashed var(--ls);border-radius:8px;padding:28px;color:var(--m);margin:10px 0 14px}
+.notice{border-left:3px solid var(--w);background:#3a2c0a;color:#ffe2a8;padding:12px 14px;border-radius:6px;margin:10px 0 14px}
+
+
+.grp th{text-align:center;border-bottom:1px solid var(--ls)}.m .c.any{color:var(--ls);font-weight:400}.chip{display:inline-block;font:700 10px ui-monospace,Menlo,monospace;padding:0 6px;border-radius:4px;border:1px solid var(--c);color:var(--c);margin-top:4px}.dim{color:var(--m);font-size:11px;margin-right:4px}.ok2{color:var(--gr);font-weight:700}.sum{display:flex;gap:16px;align-items:center;background:var(--s);border:1px solid var(--l);border-radius:8px;padding:10px 14px;margin:6px 0 14px;font-size:13px}.sum b{font-size:15px}
+</style></template>
+<script>
+(function () {
+  var BASE = ':host { all: initial; display: block; }';
+  var tab = document.querySelector('[data-tab="pixel-perfect"]');
+  var sheet = document.getElementById('screen-css');
+  var screens = tab ? Array.prototype.slice.call(tab.querySelectorAll('[data-screen]')) : [];
+  var fits = [];
+  function make(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  }
+  function widthOf(screen) {
+    var width = Number(screen.getAttribute('data-viewport'));
+    return width >= 320 && width <= 2560 ? Math.round(width) : 0;
+  }
+  function isolate(screen) {
+    if (!screen.attachShadow || screen.shadowRoot) return;
+    var body = null;
+    for (var i = 0; i < screen.children.length; i += 1) if (screen.children[i].tagName === 'TEMPLATE') body = screen.children[i];
+    var root = screen.attachShadow({ mode: 'open' });
+    root.appendChild(make('style', '', BASE));
+    if (sheet && sheet.content) root.appendChild(sheet.content.cloneNode(true));
+    if (body) root.appendChild(body.content.cloneNode(true));
+    else while (screen.firstChild) root.appendChild(screen.firstChild);
+    if (widthOf(screen)) screen.style.width = widthOf(screen) + 'px';
+  }
+  function size(fit) {
+    var screen = fit.querySelector('[data-screen]'), width = screen ? widthOf(screen) : 0;
+    if (!width) return;
+    if (fit.classList.contains('full')) { screen.style.transform = 'none'; fit.style.height = ''; return; }
+    var k = Math.min(1, fit.clientWidth / width);
+    if (!k) return;
+    screen.style.transform = k === 1 ? 'none' : 'scale(' + k + ')';
+    fit.style.height = Math.ceil(screen.offsetHeight * k) + 'px';
+  }
+  function zoom(figure) {
+    var fit = figure.querySelector('.fit'), on = fit.classList.toggle('full');
+    figure.querySelectorAll('[data-zoom]').forEach(function (button) { button.setAttribute('aria-pressed', String(on)); });
+    figure.querySelector('.zoom').textContent = on ? 'Fit' : '100 %';
+    size(fit);
+  }
+  function frame(screen, ref) {
+    var figure = make('figure', 'shot'), caption = make('figcaption'), fit = make('div', 'fit');
+    var when = screen.getAttribute('data-when') || '', width = widthOf(screen);
+    var button = make('button', 'ref', ref || '?'), full = make('button', 'zoom', '100 %');
+    button.type = 'button'; full.type = 'button';
+    button.title = 'Open at 100 %';
+    [button, full].forEach(function (each) {
+      each.setAttribute('data-zoom', '');
+      each.setAttribute('aria-pressed', 'false');
+      each.addEventListener('click', function () { zoom(figure); });
+    });
+    var parts = [button, make('span', '', screen.getAttribute('data-screen') || ''), make('span', 'when ' + when, when === 'today' ? 'Today' : when === 'after' ? 'After' : when), make('span', '', width ? String(width) : '')];
+    parts.forEach(function (part, i) {
+      if (i > 0) caption.appendChild(document.createTextNode(' · '));
+      caption.appendChild(part);
+    });
+    caption.appendChild(full);
+    if (width) fit.style.maxWidth = width + 2 + 'px';
+    fit.appendChild(screen);
+    figure.appendChild(caption);
+    figure.appendChild(fit);
+    fits.push(fit);
+    return figure;
+  }
+  function absent(ref) {
+    var figure = make('figure', 'shot none'), caption = make('figcaption');
+    caption.appendChild(make('span', 'ref', ref));
+    caption.appendChild(document.createTextNode(' · '));
+    caption.appendChild(make('span', 'when today', 'Today'));
+    figure.appendChild(caption);
+    figure.appendChild(make('p', 'absent', 'This state does not exist today.'));
+    return figure;
+  }
+  var groups = [], byRef = {};
+  screens.forEach(function (screen) {
+    isolate(screen);
+    var ref = screen.getAttribute('data-ref') || '';
+    if (!Object.prototype.hasOwnProperty.call(byRef, ref)) { byRef[ref] = { ref: ref, screens: [] }; groups.push(byRef[ref]); }
+    byRef[ref].screens.push(screen);
+  });
+  var rank = function (screen) { var when = screen.getAttribute('data-when'); return when === 'today' ? 0 : when === 'after' ? 1 : 2; };
+  groups.forEach(function (group) {
+    var pair = make('div', 'pair'), id = group.ref ? 's-' + group.ref.replace('.', '-') : '';
+    if (id && !document.getElementById(id)) pair.id = id;
+    pair.style.setProperty('--vw', String(Math.max.apply(null, group.screens.map(widthOf).concat([320]))));
+    group.screens[0].parentNode.insertBefore(pair, group.screens[0]);
+    var ordered = group.screens.slice().sort(function (a, b) { return rank(a) - rank(b); });
+    if (rank(ordered[0]) !== 0) pair.appendChild(absent(group.ref));
+    ordered.forEach(function (screen) { pair.appendChild(frame(screen, group.ref)); });
+  });
+  var index = tab && tab.querySelector('[data-index]'), numbers = [];
+  groups.forEach(function (group) {
+    if (!group.ref || !index) return;
+    if (index.hidden) { index.hidden = false; index.appendChild(make('span', '', 'References')); }
+    var link = make('a', 'ref', group.ref);
+    link.href = '#s-' + group.ref.replace('.', '-');
+    link.title = group.screens[0].getAttribute('data-screen') || '';
+    index.appendChild(link);
+    var number = group.ref.split('.')[0];
+    if (numbers.indexOf(number) === -1) numbers.push(number);
+  });
+  var count = document.querySelector('[data-count]');
+  if (count && numbers.length > 0) count.textContent = ' · ' + numbers.length;
+  if (typeof ResizeObserver === 'function') {
+    var watch = new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) { size(entry.target.classList.contains('fit') ? entry.target : entry.target.parentElement); });
+    });
+    fits.forEach(function (fit) { watch.observe(fit); watch.observe(fit.firstElementChild); });
+  }
+  function open() {
+    var hash = location.hash;
+    if (hash === '#technical') document.getElementById('tab-technical').checked = true;
+    if (hash === '#pixel-perfect' || hash.indexOf('#s-') === 0) {
+      document.getElementById('tab-pixel-perfect').checked = true;
+      fits.forEach(size);
+      var target = hash.indexOf('#s-') === 0 && document.getElementById(hash.slice(1));
+      if (target) target.scrollIntoView();
+    }
+  }
+  fits.forEach(size);
+  window.addEventListener('hashchange', open);
+  open();
+})();
+</script>
+</body>
+</html>
