@@ -23,7 +23,12 @@ design system.
 - **The tabs,** in this order: Functional (open when the page loads), Technical, Pixel perfect. The
   third carries the count of screens when it is filled (`Pixel perfect · 2`).
 - **Functional:** per service, today beside after, in product words.
-- **Technical:** Flow and Deploy order, then per service Database, API / schema and Behaviour.
+- **Technical:** Flow and Deploy order, then per service Structure, Database, API / schema and
+  Behaviour. **Structure** holds one sketch per unit that orchestrates (a use case, under the
+  repository's own word): its name, a badge `new`, `changed` or `removed`, then its main method
+  in a code block, a changed one with its added and removed lines marked; then the classes table,
+  `class · change · role · what it does`; then the line
+  `Sketch: each slice settles its exact names.`
 - **Pixel perfect:** an index, `References` then every reference once, each a link to its frame;
   the `screens:` line; then each reference's frames, today beside after, under a caption
   `<reference> · <screen> · Today|After · <width>` that ends with a `100 %` button. The tab uses the
@@ -39,6 +44,7 @@ design system.
 ## States
 
 - Functional open (the page as it loads).
+- Technical open, on a PRD of one back-end service: Structure first in the service's block.
 - Pixel perfect, filled.
 - Pixel perfect of a PRD that changes no screen: the one line `Pixel perfect: no screen changes`.
 - A frame opened at 100 %, after its reference (or its `100 %` button) is pressed: the button reads
@@ -48,7 +54,9 @@ design system.
 ## Words
 
 - The tab labels: `Functional`, `Technical`, `Pixel perfect`.
-- `Today`, `After`, and the section headings of the Technical tab, as the template writes them.
+- `Today`, `After`, and the section headings of the Technical tab, as the template writes them:
+  `Flow`, `Deploy order`, `Structure`, `Database`, `API / schema`, `Behaviour`.
+- The badges of a sketch: `new`, `changed`, `removed`. `Sketch: each slice settles its exact names.`
 - A reference is a number, a dot and a letter: `2.C`.
 - `References`, `100 %` and `Fit`, `This state does not exist today.`
 
@@ -64,8 +72,12 @@ design system.
   today: pressing the reference or `Fit` again closes it, and it scrolls sideways in its column.
 - Where today sits against after for a phone-width screen (390): beside it at every window width,
   or by the same half-size rule as a desktop screen. Drawn today: the same half-size rule.
+- Whether a sketch's code block wraps or scrolls sideways when a line is longer than the column.
+  Drawn today: it scrolls sideways, as every code block of the page does.
 - Whether the index shows, per reference, a mark for "no today". Drawn today: no mark.
 
 ## Source
+
+/omni:brainstorm, PRD 3447: .omni-loop/delivery/shipped/3447-technical-structure-section/before-after.html
 
 /omni:brainstorm, PRD 2850: .omni-loop/delivery/shipped/2850-pixel-perfect-tab/before-after.html

@@ -343,3 +343,57 @@ describe('gradeBeforeAfter, version 3 (PRD 2850, spec §4)', () => {
     expect(grade(page({ functional: '', technical: '' }))).toEqual([`${FILE}: no "functional" tab`, `${FILE}: no "technical" tab`]);
   });
 });
+
+// PRD 3447, s2: the Structure section's two rules, on a page of version 3.
+const techOf = (...sections: string[]): string =>
+  `<section data-tab="technical"><div data-section="flow" data-state="filled">x</div><div data-service="kit">${sections.join('')}</div></section>`;
+const structureOf = (inner: string, state = 'filled'): string => `<div data-section="structure" data-state="${state}">${inner}</div>`;
+const UNIT = '<div data-unit="CreateQuote"><h4>CreateQuote <span>new</span></h4><pre>run()</pre></div>';
+const THREE = [
+  '<div data-section="db" data-state="na">N/A</div>',
+  '<div data-section="api" data-state="na">N/A</div>',
+  '<div data-section="behaviour" data-state="na">N/A</div>',
+];
+
+describe('gradeBeforeAfter, the Structure section (PRD 3447, s2)', () => {
+  it('AC-2: passes a page whose structure section is filled and holds one data-unit', () => {
+    expect(grade(page3({ technical: techOf(structureOf(UNIT), ...THREE) }))).toEqual([]);
+  });
+
+  it('AC-3: refuses a filled structure section with no data-unit, naming the file and the service', () => {
+    expect(grade(page3({ technical: techOf(structureOf('<p>nothing</p>'), ...THREE) }))).toEqual([
+      `${FILE}: section "structure" of service "kit" in the "technical" tab is filled but holds no data-unit`,
+    ]);
+  });
+
+  it('AC-3: counts a unit of another service as no unit for this one', () => {
+    const other = `<div data-service="app">${structureOf(UNIT)}</div>`;
+    const technical = `<section data-tab="technical"><div data-service="kit">${structureOf('<p>x</p>')}</div>${other}</section>`;
+    expect(grade(page3({ technical }))).toHaveLength(1);
+  });
+
+  it('AC-4: refuses a data-unit inside the api section, naming the file and the unit', () => {
+    const api = `<div data-section="api" data-state="filled">${UNIT}</div>`;
+    expect(grade(page3({ technical: techOf(structureOf(UNIT), api) }))).toEqual([
+      `${FILE}: data-unit "CreateQuote" sits outside a "structure" section`,
+    ]);
+  });
+
+  it('AC-4: refuses a data-unit that sits in no section', () => {
+    const loose = `<section data-tab="technical">${UNIT}</section>`;
+    expect(grade(page3({ technical: loose }))).toEqual([`${FILE}: data-unit "CreateQuote" sits outside a "structure" section`]);
+  });
+
+  it('AC-5: passes a page of version 3 whose services hold only db, api and behaviour', () => {
+    expect(grade(page3({ technical: techOf(...THREE) }))).toEqual([]);
+  });
+
+  it('never refuses a structure section in state na or gap for holding no unit', () => {
+    expect(grade(page3({ technical: techOf(structureOf('N/A — no layer', 'na'), ...THREE) }))).toEqual([]);
+    expect(grade(page3({ technical: techOf(structureOf('To settle — the unit', 'gap'), ...THREE) }))).toEqual([]);
+  });
+
+  it('grades no data-unit on a page of version 2', () => {
+    expect(grade(page({ technical: techOf(`<div data-section="api" data-state="filled">${UNIT}</div>`) }))).toEqual([]);
+  });
+});

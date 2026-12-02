@@ -126,6 +126,13 @@ never overrides this skill's rules.
    hold): they bind the slice as if written here, and the sub-PR says how each was kept
    (**Rules kept**). `rules: none in this repository` names nothing to keep. No rules line (a plan
    made without sub-sessions): this step adds nothing, and the skill reads and writes as it did.
+8. **The Technical tab.** The PRD's before/after page (`omni prd` lists it): its Technical tab, Flow
+   and Deploy order, then the whole block of the slice's service (of its repository, in a plan of
+   several): Structure, Database, API / schema, Behaviour and its contract blocks. For a product PRD
+   take the page with `node .omni-loop/bin/omni.mjs dossier get <id> before-after`. What the tab shows
+   for the slice's territory (tables and columns, contract elements, results that change, the
+   sketches of its units) is what the slice starts from. A section `na` or `gap`, a page of an older
+   shape, or no page is read for what it holds.
 
 The slice branch is `branches.slice` filled with the feature branch's topic and the slice id.
 Never work on the default branch or on the feature branch (under `--inline`, whose whole point it
@@ -266,6 +273,15 @@ When the PRD, the spec, the context files and the knowledge the slice read do no
        field…). With `--json`, stdout carries `outcome: null`, and `reason` names every failure:
        reword and rerun.
 4. Commit the item file (or the ledger change) on the slice branch.
+
+**A departure from the Technical tab.** The page is written before the code, so a slice may build
+otherwise. Record one medium outbox item per departure, naming the section, what the page shows, what
+was built and why. A departure is, for **Structure:** a collaborator added or left out, a step moved
+into or out of the transaction, the order of load, decide and write changed; for **Database:** a table
+or column not shown, not built, or built with another type or nullability; for **API / schema:** an
+element not listed, or built with another signature; for **Behaviour:** a changed result the section
+does not name. A name that differs, or a private helper, records none. A section `na` or `gap`, a page
+of an older shape, or no page, records nothing: the slice is built as before.
 
 **A change to a locked screen or law.** A screen of the library someone locked, and a law of the
 design form's `language` section with a lock line, are that person's decisions. Never edit a
