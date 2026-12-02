@@ -429,15 +429,28 @@ describe('the situations', () => {
   });
 });
 
-describe('the Business laws table in demo mode (PRD 3375 s4)', () => {
-  it('shows the Differs for column with one fictional variant on the fictional law, with no database', async () => {
+describe('the Business laws table in demo mode (PRD 3375 s4, PRD 3475 s5)', () => {
+  it('shows the Differs for column grouped by dimension, the Holds in chip and the Verified column on fictional laws, with no database', async () => {
     const read = await loadBusinessLaws(PRODUCT);
     const html = screen(live(BASE), 'business-laws', (tab) => createElement(BusinessLawsSection, { tab, read, query: {} }));
     expect(text(html)).toContain('Read from demo/widgets · newest merge');
-    expect(text(html)).toContain('Domains Differs for Owner');
-    expect(text(html)).toContain('Internal Beta Warns before an empty invoice zero-total-warning live · 10d');
+    expect(text(html)).toContain('Domains Differs for Verified Owner');
+    expect(text(html)).toContain('Rollout group Internal · Beta Warns before an empty invoice zero-total-warning live · 10d');
     expect(html).toContain(`href="/app/products/${PRODUCT}/knowledge/law-variants#zero-total-warning"`);
+    expect(html).toContain('title="Holds in: Country Belgium">BE<');
+    expect([...html.matchAll(/data-verified="([^"]+)"/g)].map((m) => m[1])).toEqual(['fresh', 'stale', 'never', 'untestable']);
+    expect(text(html)).toContain('live · 10d');
+    expect(text(html)).toContain('stale · Belgium');
+    expect(text(html)).toContain('never · France, Belgium');
+    expect(text(html)).toContain('not testable');
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
+  });
+
+  it('shows a domain\'s summary line, not complete while a law is stale or never checked', async () => {
+    const read = await loadBusinessLaws(PRODUCT);
+    const html = screen(live(BASE), 'business-laws', (tab) => createElement(BusinessLawsSection, { tab, read, query: { domain: 'invoicing' } }));
+    expect(text(html)).toContain('4 laws · 1 verified · 1 stale · 1 not testable · 1 never checked');
+    expect(html).toContain('data-complete="false"');
   });
 });
 
@@ -447,11 +460,12 @@ describe('the Law variants section in demo mode (PRD 3375 s5)', () => {
     const view = await loadLawCount(live(BASE));
     const html = screen(view, 'law-variants', (tab) => createElement(LawVariantsSection, { tab, read }));
     expect(text(html)).toContain('Law variants Read from demo/widgets · newest merge');
-    expect(text(html)).toContain('Variant Internal Beta General Laws Legal Checked');
+    expect(text(html)).toContain('Variant Country France Belgium Rollout group Internal Beta General Laws Legal Checked');
     expect(text(html)).toContain('Warns before an empty invoice flag zero-total-warning');
     expect(html).toContain('id="zero-total-warning"');
     expect(text(html)).toContain('On and off On Warns when the total is zero.');
     expect(html).toContain('data-cell="off"');
+    expect(text(html)).toContain('Law or entry Holds in BL-INVOICING-2 Country Belgium');
     expect(html).not.toMatch(/<button|<form|<input|<textarea|<select/);
     expect(view.kind === 'tab' && view.tab.lawVariants).toBe(1);
   });
