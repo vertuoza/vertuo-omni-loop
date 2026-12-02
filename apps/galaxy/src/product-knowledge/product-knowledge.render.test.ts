@@ -11,6 +11,7 @@ import { BusinessLawsSection } from './BusinessLawsSection';
 import { loadBusinessLaws, loadLawCount } from './business-laws-load';
 import type { LawsRead } from './business-laws-section';
 import { LawVariantsSection } from './LawVariantsSection';
+import { lawVariantsOfVersion1 } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('server-only', () => ({}));
@@ -462,13 +463,13 @@ describe('a Legal entry\'s Differs for block (PRD 3375 s5)', () => {
     state: 'read', home: 'acme/plan', sha: 'abc', laws: [], owners: [], today: TODAY,
     variants: {
       state: 'read', file: 'f.json',
-      variants: {
+      variants: lawVariantsOfVersion1({
         version: 1, staleAfterDays: 30, audiences: [{ id: 'BETA', label: 'Beta' }, { id: 'GENERAL', label: 'General' }],
         variants: [{
           id: 'hotjar', condition: { kind: 'flag', key: 'hotjar' }, feature: 'Session recording', on: 'It records.', off: 'It does not.',
           audiences: { BETA: 'on', GENERAL: 'off' }, laws: [], legal, checked: { how: 'live', on: '2026-11-18', release: null, note: null },
         }],
-      },
+      }),
     },
   });
   const page = (laws?: LawsRead) => screen(live(BASE), 'legal', (tab, source) => createElement(LegalItem, { tab, source, entry: LEGAL, query: {}, ...(laws === undefined ? {} : { laws }) }));

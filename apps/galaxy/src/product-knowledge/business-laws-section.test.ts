@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
-import type { LawVariant, LawVariants } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
+import { lawVariantsOfVersion1, type LawVariants, type LawVariantsVersion1 } from 'omni-loop/kit/lib/knowledge/law-variants.ts';
 import { BusinessLawsSection, DomainLaws } from './BusinessLawsSection';
 import {
   LAWS_NONE_TEXT, domainsOfLaw, hasDiffersColumn, lawCountOf, lawFileHref, lawHomeOfRepositories, lawsOfDomain, noHomeWhy, ownersLine,
@@ -27,15 +27,16 @@ const TODAY = new Date('2026-11-30T12:00:00Z');
 const READ: LawsRead = { state: 'read', home: 'acme/plan', sha: 'abc123', laws: LAWS, owners: ['pm'], variants: { state: 'none' }, today: TODAY };
 type ReadOf = Extract<LawsRead, { state: 'read' }>;
 const checked = (how: 'live' | 'code' | 'unchecked', on: string | null) => ({ how, on, release: null, note: null });
+type LawVariant = LawVariantsVersion1['variants'][number];
 const variant = (id: string, over: Partial<LawVariant> = {}): LawVariant => ({
   id, condition: { kind: 'flag', key: `${id}-flag` }, feature: `Feature of ${id}`, on: 'on text', off: 'off text',
   audiences: { INTERNAL: 'on', BETA: 'off', 'new-tenants': 'on' }, laws: ['BL-QUOTES-1'], legal: [], checked: checked('live', '2026-11-18'), ...over,
 });
-const FILE: LawVariants = {
+const FILE: LawVariants = lawVariantsOfVersion1({
   version: 1, staleAfterDays: 30,
   audiences: [{ id: 'INTERNAL', label: 'Internal' }, { id: 'BETA', label: 'Beta' }, { id: 'new-tenants', label: 'New tenants' }],
   variants: [variant('v-fresh'), variant('v-stale', { checked: checked('code', '2026-10-01'), laws: ['BL-QUOTES-1', 'BL-QUOTES-2'] }), variant('v-unchecked', { laws: ['BL-QUOTES-2'], checked: checked('unchecked', null) })],
-};
+});
 const WITH_VARIANTS = { ...READ, variants: { state: 'read', file: 'f.json', variants: FILE } } as ReadOf;
 const UNREADABLE = { ...READ, variants: { state: 'unreadable', file: 'f.json', problems: ['bad'], note: 'law variants: f.json does not read — bad' } } as ReadOf;
 
