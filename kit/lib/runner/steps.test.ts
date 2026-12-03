@@ -140,6 +140,18 @@ describe('stepLine, a record line the App reads back (bug #3244)', () => {
     expect(committeeOf(lines.join('\n'), 3217 as PrdNumber)?.verdicts.map((verdict) => verdict.answer)).toEqual(['yes', 'yes', 'yes']);
   });
 
+  it('keeps a whole committee record line the run wrapped in one code span, so the App reads the vote (bug #3524)', () => {
+    const spanned = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 10, total_cost_usd: 0.7, duration_ms: 95_000, result: `The committee voted. Its record:\n\n\`${line}\`` });
+    const lines = stepLine(spanned, { now: NOW });
+    expect(lines.some((each) => each.endsWith(`\`${line}\``))).toBe(true);
+    expect(committeeOf(lines.join('\n'), 3217 as PrdNumber)?.verdicts.map((verdict) => verdict.answer)).toEqual(['yes', 'yes', 'yes']);
+  });
+
+  it('still cuts a long line that only mentions a record mid-sentence to LINE_CUT', () => {
+    const prose = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, total_cost_usd: 0, duration_ms: 1000, result: `The line \`${line}\` is what the App reads.` });
+    expect(stepLine(prose, { now: NOW }).every((each) => each.length <= LINE_CUT)).toBe(true);
+  });
+
   it('still cuts an ordinary long line to LINE_CUT', () => {
     const long = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, total_cost_usd: 0, duration_ms: 1000, result: 'x'.repeat(2 * LINE_CUT) });
     expect(stepLine(long, { now: NOW }).every((each) => each.length <= LINE_CUT)).toBe(true);
