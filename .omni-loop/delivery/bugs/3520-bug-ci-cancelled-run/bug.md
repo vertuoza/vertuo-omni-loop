@@ -22,4 +22,4 @@ The unit tests in `kit/bin/bug.test.ts` (a cancelled run is rerun then read as r
 
 ## Mutation
 
-PLACEHOLDER
+mutation: no changed core file against origin/main (cd185403): nothing to mutate
