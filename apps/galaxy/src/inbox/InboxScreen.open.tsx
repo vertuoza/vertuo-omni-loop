@@ -206,6 +206,25 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
   );
 }
 
+/** Moves the focus to a row of the list, by its key: what J and K do, and what an answer sent does. */
+function focusRow(key: string) {
+  document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
+}
+
+/** Once an answer is recorded the next item opens (`nextOpen`), and the focus goes back to the list, on
+ * that item's row, through the same `data-key` move as J and K: so J and K go on from there. Returns the
+ * mark an answer sets; the move happens once the open item changed. */
+function useRefocus(open: string | null, chosen: string | null, setFocus: (key: string | null) => void): () => void {
+  const pending = useRef(false);
+  useEffect(() => {
+    if (!pending.current || open === chosen) return;
+    pending.current = false;
+    setFocus(open);
+    if (open !== null) focusRow(open);
+  }, [open, chosen, setFocus]);
+  return useCallback(() => { pending.current = true; }, []);
+}
+
 const storage = () => window.localStorage;
 
 /** A PRD's new documents, cleared: marked seen in this browser, as opening its page marks them. */
@@ -244,9 +263,11 @@ export function InboxOpen({ source, me, filter }: { source: QuestionSource; me: 
     return () => { clearInterval(tick); };
   }, []);
 
+  const refocus = useRefocus(open, chosen, setFocus);
   const onSent = useCallback((roundId: string) => {
+    refocus();
     setSent((s) => new Set([...s, `question:${roundId}`]));
-  }, []);
+  }, [refocus]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -260,7 +281,7 @@ export function InboxOpen({ source, me, filter }: { source: QuestionSource; me: 
       switch (action.kind) {
         case 'focus':
           setFocus(action.key);
-          if (action.key !== null) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(action.key)}"]`)?.focus();
+          if (action.key !== null) focusRow(action.key);
           return;
         case 'page':
           if (action.external) window.open(action.href, '_blank', 'noopener,noreferrer');
@@ -280,11 +301,12 @@ export function InboxOpen({ source, me, filter }: { source: QuestionSource; me: 
   }, [inbox, focus, open]);
 
   const step = (key: string) => { setChosen(key); setFocus(key); setNotice(null); };
-  const questions = inbox.rows.filter((r) => r.kind === 'question');
   const panelOf = (row: InboxRow): ReactNode => {
-    if (row.kind !== 'question') return <ItemReader key={row.key} row={row} now={now} place={placeOf(inbox.rows, row.key)} onStep={step} />;
+    const place = placeOf(inbox.rows, row.key);
+    if (row.kind !== 'question') return <ItemReader key={row.key} row={row} now={now} place={place} onStep={step} />;
     if (sent.has(row.key)) return null;
-    return <QuestionPanel key={row.key} roundId={row.item.id} context={rowWords(row, now).context} place={{ n: questions.findIndex((q) => q.key === row.key) + 1, of: questions.length }} source={source} me={me} onSent={onSent} />;
+    const words = rowWords(row, now);
+    return <QuestionPanel key={row.key} roundId={row.item.id} subject={words.text} context={words.context} place={place} onStep={step} source={source} me={me} onSent={onSent} />;
   };
 
   return (

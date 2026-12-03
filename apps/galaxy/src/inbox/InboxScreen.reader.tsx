@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { Button, Card, DefinitionList, EmptyState, Heading, IconButton, Inline, Text } from '@omni/ui';
+import { Button, Card, DefinitionList, EmptyState, Heading, IconButton, Inline, Kbd, Text } from '@omni/ui';
 import { hrefOf, placeWords, rowWords, type Place } from './InboxScreen.model';
 import type { InboxRow } from './inbox';
 
 // The Inbox's reading pane (PRD omni-loop-40, s1): a bar with the open item's place and its steps, the
 // subject as the heading, then what waits and the link to the item's own page. No control here approves,
-// answers or merges: only a question is answered in the inbox, and its form is the panel's (s2).
+// answers or merges. Only a question is answered in the inbox (s2): its bar carries the decision,
+// QuestionDecision, and today's answer form is the panel's (InboxScreen.panel.tsx), below the bar.
 
 const OWN_PAGE: Readonly<Record<Exclude<InboxRow['kind'], 'question'>, string>> = {
   approval: 'Open its review',
@@ -23,19 +24,33 @@ const WHAT_WAITS: Readonly<Record<Exclude<InboxRow['kind'], 'question'>, string>
   update: 'News, not a wait: it is not counted.',
 };
 
-/** The reader's bar: the place as `2 of 7`, and the steps that open the previous and the next row. */
-function ReaderBar({ place, onStep }: { place: Place; onStep: (key: string) => void }) {
+/** The reader's bar: the place as `2 of 7`, the decision where the inbox decides (a question alone), and
+ * the steps that open the previous and the next row. */
+export function ReaderBar({ place, onStep, decision = null }: { place: Place; onStep: (key: string) => void; decision?: ReactNode }) {
   const { previous, next } = place;
   return (
     <div role="toolbar" aria-label="The open item">
       <Inline gap="2" justify="between">
         <Text as="span" size="caption" tone="secondary">{placeWords(place)}</Text>
-        <Inline gap="1">
+        <Inline gap="2">
+          {decision}
           <IconButton icon="chevron-up" label="Previous item" variant="quiet" disabled={previous === null} onClick={() => { if (previous !== null) onStep(previous); }} />
           <IconButton icon="chevron-down" label="Next item" variant="quiet" disabled={next === null} onClick={() => { if (next !== null) onStep(next); }} />
         </Inline>
       </Inline>
     </div>
+  );
+}
+
+/** The decision in a question's bar: it blocks an agent, ⌘↵ sends the answer drawn below, and `o` opens
+ * its own page. It sends nothing itself: the answer goes through the form's own Send, or ⌘↵, as today. */
+export function QuestionDecision({ roundId }: { roundId: string }) {
+  return (
+    <Inline gap="2">
+      <Text as="span" size="caption" tone="secondary">Blocking · <Kbd size="small">⌘↵</Kbd> sends</Text>
+      <Button variant="quiet" size="sm" href={`/ask/q/${encodeURIComponent(roundId)}`}>Open its page ↗</Button>
+      <Kbd size="small">o</Kbd>
+    </Inline>
   );
 }
 
