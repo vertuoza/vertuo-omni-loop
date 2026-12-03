@@ -81,7 +81,10 @@ describe('game workflow: XP (PRD 160)', () => {
     // new unlock waiting for the next poll that finished (PRD 1359's kart waited hours).
     expect(wf.jobs.xp.needs).toBe('ledger');
     expect(wf.jobs.xp.if).toContain('always()');
-    expect(wf.jobs.xp.steps.map((s) => s.run).filter(Boolean)).toEqual(['pnpm install --frozen-lockfile', 'pnpm game:xp']);
+    expect(wf.jobs.xp.steps.filter((s) => s.run !== undefined || s.uses === './.github/actions/pnpm-install')).toEqual([
+      { uses: './.github/actions/pnpm-install', with: { token: '${{ secrets.GITHUB_TOKEN }}' } },
+      { run: 'pnpm game:xp' },
+    ]);
     expect(wf.jobs.ledger.steps.map((s) => s.run ?? '')).not.toContain('pnpm game:xp');
     expect(wf.jobs.rankings.steps.map((s) => s.run ?? '')).not.toContain('pnpm game:xp');
   });

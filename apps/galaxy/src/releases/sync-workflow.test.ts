@@ -56,7 +56,7 @@ describe('the releases workflow', () => {
   it('writes Supabase with the game\'s credentials, and never the repository', () => {
     expect(job.env.SUPABASE_URL).toBe(jobOf(game, 'ledger').env.SUPABASE_URL);
     expect(job.env.SUPABASE_SERVICE_ROLE_KEY).toBe(jobOf(game, 'ledger').env.SUPABASE_SERVICE_ROLE_KEY);
-    expect(job.permissions).toEqual({ contents: 'read' });
+    expect(job.permissions).toEqual({ packages: 'read', contents: 'read' });
     const runs = job.steps.map((step) => step.run ?? '').join('\n');
     expect(runs).not.toMatch(/git (add|commit|push)/);
     expect(job.steps.at(-1)?.run).toBe('pnpm releases:sync');

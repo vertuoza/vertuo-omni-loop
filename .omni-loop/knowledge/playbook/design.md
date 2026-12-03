@@ -70,7 +70,6 @@ form, or one section of it, at that page with a `See:` line.
 ## System
 <!-- slot: system · required · by: invade -->
 See: .vui/omni-design.json
-See: https://github.com/vertuoza/system-design/blob/main/docs/consuming.md
 
 ## Deliberate
 <!-- slot: deliberate · optional · by: invade -->
