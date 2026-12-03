@@ -5,6 +5,8 @@
 // the job opened or handed off on once, and the run's end. Each line is prefixed with the runner's local time and cut to 500
 // characters, save a record line the App reads back, kept up to 8,000 (bug #3244). A line that is not JSON is passed through; anything else gives nothing.
 
+import { recordText } from '../record-line.ts';
+
 /** The most characters a readable line holds, its time included. */
 export const LINE_CUT = 500;
 /** The most lines of a failed tool result's output shown under its `✗` line. */
@@ -46,9 +48,9 @@ const two = (value: number): string => String(value).padStart(2, '0');
 const RECORD_LINES = ['omni committee: ', 'omni pm: ', 'omni retro: ', 'omni repair: ', 'omni plan: ', 'omni tech: '];
 /** The most characters a record line holds, its time included: well under a job's 16 KB log tail. */
 const RECORD_CUT = 8000;
-const STAMPED = /^\d{2}:\d{2}:\d{2} /;
+/** Whether a stamped line is a record line, the line whole in one code span or not (bug #3524). */
 const isRecord = (line: string): boolean => {
-  const bare = line.replace(STAMPED, '');
+  const bare = recordText(line);
   return RECORD_LINES.some((prefix) => bare.startsWith(prefix));
 };
 const cut = (line: string): string => {

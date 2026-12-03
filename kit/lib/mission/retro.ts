@@ -12,14 +12,12 @@
  * Pure: no filesystem, no network, no clock.
  */
 import { z } from 'zod';
+import { recordText } from '../record-line.ts';
 import { MissionItemSchema } from './item.ts';
 import { CitedSentencesSchema } from './retro-cited.ts';
 
 /** What the line starts with. */
 const RETRO_LINE = 'omni retro: ';
-
-/** The time stamp a runner's log puts before a line. */
-const STAMP = /^\d{2}:\d{2}:\d{2} /;
 
 /** A milestone retro: what went well and what to change. */
 export const MissionRetroSchema = z.strictObject({
@@ -59,7 +57,7 @@ export const retroRecordLine = (record: RetroRecord): string => `${RETRO_LINE}${
 export function retroLine(log: string): RetroRead {
   const last = log
     .split('\n')
-    .map((raw) => raw.trim().replace(STAMP, ''))
+    .map(recordText)
     .findLast((line) => line.startsWith(RETRO_LINE));
   if (last === undefined) return { readable: false, reason: 'missing' };
   let json: unknown;
