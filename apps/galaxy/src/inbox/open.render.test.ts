@@ -8,11 +8,13 @@ vi.mock('../data/supabase-server', () => ({ supabaseEnv: () => ({ url: 'https://
 
 import type { PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { DEMO_TEAMMATE, demoQuestion } from '../ask/page/demo';
-import type { WaitingApproval, WaitingQuestion } from '../waiting/waiting';
-import { inboxOf, type InboxFilter } from './inbox';
-import { inputOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
+import type { PrNumber } from 'omni-loop/kit/lib/ids.ts';
+import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
+import { inboxOf, type InboxFilter, type InboxRow } from './inbox';
+import { inputOf, nextOpen, placeOf, problemsOf, type InboxParts } from './InboxScreen.model';
 import { dayLabel, filterItems, filterLabel, InboxOpenView } from './InboxScreen.open';
 import { QuestionPanel } from './InboxScreen.panel';
+import { ItemReader } from './InboxScreen.reader';
 
 // The Open tab (PRD omni-loop-23, s5): the kind pills, the rows on the shared anatomy, the panel, and the one
 // selected style. Rendered to static markup; no test reads GitHub or the database.
@@ -150,5 +152,54 @@ describe('the Open list, grouped by day', () => {
     const html = openTab();
     expect(html.match(/<a class="inbox-r" href="[^"]+" data-key="[^"]+"/g)).toHaveLength(2);
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+  });
+});
+
+describe('the reading pane for an item that is not a question', () => {
+  const reviewRow: WaitingReview = { kind: 'review', id: 'r1', prd: 43 as PrdNumber, pr: 310 as PrNumber, repo: 'acme/widgets', since: NOW - 300 * MIN };
+  const outboxItem: WaitingOutbox = { kind: 'outbox', id: 'o1', prd: 42 as PrdNumber, dossierId: 'dossier-o', title: 'Export a widget', rank: 'human-action', question: 'Keep the grid?' };
+  const all: InboxParts = { ...parts, list: { questions: [question], outbox: [outboxItem] }, reviews: [reviewRow], runners: 1, documents: [{ dossierId: 'dossier-44', prd: 44 as PrdNumber, title: 'Faster gears', kinds: ['plan'], newestId: 'v1', newestAt: NOW - 5 * MIN }] };
+  const rows = inboxOf(inputOf(all, NOW), { kind: 'all', shared: false }).rows;
+  const read = (kind: string) => {
+    const row = rows.find((r) => r.kind === kind);
+    if (!row || row.kind === 'question') throw new Error(`no ${kind} row`);
+    return renderToStaticMarkup(createElement(ItemReader, { row, now: NOW, place: placeOf(rows, row.key), onStep: () => {} }));
+  };
+
+  it.each([['approval', 'Open its review'], ['outbox', 'Answer it on its PRD'], ['review', 'Open the pull request'], ['runner', 'Open Runners'], ['update', 'Open it']])('AC-1: a %s is read with its place, its subject as heading and one link to its own page', (kind, link) => {
+    const html = read(kind);
+    expect(html).toMatch(/\d of \d/);
+    expect(html).toMatch(/<h2[^>]*>[^<]+<\/h2>/);
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain(`>${link}</a>`);
+  });
+
+  it('AC-1: steps to the neighbours, none before the first row and none after the last', () => {
+    const first = renderToStaticMarkup(createElement(ItemReader, { row: rows[1] as Exclude<InboxRow, { kind: 'question' }>, now: NOW, place: placeOf(rows, rows[1]?.key ?? null), onStep: () => {} }));
+    expect(first).toContain('aria-label="Previous item"');
+    expect(first).not.toMatch(/aria-label="Previous item"[^>]*disabled/);
+    const last = rows[rows.length - 1];
+    const end = renderToStaticMarkup(createElement(ItemReader, { row: last as Exclude<InboxRow, { kind: 'question' }>, now: NOW, place: placeOf(rows, last?.key ?? null), onStep: () => {} }));
+    expect(end).toMatch(/aria-label="Next item"[^>]*disabled|disabled=""[^>]*aria-label="Next item"/);
+  });
+
+  it('AC-1: no item of these kinds carries a control that approves, answers or merges', () => {
+    for (const kind of ['approval', 'outbox', 'review', 'runner', 'update']) {
+      const html = read(kind);
+      expect(html).not.toMatch(/<(form|textarea|input)/);
+      expect(html).not.toMatch(/>(Approve|Merge|Send|Answer)</);
+    }
+  });
+
+  it('AC-3: with nothing open, a note says how to start, and no bar is drawn', () => {
+    const only: InboxParts = { ...parts, list: { questions: [], outbox: [] }, approvals: [], runners: 1 };
+    const inbox = inboxOf(inputOf(only, NOW), { kind: 'all', shared: false });
+    const html = renderToStaticMarkup(createElement(InboxOpenView, {
+      inbox, problems: problemsOf(only.unread, only.unreadPrds), counts: { questions: 0, approvals: 0, outbox: 0, reviews: 0, shared: 0, total: 0 }, filter: { kind: 'all', shared: false }, now: NOW, open: null, sent: new Set<string>(), wide: true, notice: null, panelOf: () => null,
+    }));
+    const side = html.slice(html.indexOf('class="inbox-side"'));
+    expect(side).toContain('Nothing is open.');
+    expect(side).toContain('Press J');
+    expect(side).not.toContain('role="toolbar"');
   });
 });

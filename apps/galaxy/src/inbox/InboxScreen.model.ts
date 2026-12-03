@@ -169,3 +169,16 @@ export function nextOpen(before: readonly string[], inbox: Inbox, open: string |
   }
   return (live.find((r) => r.kind === 'question') ?? live.find(isDecision))?.key ?? null;
 }
+
+/** An open item's place among the rows (PRD omni-loop-40, s1): `n` of `of`, and the keys of its neighbours, null at the first and the last row. */
+export type Place = { n: number; of: number; previous: string | null; next: string | null };
+
+/** Where the open row sits among the rows as listed; null when it is not one of them. */
+export function placeOf(rows: readonly InboxRow[], key: string | null): Place | null {
+  const at = rows.findIndex((r) => r.key === key);
+  if (at < 0) return null;
+  return { n: at + 1, of: rows.length, previous: rows[at - 1]?.key ?? null, next: rows[at + 1]?.key ?? null };
+}
+
+/** The bar's words for a place, as the pattern reads it: `2 of 7`. */
+export const placeWords = (place: Place): string => `${place.n} of ${place.of}`;
