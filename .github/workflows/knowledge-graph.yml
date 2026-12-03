@@ -11,6 +11,7 @@ on:
   push:
     branches: [main]
 permissions:
+  packages: read
   contents: read
 jobs:
   push:
@@ -26,7 +27,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Push the knowledge graph of main
         env:
           OMNI_TOKEN: ${{ secrets.OMNI_TOKEN }}

@@ -51,6 +51,12 @@ describe('the internal repository rule', () => {
     expect(linesFor(`see https://github.com/${ORG}/system-design-private\n`)).toHaveLength(1);
   });
 
+  it("reads no internal name in the design system's generated folder, .vui/, and still reads its secrets", () => {
+    expect(linesFor(`stack: ${PREFIX}-apps, @${ORG}/dataviz-react\n`, '.vui/laws.md')).toEqual([]);
+    expect(linesFor(`stack: ${PREFIX}-apps\n`, 'docs/vui.md')).toHaveLength(1);
+    expect(linesFor(`token: ${'ghp_' + 'a'.repeat(36)}\n`, '.vui/omni-design.json')).toHaveLength(1);
+  });
+
   it('passes the fictional names the cleanup writes', () => {
     expect(linesFor("const repo = 'demo-org/nimbus-brain';\ncd ../nimbus-plan\n")).toEqual([]);
   });

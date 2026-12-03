@@ -19,6 +19,7 @@ on:
         type: boolean
         default: false
 permissions:
+  packages: read
   contents: read
 env:
   # The workspace every game script reads and writes: they have no default. One workspace per run
@@ -34,6 +35,7 @@ jobs:
       group: game-ledger          # two polls never append together
       cancel-in-progress: false
     permissions:
+      packages: read
       contents: read
     env:
       # The ledger, the sectors, the fleets and the roster live in Supabase; the service role reads
@@ -45,7 +47,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm game:project
         env: { GH_TOKEN: '${{ secrets.OMNI_GAME_TOKEN }}' }   # contents, pull requests and issues: read on the engineering repos
       # Who authored each pull request merged into a sector's or a tracked repository's default branch, and who
@@ -75,6 +79,7 @@ jobs:
       group: game-xp
       cancel-in-progress: false
     permissions:
+      packages: read
       contents: read
     env:
       SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_ID }}.supabase.co
@@ -84,7 +89,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm game:xp
 
   rankings:
@@ -99,6 +106,7 @@ jobs:
       group: game-rankings
       cancel-in-progress: false
     permissions:
+      packages: read
       contents: read
       issues: write
     env:
@@ -110,7 +118,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Back up the game database
         # The fleet stamps on ledger events cannot be rebuilt from GitHub: this export restores them.
         run: pnpm game:export "$RUNNER_TEMP/omni-loop-backup"

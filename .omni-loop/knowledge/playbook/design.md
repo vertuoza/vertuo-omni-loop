@@ -69,7 +69,8 @@ form, or one section of it, at that page with a `See:` line.
 
 ## System
 <!-- slot: system · required · by: invade -->
-See: packages/design/design-system.json
+See: .vui/omni-design.json
+See: https://github.com/vertuoza/system-design/blob/main/docs/consuming.md
 
 ## Deliberate
 <!-- slot: deliberate · optional · by: invade -->
@@ -118,6 +119,7 @@ See: packages/design/design-system.json
 
 ## Language
 <!-- slot: language · optional -->
+See: .vui/laws.md
 <!-- The product's screen grammar: its laws, which win over the craft floor as the rest of this
 page does. Each law is a heading, then its lock line, then the law, then any amendments below it:
 

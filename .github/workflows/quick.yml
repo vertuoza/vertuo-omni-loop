@@ -14,6 +14,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
+  packages: read
   contents: read
   pull-requests: read
 # A group of its own, apart from `checks`: a newer push on the branch cancels the run before it. A
@@ -49,7 +50,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       # @omni/ui's part list is generated (packages/ui/src/generated/): a slice adds a part's files and
       # commits no rebuild, so the list is rebuilt first, or the new part reads as dead code.
       - run: node packages/ui/build/parts.ts

@@ -34,6 +34,7 @@ on:
     branches: [main, 'mission/**']
     types: [opened, synchronize, reopened, ready_for_review, labeled]
 permissions:
+  packages: read
   contents: read
   pull-requests: read
 # A draft run has a group of its own (issue 1167): a push and `gh pr ready` seconds apart start a
@@ -89,7 +90,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm vitest run --shard=${{ matrix.shard }}/3 --reporter=default --reporter=json --outputFile.json=.acceptance/vitest-${{ matrix.shard }}.json
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -121,7 +124,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm typecheck
 
   # typescript-eslint's strictTypeChecked over every TypeScript file git tracks (PRD 976), failing on
@@ -141,7 +146,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm lint --shard ${{ matrix.shard }}/2
 
   # The one `lint` check, gathered from its shards the same way as `test`.
@@ -167,7 +174,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm fallow:audit
 
   # The design ratchet (PRD omni-loop-11): a new raw value, inline style or raw component, a baseline
@@ -184,7 +193,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm design --base "origin/$GITHUB_BASE_REF"
 
   # The PRD's `e2e` scenarios on the pull request's preview (PRD 2898). The job always runs behind
@@ -201,6 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
+      packages: read
       contents: read
       deployments: read
     outputs:
@@ -213,7 +225,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       # The head branch is the pull request's to name, so it reaches the shell as a variable, never
       # spliced into the command.
       - id: plan
@@ -259,6 +273,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      packages: read
       contents: read
       checks: write
     steps:
@@ -269,7 +284,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/download-artifact@v4
         with:
           pattern: acceptance-vitest-*

@@ -101,3 +101,9 @@ agent takes alone becomes an outbox item a person answers or adopts.
   playbook (`playbook/`) and the screen library (`design/`).
 - `docs/guide/`: how the loop works, for the people who use it.
 - `apps/galaxy/AGENTS.md`: applies inside `apps/galaxy/`, on top of this file.
+
+## Design system
+
+Screens are built from @vertuoza/ui and keep the laws in force here (vui laws), read below.
+
+@.vui/laws.md
