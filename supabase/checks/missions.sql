@@ -14,7 +14,11 @@
 -- `review` or `changes`, under a key of a review round (1 to 3, round 3 after a round-1 pass, bug #3439; never 4) or of the fix after round 1; a
 -- member reads them and writes none. A PRD joining its mission's branch (PRD 2896 s4): an event may be `prd-joined`, written by
 -- the service role, signed `supervisor` and `agent`, linking the pull request; a member reads it and writes none. A drop (PRD 2896 s7): an event may be `drop-asked`,
--- `drop-asked-keep` or `prd-dropped`, read by a member who writes none. One
+-- `drop-asked-keep` or `prd-dropped`, read by a member who writes none. Numbered by its page (PRD omni-loop-44): a push
+-- with no number and a one-time key creates the repository's next mission, from a counter seeded at its highest number and
+-- never handed out twice, even once that mission is deleted; the same key again answers that mission and creates nothing; a
+-- number with no mission is refused `a new mission takes --new`; a mission numbered by its issue updates as before; no signed-in
+-- person reads or writes the counter. The missions below are created that way, the counter set first where a number matters. One
 -- transaction, rolled back at the end. Any `FAIL:` stops the run.
 
 begin;
@@ -80,6 +84,17 @@ exception when invalid_parameter_value then
 end;
 $$;
 
+-- A new mission's one-time key, the same for the same name (PRD omni-loop-44).
+create function pg_temp.key(name text) returns uuid language sql immutable as $$
+  select md5('mission-key:' || name)::uuid;
+$$;
+-- Sets Initech's counter of `repo` so that its next new mission is `number`, as only the tables' owner can.
+create function pg_temp.next_is(p_repo text, p_number integer) returns void language sql as $$
+  insert into public.mission_counters as c (workspace_id, repo, last_number)
+  select w.id, p_repo, p_number - 1 from public.workspaces w where w.slug = 'initech'
+  on conflict (workspace_id, repo) do update set last_number = excluded.last_number;
+$$;
+
 create table pg_temp.ids (name text primary key, id uuid);
 grant all on pg_temp.ids to authenticated, service_role;
 
@@ -99,6 +114,7 @@ end $$;
 reset role;
 
 -- ── A member pushes the mission: its page and its row, in draft ──
+select pg_temp.next_is('initech/nimbus-plan', 2850);
 set local role authenticated;
 select pg_temp.sign_in('00000000-0000-4000-8000-0000000028a1');
 do $$
@@ -106,12 +122,12 @@ declare
   got jsonb;
   m public.missions;
 begin
-  got := public.mission_push('Initech/Nimbus-Plan', 2850, '  Paid online ', pg_temp.brief(), pg_temp.files());
+  got := public.mission_push('Initech/Nimbus-Plan', null, '  Paid online ', pg_temp.brief(), pg_temp.files(), pg_temp.key('2850'));
   if got -> 'added' <> '[{"kind": "mission-record", "version": 1}, {"kind": "brief", "version": 1}]'::jsonb or got -> 'unchanged' <> '[]'::jsonb then
     raise exception 'FAIL: the first push did not add both files: %', got;
   end if;
-  if (got #>> '{mission,status}') <> 'draft' or (got #>> '{mission,created}') <> 'true' then
-    raise exception 'FAIL: the first push did not create the mission in draft: %', got;
+  if (got #>> '{mission,status}') <> 'draft' or (got #>> '{mission,created}') <> 'true' or (got #>> '{mission,number}') <> '2850' then
+    raise exception 'FAIL: the first push did not create mission 2850 in draft: %', got;
   end if;
   select * into m from public.missions where number = 2850;
   if m.id is null or m.id <> (got #>> '{mission,id}')::uuid then raise exception 'FAIL: the member does not read the mission pushed'; end if;
@@ -177,9 +193,10 @@ begin
   if m.goal <> 'Every quote is paid online.' or m.status <> 'running' or m.started_by is null or m.next_wake_at is null then
     raise exception 'FAIL: a push did not update the goal alone: %', row(m.*);
   end if;
-  -- No measure yet, and the default mandate: a one-line mission's brief.
-  perform public.mission_push('initech/nimbus-plan', 2851, 'Dark mode', jsonb_build_object('fleet', 'night-shift', 'goal', 'Dark mode for quotes on site.',
-                              'scope', jsonb_build_object('prds', jsonb_build_array(2803), 'roadmaps', jsonb_build_array())), pg_temp.files());
+  -- No measure yet, and the default mandate: a one-line mission's brief. The next new mission is 2851.
+  got := public.mission_push('initech/nimbus-plan', null, 'Dark mode', jsonb_build_object('fleet', 'night-shift', 'goal', 'Dark mode for quotes on site.',
+                             'scope', jsonb_build_object('prds', jsonb_build_array(2803), 'roadmaps', jsonb_build_array())), pg_temp.files(), pg_temp.key('2851'));
+  if (got #>> '{mission,number}') <> '2851' then raise exception 'FAIL: the next new mission is not 2851: %', got; end if;
   if (select (measures, mandate) from public.missions where number = 2851) is distinct from ('[]'::jsonb, '{"parallel": 2, "level": "with-you"}'::jsonb) then
     raise exception 'FAIL: a brief with no measure and no mandate did not read as none and the default';
   end if;
@@ -427,6 +444,7 @@ select set_config('request.jwt.claims', '', true);
 update public.workspace_members set role = 'owner' where user_id = '00000000-0000-4000-8000-0000000028b1';
 insert into public.teams (workspace_id, name, label, color, sort, kind, level)
 select w.id, 'branchy', 'BRANCHY', '#8bd450', 120, 'virtual', 'own-branch' from public.workspaces w where w.slug = 'initech';
+select pg_temp.next_is('initech/nimbus-plan', 2860);
 
 set local role authenticated;
 select pg_temp.sign_in('00000000-0000-4000-8000-0000000028a1');
@@ -435,17 +453,17 @@ declare
   m public.missions;
 begin
   -- A brief naming no level takes its fleet's; one that names a level the fleet already has is a member's to write.
-  perform public.mission_push('initech/nimbus-plan', 2860, 'Inherits', pg_temp.brief('{"fleet": "branchy"}'), pg_temp.files());
+  perform public.mission_push('initech/nimbus-plan', null, 'Inherits', pg_temp.brief('{"fleet": "branchy"}'), pg_temp.files(), pg_temp.key('2860'));
   if (select mandate from public.missions where number = 2860) <> '{"parallel": 2, "level": "own-branch"}'::jsonb then
     raise exception 'FAIL: a mission did not inherit its fleet''s level: %', (select mandate from public.missions where number = 2860);
   end if;
-  perform public.mission_push('initech/nimbus-plan', 2861, 'Explicit', pg_temp.brief('{"fleet": "branchy", "mandate": {"parallel": 3, "level": "own-branch", "hardToRevert": 0.7, "ownPrds": 3}}'), pg_temp.files());
+  perform public.mission_push('initech/nimbus-plan', null, 'Explicit', pg_temp.brief('{"fleet": "branchy", "mandate": {"parallel": 3, "level": "own-branch", "hardToRevert": 0.7, "ownPrds": 3}}'), pg_temp.files(), pg_temp.key('2861'));
   if (select mandate from public.missions where number = 2861) <> '{"parallel": 3, "level": "own-branch", "hardToRevert": 0.7, "ownPrds": 3}'::jsonb then
     raise exception 'FAIL: a mission did not keep the level and the bounds its brief named';
   end if;
   -- A member who is not an owner cannot write a level above the fleet's, in a brief or through the change.
   begin
-    perform public.mission_push('initech/nimbus-plan', 2862, 'Above', pg_temp.brief('{"mandate": {"parallel": 2, "level": "own-branch"}}'), pg_temp.files());
+    perform public.mission_push('initech/nimbus-plan', null, 'Above', pg_temp.brief('{"mandate": {"parallel": 2, "level": "own-branch"}}'), pg_temp.files(), pg_temp.key('2862'));
     raise exception 'FAIL: a member pushed a mission above its fleet''s level';
   exception when insufficient_privilege then null; end;
   if exists (select 1 from public.missions where number = 2862) then raise exception 'FAIL: a refused level left a mission behind'; end if;
@@ -873,6 +891,8 @@ $$;
 grant execute on function pg_temp.goal_brief(text, text, jsonb) to authenticated;
 create temporary table asked_ids on commit drop as select r.id, r.fleet_key from public.mission_requests r;
 grant select on asked_ids to authenticated;
+-- Pushed new (PRD omni-loop-44): the next mission of nimbus-apps is 2901, its number the server's.
+select pg_temp.next_is('initech/nimbus-apps', 2901);
 
 set local role authenticated;
 select pg_temp.sign_in('00000000-0000-4000-8000-0000000024f2');
@@ -880,50 +900,55 @@ do $$
 declare
   asked uuid := (select id from asked_ids where fleet_key = 'night-shift');
   done  jsonb;
-  files jsonb := jsonb_build_array(jsonb_build_object('kind', 'mission-record', 'content', E'---\nmission: 2901\n---\n'));
+  files jsonb := jsonb_build_array(jsonb_build_object('kind', 'mission-record', 'content', E'---\ngoal: Dark mode for quotes.\n---\n'));
   h     text;
 begin
   -- Without its request, Pete cannot file a mission at alone above NIGHT SHIFT's level.
   begin
-    perform public.mission_push('initech/nimbus-apps', 2901, 'Dark mode', pg_temp.goal_brief('night-shift', null), files);
+    perform public.mission_push('initech/nimbus-apps', null, 'Dark mode', pg_temp.goal_brief('night-shift', null), files, pg_temp.key('2901'));
     raise exception 'FAIL: a member filed a goal-only mission above the fleet''s level';
   exception when insufficient_privilege then null; end;
   -- A goal-only brief below alone, or with no PRD for the PM to write, is refused for its scope.
   begin
-    perform public.mission_push('initech/nimbus-apps', 2901, 'Dark mode', pg_temp.goal_brief('day-shift', null, '{"mandate": {"parallel": 2, "level": "with-you", "ownPrds": 10}}'), files);
+    perform public.mission_push('initech/nimbus-apps', null, 'Dark mode', pg_temp.goal_brief('day-shift', null, '{"mandate": {"parallel": 2, "level": "with-you", "ownPrds": 10}}'), files, pg_temp.key('2901'));
     raise exception 'FAIL: a goal-only mission was filed below alone';
   exception when invalid_parameter_value then
     get stacked diagnostics h = pg_exception_hint;
     if h is distinct from 'scope' then raise exception 'FAIL: a goal-only mission below alone was refused for %', h; end if;
   end;
   begin
-    perform public.mission_push('initech/nimbus-apps', 2901, 'Dark mode', pg_temp.goal_brief('day-shift', null, '{"mandate": {"parallel": 2, "level": "alone", "ownPrds": 0}}'), files);
+    perform public.mission_push('initech/nimbus-apps', null, 'Dark mode', pg_temp.goal_brief('day-shift', null, '{"mandate": {"parallel": 2, "level": "alone", "ownPrds": 0}}'), files, pg_temp.key('2901'));
     raise exception 'FAIL: a goal-only mission was filed with ownPrds 0';
   exception when invalid_parameter_value then null; end;
   begin
-    perform public.mission_push('initech/nimbus-apps', 2901, 'Dark mode', pg_temp.goal_brief('night-shift', 'not-a-uuid'), files);
+    perform public.mission_push('initech/nimbus-apps', null, 'Dark mode', pg_temp.goal_brief('night-shift', 'not-a-uuid'), files, pg_temp.key('2901'));
     raise exception 'FAIL: a request that is no uuid was taken';
   exception when invalid_parameter_value then null; end;
 
-  done := public.mission_push('initech/nimbus-apps', 2901, 'Dark mode', pg_temp.goal_brief('night-shift', asked::text), files);
-  if done #>> '{mission,status}' is distinct from 'running' or (done #>> '{mission,started}')::boolean is not true then
-    raise exception 'FAIL: the request''s mission did not start: %', done;
+  -- Pushed new, the request's mission takes the next number, and starts as its person's (AC-7); the refused pushes above
+  -- took no number and left no key behind.
+  done := public.mission_push('initech/nimbus-apps', null, 'Dark mode', pg_temp.goal_brief('night-shift', asked::text), files, pg_temp.key('2901'));
+  if done #>> '{mission,status}' is distinct from 'running' or (done #>> '{mission,started}')::boolean is not true
+     or done #>> '{mission,number}' is distinct from '2901' then
+    raise exception 'FAIL: the request''s mission did not start as 2901: %', done;
   end if;
-  done := public.mission_push('initech/nimbus-apps', 2901, 'Dark mode', pg_temp.goal_brief('night-shift', asked::text), files);
-  if (done #>> '{mission,started}')::boolean is not false then
-    raise exception 'FAIL: a second push started the mission again: %', done;
+  -- The same push again, its key the same: the same mission, started once.
+  done := public.mission_push('initech/nimbus-apps', null, 'Dark mode', pg_temp.goal_brief('night-shift', asked::text), files, pg_temp.key('2901'));
+  if (done #>> '{mission,started}')::boolean is not false or (done #>> '{mission,created}')::boolean is not false
+     or done #>> '{mission,number}' is distinct from '2901' then
+    raise exception 'FAIL: a second push of the same key started or made a mission again: %', done;
   end if;
 
   -- DAY SHIFT's request names nimbus-brain: pushed from nimbus-apps, it is ignored, and the mission stays a draft.
-  done := public.mission_push('initech/nimbus-apps', 2902, 'Invoices', pg_temp.goal_brief('day-shift', (select id from asked_ids where fleet_key = 'day-shift')::text),
-                              jsonb_build_array(jsonb_build_object('kind', 'mission-record', 'content', E'---\nmission: 2902\n---\n')));
-  if done #>> '{mission,status}' is distinct from 'draft' then
+  done := public.mission_push('initech/nimbus-apps', null, 'Invoices', pg_temp.goal_brief('day-shift', (select id from asked_ids where fleet_key = 'day-shift')::text),
+                              files, pg_temp.key('2902'));
+  if done #>> '{mission,status}' is distinct from 'draft' or done #>> '{mission,number}' is distinct from '2902' then
     raise exception 'FAIL: a request of another repository started a mission: %', done;
   end if;
   -- A request that is none (of another workspace, say) is ignored too.
-  done := public.mission_push('initech/nimbus-apps', 2903, 'Elsewhere', pg_temp.goal_brief('day-shift', '3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f'),
-                              jsonb_build_array(jsonb_build_object('kind', 'mission-record', 'content', E'---\nmission: 2903\n---\n')));
-  if done #>> '{mission,status}' is distinct from 'draft' then
+  done := public.mission_push('initech/nimbus-apps', null, 'Elsewhere', pg_temp.goal_brief('day-shift', '3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f'),
+                              files, pg_temp.key('2903'));
+  if done #>> '{mission,status}' is distinct from 'draft' or done #>> '{mission,number}' is distinct from '2903' then
     raise exception 'FAIL: an unknown request started a mission: %', done;
   end if;
 end $$;
@@ -958,6 +983,127 @@ begin
     raise exception 'FAIL: a goal-only mission went below alone';
   exception when check_violation then null; end;
 end $$;
+
+-- ── Numbered by its page (PRD omni-loop-44) ──
+-- nimbus-brain's highest mission is 3508, made from its issue before the counter was: its migration, run again, seeds the
+-- counter there, and never lowers one it already holds.
+insert into public.missions (workspace_id, repo, fleet, number, title, goal, scope)
+select w.id, 'initech/nimbus-brain', 'night-shift', 3508, 'The inbox', 'The inbox, built on the design system.', '{"prds": [2803], "roadmaps": []}'::jsonb
+  from public.workspaces w where w.slug = 'initech';
+\ir ../migrations/20270130110000_mission_numbered_by_page.sql
+create function pg_temp.counter(p_repo text) returns integer language sql as $$
+  select c.last_number from public.mission_counters c join public.workspaces w on w.id = c.workspace_id
+   where w.slug = 'initech' and c.repo = p_repo;
+$$;
+do $$
+begin
+  if pg_temp.counter('initech/nimbus-brain') is distinct from 3508 then
+    raise exception 'FAIL: the counter is not seeded at the repository''s highest mission: %', pg_temp.counter('initech/nimbus-brain');
+  end if;
+  if pg_temp.counter('initech/nimbus-apps') is distinct from 2903 then
+    raise exception 'FAIL: the migration run again moved a counter: %', pg_temp.counter('initech/nimbus-apps');
+  end if;
+end $$;
+
+-- A push that must be refused for its mission's number or key: SQLSTATE 22023 and `mission` as its hint.
+create function pg_temp.number_refused(mission integer, new_key uuid, why text) returns void language plpgsql as $$
+declare
+  h text;
+begin
+  perform public.mission_push('initech/nimbus-brain', mission, 'Paid online', pg_temp.brief(), pg_temp.files(), new_key);
+  raise exception 'FAIL: % was not refused', why;
+exception when invalid_parameter_value then
+  get stacked diagnostics h = pg_exception_hint;
+  if h is distinct from 'mission' then raise exception 'FAIL: % was refused for % instead of its mission', why, h; end if;
+end;
+$$;
+
+set local role authenticated;
+select pg_temp.sign_in('00000000-0000-4000-8000-0000000028a1');
+do $$
+declare
+  got    jsonb;
+  before integer := (select count(*) from public.missions);
+  m      text;
+begin
+  -- AC-1: no number and a new key, the next mission, in draft, its number in the reply.
+  got := public.mission_push('initech/nimbus-brain', null, 'Paid online', pg_temp.brief(), pg_temp.files(), pg_temp.key('brain-1'));
+  if got #>> '{mission,number}' is distinct from '3509' or got #>> '{mission,status}' is distinct from 'draft'
+     or (got #>> '{mission,created}')::boolean is not true then
+    raise exception 'FAIL: a new mission is not 3509 in draft: %', got;
+  end if;
+  if not exists (select 1 from public.missions x where x.repo = 'initech/nimbus-brain' and x.number = 3509 and x.status = 'draft'
+                                                and x.id = (got #>> '{mission,id}')::uuid)
+     or not exists (select 1 from public.dossiers d where d.id = (got ->> 'id')::uuid and d.kind = 'mission' and d.prd = 3509
+                                                   and d.home_repo = 'initech/nimbus-brain') then
+    raise exception 'FAIL: mission 3509 has no row or no page of its number';
+  end if;
+  -- AC-2: the same key again, the same mission, nothing created.
+  got := public.mission_push('initech/nimbus-brain', null, 'Paid online', pg_temp.brief(), pg_temp.files(), pg_temp.key('brain-1'));
+  if got #>> '{mission,number}' is distinct from '3509' or (got #>> '{mission,created}')::boolean is not false
+     or got -> 'added' <> '[]'::jsonb or (select count(*) from public.missions) <> before + 1 then
+    raise exception 'FAIL: the same key made a second mission: %', got;
+  end if;
+  -- AC-3: a number with no mission is refused, nothing created.
+  begin
+    perform public.mission_push('initech/nimbus-brain', 4000, 'Paid online', pg_temp.brief(), pg_temp.files());
+    raise exception 'FAIL: a number with no mission was taken';
+  exception when object_not_in_prerequisite_state then
+    get stacked diagnostics m = message_text;
+    if m is distinct from 'a new mission takes --new' then raise exception 'FAIL: a number with no mission was refused with: %', m; end if;
+  end;
+  if exists (select 1 from public.missions x where x.number = 4000) or exists (select 1 from public.dossiers d where d.kind = 'mission' and d.prd = 4000) then
+    raise exception 'FAIL: a refused number left a mission or a page behind';
+  end if;
+  -- AC-4: mission 3508, made from its issue, updates as before and keeps its number.
+  got := public.mission_push('initech/nimbus-brain', 3508, 'The inbox', pg_temp.brief('{"goal": "The inbox, built on the design system, for every member."}'),
+                             pg_temp.files(E'---\nmission: 3508\n---\n'));
+  if got #>> '{mission,number}' is distinct from '3508' or (got #>> '{mission,created}')::boolean is not false
+     or (select x.goal from public.missions x where x.repo = 'initech/nimbus-brain' and x.number = 3508) <> 'The inbox, built on the design system, for every member.' then
+    raise exception 'FAIL: mission 3508 did not update as before: %', got;
+  end if;
+  -- No number and no key; a number and a key; a key another repository's mission took: refused, nothing taken.
+  perform pg_temp.number_refused(null, null, 'a push with no number and no key');
+  perform pg_temp.number_refused(3508, pg_temp.key('brain-9'), 'a push with a number and a key');
+  perform pg_temp.number_refused(null, pg_temp.key('2860'), 'a key of another repository''s mission');
+  if (select count(*) from public.missions) <> before + 1 then raise exception 'FAIL: a refused push made a mission'; end if;
+  -- The next new mission is 3510.
+  got := public.mission_push('initech/nimbus-brain', null, 'Invoices', pg_temp.brief(), pg_temp.files(), pg_temp.key('brain-2'));
+  if got #>> '{mission,number}' is distinct from '3510' then raise exception 'FAIL: the next new mission is not 3510: %', got; end if;
+end $$;
+reset role;
+
+-- AC-5: the last mission, 3510, is deleted with its page; its number is never given again.
+delete from public.missions where repo = 'initech/nimbus-brain' and number = 3510;
+delete from public.dossiers where kind = 'mission' and home_repo = 'initech/nimbus-brain' and prd = 3510;
+set local role authenticated;
+select pg_temp.sign_in('00000000-0000-4000-8000-0000000028a1');
+do $$
+declare
+  got jsonb;
+begin
+  got := public.mission_push('initech/nimbus-brain', null, 'Invoices', pg_temp.brief(), pg_temp.files(), pg_temp.key('brain-3'));
+  if got #>> '{mission,number}' is distinct from '3511' then raise exception 'FAIL: a deleted mission''s number was given again: %', got; end if;
+  -- No signed-in person reads or writes the counter.
+  begin perform 1 from public.mission_counters limit 1; raise exception 'FAIL: a member read the mission counters';
+  exception when insufficient_privilege then null; end;
+  begin update public.mission_counters set last_number = 1; raise exception 'FAIL: a member set a mission counter';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.mission_counters (workspace_id, repo, last_number) select id, 'initech/nimbus-apps', 1 from public.workspaces where slug = 'initech';
+    raise exception 'FAIL: a member wrote a mission counter';
+  exception when insufficient_privilege then null; end;
+  begin delete from public.mission_counters; raise exception 'FAIL: a member deleted a mission counter';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set local role anon;
+do $$
+begin
+  begin perform 1 from public.mission_counters limit 1; raise exception 'FAIL: anon read the mission counters';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
 
 -- A decision is never changed or deleted, even by the table's owner; a retired fleet's approval no longer reads as a member's.
 do $$
