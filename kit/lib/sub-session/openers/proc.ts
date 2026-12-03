@@ -4,8 +4,9 @@
 // - `run` runs a command to its end (`tmux new-window`, `open warp://…`, `t3 thread start`) and
 //   answers its exit code and output, 127 when it could not be started.
 // - `start` starts a long-lived process detached from the lead (a headless `claude -p`), its standard
-//   input written once and its output appended to a log file, and answers its pid. The lead never
-//   waits for it and never stops it: a sub-session ends on its own.
+//   input written once and its output appended to a log file, and answers its pid and `exited`,
+//   which says whether it has ended. The lead never waits for it and never stops it: a sub-session
+//   ends on its own.
 import { execFile, spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -20,7 +21,7 @@ export type ProcOptions = { cwd: string; stdin?: string | undefined; env?: Reado
 /** The processes an opener starts. */
 export interface Proc {
   run(file: string, args: readonly string[], options: ProcOptions): Promise<ProcResult>;
-  start(file: string, args: readonly string[], options: ProcOptions & { log: string }): { pid: number } | { refused: string };
+  start(file: string, args: readonly string[], options: ProcOptions & { log: string }): { pid: number; exited: () => boolean } | { refused: string };
 }
 
 /** The most a command may print before it is cut off: a thread's transcript can be long. */
@@ -54,6 +55,10 @@ export function realProc(base: Readonly<Record<string, string | undefined>>): Pr
       const out = openSync(log, 'a');
       try {
         const child = spawn(file, args, { cwd, env: envWith(env), detached: true, stdio: ['pipe', out, out] });
+        let exited = false;
+        child.on('exit', () => {
+          exited = true;
+        });
         child.on('error', () => {
           // A program that is not installed: the pid below is already `undefined`, so the start says so.
         });
@@ -63,7 +68,7 @@ export function realProc(base: Readonly<Record<string, string | undefined>>): Pr
         });
         input?.end(stdin ?? '');
         child.unref();
-        return child.pid === undefined ? { refused: `${file}: could not be started` } : { pid: child.pid };
+        return child.pid === undefined ? { refused: `${file}: could not be started` } : { pid: child.pid, exited: () => exited };
       } finally {
         closeSync(out);
       }

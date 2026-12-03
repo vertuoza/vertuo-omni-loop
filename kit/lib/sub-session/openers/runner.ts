@@ -17,7 +17,7 @@
 //   session in the target's checkout there). A cancel the page refuses builds nothing here, so one
 //   repository is never built twice: the lead keeps waiting for the child, and its stale limit ends it.
 // - **ended:** a child that is done, failed or cancelled has ended (`endedOf` hands it to the lead), its
-//   last lines read first; one built here ends only by its result or the lead's stale limit.
+//   last lines read first; one built here ends when the fallback's own session did.
 // - It closes nothing.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -214,16 +214,14 @@ export function runnerOpener(deps: RunnerOpenerDeps): RunnerOpener {
     async ended(handle) {
       const child = await look(handle);
       if (child.instead !== null && 'refused' in child.instead) return true;
-      if (child.instead !== null && 'handle' in child.instead) return false;
+      if (child.instead !== null && 'handle' in child.instead) return (await deps.fallback.ended?.(child.instead.handle)) ?? false;
       return ENDED.has(child.status);
     },
   };
 }
 
-/** Whether an opener can tell that a sub-session ended: the runner opener's `ended`, else none. */
+/** Whether an opener can tell that a sub-session ended: its own `ended` (the runner's, the headless one's), else none. */
 export function endedOf(opener: Opener): ((handle: SubSessionHandle) => Promise<boolean>) | undefined {
-  if (!isRunnerOpener(opener)) return undefined;
-  return (handle) => opener.ended(handle);
+  if (opener.ended === undefined) return undefined;
+  return (handle) => opener.ended?.(handle) ?? Promise.resolve(false);
 }
-
-const isRunnerOpener = (opener: Opener): opener is RunnerOpener => 'ended' in opener && typeof opener.ended === 'function';
