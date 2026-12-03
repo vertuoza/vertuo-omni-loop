@@ -24,30 +24,30 @@ function section(text: string, start: string): string {
 
 describe('/omni:mission: the page is the record', () => {
   it('AC-1: holds no worktree, branch, commit or pull-request step', () => {
-    const steps = ['Step 0', '1. Settle the brief', '2. Open the issue', '3. Write the brief', '4. Push', '5. Hand off']
+    const steps = ['Step 0', '1. Settle the brief', '2. Write the brief', '3. Push', '4. Hand off']
       .map((heading) => section(MISSION, heading))
       .join(' ');
     expect(steps).not.toMatch(/git worktree|git push|git commit|gh pr create|docs PR|docs pull request/);
     expect(steps).not.toContain('mission/<nnnn>');
     expect(flat(MISSION)).toContain('cuts no branch, makes no worktree, commits nothing and opens no pull request');
-    expect(section(MISSION, '4. Push')).toContain('No branch, commit or pull request is made');
+    expect(section(MISSION, '3. Push')).toContain('No issue, branch, commit or pull request is made');
   });
 
   it('AC-1: pushes the folder outside the repository and hands off the page and Start', () => {
-    expect(section(MISSION, '2. Open the issue')).toContain('mktemp -d');
-    expect(section(MISSION, '4. Push')).toContain('mission push <n> --from <folder>');
-    const handOff = section(MISSION, '5. Hand off');
+    expect(section(MISSION, '2. Write the brief')).toContain('mktemp -d');
+    expect(section(MISSION, '3. Push')).toContain('mission push --new --from <folder>');
+    const handOff = section(MISSION, '4. Hand off');
     expect(handOff).toContain("the mission's page link");
     expect(handOff).toContain('**Start** on that page sends its fleet to work');
     expect(handOff).toContain('what the mission will wait for a person on');
   });
 
   it('AC-2: a failed push keeps the folder and prints the line to run again', () => {
-    const push = section(MISSION, '4. Push');
+    const push = section(MISSION, '3. Push');
     expect(push).toContain('the folder is kept');
-    expect(push).toContain('`omni mission push <n> --from <folder>` to run again');
+    expect(push).toContain('`omni mission push --new --from <folder>` to run again');
     expect(push).toContain('none stands in for a failed push');
-    expect(section(MISSION, '5. Hand off')).toContain('`omni mission push <n> --from <folder>` line to run again');
+    expect(section(MISSION, '4. Hand off')).toContain('`omni mission push --new --from <folder>` line to run again');
   });
 });
 
