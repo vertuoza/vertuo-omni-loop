@@ -333,6 +333,13 @@ it) also starts Storybook once and films the story headless with Playwright, at 
 output. A story that cannot be filmed (no Playwright, Storybook does not start, the story does not
 render) is no stop: keep the reason for step 12 and go on with the outputs alone.
 
+**The preflight's output.** Every run of `commands.preflight` (or `commands.preflightFull`), here and
+at steps 8 and 9, writes its whole output once to a file in the run folder, `preflight-<k>.txt`, `<k>`
+counting the runs (`<the command> > <run folder>/preflight-<k>.txt 2>&1`). The agent reads that file
+(`grep`, a line range), never the command again piped through `grep`, `tail` or `cut` to read another
+part of the same output: a whole-app lint can take minutes a run. The preflight runs again only after a
+change to the files it checks.
+
 **The draft pull request, on the reproduction alone.** Once the reproduction failed (or smoke did), or
 cannot run in this session, and before any fix, the pull request opens: a preview environment is
 built from it and CI runs on it, which levels A and B of step 12's proof read. **The fix is never
@@ -341,6 +348,20 @@ holds the reproduction commit alone on top of the base: no fix commit, and no fi
 commit. A fix written while red was being proven stays uncommitted until then. Pushing the
 reproduction with the fix, or opening the pull request once the fix is in, is this step skipped: it is
 never level B's reason, and `omni bug <n>` refuses it as one.
+
+**The preflight on the reproduction.** Before the reproduction's commit, run the formatter the
+repository uses (the one its agent notes, a package script or `commands.checks` name) on the files the
+reproduction adds or changes, then `commands.preflight` (**The preflight's output**). The reproduction
+is committed only once it is red for the reason of the bug and the preflight is clean on its files: its
+own failing test is the one failure expected of it, and a rule it breaks (a module mock the repository
+refuses, a format or type check) is mended in the test now, before the draft, never after the fix. Run
+both again after any amend of that commit, before it is pushed again. A preflight failure that is not
+about the reproduction's files (a script that needs a `.env` file, a service or another app the
+worktree lacks, a red test elsewhere on `<base>`) never blocks the reproduction: run the narrowest lint
+and test command the repository documents for those files instead, and say which it was, on one line
+kept for the PR's **Verified** section, `Preflight on the reproduction: <the command run> — <clean on
+its files | the failure, and why it is not the reproduction's>`. With `commands.preflight` null, the
+line says `none set here`.
 
 1. Commit the reproduction alone, with the glossary terms step 6 added, as
    `test(<scope>): reproduce <the line> (#<n>)`, signed (**Signing**). Keep its sha: it is the
@@ -428,7 +449,8 @@ that would change a locked law follows **A change to a law**, and its PR waits f
 Test-first, the smallest change that turns the reproduction green, in the repository's own patterns
 (`node .omni-loop/bin/omni.mjs kb show conventions`). Where the cause is unit-testable, write the
 failing unit test first, watch it fail, then make it pass. **Never edit the reproduction to make it
-pass.** Then run `commands.preflight` until it is green; when it is null, say so, and name it in the
+pass.** Then run `commands.preflight` until it is green, its output read from the run folder
+(**The preflight's output**, step 7); when it is null, say so, and name it in the
 PR's **Verified** section. Each red run of the fix counts as an attempt (stop rule 5).
 
 **Film the fix.** The same reproduction, green, goes to `green.txt` in the run folder of step 7. A
@@ -456,7 +478,7 @@ The skill never edits CI: a repository's workflows are a person's to change.
 and follow it (every `before` hook, the kit's step (empty), every `after` hook; `{issue}`, `{branch}`
 and `{base}` (`<repo.remote>/<base>`) filled by you), each ending in `node .omni-loop/bin/omni.mjs flow verdict bug-fix.review --from <file>`.
 A hook may commit fixes, signed (**Signing**): run `commands.preflightFull` (or `commands.preflight`)
-again after it, and a red one counts as an attempt (stop rule 5), as a red fix does. A hook that
+again after it (**The preflight's output**, step 7), and a red one counts as an attempt (stop rule 5), as a red fix does. A hook that
 fails never stops the fix: the PR's **Guard** section gets one line,
 `Hook bug-fix.review failed: <why>`, and the fix goes on.
 
@@ -788,6 +810,7 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    ## Verified
 
+   - Preflight on the reproduction: <the command run> — <clean on its files | the failure, and why it is not the reproduction's | none set here>
    - <commands.preflight>: <green, or "none set here">
    - `omni bug <n>` on the open pull request's body: ok
    - <what was run and seen green, and what was not>
