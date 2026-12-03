@@ -1,18 +1,23 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('../data/supabase-server', () => ({ supabaseEnv: () => ({ url: 'https://db.example', key: 'anon' }) }));
 
 import type { PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { DEMO_TEAMMATE, demoQuestion } from '../ask/page/demo';
+import { DEMO_TEAMMATE, demoQuestion, demoQuestionPort } from '../ask/page/demo';
+import type { QuestionPort } from '../ask/page/source';
+import { WaitingProvider } from '../waiting/WaitingProvider';
 import type { PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
 import { inboxOf, type InboxFilter, type InboxRow } from './inbox';
 import { inputOf, nextOpen, placeOf, problemsOf, type InboxParts } from './InboxScreen.model';
-import { dayLabel, filterItems, filterLabel, InboxOpenView } from './InboxScreen.open';
+import { dayLabel, filterItems, filterLabel, InboxOpen, InboxOpenView } from './InboxScreen.open';
 import { QuestionPanel } from './InboxScreen.panel';
 import { ItemReader } from './InboxScreen.reader';
 
@@ -35,13 +40,13 @@ function openTab(filter: InboxFilter = { kind: 'all', shared: false }) {
   return renderToStaticMarkup(createElement(InboxOpenView, {
     inbox, problems: problemsOf(parts.unread, parts.unreadPrds), counts, filter, now: NOW, open, sent: new Set<string>(), wide: true, notice: null,
     panelOf: (row) => (row.kind === 'question'
-      ? createElement(QuestionPanel, { roundId: row.item.id, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, initial: ROUND, now: NOW, place: { n: 1, of: 1 } })
+      ? createElement(QuestionPanel, { roundId: row.item.id, subject: row.item.question, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, initial: ROUND, now: NOW, place: placeOf(inbox.rows, row.key), onStep: () => {} })
       : null),
   }));
 }
 
-const css = readFileSync(new URL('./inbox-open.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const inboxCss = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readFileSync(join(import.meta.dirname, 'inbox-open.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const inboxCss = readFileSync(join(import.meta.dirname, 'inbox.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (sheet: string, selector: string) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? '';
 
 describe('the Open tab, restyled', () => {
@@ -95,15 +100,22 @@ describe('the Open tab, restyled', () => {
     expect(html).not.toContain('omni-badge');
   });
 
-  it('puts the panel’s top line first: Blocking, its place among the questions, and its page with the o key', () => {
+  it('AC-2: puts the reader’s bar first on a question: its place among the rows, InboxDecision with ⌘↵ and its page, then today’s form with one Send', () => {
     const html = openTab();
-    const panel = html.slice(html.indexOf('class="inbox-panel"'));
-    expect(panel.indexOf('inbox-panel-top')).toBeLessThan(panel.indexOf('ask-round'));
-    expect(panel).toContain('Blocking</span><span>Question 1 of 1</span>');
-    expect(panel).toContain(`href="/ask/q/${ROUND_ID}"`);
-    expect(panel).toContain('Open its page');
-    expect(panel).toMatch(/Send to the agent/);
-    expect(panel.match(/ask-button/g)).toHaveLength(1);
+    const reader = html.slice(html.indexOf('aria-label="The open question"'));
+    const bar = reader.slice(0, reader.indexOf('class="inbox-panel"'));
+    expect(bar).toContain('role="toolbar"');
+    expect(bar).toContain('1 of 2');
+    expect(bar).toContain('Blocking');
+    expect(bar).toContain('⌘↵');
+    expect(bar).toContain(`href="/ask/q/${ROUND_ID}"`);
+    expect(bar).toContain('Open its page');
+    expect(bar).toContain('aria-label="Next item"');
+    expect(bar).not.toMatch(/<(form|input|textarea)/);
+    const body = reader.slice(reader.indexOf('class="inbox-panel"'));
+    expect(body).toMatch(/<h2[^>]*>Ship CSV only\?<\/h2>/);
+    expect(body).toMatch(/Send to the agent/);
+    expect(reader.match(/ask-button/g)).toHaveLength(1);
   });
 
   it('keeps no in-house kind pill, section title or bordered row rule the Open list no longer draws', () => {
@@ -201,5 +213,130 @@ describe('the reading pane for an item that is not a question', () => {
     expect(side).toContain('Nothing is open.');
     expect(side).toContain('Press J');
     expect(side).not.toContain('role="toolbar"');
+  });
+});
+
+// PRD omni-loop-40, s2: a question is answered in the reading pane, through InboxDecision in its bar and
+// today's RoundForm and writes below it (BR-PRODUCT-12, BR-PRODUCT-13).
+describe('a question answered in the reading pane', () => {
+  afterEach(cleanup);
+
+  const pane = (initial: typeof ROUND, me: string | null = DEMO_TEAMMATE) => renderToStaticMarkup(createElement(QuestionPanel, {
+    roundId: ROUND_ID, subject: 'Ship CSV only?', context: 'acme/web-app', source: { kind: 'demo' }, me, onSent: () => {}, initial, now: NOW,
+    place: { n: 1, of: 2, previous: null, next: 'approval:ap1' }, onStep: () => {},
+  }));
+
+  it('AC-2: only a question carries InboxDecision: approvals, outbox items, reviews, runner jobs and updates carry none', () => {
+    expect(pane(ROUND)).toContain('⌘↵');
+    const outboxItem: WaitingOutbox = { kind: 'outbox', id: 'o1', prd: 42 as PrdNumber, dossierId: 'dossier-o', title: 'Export a widget', rank: 'high', question: 'Keep the grid?' };
+    const reviewRow: WaitingReview = { kind: 'review', id: 'r1', prd: 43 as PrdNumber, pr: 310 as PrNumber, repo: 'acme/widgets', since: NOW - 300 * MIN };
+    const all: InboxParts = { ...parts, list: { questions: [], outbox: [outboxItem] }, reviews: [reviewRow], runners: 1, business: 2 };
+    const rows = inboxOf(inputOf(all, NOW)).rows;
+    expect(new Set(rows.map((r) => r.kind))).toEqual(new Set(['approval', 'outbox', 'review', 'runner', 'update']));
+    for (const row of rows) {
+      if (row.kind === 'question') continue;
+      const html = renderToStaticMarkup(createElement(ItemReader, { row, now: NOW, place: placeOf(rows, row.key), onStep: () => {} }));
+      expect(html).not.toContain('⌘↵');
+      expect(html).not.toContain('Blocking');
+    }
+  });
+
+  it('BR-PRODUCT-12: an answer already given is shown, and no form edits it', () => {
+    const html = pane(demoQuestion(NOW, true));
+    expect(html).toContain('Already answered by');
+    expect(html).not.toMatch(/<(input|textarea)/);
+    expect(html).not.toContain('ask-button');
+  });
+
+  it('BR-PRODUCT-13: a round whose session closed cannot be sent', () => {
+    const html = pane({ ...ROUND, session: { ...ROUND.session, status: 'closed' } });
+    expect(html).toContain('Ask mode was switched off');
+    expect(html).not.toContain('ask-button');
+  });
+
+  it('BR-PRODUCT-13: a round that moved to the terminal cannot be sent', () => {
+    const html = pane({ ...ROUND, round: { ...ROUND.round, status: 'abandoned' } });
+    expect(html).toContain('asks it in the terminal instead');
+    expect(html).not.toContain('ask-button');
+  });
+
+  it('a person the round is not shared with reads it, and has no form to send', () => {
+    const html = pane(ROUND, 'someone-else');
+    expect(html).toContain('whoever they shared it with, answers it');
+    expect(html).not.toContain('ask-button');
+  });
+
+  const press = async (key: string, mods: KeyboardEventInit = {}) => {
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  /** The round as the live pane reads it: open now, on the real clock. */
+  const LIVE = demoQuestion(Date.now());
+
+  /** The pane live in a browser, the round read from `port`, every question of it picked with 1. */
+  async function live(port: QuestionPort, onSent: (roundId: string) => void = () => {}) {
+    render(createElement(QuestionPanel, {
+      roundId: LIVE.round.id, subject: 'Ship CSV only?', context: 'acme/web-app', source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent, port,
+      place: { n: 1, of: 1, previous: null, next: null }, onStep: () => {},
+    }));
+    await screen.findAllByRole('radio');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    for (let i = 0; i < LIVE.round.questions.length; i++) await press('1');
+  }
+
+  it('AC-2: ⌘↵ sends the answer through the round’s writes', async () => {
+    const port = demoQuestionPort(LIVE);
+    const send = vi.spyOn(port, 'send');
+    const onSent = vi.fn();
+    await live(port, onSent);
+    expect(send).not.toHaveBeenCalled();
+    await press('Enter', { metaKey: true });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(onSent).toHaveBeenCalledWith(LIVE.round.id);
+  });
+
+  it('AC-2: a failed send says so and keeps the draft', async () => {
+    const port: QuestionPort = { ...demoQuestionPort(LIVE), send: () => Promise.reject(new Error('offline')) };
+    const onSent = vi.fn();
+    await live(port, onSent);
+    const picked = () => screen.getAllByRole('radio').filter((r) => (r as HTMLInputElement).checked).length;
+    const before = picked();
+    expect(before).toBeGreaterThan(0);
+    await press('Enter', { metaKey: true });
+    expect(await screen.findByText(/did not go through/)).toBeTruthy();
+    expect(onSent).not.toHaveBeenCalled();
+    expect(picked()).toBe(before);
+  });
+});
+
+describe('after an answer in the Inbox', () => {
+  afterEach(cleanup);
+
+  const waiting = (id: string, minutesAgo: number): WaitingQuestion => ({
+    kind: 'question', id, sessionTitle: `Session ${id}`, question: `Question ${id}?`, askedAt: Date.now() - minutesAgo * 60_000, sharedBy: null,
+  });
+  const press = async (key: string, mods: KeyboardEventInit = {}) => {
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
+  it('AC-2: the next item opens through nextOpen, the focus returns to its list row, and J goes on from there', async () => {
+    const id = demoQuestion(Date.now()).round.id;
+    const children = createElement(InboxOpen, { source: { kind: 'demo' }, me: DEMO_TEAMMATE, filter: { kind: 'all', shared: false } });
+    render(createElement(WaitingProvider, { view: { questions: [waiting(id, 3), waiting('next', 2), waiting('last', 1)], unread: false, source: { kind: 'demo' } }, children }));
+    await screen.findAllByRole('radio');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    for (let i = 0; i < demoQuestion(Date.now()).round.questions.length; i++) await press('1');
+    await press('Enter', { metaKey: true });
+    await screen.findByText('✓ Answered');
+    expect(document.querySelector('[data-open]')?.getAttribute('data-open')).toBe('question:next');
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:next');
+    await press('j');
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:last');
   });
 });

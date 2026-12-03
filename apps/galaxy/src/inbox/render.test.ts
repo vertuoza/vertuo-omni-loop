@@ -42,7 +42,7 @@ const ALL: InboxFilter = { kind: 'all', shared: false };
 
 /** The panel each row opens: a question in today's form, any other item with its link. */
 const panelOf = (rows: readonly InboxRow[]) => (row: InboxRow): ReactNode => (row.kind === 'question'
-  ? createElement(QuestionPanel, { roundId: row.item.id, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, initial: { ...ROUND, round: { ...ROUND.round, id: row.item.id } }, now: NOW })
+  ? createElement(QuestionPanel, { roundId: row.item.id, subject: row.item.question, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, place: placeOf(rows, row.key), onStep: () => {}, initial: { ...ROUND, round: { ...ROUND.round, id: row.item.id } }, now: NOW })
   : createElement(ItemReader, { row, now: NOW, place: placeOf(rows, row.key), onStep: () => {} }));
 
 /** The Open tab drawn from the given parts, its open row the one a landing opens. */
