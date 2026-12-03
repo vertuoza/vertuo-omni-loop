@@ -127,6 +127,7 @@ describe('proofFaults', () => {
         'job unit did not pass on a1b2c3d',
         'no failed log names saves once',
         'every check passed on a1b2c3d',
+        'the reproduction run was cancelled',
         'the runs did not finish within 30 minutes',
         'gh failed: HTTP 502',
       ]) {
