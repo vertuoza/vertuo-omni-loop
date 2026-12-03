@@ -278,5 +278,12 @@ export function parseNewBrief(source: string): NewBriefParse {
   // The schema's number is the one thing a new mission lacks: a stand-in satisfies it, then goes.
   const read = readRaw({ ...front.raw, mission: 1 });
   if (!read.ok) return read;
-  return { ok: true, brief: Object.fromEntries(Object.entries(read.brief).filter(([key]) => key !== 'mission')) as NewBrief };
+  return { ok: true, brief: withoutNumber(read.brief) };
+}
+
+/** `brief` with its stand-in number gone. */
+function withoutNumber(read: Brief): NewBrief {
+  const brief: NewBrief & Partial<Pick<Brief, 'mission'>> = { ...read };
+  delete brief.mission;
+  return brief;
 }
