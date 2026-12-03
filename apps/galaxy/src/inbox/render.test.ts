@@ -14,7 +14,7 @@ import type { WaitingApproval, WaitingQuestion } from '../waiting/waiting';
 import { inboxOf, type InboxFilter, type InboxRow } from './inbox';
 import { InboxScreen } from './InboxScreen';
 import { InboxDone } from './InboxScreen.done';
-import { InboxHeadView } from './InboxScreen.header';
+import { InboxFoldersView } from './InboxScreen.header';
 import { inputOf, placeOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
 import { InboxOpenView, layoutFrom, type Layout } from './InboxScreen.open';
 import { QuestionPanel } from './InboxScreen.panel';
@@ -52,7 +52,7 @@ function openTab(part: Partial<InboxParts>, layout: Layout = 'split', listShown 
   const open = nextOpen([], inbox, null, new Set());
   const counts = { questions: p.list.questions.length, approvals: p.approvals.length, outbox: p.list.outbox.length, reviews: p.reviews.length, shared: 0, total: inbox.count };
   const html = renderToStaticMarkup(createElement(InboxOpenView, { inbox, problems: problemsOf(p.unread, p.unreadPrds), counts, filter: ALL, now: NOW, open, sent: new Set<string>(), layout, listShown, notice: null, panelOf: panelOf(inbox.rows) }));
-  const head = renderToStaticMarkup(createElement(InboxHeadView, { tab: 'open', count: inbox.count, words: inbox.count === 0 ? 'Nothing waits on you' : `${inbox.count} ${inbox.count === 1 ? 'waits' : 'wait'} on you` }));
+  const head = renderToStaticMarkup(createElement(InboxFoldersView, { tab: 'open', count: inbox.count, words: inbox.count === 0 ? 'Nothing waits on you' : `${inbox.count} ${inbox.count === 1 ? 'waits' : 'wait'} on you` }));
   return { html, head, t: text(html) };
 }
 
@@ -191,7 +191,7 @@ describe('the frame', () => {
     expect(text(html)).toContain('The Inbox is not open here');
   });
 
-  it('signed in, heads every tab with Inbox and the three tabs, the current one marked', () => {
+  it('signed in, heads every folder with Inbox and the three folders, the current one marked', () => {
     const html = renderToStaticMarkup(createElement(InboxScreen, { view: { kind: 'answering', source: { kind: 'demo' }, me: null }, tab: 'done', signinError: null }));
     expect(html).toContain('<h1 class="inbox-vh">Inbox</h1>');
     expect(html).toMatch(/href="\/app\/inbox">Open<\/a>/);
@@ -216,28 +216,63 @@ describe('the Done tab', () => {
   });
 });
 
-describe('the Alerts popover', () => {
-  it('sits in the header while the switches are kept, and is gone without them', () => {
-    const alerts = { desktop: 'off' as const, chime: false, onDesktop: () => {}, onChime: () => {} };
-    const html = renderToStaticMarkup(createElement(InboxHeadView, { tab: 'open', count: 0, words: 'Nothing waits on you', alerts }));
-    expect(html).toMatch(/<span class="omni-tabs__end"><span class="inbox-alerts-button"><button[^>]*aria-label="Alerts"/);
-    expect(renderToStaticMarkup(createElement(InboxHeadView, { tab: 'open', count: 0, words: 'x' }))).not.toContain('Alerts');
+describe('the folder row (PRD omni-loop-41)', () => {
+  const alerts = { desktop: 'off' as const, chime: false, onDesktop: () => {}, onChime: () => {} };
+  const row = (tab: 'open' | 'done' | 'workspace', count = 3) => renderToStaticMarkup(createElement(InboxFoldersView, { tab, count, words: `${count} wait on you`, alerts }));
+  const nav = (html: string) => html.slice(html.indexOf('<nav'), html.indexOf('</nav>') + '</nav>'.length);
+
+  it('names the folders Open, Done and Workspace, in that order, each linking its route', () => {
+    const links = [...nav(row('open')).matchAll(/href="([^"]+)"[^>]*>(Open|Done|Workspace)/g)].map((m) => [m[2], m[1]]);
+    expect(links).toEqual([['Open', '/app/inbox'], ['Done', '/app/inbox/done'], ['Workspace', '/app/inbox/workspace']]);
+    expect(row('open')).toContain('aria-label="Inbox folders"');
+  });
+
+  it('marks the current folder on each of the three', () => {
+    for (const [tab, href] of [['open', '/app/inbox'], ['done', '/app/inbox/done'], ['workspace', '/app/inbox/workspace']] as const) {
+      expect(row(tab)).toMatch(new RegExp(`<a class="omni-tab omni-tab--current"(?=[^>]*aria-current="page")[^>]*href="${href}"`));
+      expect(row(tab).match(/aria-current="page"/g)).toHaveLength(1);
+    }
+  });
+
+  it('gives Open its count, none at zero, and Done and Workspace none', () => {
+    expect(nav(row('done', 3))).toMatch(/Open<span class="omni-tab__count[^"]*"[^>]*>3<\/span>/);
+    expect(nav(row('done', 0))).not.toContain('omni-tab__count');
+    expect(nav(row('open', 3)).match(/omni-tab__count"|omni-tab__count /g)).toHaveLength(1);
+  });
+
+  it('keeps Alerts reachable at the end of the folder row, outside the folders’ navigation', () => {
+    const html = row('workspace');
+    expect(nav(html)).not.toContain('Alerts');
+    expect(nav(html)).not.toContain('omni-tabs__end');
+    const toolbar = html.slice(html.indexOf('<div class="inbox-toolbar" data-folders="">'));
+    expect(toolbar.indexOf('</nav>')).toBeGreaterThan(0);
+    expect(toolbar.slice(toolbar.indexOf('</nav>'))).toMatch(/^<\/nav><span class="inbox-toolbar-end"><span class="inbox-alerts-button"><button[^>]*aria-label="Alerts"/);
+  });
+
+  it('draws no Alerts while the switches are not kept (signed out)', () => {
+    expect(renderToStaticMarkup(createElement(InboxFoldersView, { tab: 'open', count: 0, words: 'x' }))).not.toContain('Alerts');
+  });
+
+  it('retires the tab header: no header element and no Alerts in a tabs end slot', () => {
+    const html = row('open');
+    expect(html).not.toContain('<header');
+    expect(html).toContain('<h1 class="inbox-vh">Inbox</h1>');
   });
 });
 
 describe('the header (PRD omni-loop-23)', () => {
   const alerts = { desktop: 'off' as const, chime: false, onDesktop: () => {}, onChime: () => {} };
-  const head = (count: number, tab: 'open' | 'done' | 'workspace' = 'open') => renderToStaticMarkup(createElement(InboxHeadView, { tab, count, words: `${count} wait on you`, alerts }));
+  const head = (count: number, tab: 'open' | 'done' | 'workspace' = 'open') => renderToStaticMarkup(createElement(InboxFoldersView, { tab, count, words: `${count} wait on you`, alerts }));
   const css = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-  it('AC-1: draws no visible title, names the Open count "12 wait on you" and ends the tabs line with Alerts as an icon button', () => {
+  it('AC-1: draws no visible title, names the Open count "12 wait on you" and ends the folder row with Alerts as an icon button', () => {
     const html = head(12);
     expect(html).not.toContain('inbox-title');
     expect(html).toContain('<h1 class="inbox-vh">Inbox</h1>');
     expect(html).toMatch(/aria-hidden="true">12<\/span><span class="omni-tab__count-label"> 12 wait on you<\/span>/);
-    const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
-    expect(nav.lastIndexOf('Workspace')).toBeLessThan(nav.indexOf('omni-tabs__end'));
-    expect(nav.slice(nav.indexOf('omni-tabs__end'))).toMatch(/<button[^>]*omni-icon-button[^>]*aria-label="Alerts"|<button[^>]*aria-label="Alerts"[^>]*omni-icon-button/);
+    const after = html.slice(html.indexOf('</nav>'));
+    expect(html.slice(0, html.indexOf('</nav>')).lastIndexOf('Workspace')).toBeGreaterThan(0);
+    expect(after).toMatch(/<button[^>]*omni-icon-button[^>]*aria-label="Alerts"|<button[^>]*aria-label="Alerts"[^>]*omni-icon-button/);
     expect(css).not.toMatch(/\.inbox-title|\.inbox-count/);
   });
 

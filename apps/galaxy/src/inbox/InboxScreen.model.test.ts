@@ -3,7 +3,7 @@ import type { PrdNumber, PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import type { DocumentGroup } from '../waiting/documents';
 import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
 import { inboxOf } from './inbox';
-import { countWords, drawnSections, filterOf, hrefOf, inputOf, nextOpen, placeOf, placeWords, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
+import { countWords, crumbOf, drawnSections, foldersOf, filterOf, hrefOf, inputOf, nextOpen, placeOf, placeWords, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
 
 // The Inbox screen's model (PRD omni-loop-22, s5): what the app shell's waiting list becomes on the Open
 // tab, the filter a query asks, each row's words and link, the part that could not be read, and which
@@ -166,5 +166,31 @@ describe('the open item’s place', () => {
   it('AC-1: has no place when nothing is open or the row is not listed', () => {
     expect(placeOf(rows, null)).toBeNull();
     expect(placeOf(rows, 'approval:gone')).toBeNull();
+  });
+});
+
+describe('the inbox’s folders', () => {
+  it('names Open, Done and Workspace in that order, with their routes', () => {
+    expect(foldersOf({ open: 3, done: 5, workspace: 2 })).toEqual([
+      { id: 'open', label: 'Open', href: '/app/inbox', count: 3 },
+      { id: 'done', label: 'Done', href: '/app/inbox/done', count: 5 },
+      { id: 'workspace', label: 'Workspace', href: '/app/inbox/workspace', count: 2 },
+    ]);
+  });
+
+  it('counts none for a folder with nothing to count', () => {
+    expect(foldersOf({ open: 0, done: 0 }).map((f) => f.count)).toEqual([null, null, null]);
+    expect(foldersOf({ open: 4 }).map((f) => f.count)).toEqual([4, null, null]);
+  });
+
+  it('keeps the Open count as the waiting list’s total', () => {
+    const total = inboxOf(inputOf(parts({ list: { questions: [question('a', 3)], outbox: [] }, approvals: [approval('p')] }), NOW)).count;
+    expect(foldersOf({ open: total })[0]?.count).toBe(2);
+  });
+
+  it('names the breadcrumb’s last crumb after the folder', () => {
+    expect(crumbOf('open')).toBe('Open');
+    expect(crumbOf('done')).toBe('Done');
+    expect(crumbOf('workspace')).toBe('Workspace');
   });
 });

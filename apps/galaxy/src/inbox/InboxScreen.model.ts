@@ -176,3 +176,32 @@ export function placeOf(rows: readonly InboxRow[], key: string | null): Place | 
 
 /** The bar's words for a place, as the pattern reads it: `2 of 7`. */
 export const placeWords = (place: Place): string => `${place.n} of ${place.of}`;
+
+/** The inbox's folders, in the order the slice's done-when gives: Open, Done, Workspace. */
+export type FolderId = 'open' | 'done' | 'workspace';
+
+export type Folder = {
+  id: FolderId;
+  /** The folder's name: its navigation label and the breadcrumb's last crumb. */
+  label: string;
+  href: string;
+  /** What the folder holds, or null when there is nothing to count. */
+  count: number | null;
+};
+
+const FOLDERS: readonly { id: FolderId; label: string; href: string }[] = [
+  { id: 'open', label: 'Open', href: '/app/inbox' },
+  { id: 'done', label: 'Done', href: '/app/inbox/done' },
+  { id: 'workspace', label: 'Workspace', href: '/app/inbox/workspace' },
+];
+
+const counted = (n: number | undefined): number | null => (n !== undefined && n > 0 ? n : null);
+
+/** The three folders with their routes and counts. Open's is the waiting list's total, unchanged; Done's and Workspace's are their own, none at zero. */
+export function foldersOf(counts: { open: number; done?: number; workspace?: number }): Folder[] {
+  const byId: Record<FolderId, number | null> = { open: counted(counts.open), done: counted(counts.done), workspace: counted(counts.workspace) };
+  return FOLDERS.map((f) => ({ ...f, count: byId[f.id] }));
+}
+
+/** The breadcrumb's last crumb for a folder: its name. */
+export const crumbOf = (id: FolderId): string => FOLDERS.find((f) => f.id === id)?.label ?? 'Open';
