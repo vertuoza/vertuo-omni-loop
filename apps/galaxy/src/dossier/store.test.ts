@@ -205,6 +205,68 @@ describe('a mission\'s page (PRD 2842 s2)', () => {
   });
 });
 
+describe('a new mission, numbered by Omni (PRD omni-loop-44 s3)', () => {
+  // The migration that made p_mission optional for a new mission and added p_new_key.
+  const NUMBERED_BY_PAGE = readFileSync(fileURLToPath(new URL('../../../../supabase/migrations/20270130110000_mission_numbered_by_page.sql', import.meta.url)), 'utf8');
+  const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const NEW_RECORD = '---\ntitle: Paid online\nfleet: night-shift\ngoal: Every quote is paid online.\nscope:\n  prds: [2803]\n---\n';
+  const NUMBERED_RECORD = `---\nmission: 2850\n${NEW_RECORD.slice(4)}`;
+  const files = (record: string) => [{ kind: 'mission-record' as const, content: record }, { kind: 'brief' as const, content: '<p>brief</p>' }];
+  const pushNew = (record = NEW_RECORD) => ({ repo: 'acme/widgets', newKey: KEY, title: 'Paid online', artifacts: files(record) });
+  const answered = (number: number) => ({ id: 'd-9', added: [{ kind: 'mission-record', version: 1 }], unchanged: [], mission: { id: 'm-9', number, status: 'draft', created: true } });
+
+  /** mission_push()'s parameters as the newest migration declares them. */
+  const declared = () => {
+    const match = /create or replace function public\.mission_push\(([^)]*)\)/.exec(NUMBERED_BY_PAGE);
+    assertDefined(match?.[1], 'mission_push()\'s parameters');
+    return match[1].split(',').map((part) => part.trim().split(/\s+/)[0]);
+  };
+
+  it('pushes a new mission through mission_push() with no number and its one-time key, and answers the number Omni gave', async () => {
+    const { calls, db } = recording({ data: answered(3509), error: null });
+    expect(await dossierStore(db).pushNewMission(pushNew())).toEqual({
+      id: 'd-9', added: [{ kind: 'mission-record', version: 1 }], unchanged: [], product: null, fleet: 'night-shift', mission: 3509,
+    });
+    expect(calls).toEqual([{
+      name: 'mission_push',
+      args: {
+        p_repo: 'acme/widgets', p_mission: null, p_title: 'Paid online',
+        p_brief: { kind: 'prds', fleet: 'night-shift', goal: 'Every quote is paid online.', measures: [], scope: { prds: [2803], roadmaps: [] }, mandate: { parallel: 2, level: 'with-you', hardToRevert: 0.6, ownPrds: 0, resumes: 3 } },
+        p_artifacts: files(NEW_RECORD), p_new_key: KEY,
+      },
+    }]);
+    expect(Object.keys(firstArgs(calls))).toEqual(declared());
+  });
+
+  it('refuses, before the database is asked, a new mission whose mission.md names a number', async () => {
+    const { calls, db } = recording({ data: answered(3509), error: null });
+    expect(await dossierStore(db).pushNewMission(pushNew(NUMBERED_RECORD)).catch((e: unknown) => e)).toMatchObject({
+      code: '22023', reason: 'mission.md does not read: mission: a new mission has no number yet: Omni gives it, so leave this line out.',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('still requires the mission: line of a mission pushed by its number', async () => {
+    const { calls, db } = recording({ data: answered(2850), error: null });
+    const push = { repo: 'acme/widgets', prd: parseIssue(2850), kind: 'mission' as const, title: 'Paid online', draftId: null, artifacts: files(NEW_RECORD) };
+    expect(await dossierStore(db).push(push).catch((e: unknown) => e)).toMatchObject({ code: '22023', reason: expect.stringMatching(/^mission\.md does not read: mission: /) as unknown });
+    expect(calls).toEqual([]);
+  });
+
+  it('answers the number of a mission pushed by its number too, and sends it no key', async () => {
+    const { calls, db } = recording({ data: answered(2850), error: null });
+    const push = { repo: 'acme/widgets', prd: parseIssue(2850), kind: 'mission' as const, title: 'Paid online', draftId: null, artifacts: files(NUMBERED_RECORD) };
+    expect(await dossierStore(db).push(push)).toMatchObject({ id: 'd-9', mission: 2850 });
+    expect(firstArgs(calls)).not.toHaveProperty('p_new_key');
+  });
+
+  it('turns the refusal of a number with no mission into a DossierStoreError carrying 55000', async () => {
+    const { db } = recording({ data: null, error: { code: '55000', message: 'a new mission takes --new' } });
+    const push = { repo: 'acme/widgets', prd: parseIssue(4000), kind: 'mission' as const, title: 'Paid online', draftId: null, artifacts: files(NUMBERED_RECORD.replace('2850', '4000')) };
+    expect(await dossierStore(db).push(push).catch((e: unknown) => e)).toMatchObject({ code: '55000', reason: 'a new mission takes --new' });
+  });
+});
+
 /** The columns `grant select (…) on public.<table> to authenticated` names. */
 function granted(table: string): string[] {
   const pattern = new RegExp(`grant select \\(([^)]*)\\)\\s+on public\\.${table} to authenticated`, 'g');

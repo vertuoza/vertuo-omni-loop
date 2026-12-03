@@ -740,6 +740,82 @@ describe('POST /api/dossiers/push: a mission links to where the app shows it (bu
   });
 });
 
+describe('POST /api/dossiers/push: a new mission takes its number from Omni (PRD omni-loop-44 s3)', () => {
+  const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const NEW_RECORD = '---\ntitle: Inbox skeletons\nfleet: night-shift\ngoal: Inbox skeletons and empty states.\nscope:\n  prds: [3184]\n---\n';
+  const NUMBERED_RECORD = `---\nmission: 3508\n${NEW_RECORD.slice(4)}`;
+  const artifacts = (record: string) => [{ kind: 'mission-record', content: record }, { kind: 'brief', content: '<p>brief</p>' }];
+  // What the kit sends (kit/lib/ask/client.ts, pushDossier with a newKey): no prd, `new: true` and its key.
+  const NEW = { repo: 'acme/widgets', kind: 'mission', title: 'Inbox skeletons', new: true, newKey: KEY, artifacts: artifacts(NEW_RECORD) };
+
+  /** A world whose mission_push() is stubbed by `answer`, each call recorded; every other call goes to the fake. */
+  function stubbed(answer: { data: unknown; error: { code: string; message: string } | null }) {
+    const w = world();
+    const calls: Array<Record<string, unknown>> = [];
+    const connect = (token: string) => {
+      const client = w.fake.client(token);
+      const rpc = (name: string, args: Record<string, unknown>) => {
+        if (name !== 'mission_push') return client.rpc(name, args);
+        calls.push(args);
+        return Promise.resolve(answer);
+      };
+      return { ...client, rpc } as unknown as ReturnType<NonNullable<DossierDeps['connect']>>;
+    };
+    const deps: DossierDeps = { connect, installLink: INSTALL };
+    const push = async (body: unknown) => w.read(await pushDossier(w.request('/api/dossiers/push', { body }), deps));
+    return { calls, push };
+  }
+  const without = (sent: Record<string, unknown>, field: string) => Object.fromEntries(Object.entries(sent).filter(([key]) => key !== field));
+  const made = (number: number) => ({ data: { id: 'm-dossier', added: [{ kind: 'mission-record', version: 1 }], unchanged: [], mission: { id: 'm-1', number, status: 'draft', created: true } }, error: null });
+
+  it('answers the number Omni gave beside the link, having called mission_push() with no number and the key', async () => {
+    const { calls, push } = stubbed(made(3509));
+    const { status, body } = await push(NEW);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: 'm-dossier', url: 'https://omni.example/app/fleet?fleet=night-shift&tab=missions', mission: 3509 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ p_repo: 'acme/widgets', p_mission: null, p_new_key: KEY });
+  });
+
+  it('answers the number of a mission pushed by its number too', async () => {
+    const { push } = stubbed(made(3508));
+    const { status, body } = await push({ repo: 'acme/widgets', prd: 3508, kind: 'mission', title: 'Inbox skeletons', artifacts: artifacts(NUMBERED_RECORD) });
+    expect(status).toBe(200);
+    expect(body.mission).toBe(3508);
+  });
+
+  it('refuses 400 a new mission whose mission.md names a number, asking the database nothing', async () => {
+    const { calls, push } = stubbed(made(3509));
+    const { status, body } = await push({ ...NEW, artifacts: artifacts(NUMBERED_RECORD) });
+    expect(status).toBe(400);
+    expect(body.error).toBe('mission.md does not read: mission: a new mission has no number yet: Omni gives it, so leave this line out.');
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses 409, in the database\'s words, a number that has no mission, so the kit reads "refused (409): a new mission takes --new"', async () => {
+    const { push } = stubbed({ data: null, error: { code: '55000', message: 'a new mission takes --new' } });
+    const { status, body } = await push({ repo: 'acme/widgets', prd: 4000, kind: 'mission', title: 'Inbox skeletons', artifacts: artifacts(NUMBERED_RECORD.replace('3508', '4000')) });
+    expect(status).toBe(409);
+    expect(body).toEqual({ error: 'a new mission takes --new' });
+  });
+
+  it('refuses 400 a new push out of shape: new not true, no key or one not a uuid, a number beside it, a key without it, or a kind other than mission', async () => {
+    const { calls, push } = stubbed(made(3509));
+    const refused = async (sent: unknown) => {
+      const { status, body } = await push(sent);
+      expect(status, JSON.stringify(sent)).toBe(400);
+      return body.error;
+    };
+    expect(await refused({ ...NEW, new: 'yes' })).toBe('`new`, when sent, is true.');
+    expect(await refused(without(NEW, 'newKey'))).toBe('`newKey` is a new mission\'s one-time key, a uuid.');
+    expect(await refused({ ...NEW, newKey: 'not-a-uuid' })).toBe('`newKey` is a new mission\'s one-time key, a uuid.');
+    expect(await refused({ ...NEW, prd: 3509 })).toBe('A new mission names no number: send `new: true` with its `newKey`, or `prd`, not both.');
+    expect(await refused({ ...without(NEW, 'new'), prd: 3508 })).toBe('`newKey` goes with `new: true`: only a new mission carries one.');
+    expect(await refused({ ...without(PUSH, 'prd'), new: true, newKey: KEY })).toBe('Only a mission is pushed new: a prd dossier names its number.');
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('every page link a push answers is a page the app serves (bug #3190 guard)', () => {
   it('has a page at app/<route>/[id] for each kind\'s route', () => {
     for (const route of Object.values(PAGE_ROUTES)) {
