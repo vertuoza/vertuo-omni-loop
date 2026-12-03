@@ -1,18 +1,18 @@
 'use client';
 import type { IconName } from '@omni/design';
-import { Badge, Button, EmptyState, Icon, Kbd, SegmentedControl } from '@omni/ui';
+import { Badge, Button, EmptyState, Icon, Kbd, SegmentedControl, Tag, Text } from '@omni/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
 import { useWaiting, type Waiting } from '../waiting/WaitingProvider';
-import { inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
+import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
 import { drawnSections, hrefOf, inputOf, nextOpen, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
 import { ItemPanel, QuestionPanel } from './InboxScreen.panel';
 import './inbox-open.css';
 import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys';
 
-// The Inbox's Open tab (PRD omni-loop-22, s5): the kind chips, then one list in sections, each shown
+// The Inbox's Open tab (PRD omni-loop-22, s5; PRD omni-loop-39, s2): the kind chips, then one list in sections, each shown
 // only when it has an item or a part it reads failed, oldest first inside each (src/inbox/inbox.ts),
 // drawn from the app shell's waiting list (no read of its own). From 1280 px the list sits beside the
 // panel; below, the list is full width and the open item opens in place under its row. On landing the
@@ -20,9 +20,24 @@ import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys'
 // when it leaves (answered here or elsewhere, closed) the next one opens. Each row is a link to the
 // item's own page: a plain click opens it in the panel, a click with a modifier opens the page. The
 // list's keys (src/inbox/keys.ts) are off in a text field. With nothing counted waiting and every part
-// read: "Nothing waits on you.", and the uncounted sections below.
+// read: "Nothing waits on you.", and the uncounted sections below. Inside a section the rows are grouped by
+// the day they came, in the model's order, and each row carries its stage as a plain chip, as the
+// inbox-page pattern draws a list (ADR 0019).
 
 const WIDE = '(min-width: 1280px)';
+
+const DAY_MS = 86_400_000;
+
+/** A day group's label, as the inbox-page pattern names it (PRD omni-loop-39, s2): Today, Yesterday, else
+ * its date (`Mon 16 Nov`); a run of rows with no time is No date. Days are UTC, as the model counts them. */
+export function dayLabel(day: string | null, now: number): string {
+  if (day === null) return 'No date';
+  const at = Date.parse(day);
+  const ago = Math.floor(now / DAY_MS) - Math.floor(at / DAY_MS);
+  if (ago <= 0) return 'Today';
+  if (ago === 1) return 'Yesterday';
+  return new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+}
 
 const subscribeWide = (change: () => void) => {
   const query = window.matchMedia(WIDE);
@@ -79,7 +94,8 @@ function QuietLine({ row, words }: { row: InboxRow; words: ReturnType<typeof row
   );
 }
 
-/** One row, on the shared anatomy: an icon, the title, one quiet line and the age; "✓ Answered" once sent here. */
+/** One row, on the shared anatomy: an icon, the title, one quiet line, then its stage as a plain chip (the
+ * part it belongs to, PRD omni-loop-39) and the age; "✓ Answered" once sent here. */
 function Row({ row, now, open, sent, onChoose, onFocus }: { row: InboxRow; now: number; open: boolean; sent: boolean; onChoose: (key: string) => void; onFocus: (key: string) => void }) {
   const words = rowWords(row, now);
   const choose = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -95,6 +111,7 @@ function Row({ row, now, open, sent, onChoose, onFocus }: { row: InboxRow; now: 
         <QuietLine row={row} words={words} />
       </span>
       <span className="inbox-r-end">
+        <Tag>{row.stage}</Tag>
         {sent ? <Badge tone="success">✓ Answered</Badge> : words.age && <span suppressHydrationWarning>{words.age}</span>}
       </span>
     </a>
@@ -142,10 +159,15 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
                 {section.title} <span className="inbox-section-count">{section.counted ? section.rows.length : `${section.rows.length} · not counted`}</span>
               </h2>
               {section.problem && <p className="inbox-problem" role="status">{section.problem}</p>}
-              {section.rows.map((row) => (
-                <div key={row.key} className="inbox-item">
-                  <Row row={row} now={now} open={row.key === open} sent={sent.has(row.key)} onChoose={onChoose} onFocus={onFocus} />
-                  {!wide && row.key === open && <div className="inbox-inplace">{panelOf(row)}</div>}
+              {daysOf(section.rows).map((group, i) => (
+                <div key={`${group.day ?? 'none'}-${String(i)}`} role="group" aria-label={dayLabel(group.day, now)} data-day={group.day ?? ''}>
+                  <Text as="h3" size="caption" tone="secondary">{dayLabel(group.day, now)}</Text>
+                  {group.rows.map((row) => (
+                    <div key={row.key} className="inbox-item">
+                      <Row row={row} now={now} open={row.key === open} sent={sent.has(row.key)} onChoose={onChoose} onFocus={onFocus} />
+                      {!wide && row.key === open && <div className="inbox-inplace">{panelOf(row)}</div>}
+                    </div>
+                  ))}
                 </div>
               ))}
             </section>
