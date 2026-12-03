@@ -6,8 +6,9 @@ import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
 import { useWaiting, type Waiting } from '../waiting/WaitingProvider';
 import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
-import { drawnSections, hrefOf, inputOf, nextOpen, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
-import { ItemPanel, QuestionPanel } from './InboxScreen.panel';
+import { drawnSections, hrefOf, inputOf, nextOpen, placeOf, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
+import { QuestionPanel } from './InboxScreen.panel';
+import { ItemReader, ReaderSide } from './InboxScreen.reader';
 import './inbox-open.css';
 import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys';
 
@@ -199,7 +200,7 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
           ))}
           {notice && <p className="inbox-notice" role="status">{notice}</p>}
         </div>
-        {wide && openRow && <div className="inbox-side">{panelOf(openRow)}</div>}
+        {wide && <ReaderSide open={openRow} listed={inbox.rows.length > 0} panelOf={panelOf} />}
       </div>
     </div>
   );
@@ -278,9 +279,10 @@ export function InboxOpen({ source, me, filter }: { source: QuestionSource; me: 
     return () => { window.removeEventListener('keydown', onKey); };
   }, [inbox, focus, open]);
 
+  const step = (key: string) => { setChosen(key); setFocus(key); setNotice(null); };
   const questions = inbox.rows.filter((r) => r.kind === 'question');
   const panelOf = (row: InboxRow): ReactNode => {
-    if (row.kind !== 'question') return <ItemPanel key={row.key} row={row} now={now} />;
+    if (row.kind !== 'question') return <ItemReader key={row.key} row={row} now={now} place={placeOf(inbox.rows, row.key)} onStep={step} />;
     if (sent.has(row.key)) return null;
     return <QuestionPanel key={row.key} roundId={row.item.id} context={rowWords(row, now).context} place={{ n: questions.findIndex((q) => q.key === row.key) + 1, of: questions.length }} source={source} me={me} onSent={onSent} />;
   };
@@ -297,7 +299,7 @@ export function InboxOpen({ source, me, filter }: { source: QuestionSource; me: 
       wide={wide}
       notice={notice}
       panelOf={panelOf}
-      onChoose={(key) => { setChosen(key); setFocus(key); setNotice(null); }}
+      onChoose={step}
       onFocus={setFocus}
     />
   );

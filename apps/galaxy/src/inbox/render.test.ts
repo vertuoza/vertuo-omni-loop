@@ -15,9 +15,10 @@ import { inboxOf, type InboxFilter, type InboxRow } from './inbox';
 import { InboxScreen } from './InboxScreen';
 import { InboxDone } from './InboxScreen.done';
 import { InboxHeadView } from './InboxScreen.header';
-import { inputOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
+import { inputOf, placeOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
 import { InboxOpenView } from './InboxScreen.open';
-import { ItemPanel, QuestionPanel } from './InboxScreen.panel';
+import { QuestionPanel } from './InboxScreen.panel';
+import { ItemReader } from './InboxScreen.reader';
 
 // The Inbox (PRD omni-loop-22, s5) as the server renders it, to static markup: what a person sees before
 // any script runs. The waiting list is a fixture: no test reads GitHub or the database.
@@ -40,9 +41,9 @@ const parts = (part: Partial<InboxParts>): InboxParts => ({ list: { questions: [
 const ALL: InboxFilter = { kind: 'all', shared: false };
 
 /** The panel each row opens: a question in today's form, any other item with its link. */
-const panelOf = (row: InboxRow): ReactNode => (row.kind === 'question'
+const panelOf = (rows: readonly InboxRow[]) => (row: InboxRow): ReactNode => (row.kind === 'question'
   ? createElement(QuestionPanel, { roundId: row.item.id, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, initial: { ...ROUND, round: { ...ROUND.round, id: row.item.id } }, now: NOW })
-  : createElement(ItemPanel, { row, now: NOW }));
+  : createElement(ItemReader, { row, now: NOW, place: placeOf(rows, row.key), onStep: () => {} }));
 
 /** The Open tab drawn from the given parts, its open row the one a landing opens. */
 function openTab(part: Partial<InboxParts>, wide = true) {
@@ -50,7 +51,7 @@ function openTab(part: Partial<InboxParts>, wide = true) {
   const inbox = inboxOf(inputOf(p, NOW), ALL);
   const open = nextOpen([], inbox, null, new Set());
   const counts = { questions: p.list.questions.length, approvals: p.approvals.length, outbox: p.list.outbox.length, reviews: p.reviews.length, shared: 0, total: inbox.count };
-  const html = renderToStaticMarkup(createElement(InboxOpenView, { inbox, problems: problemsOf(p.unread, p.unreadPrds), counts, filter: ALL, now: NOW, open, sent: new Set<string>(), wide, notice: null, panelOf }));
+  const html = renderToStaticMarkup(createElement(InboxOpenView, { inbox, problems: problemsOf(p.unread, p.unreadPrds), counts, filter: ALL, now: NOW, open, sent: new Set<string>(), wide, notice: null, panelOf: panelOf(inbox.rows) }));
   const head = renderToStaticMarkup(createElement(InboxHeadView, { tab: 'open', count: inbox.count, words: inbox.count === 0 ? 'Nothing waits on you' : `${inbox.count} ${inbox.count === 1 ? 'waits' : 'wait'} on you` }));
   return { html, head, t: text(html) };
 }
