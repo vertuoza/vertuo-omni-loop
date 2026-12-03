@@ -72974,6 +72974,10 @@ var DoctorJsonSchema = external_exports.discriminatedUnion("kind", [
   })
 ]);
 var firstLine8 = (output2) => output2.split("\n").map((line3) => line3.trim()).find((line3) => line3 !== "") ?? "";
+var ERROR_LINE = /^(?:[A-Z]\w*)?Error\b/;
+var errorLine = (output2) => output2.split("\n").map((line3) => line3.trim()).find((line3) => ERROR_LINE.test(line3)) ?? firstLine8(output2);
+var NOT_INSTALLED = /ERR_MODULE_NOT_FOUND|Cannot find (?:package|module)/;
+var INSTALL = "install the runner's checkout of the repository, then check again";
 function doctorJson(stdout) {
   try {
     const read3 = DoctorJsonSchema.safeParse(JSON.parse(stdout));
@@ -72986,8 +72990,8 @@ function doctorHold(repo, run2) {
   if (run2.code === null) return hold3(repo, "doctor: did not finish", BY_HAND);
   const result3 = doctorJson(run2.stdout);
   if (result3 === null) {
-    const why3 = firstLine8(run2.stderr);
-    if (run2.code !== 0) return hold3(repo, `doctor: exited ${String(run2.code)}${why3 === "" ? "" : `: ${why3}`}`, BY_HAND);
+    const why3 = errorLine(run2.stderr);
+    if (run2.code !== 0) return hold3(repo, `doctor: exited ${String(run2.code)}${why3 === "" ? "" : `: ${why3}`}`, NOT_INSTALLED.test(why3) ? INSTALL : BY_HAND);
     return hold3(repo, "doctor: its output does not read as the doctor's", BY_HAND);
   }
   if (result3.kind === "none") return hold3(repo, "doctor: the runner's checkout sets no design.system, though its origin does", "pull the runner's checkout of the repository");
@@ -79072,7 +79076,7 @@ async function runSync(io) {
 
 // kit/bin/commands/sync.ts
 var USAGE60 = "usage: omni sync [--json | --quiet | --background | --fix] [--strict]";
-var NOT_INSTALLED = "sync: the loop is not installed here";
+var NOT_INSTALLED2 = "sync: the loop is not installed here";
 var OMNI_BUDGET_MS = 3e5;
 var PLUGIN_BUDGET_MS = 12e4;
 function contextOf4(cwd, exec) {
@@ -79080,7 +79084,7 @@ function contextOf4(cwd, exec) {
     return loadContext(cwd, { exec });
   } catch (error62) {
     if (!(error62 instanceof ConfigError)) throw error62;
-    return error62.invalid ? `sync: ${error62.message.split("\n")[0] ?? ""}` : NOT_INSTALLED;
+    return error62.invalid ? `sync: ${error62.message.split("\n")[0] ?? ""}` : NOT_INSTALLED2;
   }
 }
 function startBackground({ cwd, exec, env, script: script2, spawn: spawn8, now: now2 }) {

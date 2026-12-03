@@ -90,6 +90,16 @@ const DoctorJsonSchema = z.discriminatedUnion('kind', [
 /** The first line of an output that holds text. */
 const firstLine = (output: string): string => output.split('\n').map((line) => line.trim()).find((line) => line !== '') ?? '';
 
+/** A line that states an error (`TypeError: …`, `Error [ERR_…]: …`), as against a stack's location or frame. */
+const ERROR_LINE = /^(?:[A-Z]\w*)?Error\b/;
+
+/** The error a crash's output states: its first line that reads as an error, else its first line (#3512). */
+const errorLine = (output: string): string => output.split('\n').map((line) => line.trim()).find((line) => ERROR_LINE.test(line)) ?? firstLine(output);
+
+/** A crash on a module the checkout lacks: the checkout's own install has not run. */
+const NOT_INSTALLED = /ERR_MODULE_NOT_FOUND|Cannot find (?:package|module)/;
+const INSTALL = 'install the runner\'s checkout of the repository, then check again';
+
 /** The doctor's output as JSON, or null when it does not read so. */
 function doctorJson(stdout: string): z.infer<typeof DoctorJsonSchema> | null {
   try {
@@ -105,8 +115,8 @@ export function doctorHold(repo: string, run: DoctorRun): DesignHold | null {
   if (run.code === null) return hold(repo, 'doctor: did not finish', BY_HAND);
   const result = doctorJson(run.stdout);
   if (result === null) {
-    const why = firstLine(run.stderr);
-    if (run.code !== 0) return hold(repo, `doctor: exited ${String(run.code)}${why === '' ? '' : `: ${why}`}`, BY_HAND);
+    const why = errorLine(run.stderr);
+    if (run.code !== 0) return hold(repo, `doctor: exited ${String(run.code)}${why === '' ? '' : `: ${why}`}`, NOT_INSTALLED.test(why) ? INSTALL : BY_HAND);
     return hold(repo, 'doctor: its output does not read as the doctor\'s', BY_HAND);
   }
   // The gate runs the doctor only where origin's config sets design.system: a checkout that sets none is behind, never ready.
