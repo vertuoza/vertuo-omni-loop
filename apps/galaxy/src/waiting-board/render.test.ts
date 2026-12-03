@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -22,10 +23,10 @@ describe('the Waiting board, with waits', () => {
   const html = render(demo());
   const t = text(html);
 
-  it('is headed Waiting, its views as pills with the Workspace one current', () => {
-    expect(html).toContain('<h2 class="dash-name">Waiting</h2>');
+  it('AC-3: is the Workspace folder\'s body, with no heading of its own, its views as pills in the folder\'s address', () => {
+    expect(html).not.toContain('dash-name');
     expect(html).toContain('omni-segmented--pills');
-    expect(html).toMatch(/<a class="omni-segment omni-segment--chosen" href="\/app\/waiting\?tab=workspace" tabindex="0" aria-current="page">Workspace<\/a>/);
+    expect(html).toMatch(/<a class="omni-segment omni-segment--chosen" href="\/app\/inbox\/workspace\?tab=workspace" tabindex="0" aria-current="page">Workspace<\/a>/);
   });
 
   it('lists every wait, oldest first', () => {
@@ -37,6 +38,13 @@ describe('the Waiting board, with waits', () => {
   it('links each PRD to its page and each pull request to GitHub', () => {
     expect(html).toContain('<a href="/prd/demo-dossier-1">PRD 41 · Reusable widget themes</a>');
     expect(html).toContain('href="https://github.com/acme/widgets/pull/310"');
+  });
+
+  it('AC-3: draws each wait read-only in the Open list\'s shape, what it waits on as a chip', () => {
+    expect(html).toContain('<h2 class="inbox-group-head wait-group-head">');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<form');
+    expect([...html.matchAll(/class="omni-tag/g)].length).toBeGreaterThanOrEqual(6);
   });
 
   it('says what each waits on, in words', () => {
@@ -60,10 +68,10 @@ describe('the Waiting board, with waits', () => {
     expect(late).toBeGreaterThan(-1);
     expect(late).toBeLessThan(waiting);
     const lateHtml = html.slice(late, waiting);
-    expect([...lateHtml.matchAll(/<span class="wait-late">Late<\/span>/g)]).toHaveLength(2);
+    expect([...lateHtml.matchAll(/omni-badge[^>]*>Late</g)]).toHaveLength(2);
     expect(lateHtml).toContain('Reusable widget themes');
     expect(lateHtml).toContain('Export a widget as an image');
-    expect(html.slice(waiting)).not.toContain('wait-late');
+    expect(html.slice(waiting)).not.toMatch(/>Late</);
     expect(text(html)).toContain('Whose turn');
   });
 
@@ -79,7 +87,7 @@ describe('the My PRDs and My reviews tabs', () => {
     const html = render(demo('reviews'), 'reviews');
     expect(html).toMatch(/aria-current="page">My reviews<span class="omni-segment__count">2<\/span><\/a>/);
     expect(html).toContain('>My PRDs</a>');
-    expect(html).toContain('href="/app/waiting?tab=workspace"');
+    expect(html).toContain('href="/app/inbox/workspace?tab=workspace"');
   });
 
   it('lists only the viewer\'s PRDs on My PRDs, their own turn first', () => {
@@ -131,5 +139,13 @@ describe('the Waiting board, in its other states', () => {
     expect(text(render({ kind: 'closed' }))).toContain('The Waiting board is not open here');
     expect(text(render({ kind: 'sign-in' }))).toContain('The Waiting board is not open here');
     expect(text(render({ kind: 'no-workspace' }))).toContain('Your account is not in a workspace');
+  });
+});
+
+describe('the Waiting board row layout', () => {
+  it("sizes the end column to its content, so the longest 'outbox · N questions' chip never overflows the turn column", () => {
+    const css = readFileSync(new URL('./waiting-board.css', import.meta.url), 'utf8');
+    const wide = /\n\.wait-r \{ grid-template-columns: ([^;]*); \}/.exec(css);
+    expect(wide?.[1]).toMatch(/var\(--wait-turn-col\) max-content$/);
   });
 });
