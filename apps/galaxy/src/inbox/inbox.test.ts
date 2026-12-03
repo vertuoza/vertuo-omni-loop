@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inboxOf, openAfter, type InboxInput, EMPTY_INBOX_INPUT } from './inbox';
+import { daysOf, inboxOf, openAfter, type InboxInput, EMPTY_INBOX_INPUT } from './inbox';
 import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
 import type { PrdNumber, PrNumber } from 'omni-loop/kit/lib/ids.ts';
 
@@ -94,5 +94,35 @@ describe('the Inbox model', () => {
   it('the shared filter keeps only questions shared with the person', () => {
     const inbox = inboxOf(input({ questions: [question('own', 5), question('sh', 4, 'ana')], approvals: [approval('x', 1)], updates: [update('u')] }), { kind: 'all', shared: true });
     expect(inbox.rows.map((r) => r.key)).toEqual(['question:sh']);
+  });
+
+  it('each row carries the Chip text that names its section, for all five sections', () => {
+    const inbox = inboxOf(input({ questions: [question('q', 1)], approvals: [approval('a', 1)], reviews: [review('r', 1)], runnerJobs: [job('j')], updates: [update('u')] }));
+    expect(inbox.rows.map((r) => [r.key, r.stage])).toEqual([
+      ['question:q', 'Questions'], ['approval:a', 'Your decisions'], ['review:r', 'Your reviews'], ['runner:j', 'Anyone can answer'], ['update:u', 'Updates'],
+    ]);
+    expect(inbox.sections.map((s) => s.title)).toEqual(inbox.rows.map((r) => r.stage));
+  });
+
+  it('groups rows by UTC day, keeping the order of the sections', () => {
+    const inbox = inboxOf(input({ questions: [question('old', 26 * 60), question('new', 5)], approvals: [approval('x', 27 * 60)] }));
+    expect(inbox.rows.map((r) => r.key)).toEqual(['question:old', 'question:new', 'approval:x']);
+    expect(inbox.days.map((d) => [d.day, d.rows.map((r) => r.key)])).toEqual([
+      ['2026-11-21', ['question:old']], ['2026-11-22', ['question:new']], ['2026-11-21', ['approval:x']],
+    ]);
+  });
+
+  it('keeps the model order where days interleave, never re-sorting', () => {
+    const inbox = inboxOf(input({ reviews: [review('a', 5), review('b', 6)], questions: [question('q', 30 * 60)] }));
+    expect(inbox.days.flatMap((d) => d.rows).map((r) => r.key)).toEqual(inbox.rows.map((r) => r.key));
+  });
+
+  it('an item with no time (an outbox item) joins the run before it, and a leading one takes the next day', () => {
+    const inbox = inboxOf(input({ approvals: [approval('x', 5)], outbox: [outbox('o')] }));
+    expect(inbox.rows.find((r) => r.kind === 'outbox')?.day).toBeNull();
+    expect(inbox.days.map((d) => [d.day, d.rows.length])).toEqual([['2026-11-22', 2]]);
+    const lead = inboxOf(input({ outbox: [outbox('o')], reviews: [review('r', 5)] }));
+    expect(lead.days.map((d) => [d.day, d.rows.map((r) => r.key)])).toEqual([['2026-11-22', ['outbox:o', 'review:r']]]);
+    expect(daysOf([])).toEqual([]);
   });
 });

@@ -1,18 +1,17 @@
 'use client';
 import type { IconName } from '@omni/design';
-import { Badge, Button, EmptyState, Icon, Kbd, SegmentedControl } from '@omni/ui';
-import Link from 'next/link';
+import { Badge, Button, EmptyState, Icon, Kbd, Menu, Tag, Text } from '@omni/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
 import { useWaiting, type Waiting } from '../waiting/WaitingProvider';
-import { inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
+import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
 import { drawnSections, hrefOf, inputOf, nextOpen, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
 import { ItemPanel, QuestionPanel } from './InboxScreen.panel';
 import './inbox-open.css';
 import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys';
 
-// The Inbox's Open tab (PRD omni-loop-22, s5): the kind chips, then one list in sections, each shown
+// The Inbox's Open tab (PRD omni-loop-22, s5; PRD omni-loop-39, s2): the filter menu (and its chip while filtered), then one list in sections, each shown
 // only when it has an item or a part it reads failed, oldest first inside each (src/inbox/inbox.ts),
 // drawn from the app shell's waiting list (no read of its own). From 1280 px the list sits beside the
 // panel; below, the list is full width and the open item opens in place under its row. On landing the
@@ -20,9 +19,24 @@ import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys'
 // when it leaves (answered here or elsewhere, closed) the next one opens. Each row is a link to the
 // item's own page: a plain click opens it in the panel, a click with a modifier opens the page. The
 // list's keys (src/inbox/keys.ts) are off in a text field. With nothing counted waiting and every part
-// read: "Nothing waits on you.", and the uncounted sections below.
+// read: "Nothing waits on you.", and the uncounted sections below. Inside a section the rows are grouped by
+// the day they came, in the model's order, and each row carries its stage as a plain chip, as the
+// inbox-page pattern draws a list (ADR 0019).
 
 const WIDE = '(min-width: 1280px)';
+
+const DAY_MS = 86_400_000;
+
+/** A day group's label, as the inbox-page pattern names it (PRD omni-loop-39, s2): Today, Yesterday, else
+ * its date (`Mon 16 Nov`); a run of rows with no time is No date. Days are UTC, as the model counts them. */
+export function dayLabel(day: string | null, now: number): string {
+  if (day === null) return 'No date';
+  const at = Date.parse(day);
+  const ago = Math.floor(now / DAY_MS) - Math.floor(at / DAY_MS);
+  if (ago <= 0) return 'Today';
+  if (ago === 1) return 'Yesterday';
+  return new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+}
 
 const subscribeWide = (change: () => void) => {
   const query = window.matchMedia(WIDE);
@@ -35,18 +49,43 @@ const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedi
 
 type Counts = Pick<Waiting['counts'], 'questions' | 'approvals' | 'outbox' | 'reviews' | 'shared' | 'total'>;
 
-const CHIP = (filter: InboxFilter) => (filter.shared ? 'shared' : filter.kind);
+/** The one filter in force, as the address holds it (`?kind=`, `?from=shared`); null when the list is whole. */
+export function filterLabel(filter: InboxFilter): string | null {
+  if (filter.shared) return 'Shared with me';
+  return filter.kind === 'all' ? null : KIND_LABEL[filter.kind];
+}
 
-function chipsOf(counts: Counts) {
-  const option = (id: string, label: string, n: number, href: string) => ({ id, label, count: String(n), href });
+const KIND_LABEL: Record<Exclude<InboxFilter['kind'], 'all'>, string> = { question: 'Questions', approval: 'Approvals', outbox: 'Outbox', review: 'Reviews' };
+
+/** The menu's choices, each a link to the address that holds the filter, with the count it would show. */
+export function filterItems(counts: Counts) {
+  const item = (id: string, label: string, n: number, href: string) => ({ id, label: `${label} · ${String(n)}`, href });
   return [
-    option('all', 'All', counts.total, '/app/inbox'),
-    option('question', 'Questions', counts.questions, '/app/inbox?kind=question'),
-    option('approval', 'Approvals', counts.approvals, '/app/inbox?kind=approval'),
-    option('outbox', 'Outbox', counts.outbox, '/app/inbox?kind=outbox'),
-    option('review', 'Reviews', counts.reviews, '/app/inbox?kind=review'),
-    option('shared', 'Shared with me', counts.shared, '/app/inbox?from=shared'),
+    item('all', 'All', counts.total, '/app/inbox'),
+    item('question', 'Questions', counts.questions, '/app/inbox?kind=question'),
+    item('approval', 'Approvals', counts.approvals, '/app/inbox?kind=approval'),
+    item('outbox', 'Outbox', counts.outbox, '/app/inbox?kind=outbox'),
+    item('review', 'Reviews', counts.reviews, '/app/inbox?kind=review'),
+    item('shared', 'Shared with me', counts.shared, '/app/inbox?from=shared'),
   ];
+}
+
+/** The filter menu (PRD omni-loop-39, s3): one button, `Filter`, and while filtered its count, `3 of 7` (what shows of what waits). */
+function InboxFilterMenu({ counts, filter, shown }: { counts: Counts; filter: InboxFilter; shown: number }) {
+  const on = filterLabel(filter) !== null;
+  return <Menu trigger={on ? `Filter · ${String(shown)} of ${String(counts.total)}` : 'Filter'} items={filterItems(counts)} />;
+}
+
+/** The filter in force as a removable chip, with Clear all, under the toolbar; nothing while the list is whole (UX-14). */
+function InboxFilterChips({ filter }: { filter: InboxFilter }) {
+  const label = filterLabel(filter);
+  if (label === null) return null;
+  return (
+    <div role="group" aria-label="Active filters">
+      <Tag>{label}</Tag>
+      <Button variant="quiet" size="sm" href="/app/inbox" title={`Remove the filter ${label}`}>Clear all</Button>
+    </div>
+  );
 }
 
 /** The pixel icon that anchors a row: what kind of wait it is (a face needs a person, which the waiting list does not name). */
@@ -79,7 +118,8 @@ function QuietLine({ row, words }: { row: InboxRow; words: ReturnType<typeof row
   );
 }
 
-/** One row, on the shared anatomy: an icon, the title, one quiet line and the age; "✓ Answered" once sent here. */
+/** One row, on the shared anatomy: an icon, the title, one quiet line, then its stage as a plain chip (the
+ * part it belongs to, PRD omni-loop-39) and the age; "✓ Answered" once sent here. */
 function Row({ row, now, open, sent, onChoose, onFocus }: { row: InboxRow; now: number; open: boolean; sent: boolean; onChoose: (key: string) => void; onFocus: (key: string) => void }) {
   const words = rowWords(row, now);
   const choose = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -95,6 +135,7 @@ function Row({ row, now, open, sent, onChoose, onFocus }: { row: InboxRow; now: 
         <QuietLine row={row} words={words} />
       </span>
       <span className="inbox-r-end">
+        <Tag>{row.stage}</Tag>
         {sent ? <Badge tone="success">✓ Answered</Badge> : words.age && <span suppressHydrationWarning>{words.age}</span>}
       </span>
     </a>
@@ -124,11 +165,12 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
   return (
     <div className="inbox-open">
       <div className="inbox-toolbar">
-        <SegmentedControl label="Show" size="sm" variant="pills" options={chipsOf(counts)} value={CHIP(filter)} link={Link} />
+        <InboxFilterMenu counts={counts} filter={filter} shown={inbox.rows.filter((r) => r.counted).length} />
         {inbox.rows.length > 0 && (
           <span className="inbox-toolbar-end"><Kbd size="small">j</Kbd> <Kbd size="small">k</Kbd> move · <Kbd size="small">↵</Kbd> open · <Kbd size="small">o</Kbd> its page · <Kbd size="small">e</Kbd> clears an update</span>
         )}
       </div>
+      <InboxFilterChips filter={filter} />
       {zero && (
         <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
           New questions land here the moment an agent asks.
@@ -142,10 +184,15 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
                 {section.title} <span className="inbox-section-count">{section.counted ? section.rows.length : `${section.rows.length} · not counted`}</span>
               </h2>
               {section.problem && <p className="inbox-problem" role="status">{section.problem}</p>}
-              {section.rows.map((row) => (
-                <div key={row.key} className="inbox-item">
-                  <Row row={row} now={now} open={row.key === open} sent={sent.has(row.key)} onChoose={onChoose} onFocus={onFocus} />
-                  {!wide && row.key === open && <div className="inbox-inplace">{panelOf(row)}</div>}
+              {daysOf(section.rows).map((group, i) => (
+                <div key={`${group.day ?? 'none'}-${String(i)}`} role="group" aria-label={dayLabel(group.day, now)} data-day={group.day ?? ''}>
+                  <Text as="h3" size="caption" tone="secondary">{dayLabel(group.day, now)}</Text>
+                  {group.rows.map((row) => (
+                    <div key={row.key} className="inbox-item">
+                      <Row row={row} now={now} open={row.key === open} sent={sent.has(row.key)} onChoose={onChoose} onFocus={onFocus} />
+                      {!wide && row.key === open && <div className="inbox-inplace">{panelOf(row)}</div>}
+                    </div>
+                  ))}
                 </div>
               ))}
             </section>
