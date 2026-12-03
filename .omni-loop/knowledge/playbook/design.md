@@ -118,7 +118,6 @@ See: .vui/omni-design.json
 
 ## Language
 <!-- slot: language · optional -->
-See: .vui/laws.md
 <!-- The product's screen grammar: its laws, which win over the craft floor as the rest of this
 page does. Each law is a heading, then its lock line, then the law, then any amendments below it:
 

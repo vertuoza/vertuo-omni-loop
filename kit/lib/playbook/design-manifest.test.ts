@@ -42,14 +42,12 @@ describe("this repository's design form (PRD omni-loop-13)", () => {
     expect(out).not.toContain('@omni/ui');
   });
 
-  it('holds the System section as the one line See: <manifest>, the Language section as See: .vui/laws.md, and every other section as text', () => {
+  it('holds the System section as the one line See: <manifest>, and leaves every other section as text', () => {
     const { form } = parseForm(readFileSync(join(ROOT, FORM), 'utf8'), { file: FORM });
     if (!form) throw new Error(`${FORM} does not parse`);
     const system = form.slots.find((slot) => slot.id === 'system');
     expect(system?.body).toMatchObject({ kind: 'pointer', text: `See: ${MANIFEST}`, see: { path: MANIFEST, anchor: null } });
-    const others = form.slots.filter((slot) => slot.id !== 'system' && slot.body.kind === 'pointer');
-    expect(others.map((slot) => slot.id)).toEqual(['language']);
-    expect(others[0]?.body).toMatchObject({ kind: 'pointer', text: 'See: .vui/laws.md', see: { path: '.vui/laws.md', anchor: null } });
+    expect(form.slots.filter((slot) => slot.id !== 'system' && slot.body.kind === 'pointer')).toEqual([]);
   });
 
   it('names the file the config names as design.manifest', () => {

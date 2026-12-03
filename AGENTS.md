@@ -104,6 +104,6 @@ agent takes alone becomes an outbox item a person answers or adopts.
 
 ## Design system
 
-Screens are built from @vertuoza/ui and keep the laws in force here (vui laws), read below.
-
-@.vui/laws.md
+Screens are built from @vertuoza/ui and keep the laws in force here. Read them when you build a
+screen, not before: ask the `vertuoza-ui` server (`get_laws`, `suggest_ui`) or run `pnpm vui laws`.
+The Stop hook (`vui check-page`) checks every screen you changed against them.
