@@ -92,6 +92,18 @@ describe('doctorHold', () => {
     });
   });
 
+  it('picks the error line past a stack\'s location, says to install only for a module the checkout lacks, and keeps the first line when no line reads as an error', () => {
+    const located = (error: string): DoctorRun => ({ code: 1, stdout: '', stderr: `file:///repo/kit/lib/design/doctor.ts:12\n    at doctor\n${error}\n` });
+    expect(doctorHold(REPO, located('TypeError: cannot read design'))).toEqual({
+      repo: REPO, check: 'doctor: exited 1: TypeError: cannot read design', fix: 'run it in the repository and read its error · reproduce: omni design doctor --fleet',
+    });
+    expect(doctorHold(REPO, located('Error: Cannot find module \'/repo/kit/bin/omni.ts\''))?.fix)
+      .toBe('install the runner\'s checkout of the repository, then check again · reproduce: omni design doctor --fleet');
+    expect(doctorHold(REPO, { code: 3, stdout: '', stderr: '\n  killed by the runner\n  later line\n' })?.check).toBe('doctor: exited 3: killed by the runner');
+    expect(doctorHold(REPO, { code: 1, stdout: '', stderr: 'the stack mentions an Error, this is no error line\n' })?.check)
+      .toBe('doctor: exited 1: the stack mentions an Error, this is no error line');
+  });
+
   it('masks a secret and keeps each text within 160 characters, the reproduce line kept whole', () => {
     const token = ['npm', 'a'.repeat(36)].join('_');
     const long = 'x'.repeat(300);
