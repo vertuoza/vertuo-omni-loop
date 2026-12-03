@@ -74040,6 +74040,10 @@ var readText5 = (path) => {
     return "";
   }
 };
+var writtenExit = (path) => {
+  const text24 = readText5(path);
+  return text24.trim() === "" ? null : text24;
+};
 var readLog = (loop2, job2, path) => maskTokens(readText5(path), maskedOf(loop2, job2));
 var maskedOf = (loop2, job2) => [...jobTokens(loop2.home, job2), ...loop2.secrets.get(job2) ?? []];
 function accountsOf({ accounts, accountBook: book, home, now: now2 }) {
@@ -74446,14 +74450,21 @@ async function appLacking(loop2, job2) {
   const kept2 = await keepGithubToken(refreshOf(loop2, job2.id, file2));
   return kept2.token === null ? `github app: ${kept2.failed}` : null;
 }
+var VANISHED = /* @__PURE__ */ Symbol("vanished");
+function endOf2(loop2, place) {
+  const seen = writtenExit(place.exit);
+  if (seen !== null || loop2.terminal.alive(place.session)) return seen;
+  return writtenExit(place.exit) ?? VANISHED;
+}
 async function watch3(loop2, job2, place, live) {
   const started = loop2.now();
   if (await tick2(loop2, job2.id, { status: "running", logTail: "" })) return killed(loop2, job2.id, place, { status: "cancelled" });
   for (; ; ) {
     await loop2.sleep(loop2.tickMs);
     const log = readLog(loop2, job2.id, place.log);
-    if (existsSync104(place.exit)) return withSlices(loop2, job2, place, ended(log, readText5(place.exit), job2, turnedOver(place)));
-    if (!loop2.terminal.alive(place.session)) return vanished(readLog(loop2, job2.id, place.log), job2);
+    const end3 = endOf2(loop2, place);
+    if (end3 === VANISHED) return vanished(readLog(loop2, job2.id, place.log), job2);
+    if (end3 !== null) return withSlices(loop2, job2, place, ended(log, end3, job2, turnedOver(place)));
     if (loop2.now() - started > loop2.timeoutMs) return killed(loop2, job2.id, place, failedWithPrs({ status: "failed", reason: "timeout" }, log, job2.line));
     const noApp = await appLacking(loop2, job2);
     if (noApp !== null) return killed(loop2, job2.id, place, { status: "failed", reason: noApp });
@@ -75173,7 +75184,7 @@ async function read2(run2) {
   if (last !== void 0) remember(run2, job2, last);
   return ended2 ? exitCodeOf(job2) : null;
 }
-function endOf2(error62, failures) {
+function endOf3(error62, failures) {
   if (error62 instanceof RunnerRefused) return error62.message;
   if (!(error62 instanceof RunnerUnreachable)) throw error62;
   return failures >= HELD_AFTER2 ? UNREACHABLE3 : null;
@@ -75187,7 +75198,7 @@ async function follow2(run2, signal) {
       failures = 0;
     } catch (error62) {
       failures += 1;
-      const end3 = endOf2(error62, failures);
+      const end3 = endOf3(error62, failures);
       if (end3 !== null) {
         println(run2.io.stdout, end3);
         return 1;
