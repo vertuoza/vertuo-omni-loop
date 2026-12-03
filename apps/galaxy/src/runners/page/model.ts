@@ -205,14 +205,35 @@ export function couldTake(job: Pick<Job, 'toRunner' | 'toFleet' | 'repo'>, runne
   return target && runner.repos.includes(job.repo);
 }
 
+/** The command a design hold's fix copies (PRD omni-loop-38): it reproduces, on the runner's checkout, the doctor that held the repository back. */
+export const DOCTOR_COMMAND = 'omni design doctor --fleet';
+
+/** What `cannotRunReason` and `cannotRunTitle` read of a runner. */
+type CannotRunRunner = Pick<Runner, 'id' | 'name' | 'fleet' | 'repos'> & { githubApp?: Runner['githubApp']; designHolds?: Runner['designHolds'] };
+
+/** The design hold a runner's last health report has on a repository (PRD omni-loop-38), or undefined when it holds none. */
+const designHoldOn = (runner: Pick<CannotRunRunner, 'designHolds'>, repo: string) => runner.designHolds?.find((hold) => hold.repo === repo);
+
+/** The runners that could take a queued job but hold its repository back, when every one that could take it does (PRD omni-loop-38):
+ * runner_claim() hands none of them the job. Empty when the job is not queued, when no runner could take it, or when one is free of a hold. */
+function heldBackBy<R extends CannotRunRunner>(job: Pick<Job, 'status' | 'toRunner' | 'toFleet' | 'repo'>, runners: readonly R[]): R[] {
+  if (job.status !== 'queued') return [];
+  const able = runners.filter((runner) => couldTake(job, runner));
+  return able.every((runner) => designHoldOn(runner, job.repo) !== undefined) ? able : [];
+}
+
 /** Why a queued job can never be taken (the first reason that applies), or null: the job is not queued, or a runner could take it. */
 export function cannotRunReason(
   job: Pick<Job, 'status' | 'toRunner' | 'toFleet' | 'repo'>,
-  runners: readonly (Pick<Runner, 'id' | 'name' | 'fleet' | 'repos'> & { githubApp?: Runner['githubApp'] })[],
+  runners: readonly CannotRunRunner[],
   fleets: readonly Fleet[],
 ): string | null {
   if (job.status !== 'queued') return null;
-  const able = runners.filter((runner) => couldTake(job, runner));
+  // A design hold (PRD omni-loop-38): every runner that could take the job holds its repository back, its design doctor red.
+  const held = heldBackBy(job, runners);
+  const [only] = held;
+  if (only !== undefined) return `Design system unreachable on ${held.length === 1 ? only.name : `${String(held.length)} runners`}`;
+  const able = runners.filter((runner) => couldTake(job, runner) && designHoldOn(runner, job.repo) === undefined);
   // The first rule of runner_claim() (PRD 2573): every job runs as the Omni App, so a runner that did not register `githubApp` (an older kit) takes none.
   if (able.length > 0) return able.some((runner) => runner.githubApp === true) ? null : "Update the runner's kit";
   if (job.toRunner !== null) {
@@ -224,6 +245,16 @@ export function cannotRunReason(
     return fleets.some((f) => f.name === fleet) ? `No runner of ${fleetLabel(fleet, fleets)} holds ${job.repo}` : `Fleet ${fleet} is gone`;
   }
   return `No runner holds ${job.repo}`;
+}
+
+/** The title of a job's Design system unreachable reason (PRD omni-loop-38): each distinct failing check and its fix, one line each,
+ * as the runners holding the repository back reported them; null when no design hold keeps the job from every runner. */
+export function cannotRunTitle(job: Pick<Job, 'status' | 'toRunner' | 'toFleet' | 'repo'>, runners: readonly CannotRunRunner[]): string | null {
+  const lines = heldBackBy(job, runners).flatMap((runner) => {
+    const hold = designHoldOn(runner, job.repo);
+    return hold === undefined ? [] : [`${hold.check} · ${hold.fix}`];
+  });
+  return lines.length === 0 ? null : [...new Set(lines)].join('\n');
 }
 
 /** A runner's name, by its id. */

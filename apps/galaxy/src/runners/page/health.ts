@@ -138,6 +138,18 @@ export function asOfWords(runner: Pick<Runner, 'state' | 'health'>, now: Date): 
 export const OLD_RUNNER_WORDS = 'Update this runner to see its health.';
 export const UPDATE_COMMAND = 'omni update';
 
+/** The line a runner card shows under its state while it holds repositories back (PRD omni-loop-38, s7): `Design system unreachable: <repo>`,
+ * `<n> repositories` past one, its title one line per hold (the repository, the failing check and its fix); null when it holds none. */
+export function designHoldWords(runner: Pick<Runner, 'designHolds'>): { text: string; title: string } | null {
+  const holds = runner.designHolds ?? [];
+  const [first] = holds;
+  if (first === undefined) return null;
+  return {
+    text: `Design system unreachable: ${holds.length === 1 ? first.repo : `${String(holds.length)} repositories`}`,
+    title: holds.map((hold) => `${hold.repo} · ${hold.check} · ${hold.fix}`).join('\n'),
+  };
+}
+
 /** A time as `HH:MM`, UTC, as the rest of the page gives times. */
 const clockOf = (iso: string): string => {
   const at = new Date(iso);

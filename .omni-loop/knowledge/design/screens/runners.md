@@ -34,6 +34,10 @@ a runner to a fleet here, and places the Supervisor's seat on a runner, or moves
   - on the runner that holds the Supervisor's seat (PRD omni-loop-34, before/after 3.A): its last slot
     is kept for the seat, drawn as a cyan pip after the job pips, titled `Kept for the Supervisor`; the
     count reads the job slots only (`2 of 3 slots`), with a cyan `+1 Supervisor` pill beside it;
+  - while its design doctor is red for a repository it holds (PRD omni-loop-38), under its state, in
+    `--ask-red`: `Design system unreachable: <owner/name>` (`<n> repositories` past one), titled one
+    line per hold (`<repo> · <check> · <fix>`), with `omni design doctor --fleet` to copy; a runner
+    that holds none shows no line;
   - under it, that runner's seat strip, bordered in cyan: the owl, `Supervisor · watching` (or
     `paused`, `offline`, `thinking paused` past its daily tokens), then `last look <span>` (`no look
     yet`), `<n> tokens` of the day and the account it thinks on (the runner's first Claude account that
@@ -99,7 +103,10 @@ a runner to a fleet here, and places the Supervisor's seat on a runner, or moves
   - A queued job that no runner of the workspace can take reads **Cannot run** in `--ask-red`, in
     place of Queued, with why under it (PRD 2482): `No runner holds <owner/name>`, `<runner> does not
     hold <owner/name>`, `No runner of <fleet> holds <owner/name>`, `The runner it was sent to is gone`,
-    `Fleet <fleet> is gone`, or `Update the runner's kit` (PRD 2573, which
+    `Fleet <fleet> is gone`, `Design system unreachable on <runner>` (`on <n> runners`; PRD
+    omni-loop-38: every runner able to take it holds its repository back, the reason titled with each
+    failing check and its fix, its one fix copying `omni design doctor --fleet`; the same reason shows
+    on the job's mission room and its PRD page), or `Update the runner's kit` (PRD 2573, which
     replaced `No runner can run it as <key>'s GitHub App`). An offline, busy or
     paused runner still counts. It keeps its Cancel, and reads Queued again once a runner can take it.
     Beside Cancel, its one fix (PRD 3232): copy `omni runner --name <name> --repos <dir>` for a

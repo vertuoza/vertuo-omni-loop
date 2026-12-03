@@ -59,6 +59,8 @@
 .runners-line { min-width: 0; }
 .runners-prd { display: block; font-size: 12px; margin-top: 4px; }
 .runners-why {display: block; color: var(--ask-red); font-size: 12px; margin-top: 4px; }
+.runners-design-hold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.runners-design-hold .runners-why { margin-top: 0; }
 .runners-by { display: block; color: var(--ask-muted); font-size: 12px; margin-top: 4px; }
 
 .runners-fleet { display: grid; gap: 4px; }

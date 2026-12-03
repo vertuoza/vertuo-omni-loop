@@ -38,6 +38,7 @@ import { FleetMessagesSchema } from './fleet-messages.ts';
 import type { FleetMessage } from './fleet-messages.ts';
 import { ResumeClaimSchema } from './resume.claim.ts';
 import type { ResumeClaim } from './resume.claim.ts';
+import type { DesignHold } from './design-ready.ts';
 import type { Sample } from './health.ts';
 import type { JobMission } from './line.ts';
 import type { BugFixEnding, CiWait, RunOutcome } from './log.ts';
@@ -168,8 +169,13 @@ export type HealthLimits = { maxMemory: number; minDiskGb: number; maxLoad: numb
 /** One account of the runner as the health report names it (PRD 2537): its id, its agent, its state and, when out, until when. Nothing else of it leaves the machine. */
 export type AccountReport = { id: string; agent: string; state: 'ready' | 'active' | 'out'; resetsAt?: string };
 
-/** A health report: the machine's sample, why it is paused and at which limits, its tokens of the last 5 h and today, and its accounts' states. Numbers and states only. */
-export type HealthReport = Sample & { paused?: string | null; limits?: HealthLimits; tokens?: MachineTokens; accounts?: AccountReport[] };
+/**
+ * A health report: the machine's sample, why it is paused and at which limits, its tokens of the last 5 h and today, its
+ * accounts' states, and the repositories it holds back on their design doctor (PRD omni-loop-38), each `{repo, check, fix}`,
+ * secrets masked, 50 at most, sent only by a runner that holds a repository wired to a design system. Numbers, states and
+ * those holds only.
+ */
+export type HealthReport = Sample & { paused?: string | null; limits?: HealthLimits; tokens?: MachineTokens; accounts?: AccountReport[]; designHolds?: DesignHold[] };
 
 /**
  * What the runner says about itself when it registers. `githubApp` says it can run a job as an API key's

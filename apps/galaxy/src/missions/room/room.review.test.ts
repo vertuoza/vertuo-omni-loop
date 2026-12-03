@@ -140,7 +140,7 @@ describe('roomService, the plan and tech rows', () => {
     const repository = {
       heroes: () => Promise.resolve([]), missions: () => Promise.resolve([{ id: M1, title: 'Pay online' }, { id: M2, title: 'Ship it' }]),
       events: () => Promise.resolve([]), kept: () => Promise.resolve([]), tokens: () => Promise.resolve(new Map()), qaJobs: () => Promise.resolve([]),
-      waits: () => Promise.resolve({ queued: [], limited: [], waitingOn: new Map() }), repairs: () => Promise.resolve({ rows: [], events: [], statuses: new Map() }),
+      waits: () => Promise.resolve({ queued: [], limited: [], waitingOn: new Map() }), queuedJobs: () => Promise.resolve([]), runners: () => Promise.resolve([]), repairs: () => Promise.resolve({ rows: [], events: [], statuses: new Map() }),
       decisions: () => Promise.resolve([decision({}), decision({ kind: 'tech', outcome: 'escalated', why: ['which queue'] }), decision({ mission: M2 })]),
     };
     const all = await roomService(repository).view('w', 'night', null, {}, new Date());

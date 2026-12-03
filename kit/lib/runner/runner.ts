@@ -98,6 +98,8 @@ import { runningBundle } from '../init/bundle.ts';
 import { RunnerRefused, RunnerUnreachable } from './api.ts';
 import type { AccountReport, HealthLimits, HealthReport, JobUpdate, RunnerApi, RunnerJob, Updated } from './api.ts';
 import { accountsReport, DEFAULT_LIMITS, machineReads, nextPause, noTokensPause, pressure, sample } from './health.ts';
+import { DESIGN_RECHECK_MS, designHolds, designReady, designReads, designWired, heldBack, newDesignGate } from './design-ready.ts';
+import type { DesignGate, DesignHold, DesignReads } from './design-ready.ts';
 import type { CpuTimes, MachineReads, PauseState } from './health.ts';
 import type { MergedCount } from './follow.ts';
 import { githubJobEnv, installGhShim } from './github-app.ts';
@@ -214,6 +216,8 @@ export type RunnerOptions = {
   seatPollMs?: number | undefined;
   /** How often the seat takes a routine look: every 2 minutes unless given. */
   seatLookMs?: number | undefined;
+  /** The design gate's reads (PRD omni-loop-38): the config at origin after a fetch and `omni design doctor --fleet --json`, unless given. */
+  design?: DesignReads | undefined;
 };
 
 /** One runner's state while it runs: its options with their defaults, and whether it was refused. */
@@ -259,6 +263,19 @@ type Loop = RunnerOptions & {
   /** The account each running job started on, and the secret values its run holds, masked in everything sent. */
   chosen: Map<string, string>;
   secrets: Map<string, string[]>;
+  /** The design gate (PRD omni-loop-38): the repositories wired to a design system, their doctors' verdicts and the ones running. */
+  gate: DesignGate;
+  /** Its reads. */
+  designReads: DesignReads;
+  /** The gate's pass in flight, `null` between two; and when the last one started. */
+  designPass: Promise<void> | null;
+  designAt: number | null;
+  /** The repositories the app holds back for this runner: those of its last health report it answered 2xx. */
+  designAcked: ReadonlySet<string>;
+  /** Whether an app refused a health report for its design holds: none is sent after, and only the job's own check holds a repository back. */
+  designOff: boolean;
+  /** Ends the reporter's wait at once, so the holds a pass changed go out now rather than 15 s later. */
+  nudge: AbortController;
 };
 
 /** A job's live lines: its log, and how many of its lines the app has accepted. */
@@ -330,6 +347,13 @@ function loopOf(options: RunnerOptions): Loop {
     ...accountsOf(options),
     chosen: new Map(),
     secrets: new Map(),
+    gate: newDesignGate(),
+    designReads: options.design ?? designReads(options.exec, omniOf(options.wrapper)),
+    designPass: null,
+    designAt: null,
+    designAcked: new Set(),
+    designOff: false,
+    nudge: new AbortController(),
   };
 }
 
@@ -339,9 +363,17 @@ function wake(loop: Loop): void {
   loop.waiting.clear();
 }
 
+/**
+ * Whether a free slot waits for the app to hold back what the design gate holds back (PRD omni-loop-38): a repository whose
+ * doctor runs or is red, which no health report the app answered carries yet. Never once the app refused the holds.
+ */
+function designWaits(loop: Loop): boolean {
+  return !loop.designOff && designHolds(loop.gate).some((hold) => !loop.designAcked.has(hold.repo));
+}
+
 /** Waits while the runner is paused, and the seat's slot while the seat is here: whether a free slot may open its `next`, `false` once the runner halts. */
 async function unpaused(loop: Loop, seats: boolean): Promise<boolean> {
-  while ((loop.pause.reason !== null || loop.noTokens !== null || (seats && loop.seated)) && !loop.halt.aborted) {
+  while ((loop.pause.reason !== null || loop.noTokens !== null || (seats && loop.seated) || designWaits(loop)) && !loop.halt.aborted) {
     await new Promise<void>((resolve) => {
       loop.waiting.add(resolve);
     });
@@ -908,10 +940,23 @@ function handMessages(loop: Loop, job: RunnerJob, place: Place): void {
   if (unhanded !== null) loop.print(`job ${job.id}: its fleet messages could not be handed to the session (${unhanded})`);
 }
 
+/**
+ * Why `job` may not start (PRD omni-loop-38): its repository is held back on its design doctor. A doctor still running is
+ * waited for first (not finished is never passed). Only a job the app handed over before it heard of the hold meets this.
+ */
+async function designRefusal(loop: Loop, job: RunnerJob): Promise<string | null> {
+  while (loop.gate.running.has(job.repo) && loop.designPass !== null) await loop.designPass;
+  if (!heldBack(loop.gate, job.repo)) return null;
+  const hold = designHolds(loop.gate).find((each) => each.repo === job.repo);
+  return hold === undefined ? 'design system unreachable' : `design system unreachable: ${hold.check} · ${hold.fix}`;
+}
+
 /** Runs `job` to its end, and answers its last status and its live lines, once it has a log. */
 async function runJob(loop: Loop, job: RunnerJob): Promise<{ last: JobUpdate; live: Live | null }> {
   const place = placeOf(loop, job);
   if ('status' in place) return { last: place, live: null };
+  const refused = await designRefusal(loop, job);
+  if (refused !== null) return { last: { status: 'failed', reason: refused }, live: null };
   const base = makeWorktree(loop, job, place);
   if (base === null) return { last: { status: 'failed', reason: 'the worktree could not be made' }, live: null };
   try {
@@ -1134,7 +1179,7 @@ function decideTokens(loop: Loop): AccountReport[] | null {
 }
 
 /** Sends one health report; one an app refuses for its accounts is sent again without them, and none carries them after. */
-async function sendHealth(loop: Loop, runner: string, report: HealthReport): Promise<void> {
+async function sendAccounts(loop: Loop, runner: string, report: HealthReport): Promise<void> {
   const { accounts, ...plain } = report;
   if (accounts === undefined || loop.accountsOff) return loop.api.health(runner, plain);
   try {
@@ -1144,6 +1189,61 @@ async function sendHealth(loop: Loop, runner: string, report: HealthReport): Pro
     loop.accountsOff = true;
     await loop.api.health(runner, plain);
   }
+}
+
+/**
+ * Sends one health report, and its design holds while the runner holds a repository wired to a design system (PRD
+ * omni-loop-38): once the app answered it, the repositories it held back are the app's too, and the waiting slots wake.
+ * One an app refuses for its holds (an app older than them) is sent again without them, and none carries them after.
+ */
+async function sendHealth(loop: Loop, runner: string, report: HealthReport): Promise<void> {
+  if (loop.designOff || !designWired(loop.gate)) return sendAccounts(loop, runner, report);
+  const holds = designHolds(loop.gate);
+  try {
+    await sendAccounts(loop, runner, { ...report, designHolds: holds });
+  } catch (error) {
+    if (!(error instanceof RunnerRefused)) throw error;
+    loop.designOff = true;
+    loop.print('design holds not sent: the app refused them; a job of a repository held back fails instead of starting');
+    wake(loop);
+    return sendAccounts(loop, runner, report);
+  }
+  loop.designAcked = new Set(holds.map((hold) => hold.repo));
+  wake(loop);
+}
+
+/** The line a pass prints for each repository it holds back anew or lets go. */
+function designChanges(before: readonly DesignHold[], after: readonly DesignHold[]): string[] {
+  const was = new Map(before.map((hold) => [hold.repo, hold]));
+  const now = new Map(after.map((hold) => [hold.repo, hold]));
+  const held = after.filter((hold) => was.get(hold.repo)?.check !== hold.check).map((hold) => `design hold: ${hold.repo} · ${hold.check} · ${hold.fix}`);
+  const lifted = before.filter((hold) => !now.has(hold.repo)).map((hold) => `design ready: ${hold.repo}`);
+  return [...held, ...lifted];
+}
+
+/**
+ * Starts a pass of the design gate when none is in flight and the last started 10 minutes ago, or never: its due
+ * repositories are held back before this returns, so the report that follows carries them. Once it ends it prints what it
+ * changed and wakes the reporter, so the holds it set or lifted go out at once.
+ */
+function designTick(loop: Loop): void {
+  if (loop.designPass !== null || (loop.designAt !== null && loop.now() - loop.designAt < DESIGN_RECHECK_MS)) return;
+  const at = loop.now();
+  const before = designHolds(loop.gate);
+  loop.designAt = at;
+  const pass = designReady(loop.gate, loop.checkouts, loop.designReads, at);
+  const marked = JSON.stringify(designHolds(loop.gate));
+  loop.designPass = pass.then(
+    (lines) => {
+      for (const line of [...lines, ...designChanges(before, designHolds(loop.gate))]) loop.print(line);
+    },
+    (error: unknown) => {
+      loop.print(`design: the gate's pass failed: ${error instanceof Error ? error.message : String(error)}`);
+    },
+  ).finally(() => {
+    loop.designPass = null;
+    if (JSON.stringify(designHolds(loop.gate)) !== marked) loop.nudge.abort();
+  });
 }
 
 /**
@@ -1161,6 +1261,7 @@ async function reporter(loop: Loop, runner: string): Promise<void> {
   loop.halt.addEventListener('abort', halted, { once: true });
   while (!loop.halt.aborted) {
     const started = loop.now();
+    designTick(loop);
     const taken = sample(reads, times);
     times = taken.times;
     decide(loop, pressure(taken.sample, loop.limits));
@@ -1172,8 +1273,17 @@ async function reporter(loop: Loop, runner: string): Promise<void> {
     } catch (error) {
       loop.print(`health not sent: ${error instanceof Error ? error.message : String(error)}`);
     }
-    await loop.sleep(Math.max(0, HEALTH_EVERY_MS - (loop.now() - started)), loop.halt);
+    await untilNextReport(loop, started);
   }
+}
+
+/**
+ * Waits until the next health report is due, 15 s after `started`. A design pass that changed the holds meanwhile sends
+ * them at once; one that ends during the wait cuts it short.
+ */
+async function untilNextReport(loop: Loop, started: number): Promise<void> {
+  if (!loop.nudge.signal.aborted) await loop.sleep(Math.max(0, HEALTH_EVERY_MS - (loop.now() - started)), AbortSignal.any([loop.halt, loop.nudge.signal]));
+  if (loop.nudge.signal.aborted) loop.nudge = new AbortController();
 }
 
 /**

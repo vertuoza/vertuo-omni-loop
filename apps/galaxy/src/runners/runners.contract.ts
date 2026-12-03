@@ -435,6 +435,14 @@ const AccountReportSchema = z.object({
   resetsAt: z.string().max(40).optional(),
 }).strict();
 
+/** A repository a runner holds back because its design doctor is red (PRD omni-loop-38): the repository, the failing check and
+ * its fix, each 160 characters at most, secrets masked by the runner. runner_claim() hands the runner none of its jobs. */
+export const DesignHoldSchema = z.object({
+  repo: RepoSchema,
+  check: z.string().min(1).max(160),
+  fix: z.string().min(1).max(160),
+}).strict();
+
 /** A runner's health report (PRD 2102): its machine's sample, numbers only, and, from a runner that pauses,
  * why it is paused (80 characters at most, or null) and the limits it pauses at. */
 export const HealthReportSchema = z.object({
@@ -451,6 +459,8 @@ export const HealthReportSchema = z.object({
   tokens: z.object({ last5h: TokenCountsSchema.nullable(), today: TokenCountsSchema.nullable() }).strict().optional(),
   /** The runner's accounts in the file's order, ids and states only (PRD 2537); left out by a runner without an accounts file. */
   accounts: z.array(AccountReportSchema).max(20).optional(),
+  /** The repositories it holds back, 50 at most (PRD omni-loop-38); left out by a runner whose kit has no design gate, which holds none. */
+  designHolds: z.array(DesignHoldSchema).max(50).optional(),
 }).strict();
 export type HealthReport = z.infer<typeof HealthReportSchema>;
 
@@ -720,6 +730,8 @@ const RunnerSchema = z.object({
   samples: z.array(RunnerSampleSchema).optional(),
   /** It registered that it can run a job as an API key's GitHub App (PRD 2433, `runners.github_app`); absent reads as false (PRD 2482). */
   githubApp: z.boolean().optional(),
+  /** The repositories its last health report holds back (PRD omni-loop-38), none for a runner that never sent one. */
+  designHolds: z.array(DesignHoldSchema).optional(),
 });
 export type Runner = z.infer<typeof RunnerSchema>;
 

@@ -130,6 +130,64 @@ describe("runJobProcess, a repository's own skill", () => {
   });
 });
 
+// The one server a repository lets the fleet use (PRD omni-loop-38, s5; N-PRODUCT-19 amended): with
+// `design.system.fleet: allow`, a job of the loop's own skills loads the server `design.system.mcp` names, copied
+// alone from the worktree's `.mcp.json`; with `off`, none; a repository skill's job loads `.mcp.json` whole, as before.
+describe('runJobProcess, the design system\'s server', () => {
+  const ARGS = ['--dangerously-skip-permissions', '-p', '--output-format', 'stream-json', '--verbose'];
+  const argsOf = (root: string): string[] => readFileSync(join(root, 'args'), 'utf8').trim().split('\n');
+  const SERVERS = {
+    'acme-ui': { command: 'npx', args: ['acme-ui-mcp'] },
+    'acme-crm': { command: 'node', args: ['tools/crm-mcp.js'], env: { CRM_URL: 'https://crm.example.test' } },
+  };
+
+  /** A worktree wired to the fictional acme-ui design system, `fleet` as given, its `.mcp.json` holding two servers. */
+  function wired(line: string, fleet: 'allow' | 'off' | null) {
+    const f = fixture({ line });
+    writeFileSync(join(f.cwd, '.mcp.json'), `${JSON.stringify({ mcpServers: SERVERS })}\n`);
+    mkdirSync(join(f.cwd, '.omni-loop'));
+    const system = ['    name: acme-ui', '    package: "@acme/ui-cli"', '    setup: acme-ui omni setup', '    check: acme-ui check', '    mcp: acme-ui', '    manifest: .acme/design.json'];
+    writeFileSync(join(f.cwd, '.omni-loop', 'config.yml'), ['design:', '  enabled: true', '  system:', ...system, ...(fleet === null ? [] : [`    fleet: ${fleet}`]), ''].join('\n'));
+    return f;
+  }
+
+  it('AC-9: gives a job of the loop\'s own skills the declared server alone when fleet is allow', async () => {
+    const f = wired('/omni:yolo 1717', 'allow');
+    expect(await runJobProcess({ cwd: f.cwd, files: f.files, out: f.out, env: f.env })).toBe(0);
+    const args = argsOf(f.root);
+    expect(args.slice(0, ARGS.length)).toEqual(ARGS);
+    expect(args.slice(ARGS.length, ARGS.length + 1)).toEqual(['--mcp-config']);
+    expect(JSON.parse(args[ARGS.length + 1] ?? '')).toEqual({ mcpServers: { 'acme-ui': SERVERS['acme-ui'] } });
+    expect(args).toHaveLength(ARGS.length + 2);
+  });
+
+  it('AC-10: gives a job of the loop\'s own skills no server of the repository when fleet is off, or left out', async () => {
+    for (const fleet of ['off', null] as const) {
+      const f = wired('/omni:do-work 1717 s1', fleet);
+      await runJobProcess({ cwd: f.cwd, files: f.files, out: f.out, env: f.env });
+      expect(argsOf(f.root)).toEqual(ARGS);
+    }
+  });
+
+  it('gives no server when .mcp.json does not declare the one design.system names, or the config does not read', async () => {
+    const missing = wired('/omni:yolo 1717', 'allow');
+    writeFileSync(join(missing.cwd, '.mcp.json'), `${JSON.stringify({ mcpServers: { 'acme-crm': SERVERS['acme-crm'] } })}\n`);
+    await runJobProcess({ cwd: missing.cwd, files: missing.files, out: missing.out, env: missing.env });
+    expect(argsOf(missing.root)).toEqual(ARGS);
+
+    const broken = wired('/omni:yolo 1717', 'allow');
+    writeFileSync(join(broken.cwd, '.omni-loop', 'config.yml'), 'design:\n  system:\n    mcp: acme-ui\n    fleet: allow\n');
+    await runJobProcess({ cwd: broken.cwd, files: broken.files, out: broken.out, env: broken.env });
+    expect(argsOf(broken.root)).toEqual(ARGS);
+  });
+
+  it("keeps a repository skill's job on the whole .mcp.json, fleet allow or not", async () => {
+    const f = wired('/validate-prd 347', 'allow');
+    await runJobProcess({ cwd: f.cwd, files: f.files, out: f.out, env: f.env });
+    expect(argsOf(f.root)).toEqual([...ARGS, '--mcp-config', '.mcp.json']);
+  });
+});
+
 describe('rawLogPath', () => {
   it('puts the raw stream beside the log', () => {
     expect(rawLogPath('/home/ada/logs/job-7.log')).toBe('/home/ada/logs/job-7.jsonl');

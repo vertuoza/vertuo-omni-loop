@@ -5726,6 +5726,7 @@ export type Database = {
       runners: {
         Row: {
           created_at: string
+          design_holds: Json
           fleet: string | null
           github_app: boolean
           health: Json | null
@@ -5741,6 +5742,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          design_holds?: Json
           fleet?: string | null
           github_app?: boolean
           health?: Json | null
@@ -5756,6 +5758,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          design_holds?: Json
           fleet?: string | null
           github_app?: boolean
           health?: Json | null
