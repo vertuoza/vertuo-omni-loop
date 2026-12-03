@@ -1,6 +1,6 @@
 'use client';
 
-import { Popover, Select, Tag, Text } from '@omni/ui';
+import { Popover, Select, Tag } from '@omni/ui';
 import { useEffect, useRef, useState } from 'react';
 import { PersonChip } from '../../people/PersonChip';
 import { detailsKey, isTyping } from '../../inbox/keys';
@@ -246,7 +246,7 @@ function Days({ items, now, showCategory }: { items: HistoryItem[]; now: number;
     <div className="inbox-list done-days">
       {days.map((day) => (
         <section key={day.title} className="inbox-group done-day-group" aria-label={day.title}>
-          <Text as="h2" size="caption" tone="secondary">{day.title} <span className="done-day-count">{day.items.length}</span></Text>
+          <h2 className="inbox-group-head done-day">{day.title} <span className="done-day-count">{day.items.length}</span></h2>
           <ol className="done-list">
             {day.items.map((item) => (
               <Row

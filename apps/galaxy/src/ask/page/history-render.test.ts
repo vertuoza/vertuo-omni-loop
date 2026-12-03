@@ -38,11 +38,10 @@ describe('the history page', () => {
     expect(html).toMatch(/<span class="inbox-r-quiet">[^<]*vertuoza\/vertuo-omni-loop · PRD #71 · answered by [^<]*<\/span>/);
   });
 
-  it('AC-3: draws the history as the Open list does, its days headed in caption text and each row\'s category a Tag under All only', () => {
+  it('AC-3: draws the history as the Open list does, its days under the Open list group heads and each row\'s category a Tag under All only', () => {
     const html = page();
     expect(html).toContain('inbox-list');
-    expect(html).toMatch(/<h2 class="omni-text[^"]*"[^>]*>(Today|Yesterday|\d)/);
-    expect(html).not.toContain('inbox-group-head');
+    expect(html).toMatch(/<h2 class="inbox-group-head done-day">/);
     expect(count(page({ category: 'architecture' }), /omni-tag/)).toBe(0);
     expect(count(html, /omni-tag/)).toBeGreaterThan(0);
   });
