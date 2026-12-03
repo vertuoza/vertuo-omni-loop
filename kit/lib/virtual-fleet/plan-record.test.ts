@@ -21,6 +21,15 @@ describe('planRecordOf', () => {
     expect(planRecordOf(stepLine(result, { now: NOW }).join('\n'), PRD)).toEqual(record());
   });
 
+  it('reads a record line the run wrapped whole in one code span, never one a sentence only mentions (bug #3524)', () => {
+    const line = planLine(record());
+    const result = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 3, total_cost_usd: 0.1, duration_ms: 9000, result: `The run's last line, which the Omni app reads, was:\n\n\`${line}\`` });
+    expect(planRecordOf(stepLine(result, { now: NOW }).join('\n'), PRD)).toEqual(record());
+    expect(planRecordOf(`the line \`${line}\` is what the app reads`, PRD)).toBeNull();
+    expect(planRecordOf(`\`${line}\` is what the app reads`, PRD)).toBeNull();
+    expect(planRecordOf(`\`\`${line}\`\``, PRD)).toBeNull();
+  });
+
   it('reads none from a cut line, another shape, a PRD number or a hash that does not read', () => {
     const line = planLine(record());
     expect(planRecordOf(line.slice(0, -2), PRD)).toBeNull();
