@@ -38,14 +38,22 @@ describe('the history page', () => {
     expect(html).toMatch(/<span class="inbox-r-quiet">[^<]*vertuoza\/vertuo-omni-loop · PRD #71 · answered by [^<]*<\/span>/);
   });
 
+  it('AC-3: draws the history as the Open list does, its days headed in caption text and each row\'s category a Tag under All only', () => {
+    const html = page();
+    expect(html).toContain('inbox-list');
+    expect(html).toMatch(/<h2 class="omni-text[^"]*"[^>]*>(Today|Yesterday|\d)/);
+    expect(html).not.toContain('inbox-group-head');
+    expect(count(page({ category: 'architecture' }), /omni-tag/)).toBe(0);
+    expect(count(html, /omni-tag/)).toBeGreaterThan(0);
+  });
+
   it('names who asked on the quiet line only when it is someone else, and the category under All only', () => {
     const quiet = (html: string) => [...html.matchAll(/<span class="inbox-r-quiet">([^<]*)<\/span>/g)].map((m) => m[1] ?? '');
     const all = quiet(page());
     expect(all.some((line) => line.includes('asked by'))).toBe(true);
-    expect(all.some((line) => line.includes('Architecture'))).toBe(true);
-    const chosen = quiet(page({ category: 'architecture' }));
-    expect(chosen.length).toBeGreaterThan(0);
-    expect(chosen.some((line) => line.includes('Architecture'))).toBe(false);
+    expect(all.some((line) => line.includes('Architecture'))).toBe(false);
+    expect(page()).toMatch(/omni-tag[^>]*>[^<]*Architecture/);
+    expect(page({ category: 'architecture' })).not.toMatch(/omni-tag[^>]*>[^<]*Architecture/);
   });
 
   it('anchors each row on who answered, the face alone, and keeps the name for the quiet line (PRD 652)', () => {
