@@ -29,7 +29,7 @@ const parts: InboxParts = { list: { questions: [question], outbox: [] }, approva
 function openTab(filter: InboxFilter = { kind: 'all', shared: false }) {
   const inbox = inboxOf(inputOf(parts, NOW), filter);
   const open = nextOpen([], inbox, null, new Set());
-  const counts = { questions: 1, approvals: 1, outbox: 0, reviews: 0, shared: 0, total: 7 };
+  const counts = { questions: 1, approvals: 1, outbox: 0, reviews: 0, shared: 0, total: 2 };
   return renderToStaticMarkup(createElement(InboxOpenView, {
     inbox, problems: problemsOf(parts.unread, parts.unreadPrds), counts, filter, now: NOW, open, sent: new Set<string>(), wide: true, notice: null,
     panelOf: (row) => (row.kind === 'question'
@@ -46,9 +46,9 @@ describe('the Open tab, restyled', () => {
   it('AC-2: the kind filter is a Filter menu on the toolbar line with FilterChips while filtered, the count as 3 of 7, and the keys on its right', () => {
     const html = openTab({ kind: 'question', shared: false });
     const bar = html.slice(html.indexOf('class="inbox-toolbar"'), html.indexOf('class="inbox-split"'));
-    expect(bar).toMatch(/aria-haspopup="menu"[^>]*>Filter · 2 of 7/);
+    expect(bar).toMatch(/aria-haspopup="menu"[^>]*>Filter · 1 of 2/);
     expect(bar).not.toContain('omni-segmented');
-    expect(bar.indexOf('Filter · 2 of 7')).toBeLessThan(bar.indexOf('inbox-toolbar-end'));
+    expect(bar.indexOf('Filter · 1 of 2')).toBeLessThan(bar.indexOf('inbox-toolbar-end'));
     expect(bar).toContain('move');
     expect(html).toContain('aria-label="Active filters"');
     expect(html).toContain('Clear all');

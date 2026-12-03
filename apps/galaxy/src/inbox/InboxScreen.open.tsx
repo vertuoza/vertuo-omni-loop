@@ -83,8 +83,7 @@ function InboxFilterChips({ filter }: { filter: InboxFilter }) {
   return (
     <div role="group" aria-label="Active filters">
       <Tag>{label}</Tag>
-      <Button variant="quiet" size="sm" href="/app/inbox" title={`Remove the filter ${label}`}>Remove</Button>
-      <Button variant="quiet" size="sm" href="/app/inbox">Clear all</Button>
+      <Button variant="quiet" size="sm" href="/app/inbox" title={`Remove the filter ${label}`}>Clear all</Button>
     </div>
   );
 }
@@ -166,7 +165,7 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
   return (
     <div className="inbox-open">
       <div className="inbox-toolbar">
-        <InboxFilterMenu counts={counts} filter={filter} shown={inbox.count} />
+        <InboxFilterMenu counts={counts} filter={filter} shown={inbox.rows.filter((r) => r.counted).length} />
         {inbox.rows.length > 0 && (
           <span className="inbox-toolbar-end"><Kbd size="small">j</Kbd> <Kbd size="small">k</Kbd> move · <Kbd size="small">↵</Kbd> open · <Kbd size="small">o</Kbd> its page · <Kbd size="small">e</Kbd> clears an update</span>
         )}
