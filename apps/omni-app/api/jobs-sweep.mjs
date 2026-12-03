@@ -25120,6 +25120,12 @@ function idOf(value) {
   }
 }
 
+// kit/lib/mission/send-back.ts
+var SENT_BACK = "sent-back";
+var architectLeftWords = (prd) => `PRD ${prd}: the Architect left it to you`;
+var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
+var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
+
 // apps/omni-app/src/missions/held.ts
 var STAMP4 = /^\d{2}:\d{2}:\d{2} /;
 var HELD = /^held: PRD (\S+) (?:is blocked by|waits on|waits for) (.+)$/i;
@@ -25543,7 +25549,22 @@ function limitWords(wait2) {
   return wait2.on === "limit" ? `waiting for a provider limit until ${clockOf(wait2.until)} UTC${wait2.guessed ? " (guessed)" : ""}` : "waiting for room on the fleet's runners";
 }
 var CARRY_ON = "Take it to ready by hand and the mission carries on.";
+function headOf(part) {
+  const prd = ProductPrdIdSchema.safeParse(/^PRD ([^:]+): /.exec(part)?.[1]);
+  if (!prd.success) return part;
+  const words = [architectLeftWords(prd.data), pmLeftWords(prd.data), roundsSpentWords(prd.data)].find((one) => part.startsWith(one) && part.length > one.length + 1);
+  return words === void 0 ? part : `${words}\u2026`;
+}
 function fitted(parts, glue, max = WORDS_MAX) {
+  const kept3 = [...parts];
+  const longest = parts.map((part, at5) => ({ part, at: at5 })).sort((a, b) => b.part.length - a.part.length);
+  for (const { part, at: at5 } of longest) {
+    if (kept3.join(glue).length <= max) break;
+    kept3[at5] = headOf(part);
+  }
+  return firstFitting(kept3, glue, max);
+}
+function firstFitting(parts, glue, max) {
   let text22 = "";
   for (const [n, part] of parts.entries()) {
     const longer = text22 === "" ? part : `${text22}${glue}${part}`;
@@ -26080,12 +26101,6 @@ function withPm(next, writing, wakeAt2, wait2 = null) {
   const waitingOn = also === null ? wait2 : cut3(`${wait2} \xB7 ${also}`);
   return next.status === "running" ? { ...next, waitingOn } : { status: "waiting", waitingOn, nextWakeAt: wakeAt2 };
 }
-
-// kit/lib/mission/send-back.ts
-var SENT_BACK = "sent-back";
-var architectLeftWords = (prd) => `PRD ${prd}: the Architect left it to you`;
-var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
-var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
 
 // kit/lib/virtual-fleet/tech-record.ts
 import { z as z107 } from "zod";

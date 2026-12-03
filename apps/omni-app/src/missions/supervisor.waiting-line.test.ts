@@ -33,3 +33,30 @@ describe('the waiting line names every PM product PRD a person can send back (bu
     expect(waitsOnReview(next.waitingOn, prd)).toBe(true);
   });
 });
+
+describe('the waiting line, cut to what the database keeps (bug #3517)', () => {
+  const line = (waits: string[]): string | null => withProducts({ status: 'running', waitingOn: null, nextWakeAt: null }, { pending: true, moving: false, waits }, NOW).waitingOn;
+  const why = (prd: string): string => `PRD ${prd}: the PM's plan approval went to you: a reason the PM gave; approve it on its page`;
+
+  it('keeps every part whole while they fit', () => {
+    expect(line([why('acme-shop-11'), 'PRD 12: approve it'])).toBe(`${why('acme-shop-11')} · PRD 12: approve it`);
+  });
+
+  it('cuts the longest part to its head first, and only as many as it takes', () => {
+    const long = `${why('acme-shop-11')}${' more'.repeat(20)}`;
+    expect(line([why('acme-shop-12'), long, why('acme-shop-13')])).toBe(`${why('acme-shop-12')} · PRD acme-shop-11: the PM's plan approval went to you… · ${why('acme-shop-13')}`);
+  });
+
+  it('never cuts a wait that is not a PM product PRD after its review: it keeps the action it names', () => {
+    const other = `PRD 12: its check still fails on its head once the fleet's care ended: ${'a long reason; '.repeat(8)}fix it by hand`;
+    expect(line([other, why('acme-shop-11')])).toBe(`${other} · PRD acme-shop-11: the PM's plan approval went to you…`);
+  });
+
+  it('leaves a part with no reasons whole, and drops what still does not fit behind an ellipsis', () => {
+    const short = Array.from({ length: 30 }, (_, n) => `PRD ${String(n + 1)}: approve it`);
+    const text = line(short) ?? '';
+    expect(text.length).toBeLessThanOrEqual(300);
+    expect(text.startsWith('PRD 1: approve it · PRD 2: approve it')).toBe(true);
+    expect(text.endsWith('…')).toBe(true);
+  });
+});
