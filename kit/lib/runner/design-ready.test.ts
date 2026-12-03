@@ -75,6 +75,23 @@ describe('doctorHold', () => {
     expect(doctorHold(REPO, { code: null, stdout: '', stderr: '' })?.check).toBe('doctor: did not finish');
   });
 
+  it('names the error of a doctor that crashed on a checkout not installed, never the stack\'s location, and says to install it (#3512)', () => {
+    const stderr = [
+      'node:internal/modules/package_json_reader:331',
+      '  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);',
+      '        ^',
+      '',
+      'Error [ERR_MODULE_NOT_FOUND]: Cannot find package \'yaml\' imported from /home/runner/repos/widgets/kit/lib/config.ts',
+      '    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)',
+      '',
+    ].join('\n');
+    expect(doctorHold(REPO, { code: 1, stdout: '', stderr })).toEqual({
+      repo: REPO,
+      check: 'doctor: exited 1: Error [ERR_MODULE_NOT_FOUND]: Cannot find package \'yaml\' imported from /home/runner/repos/widgets/kit/lib/config.ts',
+      fix: 'install the runner\'s checkout of the repository, then check again · reproduce: omni design doctor --fleet',
+    });
+  });
+
   it('masks a secret and keeps each text within 160 characters, the reproduce line kept whole', () => {
     const token = ['npm', 'a'.repeat(36)].join('_');
     const long = 'x'.repeat(300);
