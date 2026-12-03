@@ -5,20 +5,20 @@
 // does not read or names another mission, or mission.html breaks the page rules.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { MISSION_PAGE, MISSION_RECORD, parseBrief } from './brief.ts';
+import { MISSION_PAGE, MISSION_RECORD, parseBrief, parseNewBrief } from './brief.ts';
 import { pageFaults } from './page.ts';
-import type { Brief } from './brief.ts';
+import type { BriefParse, NewBrief, NewBriefParse } from './brief.ts';
 import type { IssueNumber } from '../ids.ts';
 import type { Layout } from '../layout.ts';
 
 /** The kinds a mission's page takes, in the order a push sends them. */
 export type MissionArtifactKind = 'mission-record' | 'brief';
 
-/** A mission's folder, read whole. */
+/** A mission's folder, read whole; `mission` is null for a new mission's, which has no number yet (`omni mission push --new`). */
 export type MissionFolder = {
-  mission: IssueNumber;
+  mission: IssueNumber | null;
   dir: string;
-  brief: Brief;
+  brief: NewBrief;
   artifacts: Array<{ kind: MissionArtifactKind; path: string; content: string }>;
 };
 
@@ -43,11 +43,17 @@ export function readMissionFolderAt(abs: string, label: string, mission: IssueNu
   return existsSync(abs) && statSync(abs).isDirectory() ? readFolderAt(abs, label, mission) : null;
 }
 
-/** What mission.md's parse says against the mission asked for, one line each. */
-function recordFaults(dir: string, parsed: ReturnType<typeof parseBrief>, mission: IssueNumber): string[] {
+/** The folder `abs` of a new mission (no number yet: `omni mission push --new`) read, or every fault that refuses it; null when it is no folder. */
+export function readNewMissionFolderAt(abs: string, label: string): MissionRead | null {
+  return existsSync(abs) && statSync(abs).isDirectory() ? readFolderAt(abs, label, null) : null;
+}
+
+/** What mission.md's parse says against the mission asked for (null: a new one, which names none), one line each. */
+function recordFaults(dir: string, parsed: BriefParse | NewBriefParse, mission: IssueNumber | null): string[] {
   const file = `${dir}/${MISSION_RECORD}`;
   if (!parsed.ok) return parsed.errors.map((error) => `${file}: ${error}`);
-  return parsed.brief.mission === mission ? [] : [`${file}: mission is #${parsed.brief.mission}, not #${mission}.`];
+  if (mission === null || !('mission' in parsed.brief)) return [];
+  return parsed.brief.mission === mission ? [] : [`${file}: mission is M${parsed.brief.mission}, not M${mission}.`];
 }
 
 /** The text of `abs/name`, or null when there is no such file. */
@@ -57,7 +63,7 @@ function readText(abs: string, name: string): string | null {
 }
 
 /** Every fault of the folder's two files, one line each. */
-function faultsOf(dir: string, files: { record: string | null; page: string | null }, parsed: ReturnType<typeof parseBrief> | null, mission: IssueNumber): string[] {
+function faultsOf(dir: string, files: { record: string | null; page: string | null }, parsed: BriefParse | NewBriefParse | null, mission: IssueNumber | null): string[] {
   const missing = Object.entries({ [MISSION_RECORD]: files.record, [MISSION_PAGE]: files.page }).flatMap(([name, content]) => (content === null ? [`${dir} has no ${name}.`] : []));
   return [
     ...missing,
@@ -66,10 +72,10 @@ function faultsOf(dir: string, files: { record: string | null; page: string | nu
   ];
 }
 
-function readFolderAt(abs: string, dir: string, mission: IssueNumber): MissionRead {
+function readFolderAt(abs: string, dir: string, mission: IssueNumber | null): MissionRead {
   const record = readText(abs, MISSION_RECORD);
   const page = readText(abs, MISSION_PAGE);
-  const parsed = record === null ? null : parseBrief(record);
+  const parsed = record === null ? null : mission === null ? parseNewBrief(record) : parseBrief(record);
   const errors = faultsOf(dir, { record, page }, parsed, mission);
   if (errors.length || !parsed?.ok || record === null || page === null) return { ok: false, dir, errors };
   return {
