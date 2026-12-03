@@ -16,6 +16,7 @@
  */
 import { z } from 'zod';
 import { OutboxItemIdSchema, PrdNumberSchema, ProductPrdIdSchema, type PrdNumber, type ProductPrdId } from '../ids.ts';
+import { recordText } from '../record-line.ts';
 import { CommitteeRoleSchema, VerdictSchema, COMMITTEE_ROLES } from './vote.ts';
 
 /** What the line starts with. */
@@ -56,12 +57,10 @@ export type AnswerRecord = Extract<CommitteeRecord, { kind: 'answer' }>;
 /** The record as its one line. */
 export const committeeLine = (record: CommitteeRecord): string => `${COMMITTEE_LINE}${JSON.stringify(record)}`;
 
-const STAMP = /^\d{2}:\d{2}:\d{2} /;
-
 /** Every record `log` holds that reads whole, the last first. */
 function* recordsOf(log: string): Generator<CommitteeRecord> {
   for (const raw of log.split('\n').reverse()) {
-    const line = raw.trim().replace(STAMP, '');
+    const line = recordText(raw);
     if (!line.startsWith(COMMITTEE_LINE)) continue;
     let json: unknown;
     try {

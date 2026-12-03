@@ -20,6 +20,7 @@
  */
 import { z } from 'zod';
 import { PrNumberSchema, PrdNumberSchema, ProductPrdIdSchema } from '../ids.ts';
+import { recordText } from '../record-line.ts';
 import { FingerprintSchema, fingerprint } from './fingerprint.ts';
 import { RepairClassSchema, RepairRetroSchema } from './retro.ts';
 import { PublicReportSchema } from './scrub.ts';
@@ -29,9 +30,6 @@ const REPAIR_LINE = 'omni repair: ';
 
 /** A repository as GitHub names it, `owner/name`: the one a product PRD's fix was opened in. */
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-
-/** The time stamp a runner's log puts before a line. */
-const STAMP = /^\d{2}:\d{2}:\d{2} /;
 
 const RepairRecordSchema = z
   .object({
@@ -79,7 +77,7 @@ function withOwnFingerprint(record: RepairRecord): RepairRecord {
 export function repairLine(log: string): RepairRead {
   const last = log
     .split('\n')
-    .map((raw) => raw.trim().replace(STAMP, ''))
+    .map(recordText)
     .findLast((line) => line.startsWith(REPAIR_LINE));
   if (last === undefined) return { readable: false, reason: 'missing' };
   let json: unknown;
