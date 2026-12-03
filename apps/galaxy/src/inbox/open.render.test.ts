@@ -11,7 +11,7 @@ import { DEMO_TEAMMATE, demoQuestion } from '../ask/page/demo';
 import type { WaitingApproval, WaitingQuestion } from '../waiting/waiting';
 import { inboxOf, type InboxFilter } from './inbox';
 import { inputOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
-import { InboxOpenView } from './InboxScreen.open';
+import { dayLabel, InboxOpenView } from './InboxScreen.open';
 import { QuestionPanel } from './InboxScreen.panel';
 
 // The Open tab (PRD omni-loop-23, s5): the kind pills, the rows on the shared anatomy, the panel, and the one
@@ -91,5 +91,44 @@ describe('the Open tab, restyled', () => {
 
   it('writes every value as a token', () => {
     expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\b(?!1px\b|2px\b)\d+px/);
+  });
+});
+
+// PRD omni-loop-39, s2: the list in the inbox-page pattern's anatomy (ADR 0019): the rows of each part
+// grouped by the day they came, each row a link carrying its stage as a plain chip, the open one tinted.
+describe('the Open list, grouped by day', () => {
+  const groups = (html: string) => [...html.matchAll(/<div role="group" aria-label="([^"]+)" data-day="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+
+  it('names a day Today, Yesterday, or by its date, and a run with no time No date', () => {
+    expect(dayLabel('2026-11-22', NOW)).toBe('Today');
+    expect(dayLabel('2026-11-21', NOW)).toBe('Yesterday');
+    expect(dayLabel('2026-11-16', NOW)).toBe('Mon 16 Nov');
+    expect(dayLabel(null, NOW)).toBe('No date');
+  });
+
+  it('groups each part’s rows by their day, in the model’s order', () => {
+    const html = openTab();
+    expect(groups(html)).toEqual([['Today', '2026-11-22'], ['Today', '2026-11-22']]);
+    const older = { ...approval, id: 'ap0', askedAt: NOW - 30 * 60 * MIN };
+    const inbox = inboxOf(inputOf({ ...parts, approvals: [older, approval] }, NOW));
+    const two = renderToStaticMarkup(createElement(InboxOpenView, {
+      inbox, problems: {}, counts: { questions: 1, approvals: 2, outbox: 0, reviews: 0, shared: 0, total: inbox.count }, filter: { kind: 'all', shared: false },
+      now: NOW, open: null, sent: new Set<string>(), wide: true, notice: null, panelOf: () => null,
+    }));
+    expect(groups(two)).toEqual([['Today', '2026-11-22'], ['Yesterday', '2026-11-21'], ['Today', '2026-11-22']]);
+    expect(two.indexOf('data-key="approval:ap0"')).toBeLessThan(two.indexOf('data-key="approval:ap1"'));
+  });
+
+  it('gives every row its stage as a plain chip naming its part', () => {
+    const html = openTab();
+    const row = (key: string) => html.slice(html.indexOf(`data-key="${key}"`), html.indexOf('</a>', html.indexOf(`data-key="${key}"`)));
+    expect(row(`question:${ROUND_ID}`)).toContain('<span class="omni-tag omni-tag--neutral">Questions</span>');
+    expect(row('approval:ap1')).toContain('<span class="omni-tag omni-tag--neutral">Your decisions</span>');
+  });
+
+  it('keeps every row a link to its own page, the open one alone marked current', () => {
+    const html = openTab();
+    expect(html.match(/<a class="inbox-r" href="[^"]+" data-key="[^"]+"/g)).toHaveLength(2);
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
   });
 });
