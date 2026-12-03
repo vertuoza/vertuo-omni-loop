@@ -304,7 +304,7 @@ function MissionLine({ mission }: { mission: MissionsView['missions'][number] })
       <span className="mission-state" data-status={mission.status}>{mission.statusWords}</span>
       <span className="mission-progress">{mission.progress}</span>
       {mission.noPrd !== null && <a href={mission.briefHref} title={mission.noPrd.why}>{WORDS.why}<span className="ask-sr">: {mission.noPrd.why}</span></a>}
-      <a href={mission.briefHref}>{WORDS.brief}<span className="ask-sr">: {mission.title}</span></a>
+      <a href={mission.briefHref} title={WORDS.briefTitle}>{WORDS.brief}<span className="ask-sr">: {mission.title}</span></a>
     </p>
   );
 }
@@ -341,7 +341,7 @@ function MissionItem({ mission, demo, busy, problem, onMove, onLevel, onPick, on
   return (
       <li className="mission" data-status={mission.status}>
         <div className="mission-body">
-          <h3 className="mission-goal">{mission.goal}</h3>
+          <h3 className="mission-goal"><span className="mission-id">{mission.label}</span> {mission.goal}</h3>
           <MissionLine mission={mission} />
           <LevelLine
             words={mission.levelWords}

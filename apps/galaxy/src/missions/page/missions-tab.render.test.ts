@@ -29,9 +29,11 @@ describe('MissionsTab', () => {
 
   it('shows a draft with Start as its primary action', () => {
     const out = html(view(row({})));
-    expect(text(out)).toContain('Every quote can be paid online. Draft Not started Brief');
+    expect(text(out)).toContain('M40 Every quote can be paid online. Draft Not started Brief');
     expect(out).toMatch(/<button[^>]*data-primary[^>]*>Start/);
-    expect(out).toContain('href="https://github.com/acme/shop/issues/40"');
+    // PRD omni-loop-44: Brief opens the brief on Omni, never the mission's GitHub issue.
+    expect(out).toContain('<a href="/app/missions/22222222-2222-4222-8222-222222222222/brief" title="Opens the brief on Omni">Brief');
+    expect(out).not.toContain('href="https://github.com/acme/shop/issues/40"');
   });
 
   it('says committee only for a plan-repository mission at alone, and offers no own-branch (PRD 2896 s14)', () => {
@@ -178,7 +180,7 @@ describe('the New mission box (PRD omni-loop-24, `mission-start` 1.A to 1.D)', (
 
   it('1.B draws the box above No mission yet, with Start as its primary action and the hint', () => {
     const out = shown({});
-    expect(text(out)).toContain('New mission Start Back as one pull request. No mission yet.');
+    expect(text(out)).toContain('New mission Start Back as one PR. No mission yet.');
     expect(out).toMatch(/<button[^>]*data-primary[^>]*disabled[^>]*>Start/);
     expect(text(out)).not.toContain('/omni:mission');
   });
@@ -202,7 +204,7 @@ describe('the New mission box (PRD omni-loop-24, `mission-start` 1.A to 1.D)', (
     const why = 'the PM wrote no PRD for the goal: /omni:roadmap ended with no PRD in its record, sent twice.';
     const out = shown({}, row({ goal: 'Quotes on the phone', status: 'waiting', level: 'alone', prds: [], goalOnly: true, waitingOn: why }));
     expect(text(out)).toContain('Quotes on the phone Waiting on you No PRD written Why');
-    expect(out).toMatch(/<a href="https:\/\/github.com\/acme\/shop\/issues\/40" title="the PM wrote no PRD for the goal[^"]*">Why/);
+    expect(out).toMatch(/<a href="\/app\/missions\/22222222-2222-4222-8222-222222222222\/brief" title="the PM wrote no PRD for the goal[^"]*">Why/);
   });
 
   it('has no box in the demo, which starts no mission', () => {
