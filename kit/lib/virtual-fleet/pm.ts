@@ -35,6 +35,7 @@
  */
 import { z } from 'zod';
 import { isProductPrdId, parsePrdId, PrdNumberSchema, ProductPrdIdSchema, productPrdParts, type PrdNumber, type ProductPrdId } from '../ids.ts';
+import { recordText } from '../record-line.ts';
 import { PM_SKILLS } from '../runner/line.ts';
 
 /** The most PRDs a mission's fleet may add (`mandate.ownPrds` is 0 to 10). */
@@ -130,16 +131,14 @@ export const notWrittenWords = (cap: number): string => `not written: the cap is
 /** The record as its one line. */
 export const pmLine = (record: PmRecord): string => `${PM_LINE}${JSON.stringify(record)}`;
 
-const STAMP = /^\d{2}:\d{2}:\d{2} /;
-
 /**
- * The last record line of `log` that starts with `prefix` (a time stamp before it or not), reads whole under `schema` and that `match`
+ * The last record line of `log` that starts with `prefix` (a time stamp before it or not, the line whole in one code span or not: bug #3524), reads whole under `schema` and that `match`
  * takes; null when it holds none. A line cut short reads as none. The record lines of a mission's jobs read through it: the PM's,
  * its plan approval's (`omni plan:`) and its Architect's (`omni tech:`).
  */
 export function lastRecordOf<T>(log: string, prefix: string, schema: z.ZodType<T>, match: (record: T) => boolean): T | null {
   for (const raw of log.split('\n').reverse()) {
-    const line = raw.trim().replace(STAMP, '');
+    const line = recordText(raw);
     if (!line.startsWith(prefix)) continue;
     let json: unknown;
     try {
