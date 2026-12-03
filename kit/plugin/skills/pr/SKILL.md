@@ -415,6 +415,7 @@ gh pr comment <n> --body-file <file>                                 # it printe
 - slices: <merged> / <total> merged            <!-- feature PR only -->
 - human steps: <missing labels, or "none">
 - mission branch: <branch>                     <!-- a mission's feature PR only: the base it targets -->
+- proof: <A: <reached | reason>; B: …; C: …>   <!-- a bug fix's PR only -->
 - job: <id> · runner <name>                    <!-- a runner job's session only -->
 - Parts: <agent> (<model>) until <time> · <agent> (<model>), <why>   <!-- a job that turned over only -->
 ```
@@ -422,6 +423,11 @@ gh pr comment <n> --body-file <file>                                 # it printe
 The `mission branch:` line (PRD 2896) is written when the PR was opened with `--base <branch>` for a
 mission above `with-you`: it names that base, the branch the App squash-merges the PR into, and every
 rewrite keeps it. A PR without `--base` has no such line.
+
+The `proof:` line (#3519) is written by `/omni:bug-fix` only, for the pull request of a bug fix: it
+holds the outcome of each level of the proof ladder, reached or its reason, and `pending` before the
+fix is pushed. The status comment survives a rewrite of the body, which drops the body's `## Proof`
+lines, so every rewrite keeps it as it is. A PR that is not a bug fix has no such line.
 
 The `job:` line names the runner job that holds the claim, so the runner releases a dead job's
 claims. Every rewrite writes it from the session's own `OMNI_JOB` (`OMNI_RUNNER` for the name), and

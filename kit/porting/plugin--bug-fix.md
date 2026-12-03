@@ -110,3 +110,8 @@ Bug section are PRD 556's spec, carried whole.
   **Verified** section says which command ran and why. Every preflight run writes its whole output once
   to `preflight-<k>.txt` in the run folder, read there, and runs again only after a change. Its tests
   are `kit/test/bug-fix-proof.test.ts`.
+
+- **The proof in the status comment** (#3519): step 7 opens the draft with `labels.inProgress` and the
+  status comment (`- proof: pending`) from the moment it is opened, and step 12 rewrites the status
+  comment's `- proof:` line after each level of the ladder, so a body rewrite never erases why a level
+  failed. Its tests are `kit/test/bug-fix-proof.test.ts`.
