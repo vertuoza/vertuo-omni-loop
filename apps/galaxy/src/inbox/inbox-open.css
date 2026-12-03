@@ -1,13 +1,9 @@
-/* The Inbox's Open tab (PRD omni-loop-23, s5), on the shared toolbar line and row anatomy of inbox.css: the kind
-   pills, the rows' icon anchor and quiet line, and the panel (numbered options, Recommended, Other, the time left, one
+/* The Inbox's Open tab (PRD omni-loop-23, s5), on the shared toolbar line and row anatomy of inbox.css: the rows' icon anchor and quiet line, and the panel (numbered options, Recommended, Other, the time left, one
    primary Send). The answer form is today's RoundForm, restyled here from the panel, so its own sheet is untouched.
    The selected state is style C everywhere: the signal tint, no border, bar or rule. Every value is a token. */
 
 .inbox-open .inbox-list { gap: 0; }
 
-/* The toolbar: the pills take their own width and scroll by themselves on a narrow screen; the keys are for a keyboard. */
-.inbox-toolbar > .omni-segmented { min-width: 0; max-width: 100%; overflow-x: auto; }
-.inbox-toolbar > .omni-segmented .omni-segment { white-space: nowrap; }
 @media (max-width: 900px) {
   .inbox-toolbar-end { display: none; }
 }
