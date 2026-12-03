@@ -2739,6 +2739,32 @@ export type Database = {
           },
         ]
       }
+      mission_counters: {
+        Row: {
+          last_number: number
+          repo: string
+          workspace_id: string
+        }
+        Insert: {
+          last_number: number
+          repo: string
+          workspace_id: string
+        }
+        Update: {
+          last_number?: number
+          repo?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_counters_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mission_decisions: {
         Row: {
           actor: string
@@ -3131,6 +3157,7 @@ export type Database = {
           kind: string
           mandate: Json
           measures: Json
+          new_key: string | null
           next_wake_at: string | null
           number: number
           paused_by: string | null
@@ -3151,6 +3178,7 @@ export type Database = {
           kind?: string
           mandate?: Json
           measures?: Json
+          new_key?: string | null
           next_wake_at?: string | null
           number: number
           paused_by?: string | null
@@ -3171,6 +3199,7 @@ export type Database = {
           kind?: string
           mandate?: Json
           measures?: Json
+          new_key?: string | null
           next_wake_at?: string | null
           number?: number
           paused_by?: string | null
@@ -8333,6 +8362,7 @@ export type Database = {
           p_artifacts: Json
           p_brief: Json
           p_mission: number
+          p_new_key?: string
           p_repo: string
           p_title: string
         }
@@ -10336,6 +10366,7 @@ export type Database = {
           kind: string
           mandate: Json
           measures: Json
+          new_key: string | null
           next_wake_at: string | null
           number: number
           paused_by: string | null
@@ -10365,6 +10396,7 @@ export type Database = {
           kind: string
           mandate: Json
           measures: Json
+          new_key: string | null
           next_wake_at: string | null
           number: number
           paused_by: string | null

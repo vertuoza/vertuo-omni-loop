@@ -154,21 +154,23 @@ declare
   got jsonb;
   m public.missions;
 begin
-  got := public.mission_push('initech/nimbus-plan', 3097, 'The bug team', pg_temp.brief(), pg_temp.files(3097));
+  -- Each pushed new (PRD omni-loop-44): the repository's highest mission is 3096, so they are 3097, 3098 and 3099.
+  got := public.mission_push('initech/nimbus-plan', null, 'The bug team', pg_temp.brief(), pg_temp.files(3097), md5('3097')::uuid);
+  if got #>> '{mission,number}' is distinct from '3097' then raise exception 'FAIL: the team''s mission is not the next one: %', got; end if;
   select * into m from public.missions where number = 3097;
   if m.id is null or m.id <> (got #>> '{mission,id}')::uuid then raise exception 'FAIL: the member does not read the team''s mission pushed'; end if;
   if (m.kind, m.scope, m.status) is distinct from ('omni-bugs'::text, '{"prds": [], "roadmaps": []}'::jsonb, 'draft'::text) then
     raise exception 'FAIL: the team''s mission is not as pushed: %', row(m.*);
   end if;
   -- An omni-bugs brief that names no scope reads an empty one.
-  perform public.mission_push('initech/nimbus-plan', 3098, 'The bug team', pg_temp.brief() - 'scope', pg_temp.files(3098));
+  perform public.mission_push('initech/nimbus-plan', null, 'The bug team', pg_temp.brief() - 'scope', pg_temp.files(3098), md5('3098')::uuid);
   if (select scope from public.missions where number = 3098) is distinct from '{"prds": [], "roadmaps": []}'::jsonb then
     raise exception 'FAIL: an omni-bugs brief with no scope did not read an empty one';
   end if;
   -- A brief that names no kind is a prds mission's, as before.
-  perform public.mission_push('initech/nimbus-plan', 3099, 'Paid online',
+  perform public.mission_push('initech/nimbus-plan', null, 'Paid online',
     pg_temp.brief(jsonb_build_object('scope', jsonb_build_object('prds', jsonb_build_array(3091), 'roadmaps', '[]'::jsonb))) - 'kind',
-    pg_temp.files(3099));
+    pg_temp.files(3099), md5('3099')::uuid);
   if (select kind from public.missions where number = 3099) is distinct from 'prds' then
     raise exception 'FAIL: a brief that names no kind did not file a prds mission';
   end if;
