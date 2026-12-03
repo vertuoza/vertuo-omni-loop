@@ -11,7 +11,7 @@ import { DEMO_TEAMMATE, demoQuestion } from '../ask/page/demo';
 import type { WaitingApproval, WaitingQuestion } from '../waiting/waiting';
 import { inboxOf, type InboxFilter } from './inbox';
 import { inputOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
-import { dayLabel, InboxOpenView } from './InboxScreen.open';
+import { dayLabel, filterItems, filterLabel, InboxOpenView } from './InboxScreen.open';
 import { QuestionPanel } from './InboxScreen.panel';
 
 // The Open tab (PRD omni-loop-23, s5): the kind pills, the rows on the shared anatomy, the panel, and the one
@@ -29,7 +29,7 @@ const parts: InboxParts = { list: { questions: [question], outbox: [] }, approva
 function openTab(filter: InboxFilter = { kind: 'all', shared: false }) {
   const inbox = inboxOf(inputOf(parts, NOW), filter);
   const open = nextOpen([], inbox, null, new Set());
-  const counts = { questions: 1, approvals: 1, outbox: 0, reviews: 0, shared: 0, total: inbox.count };
+  const counts = { questions: 1, approvals: 1, outbox: 0, reviews: 0, shared: 0, total: 7 };
   return renderToStaticMarkup(createElement(InboxOpenView, {
     inbox, problems: problemsOf(parts.unread, parts.unreadPrds), counts, filter, now: NOW, open, sent: new Set<string>(), wide: true, notice: null,
     panelOf: (row) => (row.kind === 'question'
@@ -43,13 +43,28 @@ const inboxCss = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8').r
 const rule = (sheet: string, selector: string) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? '';
 
 describe('the Open tab, restyled', () => {
-  it('AC-2: the kind filter is pills on the toolbar line, the chosen one marked and counted, and the keys sit on its right', () => {
+  it('AC-2: the kind filter is a Filter menu on the toolbar line with FilterChips while filtered, the count as 3 of 7, and the keys on its right', () => {
     const html = openTab({ kind: 'question', shared: false });
     const bar = html.slice(html.indexOf('class="inbox-toolbar"'), html.indexOf('class="inbox-split"'));
-    expect(bar).toContain('omni-segmented--pills');
-    expect(bar).toMatch(/omni-segment omni-segment--chosen"[^>]*aria-current="page"[^>]*>Questions<span class="omni-segment__count">1<\/span>/);
-    expect(bar.indexOf('omni-segmented')).toBeLessThan(bar.indexOf('inbox-toolbar-end'));
+    expect(bar).toMatch(/aria-haspopup="menu"[^>]*>Filter · 2 of 7/);
+    expect(bar).not.toContain('omni-segmented');
+    expect(bar.indexOf('Filter · 2 of 7')).toBeLessThan(bar.indexOf('inbox-toolbar-end'));
     expect(bar).toContain('move');
+    expect(html).toContain('aria-label="Active filters"');
+    expect(html).toContain('Clear all');
+    const whole = openTab();
+    expect(whole).toMatch(/aria-haspopup="menu"[^>]*>Filter</);
+    expect(whole).not.toContain('Active filters');
+  });
+
+  it('AC-2: the menu words each choice with its count and its address, ?kind= and ?from=shared kept', () => {
+    const items = filterItems({ questions: 3, approvals: 1, outbox: 0, reviews: 2, shared: 4, total: 7 });
+    expect(items.map((i) => [i.label, i.href])).toEqual([
+      ['All · 7', '/app/inbox'], ['Questions · 3', '/app/inbox?kind=question'], ['Approvals · 1', '/app/inbox?kind=approval'],
+      ['Outbox · 0', '/app/inbox?kind=outbox'], ['Reviews · 2', '/app/inbox?kind=review'], ['Shared with me · 4', '/app/inbox?from=shared'],
+    ]);
+    expect(filterLabel({ kind: 'all', shared: true })).toBe('Shared with me');
+    expect(filterLabel({ kind: 'all', shared: false })).toBeNull();
   });
 
   it('AC-2: the open row carries aria-current on the shared row, whose current style is the signal tint with no border, bar or rule', () => {
@@ -112,7 +127,7 @@ describe('the Open list, grouped by day', () => {
     const older = { ...approval, id: 'ap0', askedAt: NOW - 30 * 60 * MIN };
     const inbox = inboxOf(inputOf({ ...parts, approvals: [older, approval] }, NOW));
     const two = renderToStaticMarkup(createElement(InboxOpenView, {
-      inbox, problems: {}, counts: { questions: 1, approvals: 2, outbox: 0, reviews: 0, shared: 0, total: inbox.count }, filter: { kind: 'all', shared: false },
+      inbox, problems: {}, counts: { questions: 1, approvals: 2, outbox: 0, reviews: 0, shared: 0, total: 7 }, filter: { kind: 'all', shared: false },
       now: NOW, open: null, sent: new Set<string>(), wide: true, notice: null, panelOf: () => null,
     }));
     expect(groups(two)).toEqual([['Today', '2026-11-22'], ['Yesterday', '2026-11-21'], ['Today', '2026-11-22']]);
