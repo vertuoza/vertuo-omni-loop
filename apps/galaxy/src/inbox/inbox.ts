@@ -110,7 +110,7 @@ export function daysOf(rows: readonly InboxRow[]): InboxDay[] {
 }
 
 type Bare = InboxRow extends infer R ? (R extends InboxRow ? Omit<R, 'stage' | 'day'> : never) : never;
-const stamp = (stage: string) => (bare: Bare): InboxRow => { const row = { ...bare, stage, day: null } as InboxRow; return { ...row, day: dayOf(timeOf(row)) }; };
+const stamp = (stage: string) => (bare: Bare): InboxRow => ({ ...bare, stage, day: dayOf(timeOf({ ...bare, stage, day: null })) });
 
 function questionRows(input: InboxInput): Bare[] {
   const blocking = input.blocking ?? new Set<string>();
