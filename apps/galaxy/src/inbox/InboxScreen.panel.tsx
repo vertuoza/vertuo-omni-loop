@@ -1,5 +1,5 @@
 'use client';
-import { Heading } from '@omni/ui';
+import { Card, Heading, Stack, Text } from '@omni/ui';
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { emptyDraft, roundAnswers, type Draft } from '../ask/answer-model';
 import { askClient, AskSignedOut } from '../ask/ask.client';
@@ -18,7 +18,7 @@ import { QuestionDecision, ReaderBar } from './InboxScreen.reader';
 import { isTyping, listKey } from './keys';
 
 // The Inbox's question in the reading pane (PRD omni-loop-22, s5; PRD omni-loop-40, s2): beside the list
-// from 1280 px, in place under its row below, drawn in the reader's frame (its bar, with QuestionDecision).
+// from 1024 px, over the list below (full screen on a phone), drawn in the reader's frame (its bar, with QuestionDecision).
 // A question is answered here through today's answer form, RoundForm, as the round page
 // (/ask/q/<round>, src/ask/page/AskQuestion.tsx) draws it: the round is read from the same route, the
 // answer is sent through the same writes (src/ask/page/writes.ts), so the same sign-in and the same
@@ -223,13 +223,15 @@ function QuestionFrame({ roundId, place, onStep, subject, context, children }: P
   return (
     <section className="inbox-reader" aria-label="The open question" data-open={`question:${roundId}`}>
       {place ? <ReaderBar place={place} onStep={onStep} decision={decision} /> : decision}
-      <div className="inbox-panel">
-        <div className="inbox-panel-head">
-          <Heading level="2" size="section">{subject}</Heading>
-          <p className="inbox-context">{context}</p>
-        </div>
-        {children}
-      </div>
+      <Card padding="5">
+        <Stack gap="4">
+          <Stack gap="2">
+            <Heading level="2" size="section">{subject}</Heading>
+            <Text as="p" size="caption" tone="secondary">{context}</Text>
+          </Stack>
+          <div className="inbox-answer">{children}</div>
+        </Stack>
+      </Card>
     </section>
   );
 }
