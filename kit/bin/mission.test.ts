@@ -98,7 +98,7 @@ describe('omni mission push', () => {
   it('refuses a mission.md naming another mission, a missing mission.html, and a page that loads from the network', async () => {
     const { fetch, calls } = recordingFetch(() => json(200, {}));
     const other = checkout({ files: { [`${FOLDER}/mission.md`]: RECORD.replace('mission: 2850', 'mission: 2851') } });
-    expect((await mission(['push', '2850'], { root: other.root, fetch })).err).toBe(`invalid mission: ${FOLDER}/mission.md: mission is #2851, not #2850.\n`);
+    expect((await mission(['push', '2850'], { root: other.root, fetch })).err).toBe(`invalid mission: ${FOLDER}/mission.md: mission is M2851, not M2850.\n`);
     const pageless = checkout({ files: { [`${FOLDER}/mission.html`]: undefined } });
     expect(await mission(['push', '2850'], { root: pageless.root, fetch })).toEqual({ code: 1, out: '', err: `invalid mission: ${FOLDER} has no mission.html.\n` });
     const loading = checkout({ files: { [`${FOLDER}/mission.html`]: '<img src="https://cdn.example.com/a.png">' } });
@@ -276,11 +276,11 @@ describe('omni mission get and push --from (PRD 3194 s2)', () => {
   it('holds with one line when the page cannot be read, and says when it holds no such mission', async () => {
     const { root } = checkout();
     const down = () => { throw new TypeError('fetch failed'); };
-    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(down).fetch })).toEqual({ code: 1, out: '', err: 'mission 2850 not read: unreachable\n' });
-    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(() => json(403, { error: 'no' })).fetch })).toEqual({ code: 1, out: '', err: 'mission 2850 not read: refused (403): no\n' });
-    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(() => json(404, {})).fetch })).toEqual({ code: 1, out: '', err: 'no mission #2850 on the page\n' });
-    expect(await mission(['get', '2850'], { root: checkout({ enabled: false }).root, fetch: recordingFetch(() => json(200, page)).fetch })).toEqual({ code: 1, out: '', err: 'mission 2850 not read: off\n' });
-    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(() => json(200, {})).fetch })).toEqual({ code: 1, out: '', err: 'mission 2850 not read: refused (no mission in the reply)\n' });
+    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(down).fetch })).toEqual({ code: 1, out: '', err: 'mission M2850 not read: unreachable\n' });
+    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(() => json(403, { error: 'no' })).fetch })).toEqual({ code: 1, out: '', err: 'mission M2850 not read: refused (403): no\n' });
+    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(() => json(404, {})).fetch })).toEqual({ code: 1, out: '', err: 'no mission M2850 on the page\n' });
+    expect(await mission(['get', '2850'], { root: checkout({ enabled: false }).root, fetch: recordingFetch(() => json(200, page)).fetch })).toEqual({ code: 1, out: '', err: 'mission M2850 not read: off\n' });
+    expect(await mission(['get', '2850'], { root, fetch: recordingFetch(() => json(200, {})).fetch })).toEqual({ code: 1, out: '', err: 'mission M2850 not read: refused (no mission in the reply)\n' });
   });
 
   it('push --from reads a folder outside the repository, with the same checks', async () => {

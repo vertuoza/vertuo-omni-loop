@@ -92,7 +92,7 @@ describe('the words say the page is the record', () => {
 
   it('the help entries of /omni:mission, omni mission and /omni:mission-retro name omni mission get and no docs PR', () => {
     const mission = flat(entry('mission', 'skill')?.detail ?? '');
-    expect(mission).toContain('omni mission push --from');
+    expect(mission).toContain('omni mission push --new --from');
     expect(mission).toContain('omni mission get <n>');
     expect(mission).not.toMatch(/docs PR/);
     const cli = flat(entry('mission', 'command')?.detail ?? '');
