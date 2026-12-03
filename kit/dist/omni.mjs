@@ -70059,13 +70059,31 @@ function writeBundle(exec, checkout, found3, file2) {
     writeFileSync62(join158(scratch, "objects", "info", "alternates"), `${common}
 `);
     for (const { ref: ref2, head } of found3) exec("git", ["-C", scratch, "update-ref", ref2, head], QUIET14);
-    const onOrigin = [...new Set(exec("git", ["-C", checkout, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin"], QUIET14).split("\n").filter(Boolean))];
-    exec("git", ["-C", scratch, "bundle", "create", "-q", file2, ...found3.map(({ ref: ref2 }) => ref2), ...onOrigin.length === 0 ? [] : ["--not", ...onOrigin]], QUIET14);
+    const onOrigin2 = [...new Set(exec("git", ["-C", checkout, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin"], QUIET14).split("\n").filter(Boolean))];
+    exec("git", ["-C", scratch, "bundle", "create", "-q", file2, ...found3.map(({ ref: ref2 }) => ref2), ...onOrigin2.length === 0 ? [] : ["--not", ...onOrigin2]], QUIET14);
   } finally {
     rmSync20(scratch, { recursive: true, force: true });
   }
 }
+function onOrigin(exec, worktree) {
+  try {
+    const ahead = exec("git", ["-C", worktree.path, "rev-list", "--count", worktree.head, "--not", "--remotes=origin"], QUIET14).trim();
+    return ahead === "0" && exec("git", ["-C", worktree.path, "status", "--porcelain"], QUIET14).trim() === "";
+  } catch {
+    return false;
+  }
+}
+function freeBranches({ exec, checkout, folder, job: job2 }) {
+  for (const worktree of worktreesIn(exec, checkout, folder)) {
+    if (worktree.branch === null || worktree.branch === `agent/job-${job2}` || !onOrigin(exec, worktree)) continue;
+    try {
+      exec("git", ["-C", worktree.path, "update-ref", "--no-deref", "HEAD", worktree.head], QUIET14);
+    } catch {
+    }
+  }
+}
 function keep2(options, branches, bundle, failed5) {
+  freeBranches(options);
   const bundleBytes = bundle === null ? 0 : statSync28(bundle).size;
   const save = {
     job: options.job,
@@ -73419,9 +73437,9 @@ function sweepBranches({ exec, running: running2 }, checkout) {
   }
   const candidates2 = names.map((line3) => line3.split("	")).filter(([name3 = "", upstream2 = ""]) => upstream2 === "" && !running2.has(JOB_BRANCH.exec(name3)?.[1] ?? "")).map(([name3 = ""]) => name3).filter((name3) => JOB_BRANCH.test(name3));
   if (candidates2.length === 0) return 0;
-  const onOrigin = originBranches(exec, checkout);
-  if (onOrigin === null) return 0;
-  return candidates2.filter((name3) => !onOrigin.has(name3) && deleteBranch(exec, checkout, name3)).length;
+  const onOrigin2 = originBranches(exec, checkout);
+  if (onOrigin2 === null) return 0;
+  return candidates2.filter((name3) => !onOrigin2.has(name3) && deleteBranch(exec, checkout, name3)).length;
 }
 function sweepLogs({ home, running: running2, keepLogsDays, now: now2 }) {
   const logs = join174(home, "logs");
