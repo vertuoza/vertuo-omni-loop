@@ -2,7 +2,8 @@ import Link from 'next/link';
 import type { BusinessLaw } from 'omni-loop/kit/lib/knowledge/business-laws.ts';
 import type { Query } from '../nav/query';
 import {
-  LAWS_NONE_TEXT, NO_BUSINESS_LAWS, domainsOfLaw, hasDiffersColumn, lawDomainFilterOf, lawFileHref, lawsOfDomain, ownersLine, variantsFor, type LawsRead, type VariantView,
+  LAWS_NONE_TEXT, NO_BUSINESS_LAWS, checksNote, domainSummaryFor, domainsOfLaw, hasDiffersColumn, hasVerifiedColumn, holdsFor, lawDomainFilterOf, lawFileHref, lawsOfDomain, ownersLine, variantsFor, verifiedFor,
+  type LawsRead, type VariantView,
 } from './business-laws-section';
 import { itemHref, sectionHref } from './knowledge-sections';
 import { Section } from './KnowledgeLists';
@@ -18,7 +19,14 @@ type ReadLaws = Extract<LawsRead, { state: 'read' }>;
 export function VariantLine({ variant }: { variant: VariantView }) {
   return (
     <div className="kn-differs" data-variant={variant.id}>
-      {variant.audiences.map((label) => <span key={label} className="kn-level" data-audience>{label}</span>)}
+      {variant.groups.length === 0
+        ? variant.audiences.map((label) => <span key={label} className="kn-level" data-audience>{label}</span>)
+        : variant.groups.map(({ dimension, labels }) => (
+          <span key={dimension} className="kn-dimension" data-dimension={dimension}>
+            <span className="ask-muted">{dimension}</span>{' '}
+            {labels.map((label, i) => <span key={label}>{i > 0 && ' · '}<span className="kn-level" data-audience>{label}</span></span>)}
+          </span>
+        ))}
       <Link href={variant.href}>{variant.feature}</Link>
       <code>{variant.condition}</code>
       <span className="kn-check" data-check={variant.check.tone}>{variant.check.text}</span>
@@ -26,22 +34,44 @@ export function VariantLine({ variant }: { variant: VariantView }) {
   );
 }
 
-/** The laws as a table: statement, Why, domains, owner, what differs for whom and a link to the file. */
+/** A domain's summary above its laws (PRD 3475 s5): its counts, and Complete when none of its laws is stale or never checked. */
+function DomainSummaryLine({ read, domain }: { read: ReadLaws; domain: string }) {
+  const summary = domainSummaryFor(read, domain);
+  if (summary === null) return null;
+  return (
+    <p className="kn-summary" data-domain-summary={domain} data-complete={summary.complete}>
+      {summary.text}
+      {summary.complete && <> · <strong>Complete</strong></>}
+    </p>
+  );
+}
+
+/** A law's Verified cell: its way and age, or the setup that is stale or never checked, the whole status in its title. */
+function VerifiedCell({ read, lawId }: { read: ReadLaws; lawId: string }) {
+  const verified = verifiedFor(read, lawId);
+  return verified === null ? <>—</> : <span className="kn-check" data-check={verified.tone} data-verified={verified.tone} title={verified.title}>{verified.text}</span>;
+}
+
+/** The laws as a table: statement, Why, domains, owner, what differs for whom, when it was verified and a link to the file. */
 function LawsTable({ product, read, laws }: { product: string; read: ReadLaws; laws: readonly BusinessLaw[] }) {
   const differs = hasDiffersColumn(read);
+  const verified = hasVerifiedColumn(read);
   return (
     <div className="kn-scroll">
       <table className="kn-table">
         <thead>
-          <tr><th scope="col">Law</th><th scope="col">Statement</th><th scope="col">Why</th><th scope="col">Domains</th>{differs && <th scope="col">Differs for</th>}<th scope="col">Owner</th></tr>
+          <tr><th scope="col">Law</th><th scope="col">Statement</th><th scope="col">Why</th><th scope="col">Domains</th>{differs && <th scope="col">Differs for</th>}{verified && <th scope="col">Verified</th>}<th scope="col">Owner</th></tr>
         </thead>
         <tbody>
           {laws.map((law) => {
             const domains = domainsOfLaw(law);
             const variants = variantsFor(read, law.id, product);
+            const holds = holdsFor(read, law.id);
             return (
               <tr key={`${law.file}#${law.id}`} data-law={law.id}>
-                <th scope="row"><a href={lawFileHref(read.home, read.sha, law.file)} rel="noreferrer">{law.id}</a></th>
+                <th scope="row"><a href={lawFileHref(read.home, read.sha, law.file)} rel="noreferrer">{law.id}</a>
+                  {holds !== null && <span className="kn-level kn-holds-chip" data-holds-in title={holds.title}>{holds.chip}</span>}
+                </th>
                 <td className="kn-text">{law.statement}</td>
                 <td className="kn-text">{law.why ?? '—'}</td>
                 <td className="kn-text" data-domains>
@@ -53,6 +83,7 @@ function LawsTable({ product, read, laws }: { product: string; read: ReadLaws; l
                   ))}
                 </td>
                 {differs && <td data-differs>{variants.length === 0 ? '—' : variants.map((variant) => <VariantLine key={variant.id} variant={variant} />)}</td>}
+                {verified && <td data-verified-cell><VerifiedCell read={read} lawId={law.id} /></td>}
                 <td>{ownersLine(read.owners)}</td>
               </tr>
             );
@@ -65,12 +96,15 @@ function LawsTable({ product, read, laws }: { product: string; read: ReadLaws; l
 
 function Laws({ product, read, domain, path }: { product: string; read: ReadLaws; domain: string | null; path: string }) {
   const laws = lawsOfDomain(read.laws, domain);
+  const note = checksNote(read);
   return (
     <>
+      {note !== null && <div className="kn-notice" data-checks-note><p className="kn-problem">{note}</p></div>}
       <p className="ask-muted">
         Read from <a href={`https://github.com/${read.home}`} rel="noreferrer">{read.home}</a> · newest merge
         {domain !== null && <span data-domain-filter={domain}> Laws of {domain} · <Link href={path}>All domains</Link></span>}
       </p>
+      {domain !== null && laws.length > 0 && <DomainSummaryLine read={read} domain={domain} />}
       {laws.length === 0
         ? <p className="products-empty">{domain === null ? NO_BUSINESS_LAWS : `No business law names ${domain}.`}</p>
         : <LawsTable product={product} read={read} laws={laws} />}
@@ -99,5 +133,11 @@ export function BusinessLawsSection({ tab, read, query }: { tab: KnowledgeTab; r
 export function DomainLaws({ product, domain, read }: { product: string; domain: string; read: LawsRead }) {
   if (read.state === 'none') return <p className="ask-muted" data-laws-none={read.why}>{LAWS_NONE_TEXT[read.why]}</p>;
   const laws = lawsOfDomain(read.laws, domain);
-  return laws.length === 0 ? <p className="ask-muted">{NO_BUSINESS_LAWS}</p> : <LawsTable product={product} read={read} laws={laws} />;
+  if (laws.length === 0) return <p className="ask-muted">{NO_BUSINESS_LAWS}</p>;
+  return (
+    <>
+      <DomainSummaryLine read={read} domain={domain} />
+      <LawsTable product={product} read={read} laws={laws} />
+    </>
+  );
 }

@@ -11,6 +11,7 @@ import {
   missionLandings,
   missionPullBody,
   missionPullTitle,
+  productLandedBy,
   prOfTitle,
   type LandingRow,
   type MissionPull,
@@ -169,6 +170,40 @@ describe('landedBy: the PRDs a merged mission pull request carried', () => {
 
   it('names none while no mission pull request was merged', () => {
     expect(landedBy([mission(60, false, [41])], new Map([[parsePrd(1), parsePr(41)]]))).toEqual([]);
+  });
+});
+
+describe('productLandedBy: the mission pull requests that landed a product PRD (bug #3473)', () => {
+  const mission = (repo: string, number: number, merged: boolean, carried: number[]): MissionPull => ({
+    number: parsePr(number),
+    url: `https://github.com/${repo}/pull/${String(number)}`,
+    open: !merged,
+    merged,
+    title: 't',
+    body: 'b',
+    carried: carried.map(parsePr),
+  });
+  const target = (repo: string, pr: number) => ({ repo, pr: parsePr(pr) });
+  const merged = new Map([
+    ['acme/widgets', [mission('acme/widgets', 61, false, [33]), mission('acme/widgets', 60, true, [31])]],
+    ['acme/api', [mission('acme/api', 70, true, [32])]],
+  ]);
+
+  it('names, in the order of its targets, the merged mission pull request of each repository that carried its target, whatever its case', () => {
+    expect(productLandedBy([target('Acme/Widgets', 31), target('acme/api', 32)], merged)).toEqual([
+      { repo: 'Acme/Widgets', pr: 60, url: 'https://github.com/acme/widgets/pull/60' },
+      { repo: 'acme/api', pr: 70, url: 'https://github.com/acme/api/pull/70' },
+    ]);
+  });
+
+  it('is null while a target is carried by no merged mission pull request, only by an open one, or in a repository not read', () => {
+    expect(productLandedBy([target('acme/widgets', 31), target('acme/api', 99)], merged)).toBeNull();
+    expect(productLandedBy([target('acme/widgets', 33)], merged)).toBeNull();
+    expect(productLandedBy([target('acme/web', 31)], merged)).toBeNull();
+  });
+
+  it('is null with no target: a PRD whose target pull requests are not known did not land', () => {
+    expect(productLandedBy([], merged)).toBeNull();
   });
 });
 

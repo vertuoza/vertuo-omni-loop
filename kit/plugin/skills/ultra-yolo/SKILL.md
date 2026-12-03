@@ -200,7 +200,8 @@ Under `--base-of`, a named target's opens with `--base <target base>` in place o
 `--base <target default branch>` (**Input**), and step 2 item 4 retargets one already open.
 
 **Step 3, the waves,** run `/omni:ultra-wave <key>-<n>` (its **From a product**), the approval read
-again before each. With sub-sessions on, each wave goes through step 3's **With sub-sessions on**,
+again before each. A slice its board reads `dropped` (a person's answer dropped it, bug #3468) counts
+as merged: it is never built again, and no wave waits on it. With sub-sessions on, each wave goes through step 3's **With sub-sessions on**,
 its relay and adoption on the server as **From a product** relays and adopts.
 
 **Step 4, finish each target,** runs items 1 to 4 as written, keeping the `Part of <key>-<n>` line

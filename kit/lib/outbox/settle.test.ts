@@ -199,6 +199,13 @@ describe('judgeAnswer — the pure drift comparison', () => {
     expect(judgement).toMatchObject({ verdict: 'drifted', basis: 'stated' });
   });
 
+  it('bug #3465: reads a "Verdict:" that ends the answer\'s last sentence, as a door that makes prose one line leaves it', () => {
+    const answer = 'Drop AC-3 and slice s2: nobody adds demo views, ship the rest. Verdict: drifted';
+    expect(judgeAnswer({ choice: CHOICE, answer })).toMatchObject({ verdict: 'drifted', basis: 'stated' });
+    expect(judgeAnswer({ choice: CHOICE, answer: 'Keep it as built. verdict: AGREED.' })).toMatchObject({ verdict: 'agreed', basis: 'stated' });
+    expect(judgeAnswer({ choice: CHOICE, answer: 'The verdict: drifted line is optional, ask Sophie.' })).toMatchObject({ verdict: null });
+  });
+
   it('settles agreed when the answer restates the choice word for word', () => {
     const judgement = judgeAnswer({ choice: CHOICE, answer: `  ${CHOICE}  ` });
     expect(judgement).toMatchObject({ verdict: 'agreed', basis: 'restates-the-choice' });

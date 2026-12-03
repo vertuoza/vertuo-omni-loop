@@ -48,6 +48,11 @@ h3 { font-size: 16px; margin: 16px 0 6px; display: flex; gap: 8px; align-items: 
 .badge.breaking { background: var(--del-bg); color: var(--del-fg); }
 .badge.deploy { background: var(--warn-bg); color: var(--warn-fg); }
 .badge.added { background: var(--add-bg); color: var(--add-fg); }
+[data-unit] { margin: 12px 0; }
+[data-unit] > h5 { font-size: 14px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.badge.new { background: var(--add-bg); color: var(--add-fg); }
+.badge.changed { background: var(--warn-bg); color: var(--warn-fg); }
+.badge.removed { background: var(--del-bg); color: var(--del-fg); }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .compare { grid-template-columns: 1fr; } }
 .compare > div > .label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }

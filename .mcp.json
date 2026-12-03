@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "vertuoza-ui": {
+      "args": [
+        "--no-install",
+        "vui-mcp"
+      ],
+      "command": "npx",
+      "env": {
+        "VUI_APP": "vertuo-omni-loop",
+        "VUI_CAPTURE": "0"
+      },
+      "type": "stdio"
+    }
+  }
+}

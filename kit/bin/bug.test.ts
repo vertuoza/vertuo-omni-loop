@@ -1143,6 +1143,71 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     expect(code).toBe(0);
   });
 
+  describe('--once (PRD 3480)', () => {
+    const RUNNING: Commit = { runs: [2], jobs: { 2: [{ ...done(20, 'stories', ''), status: 'in_progress', conclusion: null }] } };
+    const noSleep = (): Promise<void> => {
+      throw new Error('--once never sleeps');
+    };
+
+    it('AC-1: prints waiting: <the fix short sha> on stdout and exits 3, without sleeping', async () => {
+      const { code, stdout, stderr, out } = await ci({ [RED_SHA]: RED_COMMIT, [FIX_SHA]: RUNNING }, ['--once'], { sleep: noSleep });
+      expect(code).toBe(3);
+      expect(stdout).toBe('waiting: bbbbbbb');
+      expect(stderr).toBe('');
+      expect(existsSync(out)).toBe(false);
+    });
+
+    it('names both sides when neither finished', async () => {
+      const { code, stdout } = await ci({ [RED_SHA]: { runs: [], jobs: {} }, [FIX_SHA]: RUNNING }, ['--once'], { sleep: noSleep });
+      expect(code).toBe(3);
+      expect(stdout).toBe('waiting: aaaaaaa bbbbbbb');
+    });
+
+    it('exits 0 with the folder, or 1 with level B reason, as --wait does when both sides finished', async () => {
+      const proven = await ci({ [RED_SHA]: RED_COMMIT, [FIX_SHA]: FIX_COMMIT }, ['--once'], { sleep: noSleep });
+      expect(proven.code).toBe(0);
+      expect(proven.stdout).toBe(proven.out);
+      expect(existsSync(join(proven.out, 'green.txt'))).toBe(true);
+      const skipped = await ci({ [RED_SHA]: { runs: [1], jobs: { 1: [done(10, 'stories', 'skipped')] } }, [FIX_SHA]: FIX_COMMIT }, ['--once'], { sleep: noSleep });
+      expect(skipped.code).toBe(1);
+      expect(skipped.stderr).toBe('job stories skipped');
+    });
+
+    it('--fix none reads the reproduction alone: exit 0 writes red.txt only, and the fix is never asked', async () => {
+      const { code, out, calls, stdout } = await ci({ [RED_SHA]: RED_COMMIT }, ['--once', '--fix', 'none'], { sleep: noSleep });
+      expect(code).toBe(0);
+      expect(stdout).toBe(out);
+      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\nFAIL ${TEST_NAME}\ntoken [masked]\nRun: ${link(10)}\n`);
+      expect(existsSync(join(out, 'green.txt'))).toBe(false);
+      expect(calls.some((args) => args.includes('none'))).toBe(false);
+    });
+
+    it('--fix none: exit 1 gives level B reason, exit 3 says the reproduction has not finished', async () => {
+      const skipped = await ci({ [RED_SHA]: { runs: [1], jobs: { 1: [done(10, 'stories', 'skipped')] } } }, ['--once', '--fix', 'none'], { sleep: noSleep });
+      expect(skipped.code).toBe(1);
+      expect(skipped.stderr).toBe('job stories skipped');
+      expect(existsSync(skipped.out)).toBe(false);
+      const running: Commit = { runs: [1], jobs: { 1: [{ ...done(10, 'stories', ''), status: 'in_progress', conclusion: null }] } };
+      const waiting = await ci({ [RED_SHA]: running }, ['--once', '--fix', 'none'], { sleep: noSleep });
+      expect(waiting.code).toBe(3);
+      expect(waiting.stdout).toBe('waiting: aaaaaaa');
+    });
+
+    it('AC-2: without --once, --wait still polls until the runs finish', async () => {
+      let clock = 0;
+      const slept: number[] = [];
+      const later = (): Commit => (slept.length < 2 ? RUNNING : FIX_COMMIT);
+      const sleep = (ms: number) => {
+        slept.push(ms);
+        clock += ms;
+        return Promise.resolve();
+      };
+      const { code } = await ci({ [RED_SHA]: RED_COMMIT, [FIX_SHA]: later }, [], { sleep, now: () => clock });
+      expect(code).toBe(0);
+      expect(slept).toEqual([30000, 30000]);
+    });
+  });
+
   it('says gh failed, with its last line, and exits 1', async () => {
     const { root } = setup(SLUG);
     const s = io();

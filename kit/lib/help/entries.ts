@@ -172,7 +172,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     detail:
       "state prints PRD n's feature PR as one document: its checks, whether it conflicts, each review " +
       'thread with its verdict, whether a wave holds claims, and the next actions of a round; with ' +
-      "--repo and --pr, in a plan repository, a target's PR read against that target. list, in a plan " +
+      "--repo and --pr, in a plan repository, a target's PR read against that target; --pr with no PRD, a mission pull request, its CI only. list, in a plan " +
       'repository, names every pull request /omni:mega-pr-care looks after, in merge order. reply ' +
       'writes a reply ending with the care marker; with --thread it posts it and resolves the thread ' +
       'unless the verdict is asked. Needs gh logged in.',
@@ -339,7 +339,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'kb',
     kind: 'command',
     who: 'you',
-    usage: ['omni kb show <form> [--json] [--all]', 'omni kb status [--json]', 'omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json]', 'omni kb graph --product <key> <id> [--depth <1-3>] [--json]', 'omni kb graph push', 'omni kb index [--json]', 'omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]', 'omni kb get <id> [--json]', 'omni kb legal', 'omni kb glossary', 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', '  [--product <name>] [--json]', 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', '  [--product <name>] [--json]', 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb domains', 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', '  [--product <name>] [--json]', 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', '  [--product <name>] [--json]', 'omni kb business-laws [--domain <key> | --spec <file>] [--json]', 'omni kb law-variants [--base <ref>]', 'omni kb next-id <prefix> [--json]', 'omni kb init'],
+    usage: ['omni kb show <form> [--json] [--all]', 'omni kb status [--json]', 'omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json]', 'omni kb graph --product <key> <id> [--depth <1-3>] [--json]', 'omni kb graph push', 'omni kb index [--json]', 'omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json]', 'omni kb get <id> [--json]', 'omni kb legal', 'omni kb glossary', 'omni kb legal add --code <CODE> --statement "<text>" --source "<law>"', '  [--product <name>] [--json]', 'omni kb legal edit <id> [--statement "<text>"] [--source "<law>"]', '  [--product <name>] [--json]', 'omni kb glossary add --term "<term>" --meaning "<text>" [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb glossary edit "<term>" [--meaning "<text>"] [--avoid <a,b>]', '  [--domain <a,b>] [--product <name>] [--json]', 'omni kb domains', 'omni kb domains add --key <key> --name "<name>" --meaning "<text>"', '  [--product <name>] [--json]', 'omni kb domains edit <key> [--name "<name>"] [--meaning "<text>"]', '  [--product <name>] [--json]', 'omni kb business-laws [--domain <key> | --spec <file>] [--json]', 'omni kb law-variants [--base <ref>]', 'omni kb law-checks [--domain <key>] [--base <ref>]', 'omni kb next-id <prefix> [--json]', 'omni kb init'],
     label: 'omni kb show <form>',
     summary: 'one form of the playbook',
     detail:
@@ -382,6 +382,15 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'how recently it was checked (PRD 3375). law-variants prints the law variants of the law home ' +
       '(product/law-variants.json) in words, a block per variant; --base <ref> prints only what changed in this ' +
       "checkout's file since <ref>, each changed field as old → new, and exits 0 whatever it finds. " +
+      'A law variants file of version 2 (PRD 3475) names its dimensions: business-laws prints Differs for by ' +
+      'dimension, a Holds in line under a law that holds only in some setups, and, once product/law-checks.json ' +
+      'exists, a Verified line (verified, stale, never checked or not testable, each naming the setup behind it); ' +
+      'law-variants prints who gets on and off dimension by dimension and lists what holds where. law-checks ' +
+      '(omni kb law-checks) prints a line per domain (laws verified, stale, not testable, never checked, and ' +
+      'complete when none is stale or never checked), each law that is not verified with the setup behind it, ' +
+      'and the Legal entries the file names; --domain <key> keeps one domain, --base <ref> prints only the ' +
+      'records added, removed or changed in this checkout\'s law-checks.json since <ref>, each changed field as ' +
+      'old → new, and with no file it names the file to add. ' +
       'next-id <prefix> (PRD 3015) ' +
       'prints the next free id of a register prefix (an id without its number, as BR-PIPELINE or N-PRODUCT): ' +
       'one past the highest number in the working tree, on the default branch as last fetched and in the head ' +
@@ -1091,6 +1100,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       '  [--excuses <path>]… [--adopt | --out <dir>] [--json]',
       'omni item relay <dir> --prd <n>',
       'omni item new --prd <key>-<n> … · omni item relay <dir> --prd <key>-<n>',
+      'omni item asked --prd <n>|<key>-<n> --slice <id>',
     ],
     summary: 'record a decision an agent took alone',
     detail:
@@ -1104,7 +1114,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "account of such a folder into PRD n's outbox, checked as new items are; a refused file " +
       'stays in the folder with its reason, exit 2. On a product PRD (--prd <key>-<n>) the outbox is ' +
       'its rows on the Omni page: a checked item becomes a row, and while the server cannot be reached ' +
-      'it holds, exit 1.',
+      'it holds, exit 1. asked lists every question a slice already raised, open or settled, with the ' +
+      'answer a settled one got, so a rebuild asks none twice.',
   },
   {
     name: 'plan',
@@ -1172,12 +1183,13 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'rework',
     kind: 'command',
     who: 'skills',
-    usage: ['omni rework plan <prd> [--json]', 'omni rework close <id> --prd <n> --pr <n>'],
+    usage: ['omni rework plan <prd> [--json]', 'omni rework plan <key>-<n> --plan <file> [--json]', 'omni rework close <id> --prd <n> --pr <n>'],
     summary: 'what a drifted PRD needs reworked',
     detail:
       "The terminal half of /omni:yolo-fix. plan derives, from the PRD's settled ledger, every " +
       'decision a person disagreed with that still needs reworking, each as a slice; close records ' +
-      'that a sub-PR reworked one.',
+      "that a sub-PR reworked one. For a product PRD, plan reads its answers on the Omni page and the " +
+      'plan omni dossier get wrote to <file>.',
   },
   {
     name: 'phase0',
@@ -1509,8 +1521,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'design',
     kind: 'command',
     who: 'skills',
-    usage: ['omni design touched [<base>]', 'omni design screens', 'omni design words <page.html>…', 'omni design gallery [--out <file>]', 'omni design components', 'omni design component <name>', 'omni design tokens [<group>]', 'omni design pattern <name>'],
-    summary: 'whether a branch touches a screen, the screen library, the word pass over a mockup, the gallery, and the design manifest',
+    usage: ['omni design touched [<base>]', 'omni design screens', 'omni design words <page.html>…', 'omni design gallery [--out <file>]', 'omni design components', 'omni design component <name>', 'omni design tokens [<group>]', 'omni design pattern <name>', 'omni design connect <package> [--replace]', 'omni design doctor [--fleet] [--json]'],
+    summary: 'plug a design system in (connect) and check it works (doctor), whether a branch touches a screen, the screen library, the word pass, the gallery, and the design manifest',
     detail:
       'Design craft is off until the config sets design.enabled to true: then the skills read the ' +
       "design form, omni kb show design (the product, where its design system lives, what it does on " +
@@ -1572,7 +1584,20 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'library has none yet, exit 0. ' +
       'With no design.manifest all of them print one line saying the repository has no design manifest and ' +
       'exit 0; a manifest that fails its schema prints each refusal, one line naming the field, and ' +
-      'exits 1.',
+      'exits 1. connect <package> plugs a design system into the repository: the package declares ' +
+      'itself in its package.json under omni.design (name, setup, check, mcp, manifest). It refuses a ' +
+      'repository with no config, and with the package not installed prints the install line of the ' +
+      "repository's package manager (read from its lockfile) and the .npmrc lines and token a scoped " +
+      "package needs, changing nothing. Otherwise it runs the package's setup, writes design.system " +
+      '(with fleet: allow) and design.enabled: true into the config in place, keeping its comments, and ' +
+      'ends on the doctor; run again it changes nothing. Another system already set is a question: ' +
+      '--replace answers it, and under OMNI_UNATTENDED nothing changes and the question is a high ' +
+      'outbox item. doctor prints one line per check (config, package, mcp, check, fleet), each green, ' +
+      'orange (the fleet flag off only) or red with its fix; the mcp check starts the declared server ' +
+      'and asks it initialize and tools/list within 10 seconds. It exits 1 on a red line, and with no ' +
+      'design.system prints design system: none and exits 0. --json prints the lines as data; --fleet is ' +
+      "how a runner asks, and keeps no result. The doctor's last result is kept per configuration and day " +
+      'in an ignored file, for the design line of the session start (not checked yet without one).',
   },
   {
     name: 'e2e',

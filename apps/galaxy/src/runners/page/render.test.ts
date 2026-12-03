@@ -147,6 +147,22 @@ describe('the board', () => {
     expect(text(jobRow(html, '/omni:pr-care 1801'))).not.toContain('Cannot run');
   });
 
+  it('AC-8: a queued job every able runner holds back reads Design system unreachable, titled with each check and fix, and copies the doctor; the runner card says so too (PRD omni-loop-38)', () => {
+    const hold = { repo: 'acme/gadgets', check: 'tool server acme-ui did not answer in 10 s', fix: 'run the setup from the installed package' };
+    const held = render(withBoard((board) => {
+      const [first] = board.runners;
+      if (first === undefined) throw new Error('the demo has runners');
+      return { ...board, runners: [{ ...first, name: 'atlas-01', fleet: null, repos: ['acme/gadgets'], designHolds: [hold] }] };
+    }));
+    const row = jobRow(held, '/omni:retro-apply --retro 2351');
+    expect(text(row)).toContain('Cannot run Design system unreachable on atlas-01');
+    expect(row).toContain(`title="${hold.check} · ${hold.fix}"`);
+    expect(actionsOf(row)).toEqual(['Cancel', 'Copy doctor']);
+    expect(text(held)).toContain('Design system unreachable: acme/gadgets');
+    expect(held).toContain('omni design doctor --fleet');
+    expect(text(html)).not.toContain('Design system unreachable');
+  });
+
   it('AC-6: a gone runner offers Send to any runner, an old kit offers omni update, beside Cancel (PRD 3232)', () => {
     const queued = demo().board.jobs.find((job) => job.status === 'queued' && job.toRunner === null && job.toFleet === null);
     if (queued === undefined) throw new Error('the demo has a queued job');

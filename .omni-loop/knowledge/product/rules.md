@@ -1103,3 +1103,13 @@ Stated: 2026-11-30
 Decided: nobody — adopted when raised (medium), 2026-11-27
 Merged: @BounoiderThomas, 2026-11-30, PR #3376
 Proposed: harvest 2026-11-30
+
+## BR-PRODUCT-183
+
+When Omni carries on a bug fix that parked to wait for CI, the job it queues acts for the same person the parked job acted for, beside its key, its maker, its target and its notify link: it is the same fix carried on, not a new request, so it is still credited and shown to them.
+
+Serves: P-PRODUCT-103
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s3-03-the-continuation-acts-for-the-same-person, PRD #3480
+Enforced by: apps/galaxy/src/runners/runners.continue-ci.test.ts
+Stated: 2026-12-02
+Decided: @rossitto23, 2026-12-02

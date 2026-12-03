@@ -64,11 +64,11 @@ describe('what quick runs', () => {
   });
 
   it('installs from the lockfile, rebuilds the generated part list, then runs check:changed against the base branch', () => {
-    const runs = steps('quick').flatMap((step) => (step.run === undefined ? [] : [step.run]));
+    const runs = steps('quick').filter((step) => step.run !== undefined || step.uses === './.github/actions/pnpm-install');
     expect(runs).toEqual([
-      'pnpm install --frozen-lockfile',
-      'node packages/ui/build/parts.ts',
-      'pnpm check:changed --base origin/${{ github.base_ref }}',
+      { uses: './.github/actions/pnpm-install', with: { token: '${{ secrets.GITHUB_TOKEN }}' } },
+      { run: 'node packages/ui/build/parts.ts' },
+      { run: 'pnpm check:changed --base origin/${{ github.base_ref }}' },
     ]);
   });
 });

@@ -1,0 +1,16 @@
+{
+  "name": "@acme/ui-cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A fictional design system's package, for the design connector's tests (PRD omni-loop-38).",
+  "omni": {
+    "design": {
+      "name": "acme-ui",
+      "setup": "node node_modules/@acme/ui-cli/setup.mjs",
+      "check": "node node_modules/@acme/ui-cli/check.mjs",
+      "mcp": "acme-ui",
+      "manifest": ".acme/omni-design.json"
+    }
+  }
+}

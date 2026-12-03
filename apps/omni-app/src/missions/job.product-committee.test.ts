@@ -220,3 +220,57 @@ describe('the builds that ended on the red gate before the committee answered co
     expect(fake.mission().waitingOn ?? '').toContain('PRD omni-loop-28: its gate stayed red once the fleet answered its items, and its build was sent again once already');
   });
 });
+
+// Bug #3463: mission #3319's omni-loop-33 ended red on its run 2, sent once the fleet's committee answered its items, and the mission
+// waited for a person. A person then answered every open item on the server (`omni answers post`, settled "drifted"), and the mission
+// went on waiting: a person's answers given after that red build never counted. Answers settled after the latest red build ended send
+// the next run: `/omni:ultra-yolo-fix` when one drifted (the red build's own last line), `/omni:ultra-yolo` when every one agreed.
+const FIX = `/omni:ultra-yolo-fix ${P28} --base-of demo-org/widgets=${BRANCH}`;
+const RED_ENDED = '2027-01-22T09:00:00.000Z';
+const ANSWERED = '2027-01-22T10:00:00.000Z';
+
+/** A person's settlement of the item on the server, `verdict` at `at`, as the facts read it. */
+const settledAs = (verdict: 'agreed' | 'drifted', at: string) => ({ settled: [{ item: ITEM, verdict, at }] });
+/** When a build's job ended. */
+const endedAt = (at: string) => ({ endedAt: at });
+
+async function redAgainAfterTheFleet() {
+  const { fake, run } = await builtRed();
+  fake.endAsk(ITEM, { status: 'done' }, CARRIED);
+  await run();
+  fake.endProduct(P28, { status: 'done', outcome: null, ...endedAt(RED_ENDED) }, RED);
+  await run();
+  expect(fake.mission().waitingOn ?? '').toContain('its gate stayed red once the fleet answered its items');
+  return { fake, run };
+}
+
+describe('a person\'s answers after the latest red build send the next run (bug #3463)', () => {
+  it('sends /omni:ultra-yolo-fix once a person settled the items drifted after the red build ended', async () => {
+    const { fake, run } = await redAgainAfterTheFleet();
+    fake.setProduct(P28, { items: { ranks: [], open: [] }, ...settledAs('drifted', ANSWERED) });
+    await run();
+    expect(fake.productJobs().map(({ key, line }) => [key, line]).at(-1)).toEqual([`mission:${ID}:prd:${P28}:run:3`, FIX]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('its gate stayed red once the fleet answered its items');
+  });
+
+  it('sends /omni:ultra-yolo again when every answer agreed', async () => {
+    const { fake, run } = await redAgainAfterTheFleet();
+    fake.setProduct(P28, { items: { ranks: [], open: [] }, ...settledAs('agreed', ANSWERED) });
+    await run();
+    expect(fake.productJobs().map(({ key, line }) => [key, line]).at(-1)).toEqual([`mission:${ID}:prd:${P28}:run:3`, BUILD]);
+  });
+
+  it('keeps waiting on an answer settled before the red build ended, and on a run 3 that ends red with no newer answer', async () => {
+    const { fake, run } = await redAgainAfterTheFleet();
+    fake.setProduct(P28, { items: { ranks: [], open: [] }, ...settledAs('drifted', '2027-01-22T08:30:00.000Z') });
+    await run();
+    expect(fake.productJobs()).toHaveLength(2);
+    fake.setProduct(P28, { items: { ranks: [], open: [] }, ...settledAs('drifted', ANSWERED) });
+    await run();
+    expect(fake.productJobs()).toHaveLength(3);
+    fake.endProduct(P28, { status: 'done', outcome: null, ...endedAt('2027-01-22T11:00:00.000Z') }, RED);
+    await run();
+    expect(fake.productJobs()).toHaveLength(3);
+    expect(fake.mission().waitingOn ?? '').toContain('its gate stayed red once the fleet answered its items');
+  });
+});

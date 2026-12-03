@@ -17,6 +17,12 @@ describe('cannotRunFix', () => {
     expect(cannotRunFix(job, "Update the runner's kit", runners, member)).toEqual({ kind: 'copy', label: 'Copy omni update', command: 'omni update' });
   });
 
+  it('AC-8: offers anyone to copy omni design doctor --fleet when the design system is unreachable', () => {
+    const copy = { kind: 'copy', label: 'Copy doctor', command: 'omni design doctor --fleet' };
+    expect(cannotRunFix(job, 'Design system unreachable on atlas-01', runners, member)).toEqual(copy);
+    expect(cannotRunFix(job, 'Design system unreachable on 2 runners', runners, owner)).toEqual(copy);
+  });
+
   it('offers a workspace owner to show the fleet of the first runner holding the repository, and anyone else nothing', () => {
     expect(cannotRunFix(job, 'No runner of Comets holds acme/widgets', runners, owner)).toEqual({ kind: 'fleet', runner: 'b' });
     expect(cannotRunFix(job, 'No runner of Comets holds acme/widgets', runners, member)).toBeNull();

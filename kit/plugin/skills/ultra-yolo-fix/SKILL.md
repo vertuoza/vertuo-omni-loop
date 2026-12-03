@@ -62,14 +62,32 @@ not failed`), `prd` stops on its waiting line.
 the server. Adopt any medium item still open, by its id:
 `node .omni-loop/bin/omni.mjs adopt <item> --prd <key>-<n>`. `omni replies` is not run.
 
-**Step 4, the reworks.** `omni rework plan` reads a repository's ledger only. The reworks are the
-items `omni answers post --prd <key>-<n>` printed as `settled as "drifted"` in this run, when
-`/omni:ultra-yolo`'s **Answer here** carried on into it: each keeps the question, its options and the
-answer `omni answers ask <key>-<n>` printed before the picks were posted, its bound being the option
-picked, its `repo` and territory the plan row of the slice it was raised on (`omni dossier get
-<key>-<n> plan`). Answers given on the Questions tab outside this run are not read here: name each
-as held, `PRD <key>-<n>: its drifted answers are on <product> › Questions, which no omni verb reads
-yet · held`, and rework none of them.
+**Step 4, the reworks** (bug #3468), are every answer settled `drifted` on the server, wherever it
+was given: on the Questions tab between two runs, or by `omni answers post` in this one. Take the
+plan with `node .omni-loop/bin/omni.mjs dossier get <key>-<n> plan` (its first line is the plan
+file), then:
+
+```bash
+node .omni-loop/bin/omni.mjs rework plan <key>-<n> --plan <plan file> --json
+```
+
+It reads the PRD's settlements on the Omni page and prints the reworks as step 4 reads them, each
+with its `answer`, `chosenOption`, `choice`, `bound`, its `repo` and `territory` from the plan row of
+the slice it was raised on, its `branch` (`branches.slice` with `<key>-<n>` as the topic) and its
+`base`, the target's feature branch. `held · server unreachable since <time> · held, not failed`
+parks the run on held. The server keeps no `Closed:` line, so a rework an earlier run merged is found
+by its branch: `gh pr list --repo <slug> --head <branch> --state merged --json number` naming a pull
+request, or the slice's own sub-PR closed with the rework's `Drops <slice> · <item>` line (below),
+means it is done. Name it `<slug>#<sub-PR>` beside its item and rework it no more.
+
+**An answer that drops a slice** (it says not to build the slice, or to drop it, and the bound does
+not forbid it) ends that slice; it is the rework, and it never edits the plan, since a push of the
+plan voids the approval. The rework's sub-PR, claimed as step 5 says, removes from the feature
+branch whatever of the slice already merged there (nothing, when none did) and its body carries one
+line of its own, `Drops <slice> · <item>`. Close the slice's own sub-PR, if one is open, with
+`gh pr close <n> --repo <slug> --comment "Drops <slice> · <item>: <the answer, verbatim>"`, never
+merged. From then on `/omni:ultra-wave`'s **From a product** reads that slice as `dropped`: it is
+never built again and blocks nothing, and the gate reads only the open items.
 
 **Step 5, each wave of reworks,** runs as written, with `/omni:ultra-wave`'s **From a product**
 for every rework: the clones and branches of `<key>-<n>`, the relay with
@@ -77,7 +95,8 @@ for every rework: the clones and branches of `<key>-<n>`, the relay with
 account stays in `<out>`, named), and no plan repository's check.
 
 **Step 6** closes nothing in a ledger file (`omni rework close` reads a repository's PRD only): the
-report names each rework as `<slug>#<sub-PR>` beside its item.
+merged rework sub-PR is the closure, and the report names each rework as `<slug>#<sub-PR>` beside
+its item, a dropped slice as `<slice> dropped by <item>`.
 
 **Step 7, finish and gate,** is `/omni:ultra-yolo`'s **From a product**, steps 4 and 5: the gate is
 `omni status <key>-<n>` (`--into <target base>` under `--base-of`, bug #3363), and the target feature PRs are marked ready only once it is green, with no

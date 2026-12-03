@@ -192,6 +192,27 @@ describe("the store reads and sends a mission's product PRDs (PRD omni-loop-21 s
     expect((await store.asks(ID)).map(({ job, sentAt }) => [job, sentAt])).toEqual([['j-ask', '2026-11-26T19:02:00+00:00']]);
   });
 
+  it("reads each item a person settled on a product PRD's page with when, and when each build's job ended (bug #3463)", async () => {
+    const settled = (verdict: string, at: string) => ({ verdict, settled_at: at });
+    const items = [
+      { item: 's2-01-a', rank: 'high', outbox_settlements: [settled('drifted', '2027-01-22T15:10:00+00:00')] },
+      { item: 's2-02-b', rank: 'medium', outbox_settlements: [settled('adopted', '2027-01-22T12:00:00+00:00')] },
+      { item: 's2-03-c', rank: 'high', outbox_settlements: [settled('agreed', '2027-01-22T15:11:00+00:00')] },
+      { item: 's2-04-d', rank: 'high', outbox_settlements: [] },
+    ];
+    const db = recordingFetch([[{ id: 'product-1' }], [{ id: 'page-15' }], [], [], [], items, []]);
+    const [fact] = (await storeOn(db.fetch).products?.facts(mission)) ?? [];
+    expect(fact?.items).toEqual({ ranks: ['high'], open: [{ id: 's2-04-d', rank: 'high' }] });
+    expect(fact?.settled).toEqual([
+      { item: 's2-01-a', verdict: 'drifted', at: '2027-01-22T15:10:00+00:00' },
+      { item: 's2-03-c', verdict: 'agreed', at: '2027-01-22T15:11:00+00:00' },
+    ]);
+    expect(db.requests.find((one) => one.path === '/rest/v1/outbox_items')?.query.get('select')).toBe('item,rank,outbox_settlements(verdict,settled_at)');
+    const build = { id: 'j33', mission_key: `mission:${ID}:prd:omni-loop-33:run:2`, resumes: null, status: 'done', outcome: 'ready', reason: null, pr_url: null, line: '/omni:ultra-yolo omni-loop-33', ended_at: '2027-01-22T13:02:00+00:00' };
+    const runs = (await storeOn(recordingFetch([[build], []]).fetch).products?.runs(ID)) ?? [];
+    expect(runs.map(({ attempts }) => attempts.at(-1)?.endedAt)).toEqual(['2027-01-22T13:02:00+00:00']);
+  });
+
   it('reads no product PRD for a mission whose scope names none', async () => {
     const db = recordingFetch();
     const numbered: MissionRecord = { ...mission };

@@ -64,7 +64,7 @@ export function stateWords(runner: Pick<Runner, 'state' | 'lastSeenAt'> & { heal
 
 /** A done job's outcome in words (PRD 2223; `human`, PRD 2255: it ended with questions for a person). A bug fix's own end
  * (`already-fixed`, `pr-opened`…, PRD 2425) has none: it reads Done, as a bug fix's stop does, and showing it is a later change. */
-const OUTCOME_WORDS: Readonly<Partial<Record<StoredOutcome, string>>> = { answers: 'Waiting on answers', held: 'Held', ready: 'Ready', human: 'Need human', stopped: 'Stopped mid-way', expired: 'Expired' };
+const OUTCOME_WORDS: Readonly<Partial<Record<StoredOutcome, string>>> = { answers: 'Waiting on answers', held: 'Held', ready: 'Ready', human: 'Need human', stopped: 'Stopped mid-way', expired: 'Expired', 'waiting-ci': 'Waiting for CI' };
 
 /** What a job that waited on answers reads once they are in (PRD 2270): Answered · fixing while its
  * continuation is queued, starting or running, Answered · fixed once that ended, linking it; Answered with a
@@ -82,9 +82,30 @@ export function answeredOf(job: Pick<Job, 'id' | 'status' | 'outcome'>, jobs: re
   return answered.includes(job.id) ? { words: 'Answered', tone: 'wait', fix: null, button: true } : null;
 }
 
-/** Under the fix job's line: `after answers · job <8 characters>`; null for any other job. */
-export const afterAnswersWords = (job: Pick<Job, 'continues'>): string | null =>
-  job.continues ? `after answers · job ${job.continues.slice(0, 8)}` : null;
+/** How long Omni waits for a parked job's CI before it continues anyway (PRD 3480): two hours after the job ended. */
+const PARK_EXPIRES_MS = 2 * HOUR;
+
+/** A bug fix parked for CI (PRD 3480 s4): Waiting for CI in the waiting tone, its pull request, when it parked and when it continues at the latest. */
+export type Park = { words: 'Waiting for CI'; tone: 'wait'; pr: { number: number; url: string }; parked: string | null; until: string };
+
+/** The park a job reads as, or null: not a done job with outcome `waiting-ci` and its `ciWait`; one a job continues (it reads Done, and the
+ * continuation names it); or one past its two hours with nothing continued, which Omni never will (its pull request closed, its cancel asked). */
+export function parkOf(job: Pick<Job, 'id' | 'status' | 'outcome' | 'ciWait' | 'endedAt'>, jobs: readonly Pick<Job, 'continues'>[], now: Date): Park | null {
+  if (job.status !== 'done' || job.outcome !== 'waiting-ci' || !job.ciWait || job.endedAt === null) return null;
+  if (jobs.some((other) => other.continues === job.id)) return null;
+  const latest = Date.parse(job.endedAt) + PARK_EXPIRES_MS;
+  if (now.getTime() > latest) return null;
+  const { repo, pr } = job.ciWait;
+  return {
+    words: 'Waiting for CI', tone: 'wait', pr: { number: pr, url: `https://github.com/${repo}/pull/${String(pr)}` },
+    parked: `parked ${agoWords(job.endedAt, now)}`, until: `continues by ${new Date(latest).toISOString().slice(11, 16)} at the latest`,
+  };
+}
+
+/** Under the fix job's line: `after answers · job <8 characters>` for one that waited on answers, `after CI · job …` for a parked bug fix's
+ * continuation (`--ci <job>`, PRD 3480); null for any other job. */
+export const afterAnswersWords = (job: Pick<Job, 'continues'> & { line?: string }): string | null =>
+  job.continues ? `after ${/ --ci \S+$/.test(job.line ?? '') ? 'CI' : 'answers'} · job ${job.continues.slice(0, 8)}` : null;
 
 /** The fix a job that waited asks for once answered: the same PRD's `/omni:yolo-fix <n>`; null when its line names none. */
 export function fixLineOf(job: Pick<Job, 'line'>): string | null {
@@ -135,7 +156,7 @@ export function statusTone(status: Job['status'], outcome?: Ended, cannotRun = f
   if (status === 'queued' && cannotRun) return 'fail';
   if (status === 'done' && outcome === 'expired') return 'off';
   if (status === 'done' && outcome === 'stopped') return 'fail';
-  if (status === 'done' && (outcome === 'answers' || outcome === 'held' || outcome === 'human')) return 'wait';
+  if (status === 'done' && (outcome === 'answers' || outcome === 'held' || outcome === 'human' || outcome === 'waiting-ci')) return 'wait';
   if (status === 'queued') return 'queue';
   if (status === 'claimed' || status === 'running') return 'run';
   if (status === 'done') return 'done';
@@ -184,14 +205,35 @@ export function couldTake(job: Pick<Job, 'toRunner' | 'toFleet' | 'repo'>, runne
   return target && runner.repos.includes(job.repo);
 }
 
+/** The command a design hold's fix copies (PRD omni-loop-38): it reproduces, on the runner's checkout, the doctor that held the repository back. */
+export const DOCTOR_COMMAND = 'omni design doctor --fleet';
+
+/** What `cannotRunReason` and `cannotRunTitle` read of a runner. */
+type CannotRunRunner = Pick<Runner, 'id' | 'name' | 'fleet' | 'repos'> & { githubApp?: Runner['githubApp']; designHolds?: Runner['designHolds'] };
+
+/** The design hold a runner's last health report has on a repository (PRD omni-loop-38), or undefined when it holds none. */
+const designHoldOn = (runner: Pick<CannotRunRunner, 'designHolds'>, repo: string) => runner.designHolds?.find((hold) => hold.repo === repo);
+
+/** The runners that could take a queued job but hold its repository back, when every one that could take it does (PRD omni-loop-38):
+ * runner_claim() hands none of them the job. Empty when the job is not queued, when no runner could take it, or when one is free of a hold. */
+function heldBackBy<R extends CannotRunRunner>(job: Pick<Job, 'status' | 'toRunner' | 'toFleet' | 'repo'>, runners: readonly R[]): R[] {
+  if (job.status !== 'queued') return [];
+  const able = runners.filter((runner) => couldTake(job, runner));
+  return able.every((runner) => designHoldOn(runner, job.repo) !== undefined) ? able : [];
+}
+
 /** Why a queued job can never be taken (the first reason that applies), or null: the job is not queued, or a runner could take it. */
 export function cannotRunReason(
   job: Pick<Job, 'status' | 'toRunner' | 'toFleet' | 'repo'>,
-  runners: readonly (Pick<Runner, 'id' | 'name' | 'fleet' | 'repos'> & { githubApp?: Runner['githubApp'] })[],
+  runners: readonly CannotRunRunner[],
   fleets: readonly Fleet[],
 ): string | null {
   if (job.status !== 'queued') return null;
-  const able = runners.filter((runner) => couldTake(job, runner));
+  // A design hold (PRD omni-loop-38): every runner that could take the job holds its repository back, its design doctor red.
+  const held = heldBackBy(job, runners);
+  const [only] = held;
+  if (only !== undefined) return `Design system unreachable on ${held.length === 1 ? only.name : `${String(held.length)} runners`}`;
+  const able = runners.filter((runner) => couldTake(job, runner) && designHoldOn(runner, job.repo) === undefined);
   // The first rule of runner_claim() (PRD 2573): every job runs as the Omni App, so a runner that did not register `githubApp` (an older kit) takes none.
   if (able.length > 0) return able.some((runner) => runner.githubApp === true) ? null : "Update the runner's kit";
   if (job.toRunner !== null) {
@@ -203,6 +245,16 @@ export function cannotRunReason(
     return fleets.some((f) => f.name === fleet) ? `No runner of ${fleetLabel(fleet, fleets)} holds ${job.repo}` : `Fleet ${fleet} is gone`;
   }
   return `No runner holds ${job.repo}`;
+}
+
+/** The title of a job's Design system unreachable reason (PRD omni-loop-38): each distinct failing check and its fix, one line each,
+ * as the runners holding the repository back reported them; null when no design hold keeps the job from every runner. */
+export function cannotRunTitle(job: Pick<Job, 'status' | 'toRunner' | 'toFleet' | 'repo'>, runners: readonly CannotRunRunner[]): string | null {
+  const lines = heldBackBy(job, runners).flatMap((runner) => {
+    const hold = designHoldOn(runner, job.repo);
+    return hold === undefined ? [] : [`${hold.check} · ${hold.fix}`];
+  });
+  return lines.length === 0 ? null : [...new Set(lines)].join('\n');
 }
 
 /** A runner's name, by its id. */
@@ -330,7 +382,7 @@ export function jobBucket(job: Job, board: Pick<Board, 'jobs' | 'runners'>, flee
   const loss = lossOf(job, board.jobs, board.runners, now);
   if (loss !== null) return loss.resume === null ? 'needs' : 'running';
   if (job.status === 'queued') return cannotRunReason(job, board.runners, fleets) === null ? 'running' : 'cannot';
-  if (job.status === 'done') return doneBucket(job, board.jobs, answered);
+  if (job.status === 'done') return doneBucket(job, board.jobs, answered, now);
   return STATUS_BUCKETS[job.status] ?? 'done';
 }
 
@@ -339,9 +391,10 @@ const REPLY_BUCKETS = { run: 'running', done: 'done', wait: 'needs' } as const;
 const NEEDS_OUTCOMES: readonly Ended[] = ['answers', 'held', 'human', 'stopped'];
 
 /** A job that ended done: where its answers stand, else its outcome decides. */
-function doneBucket(job: Job, jobs: readonly Job[], answered: readonly string[]): JobBucket {
+function doneBucket(job: Job, jobs: readonly Job[], answered: readonly string[], now: Date): JobBucket {
   const reply = answeredOf(job, jobs, answered);
   if (reply !== null) return REPLY_BUCKETS[reply.tone];
+  if (job.outcome === 'waiting-ci') return parkOf(job, jobs, now) === null ? 'done' : 'running';
   return NEEDS_OUTCOMES.includes(job.outcome) ? 'needs' : 'done';
 }
 

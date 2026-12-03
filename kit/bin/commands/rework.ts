@@ -3,20 +3,29 @@
 // closed one of those drifts. Both commands are thin over `kit/lib/policy/rework.ts`, which is the
 // whole derivation and the whole amendment; nothing here decides anything the library does not
 // already decide.
+//
+// `omni rework plan <key>-<n> --plan <file> [--json]` (bug #3468) derives a product PRD's reworks from
+// its settlements on the Omni page, read through its `server` outbox store, and the plan `omni dossier
+// get <key>-<n> plan` wrote to `<file>`: every drifted answer, wherever it was given. It runs before a
+// context exists, like `omni adopt`, so that a test can hand it the sign-in; it loads the context itself.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fillBranch } from '../../lib/board.ts';
 import { parseFolderName } from '../../lib/layout.ts';
 import { closeDriftedEntry, planRework } from '../../lib/policy/rework.ts';
-import { errorCode, errorMessage, parseArgs, prArg, prdArg, println, usageError } from '../args.ts';
-import type { Command, CommandIo, Out } from '../io.ts';
+import { errorCode, errorMessage, parseArgs, prArg, prdArg, prdIdArg, println, readUserFile, usageError } from '../args.ts';
+import type { FreeCommand, FreeIo, Out } from '../io.ts';
+import { loadContext } from '../../lib/context.ts';
 import type { Context } from '../../lib/context.ts';
+import { isProductPrdId } from '../../lib/ids.ts';
+import type { PrdNumber, ProductPrdId } from '../../lib/ids.ts';
 import type { Rework, ReworkPlan } from '../../lib/policy/rework.ts';
-import { synchronous } from '../synchronous.ts';
-import type { PrdNumber } from '../../lib/ids.ts';
+import { serverFailure } from '../../lib/outbox/server-store.ts';
+import { outboxStore } from '../../lib/outbox/stores.ts';
+import type { OutboxSignIn } from '../../lib/outbox/stores.ts';
 
-const USAGE = 'usage: omni rework plan <prd> [--json] | omni rework close <id> --prd <n> --pr <n>';
-const PLAN_USAGE = 'usage: omni rework plan <prd> [--json]';
+const USAGE = 'usage: omni rework plan <prd> [--json] | omni rework plan <key>-<n> --plan <file> [--json] | omni rework close <id> --prd <n> --pr <n>';
+const PLAN_USAGE = 'usage: omni rework plan <prd> [--json] | omni rework plan <key>-<n> --plan <file> [--json]';
 const CLOSE_USAGE = 'usage: omni rework close <id> --prd <n> --pr <n>';
 
 /** `path`'s text, or `''` when it does not exist yet — a PRD not yet drifted has no `settled.md`. */
@@ -58,10 +67,45 @@ function printPlan(stdout: Out, result: ReworkPlan): void {
   }
 }
 
-function runPlan(args: string[], { ctx, stdout }: CommandIo): number {
-  const { positional, flags } = parseArgs('rework plan', args, { booleans: ['json'] });
+/** What a verb of `omni rework` runs on. */
+type ReworkIo = { ctx: Context; stdout: Out; stderr: Out; signIn: OutboxSignIn };
+
+/** Prints `result`, as JSON or as lines. */
+function report(stdout: Out, result: ReworkPlan, json: boolean): number {
+  if (json) println(stdout, JSON.stringify(result, null, 2));
+  else printPlan(stdout, result);
+  return 0;
+}
+
+/** `omni rework plan <key>-<n> --plan <file>`: the reworks of a product PRD's drifted settlements on the
+ * Omni page, each in the repository and territory of the plan row of its slice. */
+async function runProductPlan(prd: ProductPrdId, planFile: string, json: boolean, { ctx, stdout, signIn }: ReworkIo): Promise<number> {
+  const planMarkdown = readUserFile('rework plan', ctx, planFile);
+  const entries = await outboxStore(ctx, prd, signIn).settledEntries(prd);
+  const result = planRework({
+    entries,
+    planMarkdown,
+    prd,
+    featureBranch: fillBranch(ctx.config.branches.feature, { topic: prd }),
+    markers: ctx.markers,
+    branches: ctx.config.branches,
+    // A product PRD's plan names a repository per slice: each rework lands in its own.
+    planRepository: true,
+  });
+  return report(stdout, result, json);
+}
+
+async function runPlan(args: string[], io: ReworkIo): Promise<number> {
+  const { ctx, stdout, stderr } = io;
+  const { positional, flags } = parseArgs('rework plan', args, { values: ['plan'], booleans: ['json'] });
   if (positional.length !== 1) throw usageError(PLAN_USAGE);
-  const prd = prdArg('rework plan', '<prd>', positional[0]);
+  const named = prdIdArg('rework plan', '<prd>', positional[0]);
+  if (isProductPrdId(named)) {
+    if (typeof flags.plan !== 'string') throw usageError(`omni rework plan: a product PRD's plan is on its page: --plan <file> names the one omni dossier get ${named} plan wrote. ${PLAN_USAGE}`);
+    return runProductPlan(named, flags.plan, flags.json === true, io).catch((error: unknown) => serverFailure('rework plan', error, stderr));
+  }
+  if (flags.plan !== undefined) throw usageError(PLAN_USAGE);
+  const prd = named;
 
   const planPath = ctx.layout.planPath(prd);
   if (planPath === null) throw usageError(`omni rework plan: PRD ${prd} has no inbox or shipped folder.`);
@@ -83,16 +127,10 @@ function runPlan(args: string[], { ctx, stdout }: CommandIo): number {
     planRepository: Boolean(ctx.config.plan),
   });
 
-  if (flags.json) {
-    println(stdout, JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  printPlan(stdout, result);
-  return 0;
+  return report(stdout, result, flags.json === true);
 }
 
-function runClose(args: string[], { ctx, stdout }: CommandIo): number {
+function runClose(args: string[], { ctx, stdout }: ReworkIo): number {
   const { positional, flags } = parseArgs('rework close', args, { values: ['pr', 'prd'] });
   if (positional.length !== 1 || flags.pr === undefined || flags.prd === undefined) {
     throw usageError(CLOSE_USAGE);
@@ -125,11 +163,12 @@ function runClose(args: string[], { ctx, stdout }: CommandIo): number {
   return 0;
 }
 
-export const rework: Command = {
-  run: synchronous((args: string[], io: CommandIo): number => {
+export const rework = {
+  withoutContext: true,
+  async run(args: string[], { cwd, stdout, stderr, exec, ...signIn }: FreeIo & OutboxSignIn): Promise<number> {
     const [sub, ...rest] = args;
-    if (sub === 'plan') return runPlan(rest, io);
-    if (sub === 'close') return runClose(rest, io);
-    throw usageError(USAGE);
-  }),
-};
+    if (sub !== 'plan' && sub !== 'close') throw usageError(USAGE);
+    const io = { ctx: loadContext(cwd, { exec }), stdout, stderr, signIn };
+    return sub === 'plan' ? runPlan(rest, io) : runClose(rest, io);
+  },
+} satisfies FreeCommand;

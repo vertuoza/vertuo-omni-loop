@@ -444,7 +444,27 @@ CLI, never from a blank file, in this order:
     diagrams of the exchanges between services, drawn as **The Flow diagrams** below says) and
     **Deploy order** (`data-section="deploy"`, once: the order services and migrations ship in),
     then one block per service, headed by its name and a role badge
-    (`BACK-END`, `FRONT-END`, `DATABASE`, `CLI`…), with three sections:
+    (`BACK-END`, `FRONT-END`, `DATABASE`, `CLI`…), with four sections:
+    - **Structure** (`structure`, first in the block, before Database): the **units that orchestrate**,
+      the classes or functions that receive one request and carry it out by calling the others. Name
+      the layer by the word the repository's own pages use (its context files, architecture form and
+      conventions pages): a use case in one repository, a handler or a command in another; the kit
+      has no word of its own. A filled section holds, in this order: **one sketch per unit** the
+      design creates, changes or removes, each in an element marked `data-unit="<name>"` (the
+      unit's class or function name), under a heading giving the name and a badge, `new`, `changed`
+      or `removed`. A `new` unit shows its main method whole, in the service's own language: the
+      signature, then one line per step (a load, a check, a decision, a write, the return), each
+      naming the collaborator it calls, with no private helper, import or docblock. A `changed`
+      unit shows its main method as the code holds it today, **read from the file**, each line the
+      design adds marked `add`, each it removes `del`, the untouched ones `ctx`, as Database's code
+      blocks mark theirs, an untouched run of more than five lines cut to the one line `…`. A
+      `removed` unit is its heading and one line saying what replaces it, with no body. A step
+      that runs inside a transaction is drawn inside it. Then **the classes table**,
+      `class · change · role · what it does`, one row per class the design creates, changes or
+      removes in that service, the units first; `change` is `created`, `changed` or `removed`, `role`
+      is the repository's own word for what the class is, `—` when it has none. Last, always, the
+      line `Sketch: each slice settles its exact names.` A service with no such layer (a static
+      front-end, a stylesheet package) is `na`, `N/A — <why>`.
     - **Database** (`db`): a Mermaid `erDiagram` of the tables created, altered or dropped, only the
       columns the design names, each marked `+ added`, `- dropped` or `~ altered · was <old>`; per
       table a TODAY | AFTER code block (an added line `add`, a removed line `del`, an untouched
@@ -483,8 +503,15 @@ CLI, never from a blank file, in this order:
     packed into an arrow label. A reader who does not know the code reads every arrow.
 - **Three states.** Every `data-section` carries `data-state`: `filled` (the design covers it: the
   content), `na` (the change does not touch it: `N/A — <one-line reason>`) or `gap` (it applies and
-  the design does not settle it: `To settle — <what is missing, one line>`). A service whose `db`,
-  `api` and `behaviour` are all `na` shows them as the one line `<service>: no technical change`.
+  the design does not settle it: `To settle — <what is missing, one line>`). A service whose `structure`,
+  `db`, `api` and `behaviour` are all `na` shows them as the one line `<service>: no technical change`.
+- **More than four units in one repository.** Count per repository, never per page: the distinct
+  `data-unit` names in the blocks of one repository, `removed` units left out (here, in a brainstorm
+  of one repository, the whole page). Four or fewer changes nothing. Past four (`<k>` units, `<units>`
+  being the repository's own word in the plural), a PRD approved on the server gets step 8's Tech
+  Approval question as recommended, with the count; a PRD approved by pull request gets step 10's
+  hand-off line naming `/omni:tech-review`. Under `OMNI_UNATTENDED` nothing is asked and the line is
+  still printed.
 - **Older pages.** A page whose meta says `content="2"` is the two-tab shape (its Pixel perfect
   section sits in each service's block) and is graded as it always was; a page with no meta is
   graded on its size alone. This step writes version 3 and never writes either of them.
@@ -752,7 +779,9 @@ approved, so its gate takes `state: prd` with `birthplace: server` here, as it s
 above, after the proof and e2e questions of step 1, and only when step 0 read
 `phase 0: server` (a ◆ PRD of one repository). Under `phase 0: pr`, with a product PRD, or when
 `OMNI_UNATTENDED` is set, ask nothing and write nothing. Ask one question, yes or no:
-*"Request a Tech Approval?"*, meaning one technical person reads the plan before the build.
+*"Request a Tech Approval?"*, meaning one technical person reads the plan before the build. When
+step 5's count is past four, the question reads *"Request a Tech Approval? Recommended: <k> <units>
+change in this repository."*: still one yes-or-no question, and a no changes nothing.
 
 - **No, or no answer,** changes nothing: ask nothing more, and the hand-off reads as it does today.
 - **Yes** needs one workspace member. Run `node .omni-loop/bin/omni.mjs approval tech request <n>`
@@ -916,6 +945,12 @@ To build it on a runner instead: `/omni:yolo-runner <n>`.
 
 /omni:yolo <n>
 ```
+
+**More than four units** (step 5's count, per repository). Where no Tech Approval question was asked
+(a PRD approved by pull request, a product PRD, or `OMNI_UNATTENDED` set), the hand-off gains, just
+before **What is next?**, one line per repository past four:
+`<repository>: <k> <units> change. A tech review is worth it: /omni:tech-review <n>`. Four or fewer
+adds nothing.
 
 **With a Tech Approval requested** (step 8), step 2 of **What is next?** reads instead:
 "`<login>` gives a Tech Approval first: they run `/omni:tech-review <n>` and press **Give Tech

@@ -229,7 +229,17 @@ const AFFIRMATIONS = new Set([
   'thats right',
 ]);
 
-const STATED_VERDICT_LINE = /^[ \t]*verdict:[ \t]*(agreed|drifted)[ \t]*$/im;
+/** A `Verdict: agreed|drifted` that ends a line: a line of its own, or the end of the answer's last
+ * sentence once a door made it one line (bug #3465: `omni answers post` reads prose as one line). */
+const STATED_VERDICT_LINE = /(?:^|\s)verdict:[ \t]*(agreed|drifted)[ \t]*\.?[ \t]*$/im;
+
+/** What a person does when the verdict is undetermined, on every door: the line `omni settle` adds `--verdict` to. */
+const SAY_IT_OUTRIGHT = 'Say it outright: end the answer with "Verdict: agreed" or "Verdict: drifted".';
+
+/** Why `ref` was not settled: the reading's reason, then what settles it. */
+export function undeterminedError(ref: string, reason: string): string {
+  return `${ref}: the verdict is undetermined — ${reason}. ${SAY_IT_OUTRIGHT}`;
+}
 
 function normalizeApostrophes(text: string): string {
   return text.replace(/[‘’ʼ]/g, "'");
@@ -264,7 +274,8 @@ function markerFound(haystack: string, marker: string): boolean {
  * the first that fires wins:
  *
  * 1. `stated` — the caller passed a verdict, or the answer carries a `Verdict: agreed|drifted`
- *    line. A human who says which it is is always believed.
+ *    that ends a line (its own, or the answer's last sentence). A human who says which it is is
+ *    always believed.
  * 2. `restates-the-choice` — the answer repeats the recorded choice word for word (whitespace and
  *    case aside). Repeating a choice back is agreeing with it.
  * 3. `contradiction-marker` — the answer carries one of {@link CONTRADICTION_MARKERS}.
@@ -587,9 +598,7 @@ export function settleItem({
   if (judgement.verdict === null) {
     return {
       ok: false,
-      errors: [
-        `${relativeFile}: the verdict is undetermined — ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`,
-      ],
+      errors: [undeterminedError(relativeFile, judgement.reason)],
     };
   }
 

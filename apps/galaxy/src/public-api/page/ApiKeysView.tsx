@@ -1,3 +1,4 @@
+import { SettingsSection } from '@omni/ui';
 import type { SubmitEvent } from 'react';
 import { API_KEY_NAME_MAX, type ApiKey } from '../keys/api-keys.contract';
 import {
@@ -45,6 +46,7 @@ const IDLE: ApiKeysHandlers = {
 };
 
 const TITLE = 'API keys';
+const KEYS_SECTION = 'Keys';
 export const NEW_KEY = 'New key';
 export const API_REFERENCE = 'API reference';
 export const ALL_REPOSITORIES = 'All repositories';
@@ -270,8 +272,10 @@ export function ApiKeysView({ state, owner, tracked, now, demo = false, on = IDL
       {owner && state.form.open && <NewKeyForm state={state} tracked={tracked} on={on} />}
       {owner && <AttachAppForm state={state} on={on} />}
       {state.refusal && <p className="api-keys-refusal" role="alert">{state.refusal}</p>}
-      <MadeKey state={state} on={on} />
-      <KeysTable state={state} owner={owner} now={now} on={on} />
+      <SettingsSection title={KEYS_SECTION}>
+        <MadeKey state={state} on={on} />
+        <KeysTable state={state} owner={owner} now={now} on={on} />
+      </SettingsSection>
     </div>
   );
 }

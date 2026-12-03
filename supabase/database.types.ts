@@ -5470,6 +5470,7 @@ export type Database = {
           cancel_requested: boolean
           cancelled_by_key: string | null
           cancelled_for: string | null
+          ci_wait: Json | null
           claimed_at: string | null
           continues: string | null
           ended_at: string | null
@@ -5515,6 +5516,7 @@ export type Database = {
           cancel_requested?: boolean
           cancelled_by_key?: string | null
           cancelled_for?: string | null
+          ci_wait?: Json | null
           claimed_at?: string | null
           continues?: string | null
           ended_at?: string | null
@@ -5560,6 +5562,7 @@ export type Database = {
           cancel_requested?: boolean
           cancelled_by_key?: string | null
           cancelled_for?: string | null
+          ci_wait?: Json | null
           claimed_at?: string | null
           continues?: string | null
           ended_at?: string | null
@@ -5723,6 +5726,7 @@ export type Database = {
       runners: {
         Row: {
           created_at: string
+          design_holds: Json
           fleet: string | null
           github_app: boolean
           health: Json | null
@@ -5738,6 +5742,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          design_holds?: Json
           fleet?: string | null
           github_app?: boolean
           health?: Json | null
@@ -5753,6 +5758,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          design_holds?: Json
           fleet?: string | null
           github_app?: boolean
           health?: Json | null
@@ -9968,6 +9974,7 @@ export type Database = {
           cancel_requested: boolean
           cancelled_by_key: string | null
           cancelled_for: string | null
+          ci_wait: Json | null
           claimed_at: string | null
           continues: string | null
           ended_at: string | null
@@ -10028,6 +10035,7 @@ export type Database = {
           cancel_requested: boolean
           cancelled_by_key: string | null
           cancelled_for: string | null
+          ci_wait: Json | null
           claimed_at: string | null
           continues: string | null
           ended_at: string | null

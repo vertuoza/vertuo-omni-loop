@@ -18,8 +18,12 @@ A product's business laws, read from its law home, with why each one exists. Not
 - **The sub-menu:** Business laws with its count, after Domains.
 - **Where they live:** the law home and the laws' owner.
 - **The list:** each law's id and statement, its Why and its domains, filtered through `?domain=<key>`.
-- **Differs for:** a column after Domains; a line per law variant naming the law (the audiences it is on for as badges, the feature, the condition key, the check badge), linking to its row in Law variants; `—` when none names it.
+- **Holds in:** a chip under a law's id when `holds` restricts it (`BE`, its label in the title).
+- **Differs for:** a column after Domains; a line per law variant naming the law (the audiences it is on for as badges, grouped per dimension when the file declares several, the feature, the condition key, the check badge), linking to its row in Law variants; `—` when none names it.
 - **The action:** a link to the laws' files on GitHub.
+
+- **Verified:** a column after Differs for, only when `law-checks.json` exists: `live · <n>d`, `stale · <value>` (warning tone), `never · <value>` (muted), `not testable` (its reason in the title).
+- **On a domain:** the domain's summary line above the table (laws, verified, stale, not testable, never checked; Complete or what blocks it).
 
 ## States
 
@@ -29,7 +33,7 @@ A product's business laws, read from its law home, with why each one exists. Not
 
 ## Words
 
-Business laws · Law · Why · Domains · Differs for · All · not checked · stale · Open the laws on GitHub.
+Business laws · Law · Why · Domains · Differs for · Holds in · Verified · never · not testable · Complete · All · not checked · stale · Open the laws on GitHub.
 
 ## Refusals
 
@@ -43,3 +47,4 @@ Business laws · Law · Why · Domains · Differs for · All · not checked · s
 
 - /omni:brainstorm, PRD 2632: .omni-loop/delivery/shipped/2632-business-laws/before-after.html
 - /omni:brainstorm, PRD 3375: .omni-loop/delivery/shipped/3375-law-variants/before-after.html
+- /omni:brainstorm, PRD 3475: .omni-loop/delivery/shipped/3475-law-setups-verification/before-after.html

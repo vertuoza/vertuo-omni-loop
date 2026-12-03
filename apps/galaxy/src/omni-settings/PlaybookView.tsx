@@ -1,3 +1,4 @@
+import { SettingsHeader, SettingsRow, SettingsSection } from '@omni/ui';
 import type { PlaybookEditing } from './omni-settings.client';
 import type { PlaybookPage, PlaybookPagesView } from './omni-settings.contract';
 import { PlaybookEditor } from './PlaybookEditor';
@@ -38,52 +39,53 @@ export function PlaybookView({ view, editing = null }: {
   editing?: PlaybookEditing | null;
 }) {
   const noRepository = view.repository === null;
+  const owner = editing !== null;
   return (
-    <div className="ask-col omni-settings">
-      <section className="ask-card omni-settings-head">
-        <h1>Playbook</h1>
-        <p className="ask-muted">The pages every repository’s agents read.</p>
-        {!noRepository && <SettingsRepositoryLine choice={view.choice} editing={editing} />}
-        {view.repository !== null && view.commit !== null && (
-          <p className="ask-muted omni-settings-source">
-            Read from <a href={`https://github.com/${view.repository}`}>{view.repository}</a> at <code>{view.commit.slice(0, 7)}</code>
-          </p>
+    <div className="omni-settings">
+      <SettingsHeader title="Playbook" description="The pages every repository’s agents read." />
+      <SettingsSection title="Settings repository">
+        {noRepository ? (
+          <div className="omni-settings-empty" role="status">
+            <SettingsRow label="No settings repository yet" readOnly={!owner}>
+              {owner ? (
+                <>
+                  <p className="ask-muted">{NO_SETTINGS_REPOSITORY}</p>
+                  <SettingsRepositoryLine choice={view.choice} editing={editing} />
+                </>
+              ) : <p className="ask-muted">{NO_SETTINGS_REPOSITORY_MEMBER}</p>}
+            </SettingsRow>
+          </div>
+        ) : (
+          <SettingsRow label="Read from" readOnly={!owner}>
+            <SettingsRepositoryLine choice={view.choice} editing={editing} />
+            {view.commit !== null && (
+              <p className="ask-muted omni-settings-source">
+                Read from <a href={`https://github.com/${view.repository}`}>{view.repository}</a> at <code>{view.commit.slice(0, 7)}</code>
+              </p>
+            )}
+          </SettingsRow>
         )}
-      </section>
-      {noRepository && (
-        <section className="ask-card omni-settings-empty" role="status">
-          <h2>No settings repository yet</h2>
-          {editing === null ? <p className="ask-muted">{NO_SETTINGS_REPOSITORY_MEMBER}</p> : (
-            <>
-              <p className="ask-muted">{NO_SETTINGS_REPOSITORY}</p>
-              <SettingsRepositoryLine choice={view.choice} editing={editing} />
-            </>
-          )}
-        </section>
-      )}
-      {!noRepository && view.reason !== null && (
-        <section className="ask-card omni-settings-empty" role="status">
-          <p className="ask-muted">{view.reason}</p>
-        </section>
-      )}
+      </SettingsSection>
+      {!noRepository && view.reason !== null && <p className="ask-muted omni-settings-empty" role="status">{view.reason}</p>}
       {view.pages.length > 0 && (
-        <ul className="omni-settings-pages" aria-label="Playbook pages">
-          {view.pages.map((page) => (
-            <li key={page.form} className="ask-card omni-settings-page" data-form={page.form} data-source={page.source}>
-              <div className="omni-settings-page-head">
-                <h2>{pageTitle(page.form)}</h2>
-                <span className={`omni-settings-source-tag omni-settings-source-${page.source}`}>{SOURCE_LABEL[page.source]}</span>
-              </div>
-              {editing !== null && view.repository !== null ? (
-                <PlaybookEditor form={page.form} title={pageTitle(page.form)} text={page.text} repository={view.repository} editing={editing}>
-                  <pre className="omni-settings-text">{pageBody(page.text)}</pre>
-                </PlaybookEditor>
-              ) : (
-                <pre className="omni-settings-text">{pageBody(page.text)}</pre>
-              )}
-            </li>
-          ))}
-        </ul>
+        <SettingsSection title="Pages">
+          <ul className="omni-settings-pages" aria-label="Playbook pages">
+            {view.pages.map((page) => (
+              <li key={page.form} className="omni-settings-page" data-form={page.form} data-source={page.source}>
+                <SettingsRow label={pageTitle(page.form)} readOnly={!owner}>
+                  <span className={`omni-settings-source-tag omni-settings-source-${page.source}`}>{SOURCE_LABEL[page.source]}</span>
+                  {editing !== null && view.repository !== null ? (
+                    <PlaybookEditor form={page.form} title={pageTitle(page.form)} text={page.text} repository={view.repository} editing={editing}>
+                      <pre className="omni-settings-text">{pageBody(page.text)}</pre>
+                    </PlaybookEditor>
+                  ) : (
+                    <pre className="omni-settings-text">{pageBody(page.text)}</pre>
+                  )}
+                </SettingsRow>
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
       )}
     </div>
   );

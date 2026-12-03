@@ -12,3 +12,5 @@ allowBuilds:
   vue-demi: false
 ignoredOptionalDependencies:
   - fallow-type-aware
+minimumReleaseAgeExclude:
+  - '@vertuoza/ui-cli@0.4.1'

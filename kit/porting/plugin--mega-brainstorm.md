@@ -9,3 +9,11 @@ with the numbers running across the page; and **The first look** follows the gra
 commit of step 7, under the same three conditions and with the same skip. The skill never says the
 page is not to be published as a claude.ai artifact: it says never as the copy others read. Tested in
 `kit/test/before-after-skills.test.ts`.
+
+## PRD 3447, slice s6 — units counted per repository, one hand-off line each past four
+
+Not a re-port: kit-local prose. Step 6 says the count of `/omni:brainstorm` step 5 is taken per
+repository, on that repository's blocks of the page, `removed` units left out, never per page. Step
+10 adds, before **What is next?**, one line per repository past four,
+`<repository>: <k> <units> change. A tech review is worth it: /omni:tech-review <id>`; four or fewer
+adds nothing. Tested in `kit/test/structure-mega-brainstorm.test.ts` (AC-8).

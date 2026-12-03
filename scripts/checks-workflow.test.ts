@@ -235,7 +235,7 @@ describe('the acceptance report', () => {
   });
 
   it('may write check runs, and only this job may', () => {
-    expect(job('acceptance-report').permissions).toEqual({ contents: 'read', checks: 'write' });
+    expect(job('acceptance-report').permissions).toEqual({ packages: 'read', contents: 'read', checks: 'write' });
     const writers = Object.entries(workflow.jobs).filter(([, other]) => other.permissions?.checks === 'write').map(([id]) => id);
     expect(writers).toEqual(['acceptance-report']);
   });

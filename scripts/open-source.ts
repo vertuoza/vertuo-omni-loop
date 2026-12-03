@@ -5,7 +5,9 @@
 //
 // - internal repository: the maintainer's GitHub organisation followed by a repository other than
 //   this one, or a name carrying the prefix the maintainer's repositories share, other than this
-//   repository's own name and its Vercel host;
+//   repository's own name and its Vercel host; the maintainer's design system is let through, its
+//   repository and its `@<organisation>/ui` packages, as never#11 says since its amendment, and
+//   nothing in the folder it generates here (`.vui/`) is read for names, only for secrets;
 // - real email: an address on the maintainer's domain;
 // - secret: a GitHub token, an `sk-` API key, a private-key block, a Supabase secret key, an AWS
 //   access key, a JWT other than the jwt.io sample, a Postgres URL whose password is not the local
@@ -28,6 +30,11 @@ const MAINTAINER = {
 };
 const OWN_REPOSITORY = 'vertuo-omni-loop';
 const OWN_NAMES: ReadonlySet<string> = new Set([OWN_REPOSITORY, `${OWN_REPOSITORY}-galaxy`]);
+/** The maintainer's design system, which never#11 lets in (amended 2026-12-03): its repository, and its npm packages `@<organisation>/ui` and `@<organisation>/ui-<part>`. */
+const DESIGN_SYSTEM_REPOSITORY = 'system-design';
+const DESIGN_SYSTEM_PACKAGE = /^ui(?:-[a-z0-9]+)*$/;
+/** The folder the design system generates in this repository (its laws and manifest, written by vui): its words name the stack it comes from, so only its secrets are read. */
+const DESIGN_SYSTEM_FOLDER = '.vui/';
 
 /** Paths never read: the bundles built from the sources read here, and the lockfile's hashes. */
 const SKIPPED = [/^kit\/dist\//, /^apps\/omni-app\/api\//, /^pnpm-lock\.yaml$/];
@@ -105,13 +112,17 @@ const SECRETS: readonly SecretShape[] = [
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Whether `<organisation>/<repository>`, after the character `before`, names the design system: its repository, or one of its npm packages. */
+const isDesignSystem = (repository: string, before: string | undefined): boolean =>
+  repository === DESIGN_SYSTEM_REPOSITORY || (before === '@' && DESIGN_SYSTEM_PACKAGE.test(repository));
+
 /** The internal-delivery rules: a name or an address that belongs to the maintainer. */
 function internalFindings(path: string, text: string): Finding[] {
   const found: Finding[] = [];
   const organisation = new RegExp(`(?<![A-Za-z0-9_.-])${escape(MAINTAINER.organisation)}/([A-Za-z0-9_.-]+)`, 'gi');
   for (const match of text.matchAll(organisation)) {
     const repository = (match[1] ?? '').toLowerCase().replace(/\.git$/, '').replace(/\.+$/, '');
-    if (repository === OWN_REPOSITORY) continue;
+    if (repository === OWN_REPOSITORY || isDesignSystem(repository, text[match.index - 1])) continue;
     found.push({ path, line: lineAt(text, match.index), rule: 'internal repository', fix: 'use demo-org/<name>' });
   }
   const prefixed = new RegExp(`(?<![A-Za-z0-9_])${escape(MAINTAINER.repositoryPrefix)}(?:-[A-Za-z0-9]+)+`, 'gi');
@@ -167,7 +178,8 @@ function scan(files: readonly SourceFile[], allowed: ReadonlyMap<string, RegExp[
   const findings = new Map<string, Finding>();
   for (const { path, text } of files) {
     if (SKIPPED.some((skip) => skip.test(path))) continue;
-    const judged = [...internalFindings(path, text), ...secretFindings(path, text, allowed.get(path) ?? [])];
+    const internal = path.startsWith(DESIGN_SYSTEM_FOLDER) ? [] : internalFindings(path, text);
+    const judged = [...internal, ...secretFindings(path, text, allowed.get(path) ?? [])];
     for (const finding of judged) findings.set(`${finding.path}\0${String(finding.line)}\0${finding.rule}`, finding);
   }
   return [...findings.values()];

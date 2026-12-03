@@ -23,6 +23,9 @@ const workflow = parse(
   jobs: Record<string, Job>;
 };
 
+/** The workspace install every workflow runs: the repository's action, on the run's own token. */
+const INSTALL: Step = { uses: './.github/actions/pnpm-install', with: { token: '${{ secrets.GITHUB_TOKEN }}' } };
+
 const push = workflow.jobs.push;
 const steps = push?.steps ?? [];
 
@@ -35,7 +38,7 @@ describe('when the knowledge graph is pushed', () => {
   });
 
   it('may read the repository and nothing else', () => {
-    expect(workflow.permissions).toEqual({ contents: 'read' });
+    expect(workflow.permissions).toEqual({ packages: 'read', contents: 'read' });
   });
 
   it('skips a release head, as the release workflow does', () => {
@@ -49,11 +52,11 @@ describe('what the knowledge-graph job runs', () => {
     expect(steps[1]?.uses?.startsWith('pnpm/action-setup@')).toBe(true);
     expect(steps[2]?.uses?.startsWith('actions/setup-node@')).toBe(true);
     expect(steps[2]?.with?.['node-version']).toBe(24);
-    expect(steps[3]?.run).toBe('pnpm install --frozen-lockfile');
+    expect(steps[3]).toEqual(INSTALL);
   });
 
   it('installs the workspace before omni runs, since this repository runs the kit source (#2228)', () => {
-    const install = steps.findIndex((candidate) => candidate.run === 'pnpm install --frozen-lockfile');
+    const install = steps.findIndex((candidate) => candidate.uses === INSTALL.uses && candidate.with?.token === INSTALL.with?.token);
     const omni = steps.findIndex((candidate) => candidate.run?.includes('kb graph push'));
     expect(install).toBeGreaterThanOrEqual(0);
     expect(install).toBeLessThan(omni);

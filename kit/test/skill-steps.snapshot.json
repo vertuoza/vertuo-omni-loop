@@ -468,8 +468,7 @@
       "rework",
       "ship",
       "sign",
-      "status",
-      "verb"
+      "status"
     ],
     "guards": [
       "omni ship",

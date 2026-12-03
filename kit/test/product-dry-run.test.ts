@@ -395,3 +395,44 @@ describe('/omni:ultra-yolo mobile-12, a dry run through main() (acceptance 11)',
     expect(w.github.calls).toEqual([]);
   });
 });
+
+describe('/omni:ultra-yolo-fix mobile-12 reworks the drifted answers given on the page outside a run (bug #3468)', () => {
+  it('derives one rework per drifted answer the server holds, in the repository and territory of its slice', async () => {
+    const w = world();
+    const { id } = await approvedPrd(w);
+    const got = await w.type('node .omni-loop/bin/omni.mjs dossier get <key>-<n> plan', { '<key>-<n>': id });
+    const [planPath = ''] = got.out.trimEnd().split('\n');
+
+    const out = mkdtempSync(join(w.scratch, 'out-'));
+    await w.type('node .omni-loop/bin/omni.mjs item new --prd <key>-<n> --slice <id> --file <file> --out <scratch dir> --json', {
+      '<key>-<n>': id, '<id>': 's2', '<file>': w.file('item.json', JSON.stringify(ITEM)).path, '<scratch dir>': out,
+    });
+    await w.type('node .omni-loop/bin/omni.mjs item relay <out> --prd <key>-<n>', { '<out>': out, '<key>-<n>': id });
+    // The person answers on the page, between two runs: the row is settled drifted on the server.
+    const picks = w.file('picks.json', JSON.stringify([{ number: 1, pick: 'B', reason: 'photos must land sooner' }]));
+    expect(await w.type('node .omni-loop/bin/omni.mjs answers post --prd <key>-<n> --answers <file>', { '<key>-<n>': id, '<file>': picks.path })).toMatchObject({
+      code: 0, out: '1: s2-01-retry-window settled as "drifted"\n',
+    });
+
+    const planned = await w.type('node .omni-loop/bin/omni.mjs rework plan <key>-<n> --plan <plan file> --json', { '<key>-<n>': id, '<plan file>': planPath });
+    expect(planned).toMatchObject({ code: 0, err: '' });
+    const plan: unknown = JSON.parse(planned.out);
+    expect(plan).toMatchObject({
+      prd: 'mobile-12', featureBranch: 'feat/mobile-12', settledCount: 1, opensPullRequest: true, raisesItems: false, mergesIntoMain: false,
+      reworks: [{
+        id: 'fix-s2-01-retry-window', itemId: 's2-01-retry-window', slice: 's2', repo: 'frontend', territory: ['app/'], territoryKnown: true,
+        chosenOption: { letter: 'B', text: 'Wait five seconds, so photos land sooner.' }, reason: 'photos must land sooner',
+        bound: 'One constant.', base: 'feat/mobile-12', branch: 'feat/mobile-12--fix-s2-01-retry-window', wave: 1,
+      }],
+    });
+    expect(w.github.calls).toEqual([]);
+  });
+
+  it('names the rework verb and the dropped slice in the skills, and no longer holds those answers', () => {
+    expect(PRODUCT['ultra-yolo-fix']).toContain('node .omni-loop/bin/omni.mjs rework plan <key>-<n> --plan <plan file> --json');
+    expect(PRODUCT['ultra-yolo-fix']).not.toContain('which no omni verb reads yet');
+    expect(PRODUCT['ultra-yolo-fix']).toContain('Drops <slice> · <item>');
+    expect(PRODUCT['ultra-wave']).toContain('`dropped`');
+    expect(PRODUCT['ultra-wave']).toContain('Drops <slice> · <item>');
+  });
+});

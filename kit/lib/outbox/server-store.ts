@@ -35,7 +35,7 @@ import type { SettledEntryView } from './comment.ts';
 import { isFolder, markdownFiles, spendFolder, writeInto } from './out-folder.ts';
 import { parseOutboxItem } from './outbox.ts';
 import { itemRefusal } from './relay.ts';
-import { ADOPTED_VERDICT, AnswerSchema, answerErrors, judgeAnswer, renderAdoptedEntry, renderSettledEntry } from './settle.ts';
+import { ADOPTED_VERDICT, AnswerSchema, answerErrors, judgeAnswer, renderAdoptedEntry, renderSettledEntry, undeterminedError } from './settle.ts';
 import type { OpenItem } from './status.ts';
 import type { OutboxPrd, OutboxStore } from './store.ts';
 
@@ -67,6 +67,8 @@ const ANSWERED_REFUSALS: ReadonlySet<number | null> = new Set([400, 409, 422]);
 const SettlementSchema = z.object({
   verdict: z.enum(['agreed', 'drifted', ADOPTED_VERDICT]),
   basis: z.string(),
+  /** Bug #3468: the answer as given, read back so a drifted one can be reworked; none for an adoption, nor from an older page. */
+  answer: z.string().nullable().optional(),
   settledAt: z.string(),
 });
 
@@ -112,11 +114,11 @@ function parsedRow(prd: ProductPrdId, row: Row): OutboxItem | null {
   return parsed.ok ? parsed.item : null;
 }
 
-/** A row as a ledger entry, its id, verdict, basis and item text; none while it is open. */
+/** A row as a ledger entry, its id, verdict, basis, answer and item text; none while it is open. */
 function settledEntriesOf(row: Row): SettledEntryView[] {
   if (row.settlement === null) return [];
-  const { verdict, basis } = row.settlement;
-  return [{ id: row.item, verdict, closed: true, fields: { Verdict: verdict, Basis: basis }, answerText: '', itemText: row.body, became: [] }];
+  const { verdict, basis, answer } = row.settlement;
+  return [{ id: row.item, verdict, closed: true, fields: { Verdict: verdict, Basis: basis }, answerText: answer ?? '', itemText: row.body, became: [] }];
 }
 
 /** The `server` store of the repository `ctx`, reaching the Omni page through `connect`'s client;
@@ -214,7 +216,7 @@ export function serverOutboxStore({ ctx, connect, now }: { ctx: Context; connect
       const judgement = judgeAnswer({ choice: item.sections.whatIDidMeanwhile, answer: text, statedVerdict });
       const { verdict } = judgement;
       if (verdict === null) {
-        return { ok: false, errors: [`${ref}: the verdict is undetermined — ${judgement.reason}. Say it outright: add a "Verdict: agreed" or "Verdict: drifted" line to the answer, or pass --verdict.`] };
+        return { ok: false, errors: [undeterminedError(ref, judgement.reason)] };
       }
       const { key, seq } = productPrdParts(named.prd);
       return answered(async () => {

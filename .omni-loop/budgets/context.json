@@ -1,14 +1,14 @@
 {
   "briefing": 4096,
   "context:AGENTS.md": 7168,
-  "design:components": 1536,
+  "design:components": 5120,
   "form:architecture": 6144,
   "form:bug-fixing": 2048,
   "form:ci": 8192,
   "form:conventions": 4096,
   "form:decisions": 6144,
   "form:definition-of-done": 2048,
-  "form:design": 8192,
+  "form:design": 10240,
   "form:glossary": 1024,
   "form:pull-requests": 2048,
   "form:releasing": 19456,
@@ -16,5 +16,5 @@
   "form:setup": 2048,
   "form:testing": 5120,
   "form:verification": 4096,
-  "session": 10240
+  "session": 11264
 }

@@ -38,9 +38,10 @@ import { FleetMessagesSchema } from './fleet-messages.ts';
 import type { FleetMessage } from './fleet-messages.ts';
 import { ResumeClaimSchema } from './resume.claim.ts';
 import type { ResumeClaim } from './resume.claim.ts';
+import type { DesignHold } from './design-ready.ts';
 import type { Sample } from './health.ts';
 import type { JobMission } from './line.ts';
-import type { BugFixOutcome, RunOutcome } from './log.ts';
+import type { BugFixEnding, CiWait, RunOutcome } from './log.ts';
 import type { JobQuestionList } from './questions.ts';
 import type { MachineTokens, TokenCounts } from './tokens.ts';
 import type { JobPart } from './turnover.ts';
@@ -144,7 +145,9 @@ export type JobUpdate = {
    * What a done `/omni:yolo` or `/omni:yolo-fix` job's hand-off ended on (PRD 2223), or the word a done
    * `/omni:bug-fix` or `/omni:mega-bug-fix` job's `Outcome:` line gave (PRD 2425); never sent for any other job.
    */
-  outcome?: RunOutcome | BugFixOutcome | null;
+  outcome?: RunOutcome | BugFixEnding | null;
+  /** What a done bug fix parked on, from its `Waiting for CI:` line (PRD 3480): sent with the outcome `waiting-ci` only, never otherwise. */
+  ciWait?: CiWait;
   /** The pull request a done bug fix proved had already fixed the bug, from its `Fixed by:` line (PRD 2425); left out when it names none. */
   fixedBy?: string;
   /** The pull requests a bug fix's log names with a `PR:` line, of any repository, in order, at most 50 (PRD 2425): sent done or failed, left out when it names none. */
@@ -166,8 +169,13 @@ export type HealthLimits = { maxMemory: number; minDiskGb: number; maxLoad: numb
 /** One account of the runner as the health report names it (PRD 2537): its id, its agent, its state and, when out, until when. Nothing else of it leaves the machine. */
 export type AccountReport = { id: string; agent: string; state: 'ready' | 'active' | 'out'; resetsAt?: string };
 
-/** A health report: the machine's sample, why it is paused and at which limits, its tokens of the last 5 h and today, and its accounts' states. Numbers and states only. */
-export type HealthReport = Sample & { paused?: string | null; limits?: HealthLimits; tokens?: MachineTokens; accounts?: AccountReport[] };
+/**
+ * A health report: the machine's sample, why it is paused and at which limits, its tokens of the last 5 h and today, its
+ * accounts' states, and the repositories it holds back on their design doctor (PRD omni-loop-38), each `{repo, check, fix}`,
+ * secrets masked, 50 at most, sent only by a runner that holds a repository wired to a design system. Numbers, states and
+ * those holds only.
+ */
+export type HealthReport = Sample & { paused?: string | null; limits?: HealthLimits; tokens?: MachineTokens; accounts?: AccountReport[]; designHolds?: DesignHold[] };
 
 /**
  * What the runner says about itself when it registers. `githubApp` says it can run a job as an API key's
@@ -264,6 +272,8 @@ export type JobQuestionsApi = {
   ask(job: string, request: JobQuestions): Promise<void>;
   /** A job's row of questions as the app answers it (the answers once given): throws as `ask` does. */
   answers(job: string): Promise<JsonObject>;
+  /** What a parked bug fix waits on and the minutes since it parked, as the app answers it (PRD 3480): throws as `ask` does, a job that did not park included. */
+  ciWait(job: string): Promise<JsonObject>;
 };
 
 const timedOut = (error: unknown): boolean => typeof error === 'object' && error !== null && 'name' in error && error.name === 'TimeoutError';
@@ -490,7 +500,10 @@ export function checkpointApi(wiring: Wiring): CheckpointApi & CheckpointDownloa
   };
 }
 
-/** A job's questions (PRD 2255): the app's `POST` and `GET /api/runners/jobs/<job>/questions`, with the runner's sign-in. */
+/**
+ * A job's questions (PRD 2255): the app's `POST` and `GET /api/runners/jobs/<job>/questions`, with the runner's sign-in;
+ * and what a parked bug fix waits on (PRD 3480), `GET /api/runners/jobs/<job>/ci-wait`, which its continuation reads.
+ */
 export function jobQuestionsApi(wiring: Wiring): JobQuestionsApi {
   const { call, json, segment } = transport(wiring);
   const route = (job: string): string => `/api/runners/jobs/${segment(job)}/questions`;
@@ -501,6 +514,11 @@ export function jobQuestionsApi(wiring: Wiring): JobQuestionsApi {
     async answers(job) {
       const reply = jsonObject(await json(await call('GET', route(job), { words: true })));
       if (reply === null || !Array.isArray(reply['questions'])) throw new RunnerRefused('refused (the app answered no questions)');
+      return reply;
+    },
+    async ciWait(job) {
+      const reply = jsonObject(await json(await call('GET', `/api/runners/jobs/${segment(job)}/ci-wait`, { words: true })));
+      if (reply === null || jsonObject(reply['ciWait']) === null || typeof reply['minutes'] !== 'number') throw new RunnerRefused('refused (the app answered no park)');
       return reply;
     },
   };

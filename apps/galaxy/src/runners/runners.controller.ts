@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { authenticate, type TokenCheck } from '../ask/auth';
 import { refuse, reply } from '../business-api/reply';
 import {
-  AnswerRequestSchema, AskRequestSchema, CheckpointLinkReplySchema, CheckpointRecordReplySchema, CheckpointRequestSchema, FleetRequestSchema, HealthReplySchema, HealthReportSchema, JobLinesQuerySchema, JobLinesSchema, JobQuestionsSchema, JobReplySchema,
+  AnswerRequestSchema, AskRequestSchema, CheckpointLinkReplySchema, CheckpointRecordReplySchema, CheckpointRequestSchema, FleetRequestSchema, HealthReplySchema, HealthReportSchema, JobCiWaitSchema, JobLinesQuerySchema, JobLinesSchema, JobQuestionsSchema, JobReplySchema,
   GithubTokenReplySchema, JobUpdateReplySchema, JobUpdateSchema, KitRunnersSchema, NextQuerySchema, PrdJobsQuerySchema, PrdJobsSchema, RegisterReplySchema, RegisterRequestSchema,
   RUNNER_REFUSALS, RunnerJobSchema, RunnerReplySchema, RunnersQuerySchema, type CheckpointLinkReply, type CheckpointRecordReply,
 } from './runners.contract';
@@ -28,6 +28,7 @@ import type { CheckpointsService, RunnersService, Served, StepTimer } from './ru
 //   GET   /api/runners/jobs/<id>/questions the session or the kit's  a job's questions, and their answers once given
 //   POST  /api/runners/jobs/<id>/answers   the session only    answers them: queues the job that resumes the run
 //   POST  /api/runners/jobs/<id>/dismiss   the session only    closes them with no answers
+//   GET   /api/runners/jobs/<id>/ci-wait   the session or the kit's  what a bug fix parked for CI waits on (PRD 3480)
 //
 // The caller is checked first: signed out, 401, and nothing else runs. A runner's routes take a bearer
 // access token (`omni signin`, or a traded OMNI_TOKEN), checked with the Auth server; the browser's
@@ -277,9 +278,22 @@ export async function askQuestions(request: Request, id: string, deps: RunnersDe
 /** GET /api/runners/jobs/<id>/questions: a job's questions, with the answers once given, for a member of its
  * workspace (the session) or a runner's owner (the kit's sign-in, the header wins); 404 to anyone else. */
 export async function readQuestions(request: Request, id: string, deps: RunnersDeps): Promise<Response> {
+  return memberRead(request, id, deps, JobQuestionsSchema, (service, who) => service.questions(who, id));
+}
+
+/** A member's read of one job, with the page's session or, given a bearer header, the kit's sign-in: a malformed id is 404. */
+async function memberRead<T>(
+  request: Request, id: string, deps: RunnersDeps, shape: z.ZodType, serve: (service: RunnersService, caller: string) => Promise<Served<T>>,
+): Promise<Response> {
   const caller = request.headers.get('authorization') === null ? await sessionCaller(deps) : await kitCaller(request, deps);
-  return answer(caller, deps, JobQuestionsSchema, (service, who) =>
-    IdSchema.safeParse(id).success ? service.questions(who, id) : Promise.resolve(refuse(RUNNER_REFUSALS.missing, BAD_ID)));
+  return answer(caller, deps, shape, (service, who) =>
+    IdSchema.safeParse(id).success ? serve(service, who) : Promise.resolve(refuse(RUNNER_REFUSALS.missing, BAD_ID)));
+}
+
+/** GET /api/runners/jobs/<id>/ci-wait: what a bug fix parked for CI waits on and the minutes since it parked (PRD 3480), for a
+ * member of the job's workspace with the page's session or the kit's sign-in; 404 when the job did not park. */
+export async function readCiWait(request: Request, id: string, deps: RunnersDeps): Promise<Response> {
+  return memberRead(request, id, deps, JobCiWaitSchema, (service, who) => service.ciWait(who, id));
 }
 
 /** POST /api/runners/jobs/<id>/answers: a member answers a job's questions, with the page's session only: the

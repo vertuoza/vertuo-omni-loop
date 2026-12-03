@@ -421,8 +421,8 @@ not design craft is on:
 
 - **Functional:** what the change does, today beside after, in product words: the flow, the data,
   the exchange. It opens first. Every PRD has it.
-- **Technical:** the flow, the deploy order and, per service, the database, the API and the
-  behaviour.
+- **Technical:** the flow, the deploy order and, per service, the structure (a sketch of
+  each unit that orchestrates, with its classes table), the database, the API and the behaviour.
 - **Pixel perfect:** only when the change changes a screen. The changed screens, drawn whole at the
   width each declares, today beside after, with an index of every reference. Its tab label counts
   the screens (`Pixel perfect · 3`), and the address `#pixel-perfect` opens it. It is the part the
@@ -610,6 +610,21 @@ work and `omni design component <name>` for each part they use, in place of the 
 prose. A repository with no `design.manifest` sees each command print one line saying so, and its
 skills read the form's `system` section as before.
 
+A design system that declares itself can be plugged in with one command, checked with `omni design
+doctor` and let into the fleet's jobs: see [Plug in your design system](/docs/design-system).
+
+## Settings building blocks
+
+A settings screen is built from five parts of `@omni/ui`, listed with their usage on `/design`:
+`SettingsHeader` (the page title), `SettingsSection` (a heading over its rows), `SettingsRow` (a label,
+its control and, when it cannot be changed, the reason in words), `SettingsField` (a labelled input with
+help, error and a disabled-by-permission state) and `SettingsSaveBar` (idle, saving, saved or failed,
+with a retry). They are presentational: no data loading, no routing, no `className` or `style`.
+
+Adopt them one screen at a time. Swap one screen's hand-drawn header, rows and save button for the parts
+in a single pull request, keep what the screen stores as it is, and run `pnpm design` to see that the
+ratchet reports no new breach.
+
 ## Turn it off
 
 Set `design.enabled: false`, or remove the `design:` block. The form, its laws and the screen
@@ -624,4 +639,4 @@ by Paul Bakaus, which started from Anthropic's frontend-design skill, both under
 and never block. The kit owns the copy: nothing is installed and nothing calls the network. The
 credit is in `kit/NOTICE.md`, and every change in `kit/porting/plugin--pixel-perfect.md`.
 
-[Next → Validate with e2e (beta)](/docs/validate-e2e)
+[Next → Plug in your design system](/docs/design-system)

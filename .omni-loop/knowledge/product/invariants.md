@@ -46,7 +46,7 @@ Merged: @pierrederval, 2026-10-08, PR #1210
 
 ## N-PRODUCT-19
 
-A runner job for one of the loop's own skills never loads the repository's tool servers. A repository skill's job loads them only when its worktree declares them, and the runner refuses any line that is neither a fixed skill nor one the owner allowed before a job starts.
+A runner job for one of the loop's own skills never loads the repository's tool servers, except the one server the repository's `design.system.mcp` names when `design.system.fleet` is `allow`, copied alone from its `.mcp.json`. A repository skill's job loads them only when its worktree declares them, and the runner refuses any line that is neither a fixed skill nor one the owner allowed before a job starts.
 
 Source: .omni-loop/delivery/shipped/2313-runner-repo-skills/outbox/settled.md, entry s2-01-s2-job-tells-skill-by-line, PRD #2313
 Enforced by: kit/lib/runner/job.test.ts, kit/lib/runner/runner.test.ts, kit/lib/runner/line.test.ts

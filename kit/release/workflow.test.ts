@@ -1,5 +1,5 @@
 // The `release` workflow only calls the release script: it runs on push to main, one run at a time,
-// with `contents: write` and nothing else.
+// with `contents: write`, `packages: read` for the install, and nothing else.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -27,9 +27,9 @@ describe('the release workflow', () => {
     expect(dig(job, 'concurrency')).toEqual({ group: 'release', 'cancel-in-progress': false });
   });
 
-  it('asks for contents: write and nothing else', () => {
-    expect(dig(workflow, 'permissions')).toEqual({ contents: 'write' });
-    expect(dig(job, 'permissions')).toEqual({ contents: 'write' });
+  it('asks for contents: write, packages: read for the install, and nothing else', () => {
+    expect(dig(workflow, 'permissions')).toEqual({ packages: 'read', contents: 'write' });
+    expect(dig(job, 'permissions')).toEqual({ packages: 'read', contents: 'write' });
   });
 
   it('skips a push whose head is a release commit', () => {
@@ -39,8 +39,11 @@ describe('the release workflow', () => {
   it('checks out main with its whole history and tags, installs, and only calls the script', () => {
     const checkout = steps().find((step) => String(dig(step, 'uses')).startsWith('actions/checkout@'));
     expect(dig(checkout, 'with')).toMatchObject({ ref: 'main', 'fetch-depth': 0, 'fetch-tags': true });
-    const runs = steps().map((step) => dig(step, 'run')).filter(Boolean);
-    expect(runs).toEqual(['pnpm install --frozen-lockfile', 'node kit/release/release.ts']);
+    const runs = steps().filter((step) => dig(step, 'run') !== undefined || dig(step, 'uses') === './.github/actions/pnpm-install');
+    expect(runs).toEqual([
+      { uses: './.github/actions/pnpm-install', with: { token: '${{ secrets.GITHUB_TOKEN }}' } },
+      { run: 'node kit/release/release.ts' },
+    ]);
   });
 
   it('checks out with the deploy key, the one actor the ruleset on main lets push without checks', () => {

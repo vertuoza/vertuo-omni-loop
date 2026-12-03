@@ -5,7 +5,8 @@ import {
   NONE, SECTIONS, activeDomains, backHref, dayOf, domainOf, itemHref, legalEntryOf, retiredAmong, sectionHref, termOf, termsNaming, whoOf, type ListSection, type SectionKey,
 } from './knowledge-sections';
 import { DomainLaws, VariantLine } from './BusinessLawsSection';
-import { variantsFor, type LawsRead } from './business-laws-section';
+import { holdsFor, variantsFor, type LawsRead } from './business-laws-section';
+import { legalVerifiedFor } from './verification-section';
 import { DomainItemControls, LegalItemControls, TermItemControls, type TabSource } from './KnowledgeTabPage';
 import type { DomainEntry, GlossaryEntry, KnowledgeTab, LegalEntry, Person } from './product-knowledge.contract';
 
@@ -55,10 +56,12 @@ const Authored = ({ entry }: { entry: LegalEntry | GlossaryEntry | DomainEntry }
 const added = (by: Person, at: string) => <li className="links-row ask-muted">{`Added ${dayOf(at)} by ${by ? whoOf(by) : NONE}`}</li>;
 const changed = (created: string, updated: string) => (created === updated ? null : <li className="links-row ask-muted">{`Last changed ${dayOf(updated)}`}</li>);
 
-/** A Legal entry's page, with a Differs for block when the law home's variants name it (PRD 3375 s5). */
+/** A Legal entry's page, with a Differs for block when the law home's variants name it (PRD 3375 s5), its Holds in when restricted and its Verified block when a check names it (PRD 3475 s7). */
 export function LegalItem({ tab, source, entry, query, laws }: ItemProps<LegalEntry> & { laws?: LawsRead }) {
   const retired = entry.retiredAt !== null;
   const variants = laws?.state === 'read' ? variantsFor(laws, entry.id, tab.product.id) : [];
+  const holds = laws?.state === 'read' ? holdsFor(laws, entry.id) : null;
+  const verified = laws?.state === 'read' ? legalVerifiedFor(laws, entry.id) : null;
   return (
     <Frame
       tab={tab} section="legal" query={query} title={entry.id} status={retired ? `retired ${dayOf(entry.retiredAt)}` : null}
@@ -69,6 +72,12 @@ export function LegalItem({ tab, source, entry, query, laws }: ItemProps<LegalEn
       <Field term="Source law">{entry.source}</Field>
       <Field term="Owner">{whoOf(entry.owner)}</Field>
       {variants.length > 0 && <Field term="Differs for">{variants.map((variant) => <VariantLine key={variant.id} variant={variant} />)}</Field>}
+      {holds !== null && <Field term="Holds in"><span className="kn-level" data-holds-in title={holds.title}>{holds.chip}</span> <span className="ask-muted">{holds.title.replace('Holds in: ', '')}</span></Field>}
+      {verified !== null && (
+        <Field term="Verified">
+          <span className="kn-check" data-check={verified.tone} data-verified={verified.tone}>{verified.text}</span> <span className="ask-muted" data-verified-title>{verified.title}</span>
+        </Field>
+      )}
       <Authored entry={entry} />
     </Frame>
   );

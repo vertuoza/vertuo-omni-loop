@@ -17,7 +17,7 @@ import {
   renderReworkPlan,
   reworkPullRequest,
 } from './rework.ts';
-import { parsePrd } from '../ids.ts';
+import { parsePrd, parseProductPrdId } from '../ids.ts';
 
 /** Item `index` of `list`, which must hold it. */
 function nth<T>(list: readonly T[], index: number, what: string): T {
@@ -723,5 +723,24 @@ describe('A rework lands in the repository its decision was taken in (PRD 563, s
       markers: MARKERS,
     });
     expect(result.reworks[0]).not.toHaveProperty('repo');
+  });
+});
+
+describe('A product PRD reworks its settlements on the Omni page (bug #3468)', () => {
+  // The server keeps no `Closed:` line: every settlement it hands back reads as closed.
+  const fromServer = () => parseSettledEntries(settledLedger([DRIFTED, AGREED]), MARKERS).map((entry) => ({ ...entry, closed: true }));
+
+  it('reworks every drifted settlement, closed or not, and names the PRD by its id', () => {
+    const result = planRework({ entries: fromServer(), planMarkdown: PLAN, prd: parseProductPrdId('mobile-12'), featureBranch: 'feat/mobile-12', markers: MARKERS, planRepository: true });
+    expect(result.settledCount).toBe(2);
+    expect(result.reworks.map((rework) => [rework.itemId, rework.branch])).toEqual([['s5-01-default-country', 'feat/mobile-12--fix-s5-01-default-country']]);
+    expect(result.report[0]).toBe('1 drifted item of 2 settled items on PRD mobile-12.');
+  });
+
+  it('says nothing drifted when every settlement agreed', () => {
+    const agreed = fromServer().filter((entry) => entry.verdict !== 'drifted');
+    const result = planRework({ entries: agreed, prd: parseProductPrdId('mobile-12'), featureBranch: 'feat/mobile-12', markers: MARKERS });
+    expect(result.reworks).toEqual([]);
+    expect(result.report[0]).toBe('Nothing drifted — every one of the 1 settled item of PRD mobile-12 agreed with what was built.');
   });
 });

@@ -1,0 +1,20 @@
+# The workspace install every workflow runs: `pnpm install --frozen-lockfile`, after giving the
+# runner's own npm config the token that reads the design system's packages on GitHub Packages
+# (@vertuoza/ui-cli). pnpm reads no token a repository's own .npmrc builds from a variable, so it is
+# written to the runner's ~/.npmrc. The token is the workflow's own GITHUB_TOKEN, which needs
+# `packages: read` and the package's Actions access granted to this repository.
+name: pnpm install
+description: Installs the workspace, reading the design system's packages with the workflow's own token.
+inputs:
+  token:
+    description: The workflow's GITHUB_TOKEN.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGES_TOKEN: ${{ inputs.token }}
+      run: |
+        printf '//npm.pkg.github.com/:_authToken=%s\n' "$PACKAGES_TOKEN" >> ~/.npmrc
+        pnpm install --frozen-lockfile

@@ -48,6 +48,7 @@ rule, outside the job. With `OMNI_GITHUB_APP` unset, nothing here applies.
 | a description | `/omni:bug-fix 'saving twice duplicates the row'` | the bug, in the person's words; the skill opens its issue |
 | an issue | `/omni:bug-fix 612`, `/omni:bug-fix #612`, or `/omni:bug-fix https://github.com/<owner>/<repo>/issues/612` | an issue that already reports the bug; the skill uses it as it is |
 | `--answers <job>` | `/omni:bug-fix #612 --answers 4821` | a resume (PRD 2255): a person answered on the Omni page the questions job `<job>` asked at a stop for a decision; see **Resuming with answers** |
+| `--ci <job>` | `/omni:bug-fix #612 --ci 4821` | a continuation (PRD 3480): Omni started it when the CI runs job `<job>` parked on finished; see **Parking for CI** and **Resuming after a park** |
 | `--base <branch>` | `/omni:bug-fix #612 --base feat/mission-7` | the branch the fix is cut from and its PR targets, in place of `repo.defaultBranch` (PRD 2980: `/omni:repair` fixes into a mission branch); see **The base** |
 
 **The base.** `<base>` below is the branch given by `--base`, else `repo.defaultBranch`. A `--base` branch must exist on `<remote>` (`git ls-remote --exit-code --heads <remote> <branch>`), or the skill stops in one line saying so. With `--base`, steps 5, 7, the `bug-fix.review` and `bug-fix.proof` points and step 12 read `<base>` wherever they say `repo.defaultBranch`; the regression evidence of step 3 still reads the default branch. A fix PR never targets the default branch under `--base`: it targets the branch given.
@@ -56,7 +57,8 @@ The three issue forms are all read as its number, `<n>`. An issue URL must name 
 of another repository stops the skill with one line saying which repository it belongs to, since
 the fix branch and the PR live here. With no input, say that this skill takes a description of the
 bug or an issue, and stop. `--answers <job>` goes with an issue, the one the job stopped on: given
-alone, say that a resume needs its issue, and stop.
+alone, say that a resume needs its issue, and stop. `--ci <job>` goes with an issue too, the one the job
+parked on, and is never given with `--answers`.
 
 ## Step 0
 
@@ -331,6 +333,13 @@ it) also starts Storybook once and films the story headless with Playwright, at 
 output. A story that cannot be filmed (no Playwright, Storybook does not start, the story does not
 render) is no stop: keep the reason for step 12 and go on with the outputs alone.
 
+**The preflight's output.** Every run of `commands.preflight` (or `commands.preflightFull`), here and
+at steps 8 and 9, writes its whole output once to a file in the run folder, `preflight-<k>.txt`, `<k>`
+counting the runs (`<the command> > <run folder>/preflight-<k>.txt 2>&1`). The agent reads that file
+(`grep`, a line range), never the command again piped through `grep`, `tail` or `cut` to read another
+part of the same output: a whole-app lint can take minutes a run. The preflight runs again only after a
+change to the files it checks.
+
 **The draft pull request, on the reproduction alone.** Once the reproduction failed (or smoke did), or
 cannot run in this session, and before any fix, the pull request opens: a preview environment is
 built from it and CI runs on it, which levels A and B of step 12's proof read. **The fix is never
@@ -339,6 +348,20 @@ holds the reproduction commit alone on top of the base: no fix commit, and no fi
 commit. A fix written while red was being proven stays uncommitted until then. Pushing the
 reproduction with the fix, or opening the pull request once the fix is in, is this step skipped: it is
 never level B's reason, and `omni bug <n>` refuses it as one.
+
+**The preflight on the reproduction.** Before the reproduction's commit, run the formatter the
+repository uses (the one its agent notes, a package script or `commands.checks` name) on the files the
+reproduction adds or changes, then `commands.preflight` (**The preflight's output**). The reproduction
+is committed only once it is red for the reason of the bug and the preflight is clean on its files: its
+own failing test is the one failure expected of it, and a rule it breaks (a module mock the repository
+refuses, a format or type check) is mended in the test now, before the draft, never after the fix. Run
+both again after any amend of that commit, before it is pushed again. A preflight failure that is not
+about the reproduction's files (a script that needs a `.env` file, a service or another app the
+worktree lacks, a red test elsewhere on `<base>`) never blocks the reproduction: run the narrowest lint
+and test command the repository documents for those files instead, and say which it was, on one line
+kept for the PR's **Verified** section, `Preflight on the reproduction: <the command run> — <clean on
+its files | the failure, and why it is not the reproduction's>`. With `commands.preflight` null, the
+line says `none set here`.
 
 1. Commit the reproduction alone, with the glossary terms step 6 added, as
    `test(<scope>): reproduce <the line> (#<n>)`, signed (**Signing**). Keep its sha: it is the
@@ -353,6 +376,15 @@ never level B's reason, and `omni bug <n>` refuses it as one.
    its **Labels** rules), title the fix's commit subject to come,
    `gh pr create --draft --body-file <file>`. Keep its number, `<pr>`. `/omni:pr`'s watch does not
    start here: it starts at step 12, once the fix is pushed.
+
+**Park `red`, on a runner.** Only when `OMNI_UNATTENDED` is set (**Parking for CI**), once the draft
+`<pr>` is open and before any fix is written, run
+`node .omni-loop/bin/omni.mjs bug ci <n> --once --pr <pr> --reproduction <reproduction sha> --fix none --test <the reproduction's test name> --out <run folder>/ci/`.
+Exit 3 (it printed `waiting: <sha>`): the job writes **no fix**: it ends on the hand-off of **Parking
+for CI** with `wait red` and `fix none`. Exit 0 (the reproduction's red is proven, `red.txt` written) or
+exit 1 (level B's reason): go on to step 8 in this same job, as today. `gh failed: <its last line>` is no
+park: step 8 goes on and the ladder reads it as level B's reason. With `OMNI_UNATTENDED` unset, nothing
+here runs and step 8 follows the draft.
 
 **The red on the reproduction counts no attempt.** A check that fails on this commit is level B's red,
 the one the draft was opened to show: it counts nothing against `limits.attempts` (stop rule 5), and
@@ -417,7 +449,8 @@ that would change a locked law follows **A change to a law**, and its PR waits f
 Test-first, the smallest change that turns the reproduction green, in the repository's own patterns
 (`node .omni-loop/bin/omni.mjs kb show conventions`). Where the cause is unit-testable, write the
 failing unit test first, watch it fail, then make it pass. **Never edit the reproduction to make it
-pass.** Then run `commands.preflight` until it is green; when it is null, say so, and name it in the
+pass.** Then run `commands.preflight` until it is green, its output read from the run folder
+(**The preflight's output**, step 7); when it is null, say so, and name it in the
 PR's **Verified** section. Each red run of the fix counts as an attempt (stop rule 5).
 
 **Film the fix.** The same reproduction, green, goes to `green.txt` in the run folder of step 7. A
@@ -445,7 +478,7 @@ The skill never edits CI: a repository's workflows are a person's to change.
 and follow it (every `before` hook, the kit's step (empty), every `after` hook; `{issue}`, `{branch}`
 and `{base}` (`<repo.remote>/<base>`) filled by you), each ending in `node .omni-loop/bin/omni.mjs flow verdict bug-fix.review --from <file>`.
 A hook may commit fixes, signed (**Signing**): run `commands.preflightFull` (or `commands.preflight`)
-again after it, and a red one counts as an attempt (stop rule 5), as a red fix does. A hook that
+again after it (**The preflight's output**, step 7), and a red one counts as an attempt (stop rule 5), as a red fix does. A hook that
 fails never stops the fix: the PR's **Guard** section gets one line,
 `Hook bug-fix.review failed: <why>`, and the fix goes on.
 
@@ -494,6 +527,8 @@ future Bugs view reads:
 
 - <a problem the run saw and did not fix, one sentence, as in a `Follow-up:` line | none>
 ```
+
+A job that parked (**Parking for CI**) writes one plain line there, not a bullet and no follow-up: `Parked for CI: wait <red|green> on <short sha>`.
 
 `## Still open` is optional (PRD 2739). Each `Follow-up:` line of the hand-off is also a bullet here, without
 its repositories. Each bullet gets a file: run
@@ -663,6 +698,13 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    `the runs did not finish within <wait> minutes` or `gh failed: <its last line>`. The skill never
    edits CI and never marks the pull request ready to get a run.
 
+   **Park `green`, on a runner.** Only when `OMNI_UNATTENDED` is set (**Parking for CI**), level B runs
+   once instead of waiting: the same command with `--once` and no `--wait`. Exit 3 (`waiting: <sha>…`):
+   the job ends on the hand-off of **Parking for CI** with `wait green` and the fix's sha, and the
+   ladder stops there for this job. Exit 0 or 1: the ladder goes on as above. `gh failed: <its last
+   line>` is no park: it is level B's reason and the ladder goes on to C and D. With `OMNI_UNATTENDED`
+   unset, level B waits as written (`--wait`, 30 minutes), unchanged.
+
    **Level C, the machine that made the fix.** Level C is reached whenever `red.txt` and `green.txt`
    exist from steps 7 and 8, whatever the kind of bug: a back-end, a command-line or a library bug is
    filmed from its two outputs as surely as a component bug. Film `red.txt` and `green.txt`, or, for a
@@ -768,6 +810,7 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    ## Verified
 
+   - Preflight on the reproduction: <the command run> — <clean on its files | the failure, and why it is not the reproduction's | none set here>
    - <commands.preflight>: <green, or "none set here">
    - `omni bug <n>` on the open pull request's body: ok
    - <what was run and seen green, and what was not>
@@ -885,6 +928,62 @@ carrying `Outcome: needs-brainstorm`.
 **Another decision.** When the fix meets another decision, it asks again, as **Asking on a runner**: this
 resume is a job of its own, and gets its own **Need human**. It asks nothing it was already told.
 
+## Parking for CI
+
+Only when `OMNI_UNATTENDED` is set (PRD 3480: a runner job, which keeps its slot while it waits). A
+person in a terminal has it unset and nothing here applies: level B keeps `--wait 30`, unchanged.
+
+A job **parks** where it would wait for CI: it ends, its slot is freed, and Omni starts its
+continuation (**Resuming after a park**) when the awaited runs finish, or after two hours. There are
+two parks and no other: **Park `red`** at step 7, once the draft is open and `omni bug ci --once
+--fix none` exits 3, and **Park `green`** at step 12 level B, once the fix is pushed, level A produced no
+proof and `omni bug ci --once` exits 3. **No park** on `gh failed: <its last line>` (a 403 on the runs
+when the installation lacks Actions: read): that line is level B's reason and the ladder goes on to C
+and D. A park never marks the pull request ready and never merges.
+
+**The hand-off lines.** A parked job writes, once, before the hand-off's closing line, two plain lines
+that each start their line and stand alone on it (no bullet, no quote, no bold, no code span), in this
+order:
+
+```text
+Outcome: waiting-ci
+Waiting for CI: <owner/repo>#<pr> · wait <red|green> · reproduction <sha> · fix <sha|none> · test <name> · attempt <k>
+```
+
+`wait red` parks before any fix is written, so its `fix` is `none`; `wait green` names the pushed fix
+commit. `<repo>` is `repo.slug`, `<test>` the reproduction's test name, and `attempt` counts the red
+runs on fix commits seen so far: `0` at the first park. The record's `## Still open` (step 11) says
+that the job parked and on what. Nothing else in the record changes. A line that is missing a part is
+read by the runner as `Outcome: blocked`, so write every part.
+
+## Resuming after a park
+
+Only with `--ci <job>` (PRD 3480): Omni started this run because the CI runs job `<job>` parked on have
+finished, or two hours passed. Run step 0, then `node .omni-loop/bin/omni.mjs runner ci <job>`. It
+prints the park (`repo`, `pr`, `wait`, `reproduction`, `fix`, `test`, `attempt`) and the minutes since it
+parked, as one line of JSON, read from the Omni app. When it exits 1 (unreadable, or the job did not
+park), stop with the line it printed and touch nothing (stop rule 6). Check out the
+fix branch at the parked head (`git fetch <remote>`, then the branch of pull request `<pr>`), and go on
+from the park:
+
+- **After `wait red`.** Read the reproduction again:
+  `omni bug ci <n> --once --pr <pr> --reproduction <reproduction> --fix none --test <test> --out <run folder>/ci/`.
+  Exit 0, red proven: go on to step 8, as written. Any other reason (`job <name> skipped`,
+  `every check passed on <commit>`, `no failed log names <test>`, or `exit 3` after the two hours, whose
+  reason is `the runs did not finish within 120 minutes`): keep it as level B's reason, write the fix
+  (steps 8 to 11), and at step 12 go **straight to level C**. **Never park a second time on a red CI
+  cannot see**: level B is not read again and the job ends at level C or D, never on a second
+  `waiting-ci`.
+- **After `wait green`.** Read level B once, with `--once` and both commits. Green with the red proven:
+  film and push the proof as written. A red on the fix commit is one more attempt (stop rule 5),
+  `attempt` + 1: under `limits.attempts`, fix, push and park again, `wait green` with `attempt` + 1; at
+  `limits.attempts`, stop as stop rule 5 says. A red on the reproduction commit is never an attempt.
+  Not finished after two hours: level B's reason is `the runs did not finish within 120 minutes`, and the
+  ladder goes on to C.
+
+A continuation does everything else as the skill says: the same comment, branch, signing and body. It
+pushes only to a fix pull request that is still a draft, never to one a person approved.
+
 ## The outcome line
 
 Every end of the skill, the pull request or any stop, writes one line to the hand-off that says how the
@@ -902,6 +1001,7 @@ never another.
 | `not-a-bug` | at stop rule 1 |
 | `stuck` | at stop rule 5 |
 | `blocked` | at stop rule 6 or 7 |
+| `waiting-ci` | at a park of **Parking for CI**, on a runner only: it writes the `Waiting for CI:` line after it |
 
 Stop rule 3 adds one line after it, `Fixed by: <PR URL>`, and only for a pull request **Who fixed it**
 has proven: its full link, whichever repository it is in, on a line of its own. A `Maybe:` candidate
@@ -940,7 +1040,7 @@ carries (**The outcome line**):
 5. `limits.attempts` red attempts at the fix, or at CI on the fix commit (a check failing on the reproduction commit is never one): the PR stays draft, labelled
    `labels.needsFix`, with a comment saying what is stuck, and the issue gets a comment linking it:
    `Outcome: stuck`.
-6. `--answers <job>` whose answers `omni runner answers` cannot read, or reads empty: stop with its
+6. `--answers <job>` whose answers `omni runner answers` cannot read, or reads empty, or `--ci <job>` whose park `omni runner ci` cannot read: stop with its
    line and touch nothing: `Outcome: blocked`.
 7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. `Outcome: blocked`.
 
@@ -966,6 +1066,7 @@ comment on the issue with the PR's link.
 - **Never write two `Outcome:` lines**, nor one for an end the run did not take, nor a hand-off
   `Fixed by` line for a pull request that is not proven.
 - **Never cross the boundary** to finish a fix: stop, and hand over the `/omni:brainstorm` line.
+- **Never park unless `OMNI_UNATTENDED` is set**, never on `gh failed: …`, never twice on a red CI cannot see, and never write a fix while parked on `wait red`: a person in a terminal keeps `--wait 30`.
 - **Never ask on a job unless `OMNI_UNATTENDED` is set**: a person in a terminal gets the stop as it is.
   Never carry on from answers that could not be read, and never read the answers as a leave to merge.
 - Never commit on `repo.defaultBranch`.

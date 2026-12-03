@@ -69,7 +69,7 @@ form, or one section of it, at that page with a `See:` line.
 
 ## System
 <!-- slot: system · required · by: invade -->
-See: packages/design/design-system.json
+See: .vui/omni-design.json
 
 ## Deliberate
 <!-- slot: deliberate · optional · by: invade -->

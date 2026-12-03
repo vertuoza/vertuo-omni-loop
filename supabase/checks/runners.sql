@@ -242,4 +242,150 @@ begin
 end $$;
 rollback;
 
+-- ── A runner's design holds (PRD omni-loop-38 s2) ──
+-- A runner whose design doctor is red for a repository it holds reports a design hold on it with its health; runner_report_health()
+-- stores it in runners.design_holds, and a report without it clears it. runner_claim() hands the held runner none of that
+-- repository's jobs, though it is the oldest: they stay queued, and another runner without the hold claims them; the held runner
+-- still takes its other repositories' jobs. Once a report lifts the hold, the held runner claims the repository's queued job. A
+-- resume does not wait for a keeper of its local save that holds its repository back. design_holds is a list of 50 at most, and
+-- a member of the workspace reads it with the runner.
+begin;
+
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-8000-0000038000a1', 'olga@holds.test'),
+  ('00000000-0000-4000-8000-0000038000b1', 'mo@holds.test');
+insert into public.workspaces (id, slug, name, github_org) values
+  ('00000000-0000-4000-8000-000003800001', 'holds-check', 'Holds', 'holds-check');
+insert into public.workspace_members (workspace_id, user_id, role) values
+  ('00000000-0000-4000-8000-000003800001', '00000000-0000-4000-8000-0000038000a1', 'owner'),
+  ('00000000-0000-4000-8000-000003800001', '00000000-0000-4000-8000-0000038000b1', 'member');
+
+-- atlas-01 and atlas-02 hold holds-check/web and holds-check/api, four slots each, any runner's jobs.
+insert into public.runners (id, workspace_id, owner, name, fleet, slots, repos, github_app) values
+  ('00000000-0000-4000-8000-0000038001a1', '00000000-0000-4000-8000-000003800001', '00000000-0000-4000-8000-0000038000a1', 'atlas-01', null, 4,
+   '{holds-check/web,holds-check/api}', true),
+  ('00000000-0000-4000-8000-0000038001a2', '00000000-0000-4000-8000-000003800001', '00000000-0000-4000-8000-0000038000a1', 'atlas-02', null, 4,
+   '{holds-check/web,holds-check/api}', true);
+
+-- W1, a job of web queued 2 h ago (the oldest); A1, a job of api queued 1 h ago; W2, a job of web queued 1 minute ago.
+insert into public.runner_jobs (id, workspace_id, line, repo, sent_by, queued_at) values
+  ('00000000-0000-4000-8000-0000038002a1', '00000000-0000-4000-8000-000003800001', '/omni:yolo 3801', 'holds-check/web', '00000000-0000-4000-8000-0000038000a1', now() - interval '2 hours'),
+  ('00000000-0000-4000-8000-0000038002a2', '00000000-0000-4000-8000-000003800001', '/omni:yolo 3802', 'holds-check/api', '00000000-0000-4000-8000-0000038000a1', now() - interval '1 hour'),
+  ('00000000-0000-4000-8000-0000038002a3', '00000000-0000-4000-8000-000003800001', '/omni:yolo 3803', 'holds-check/web', '00000000-0000-4000-8000-0000038000a1', now() - interval '1 minute');
+
+set local role service_role;
+do $$
+declare
+  atlas1 constant uuid := '00000000-0000-4000-8000-0000038001a1';
+  atlas2 constant uuid := '00000000-0000-4000-8000-0000038001a2';
+  olga   constant uuid := '00000000-0000-4000-8000-0000038000a1';
+  hold   constant jsonb := jsonb_build_array(jsonb_build_object(
+    'repo', 'holds-check/web', 'check', 'tool server acme-ui did not answer in 10 s', 'fix', 'run the setup from the installed package'));
+  got    uuid;
+begin
+  if (select design_holds from public.runners where id = atlas1) <> '[]'::jsonb then
+    raise exception 'FAIL: a runner that never reported starts with design holds';
+  end if;
+
+  -- atlas-01's report holds web back: stored beside its health.
+  if public.runner_report_health(atlas1, olga, now(), jsonb_build_object('cpu', 1, 'designHolds', hold), '{}', now() - interval '90 seconds', now() - interval '1 hour') <> 'ok' then
+    raise exception 'FAIL: atlas-01''s report with a design hold was not taken';
+  end if;
+  if (select design_holds from public.runners where id = atlas1) <> hold then
+    raise exception 'FAIL: atlas-01''s design hold was not stored, it reads %', (select design_holds from public.runners where id = atlas1);
+  end if;
+
+  -- AC-6: atlas-01 is handed A1, not W1 though it is older, then nothing more: both web jobs stay queued.
+  got := (select id from public.runner_claim(atlas1));
+  if got is distinct from '00000000-0000-4000-8000-0000038002a2' then
+    raise exception 'FAIL: atlas-01, holding web back, claimed %, not A1', got;
+  end if;
+  if exists (select 1 from public.runner_claim(atlas1)) then
+    raise exception 'FAIL: atlas-01 claimed a job of web, a repository it holds back';
+  end if;
+  if (select count(*) from public.runner_jobs where repo = 'holds-check/web' and status = 'queued') <> 2 then
+    raise exception 'FAIL: a job of the held repository left the queue';
+  end if;
+
+  -- AC-6: atlas-02, without the hold, claims W1.
+  got := (select id from public.runner_claim(atlas2));
+  if got is distinct from '00000000-0000-4000-8000-0000038002a1' then
+    raise exception 'FAIL: atlas-02, without a hold, claimed %, not W1', got;
+  end if;
+
+  -- A report whose designHolds is not a list stores none; one that holds web back again puts the hold back.
+  perform public.runner_report_health(atlas1, olga, now(), jsonb_build_object('cpu', 1, 'designHolds', 'web'), '{}', now() - interval '90 seconds', now() - interval '1 hour');
+  if (select design_holds from public.runners where id = atlas1) <> '[]'::jsonb then
+    raise exception 'FAIL: a designHolds that is not a list was stored';
+  end if;
+  perform public.runner_report_health(atlas1, olga, now(), jsonb_build_object('cpu', 1, 'designHolds', hold), '{}', now() - interval '90 seconds', now() - interval '1 hour');
+  if exists (select 1 from public.runner_claim(atlas1)) then
+    raise exception 'FAIL: atlas-01 claimed W2 while it holds web back';
+  end if;
+
+  -- AC-7: the next report leaves the hold out (an older kit's, or a green doctor's): it is gone, and atlas-01 claims W2.
+  perform public.runner_report_health(atlas1, olga, now(), '{"cpu": 1}', '{}', now() - interval '90 seconds', now() - interval '1 hour');
+  if (select design_holds from public.runners where id = atlas1) <> '[]'::jsonb then
+    raise exception 'FAIL: a report without designHolds left the hold in place';
+  end if;
+  got := (select id from public.runner_claim(atlas1));
+  if got is distinct from '00000000-0000-4000-8000-0000038002a3' then
+    raise exception 'FAIL: atlas-01, its hold lifted, claimed %, not W2', got;
+  end if;
+
+  -- design_holds is a list of 50 at most.
+  begin
+    update public.runners set design_holds = (select jsonb_agg(hold -> 0) from generate_series(1, 51)) where id = atlas2;
+    raise exception 'FAIL: 51 design holds were stored';
+  exception when check_violation then null; end;
+  begin
+    update public.runners set design_holds = '{"repo": "holds-check/web"}' where id = atlas2;
+    raise exception 'FAIL: design holds that are not a list were stored';
+  exception when check_violation then null; end;
+  update public.runners set design_holds = (select jsonb_agg(hold -> 0) from generate_series(1, 50)) where id = atlas2;
+end $$;
+reset role;
+
+-- A member of the workspace reads a runner's design holds.
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-8000-0000038000b1', 'role', 'authenticated')::text, true);
+do $$
+begin
+  if (select jsonb_array_length(design_holds) from public.runners where id = '00000000-0000-4000-8000-0000038001a2') is distinct from 50 then
+    raise exception 'FAIL: a member did not read atlas-02''s design holds';
+  end if;
+end $$;
+reset role;
+
+-- A resume whose chain's local save atlas-01 keeps: it waits for atlas-01 while atlas-01 may take it, and not once atlas-01 holds
+-- its repository back. X1 was lost on atlas-01 an hour ago; R1, its resume, is queued.
+update public.runners set design_holds = '[]', last_seen_at = now() where id in ('00000000-0000-4000-8000-0000038001a1', '00000000-0000-4000-8000-0000038001a2');
+insert into public.runner_jobs (id, workspace_id, line, repo, sent_by, runner_id, status, reason, resumes, attempt, queued_at, ended_at) values
+  ('00000000-0000-4000-8000-0000038003a1', '00000000-0000-4000-8000-000003800001', '/omni:wave 3804', 'holds-check/web', '00000000-0000-4000-8000-0000038000a1',
+   '00000000-0000-4000-8000-0000038001a1', 'failed', 'runner lost', null, 1, now() - interval '2 hours', now() - interval '1 hour'),
+  ('00000000-0000-4000-8000-0000038003a2', '00000000-0000-4000-8000-000003800001', '/omni:wave 3804', 'holds-check/web', '00000000-0000-4000-8000-0000038000a1',
+   null, 'queued', null, '00000000-0000-4000-8000-0000038003a1', 2, now() - interval '1 hour', null);
+insert into public.runner_checkpoints (job_id, workspace_id, runner_id, kind, manifest, bytes, keep_until) values
+  ('00000000-0000-4000-8000-0000038003a1', '00000000-0000-4000-8000-000003800001', '00000000-0000-4000-8000-0000038001a1', 'local',
+   '{"job": "00000000-0000-4000-8000-0000038003a1", "kind": "local"}', 4096, now() + interval '7 days');
+
+set local role service_role;
+do $$
+declare
+  got uuid;
+begin
+  if exists (select 1 from public.runner_claim('00000000-0000-4000-8000-0000038001a2')) then
+    raise exception 'FAIL: atlas-02 claimed R1, whose chain''s local save atlas-01 keeps and may take';
+  end if;
+  update public.runners set design_holds = jsonb_build_array(jsonb_build_object('repo', 'holds-check/web', 'check', 'check-page exited 1', 'fix', 'run check-page'))
+   where id = '00000000-0000-4000-8000-0000038001a1';
+  got := (select id from public.runner_claim('00000000-0000-4000-8000-0000038001a2'));
+  if got is distinct from '00000000-0000-4000-8000-0000038003a2' then
+    raise exception 'FAIL: atlas-02 claimed %, not R1, whose keeper atlas-01 holds web back', got;
+  end if;
+end $$;
+reset role;
+
+rollback;
+
 select 'runners: every check passed' as result;

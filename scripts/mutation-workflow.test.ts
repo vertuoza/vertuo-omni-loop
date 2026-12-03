@@ -16,8 +16,8 @@ const last = Array.isArray(steps) ? steps.length - 1 : 0;
 
 describe('the mutation workflow’s alert', () => {
   it('lets the score job alone write issues; the workflow itself only reads', () => {
-    expect(dig(workflow, 'permissions')).toEqual({ contents: 'read' });
-    expect(dig(score, 'permissions')).toEqual({ contents: 'read', issues: 'write' });
+    expect(dig(workflow, 'permissions')).toEqual({ packages: 'read', contents: 'read' });
+    expect(dig(score, 'permissions')).toEqual({ packages: 'read', contents: 'read', issues: 'write' });
     expect(dig(workflow, 'jobs', 'mutate', 'permissions')).toBeUndefined();
   });
 
@@ -38,6 +38,7 @@ describe('the mutation workflow’s alert', () => {
     expect(run).toContain('--score score.md');
     expect(run).toContain('config laws.owners');
     expect(digText(score, 'steps', last, 'env', 'GH_TOKEN')).toBe('${{ github.token }}');
-    expect(text).not.toMatch(/secrets\./);
+    // The one secret it names is the run's own token again, handed to the workspace install.
+    expect(new Set(text.match(/secrets\.\w+/g))).toEqual(new Set(['secrets.GITHUB_TOKEN']));
   });
 });

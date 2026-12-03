@@ -128,7 +128,24 @@ describe('parseConfig', () => {
     expect(() => parseConfig('kit: 1\ndesign:\n  manifest: [a]\n')).toThrow(/design\.manifest/);
   });
 
-  it("tunes the word pass from design.words, defaults as the plan says, and refuses a selector it cannot read (PRD 1407)", () => {
+  it('AC-11: a config without design.system parses as before, and one with it reads its block (PRD omni-loop-38)', () => {
+    expect(Object.hasOwn(parseConfig('kit: 1\n').design, 'system')).toBe(false);
+    expect(Object.hasOwn(parseConfig('kit: 1\ndesign:\n  enabled: true\n').design, 'system')).toBe(false);
+    const block = 'kit: 1\ndesign:\n  system:\n    name: acme-ui\n    package: "@acme/ui-cli"\n    setup: acme setup\n    check: acme check\n    mcp: acme-ui\n    manifest: .acme/design.json\n';
+    expect(parseConfig(block).design.system).toEqual({ name: 'acme-ui', package: '@acme/ui-cli', setup: 'acme setup', check: 'acme check', mcp: 'acme-ui', manifest: '.acme/design.json', fleet: 'off' });
+    expect(parseConfig(`${block}    fleet: allow\n`).design.system?.fleet).toBe('allow');
+  });
+
+  it('refuses a design.system with a missing setup, an unknown fleet, a non-text mcp or an unknown key, naming the field (PRD omni-loop-38)', () => {
+    const base = ['name: acme-ui', 'package: acme', 'setup: acme setup', 'check: acme check', 'mcp: acme-ui', 'manifest: m.json'];
+    const config = (lines: string[]) => `kit: 1\ndesign:\n  system:\n${lines.map((line) => `    ${line}`).join('\n')}\n`;
+    expect(() => parseConfig(config(base.filter((line) => !line.startsWith('setup'))))).toThrow(/design\.system\.setup/);
+    expect(() => parseConfig(config([...base, 'fleet: maybe']))).toThrow(/design\.system\.fleet.*one of allow, off/);
+    expect(() => parseConfig(config(base.map((line) => (line.startsWith('mcp') ? 'mcp: [a]' : line))))).toThrow(/design\.system\.mcp/);
+    expect(() => parseConfig(config([...base, 'extra: 1']))).toThrow(/design\.system.*extra/s);
+  });
+
+  it("tunes the word pass from design.words,defaults as the plan says, and refuses a selector it cannot read (PRD 1407)", () => {
     expect(parseConfig('kit: 1\ndesign:\n  words:\n    sentence: 5\n    screen: "section.screen, [role=dialog]"\n    primary: .btn-primary\n    avoid: [utilize, click here]\n').design.words).toEqual({
       sentence: 5,
       screen: 'section.screen, [role=dialog]',
