@@ -20,11 +20,13 @@ runners while the laptop is closed.
 - **The fleet's level,** above the list: `Level: Works alone`, with `Change`.
 - **The fleet's daily cap** (PRD 3040), under the level: `Tokens per day: No daily cap`, or `1.3M of 2M`, with `Change` for an owner.
 - **The New mission box** (PRD omni-loop-24), under the daily cap: one field, `New mission`, and one button, `Start`, with the hint
-  `Back as one pull request.` Pressing `Start` saves the goal as typed and a runner writes the mission at Works alone. A member
+  `Back as one PR.` Pressing `Start` saves the goal as typed and a runner writes the mission at Works alone. A member
   who is not an owner, on a fleet below Works alone, sees `Start` disabled and `Works alone only. Ask an owner.` below the box.
 - **A request not yet pushed,** first in the list: its goal and `Writing the mission`.
-- **One row per mission:** its goal, its status (`Draft`, `Running`, `Waiting on you`, `Paused`,
-  `Delivered`, `Stopped`), its progress (`2 of 4 merged · 1 ready`) and a link to its brief.
+- **One row per mission:** its number as `M<n>` (`M3509`, PRD omni-loop-44), before its goal, its status (`Draft`, `Running`,
+  `Waiting on you`, `Paused`, `Delivered`, `Stopped`), its progress (`2 of 4 merged · 1 ready`) and `Brief`, titled
+  `Opens the brief on Omni`: the mission's latest mission.html on `/app/missions/<id>/brief`, sandboxed, for members of its
+  workspace alone (not found to anyone else), never its GitHub issue. Old missions keep their numbers and read the same way.
 - **What waits on a person:** each PRD that waits, with what it waits on (approve, answer, merge) and its link.
   At Works alone, only what the fleet sent back, under the heading `Waiting on you`, with why (`answer s2-01, a locked law`).
   What the fleet decided is on the mission pull request, in two lists (`Approved by the fleet`, `Answered by the fleet`); a person overturns one
@@ -41,7 +43,7 @@ runners while the laptop is closed.
 - **Questions** (PRD 3065): one card per mission item, a proposed change to a rule, a law or a playbook form, with its
   wording and evidence, and `Adopt` or `Decline`; once answered, who answered and how to apply it (`Not applied yet`).
 - **The trust line,** at Works alone: `14 decisions by the fleet · 1 overturned`.
-- **The primary action:** `Start`, on a draft. `Pause` on a running or waiting mission, `Resume` on a
+- **The primary action:** `Start` of the New mission box. A draft's `Start` is a plain button beside it (PRD omni-loop-44's after). `Pause` on a running or waiting mission, `Resume` on a
   paused one.
 
 ## States
@@ -49,7 +51,7 @@ runners while the laptop is closed.
 - **No mission:** the New mission box, then `No mission yet.`
 - **New mission refused:** `Start` disabled with `Works alone only. Ask an owner.`; a repository on phase 0 pull request, or any other
   refusal, is said under the box in its own words (`A goal-only mission needs phase 0 on the server.`).
-- **Writing the mission:** a request whose mission is not pushed yet; its goal and `Writing the mission`, no button.
+- **Writing the mission:** a request whose mission is not pushed yet; its goal and `Writing the mission`, no number, no button.
 - **Writing the roadmap:** a goal-only mission running with no PRD yet: `Running`, `Writing the roadmap`, with `Pause`.
 - **No PRD written:** the PM wrote no PRD twice: `Waiting on you`, `No PRD written` and a `Why` link to the mission's brief, which
   holds the PM's reason (`the PM wrote no PRD for the goal: <why>`), with `Resume`, which sends the PM's roadmap once more (#3203);
@@ -69,7 +71,7 @@ runners while the laptop is closed.
 
 ## Words
 
-- `New mission`, `Back as one pull request.`, `Works alone only. Ask an owner.`, `No mission yet.`, `Writing the mission`,
+- `New mission`, `Back as one PR.`, `M<n>`, `Brief`, `Opens the brief on Omni`, `Works alone only. Ask an owner.`, `No mission yet.`, `Writing the mission`,
   `Writing the roadmap`, `No PRD written`, `Why`,
   `Start`, `Pause`, `Resume`, `Waiting on you`, `Not started`, `Level`, `Change`, `Change for this mission`,
   `Reviews with you`, `Own branch`, `Works alone`, `Branch`, `up to date`, `behind the default branch`,
@@ -104,3 +106,4 @@ runners while the laptop is closed.
 /omni:brainstorm, PRD 3040: .omni-loop/delivery/shipped/3040-token-budget/before-after.html (the caps, the budget line, Paused: budget reached)
 /omni:brainstorm, PRD 3065: .omni-loop/delivery/shipped/3065-mission-retros/before-after.html (Stuck, Paused: stuck, Retros, Questions)
 /omni:brainstorm, PRD omni-loop-24: the dossier on the Omni page, `omni dossier get omni-loop-24 before-after` (the New mission box, Writing the roadmap, No PRD written; screens 1.A to 1.D)
+/omni:brainstorm, PRD omni-loop-44: the dossier on the Omni page, `omni dossier get omni-loop-44 before-after` (screen 1.A: `M<n>` before the goal, Brief opens the brief on Omni)

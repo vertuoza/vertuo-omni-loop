@@ -178,6 +178,13 @@ describe('the New mission box (PRD omni-loop-24, `mission-start` 1.A to 1.D)', (
   const box = { canStart: true, refusal: null };
   const shown = (over: Partial<MissionsView>, ...missions: MissionRow[]) => html({ workspace: WORKSPACE, fleet: 'night-shift', box, requests: [], missions: missions.map((m) => missionOf(m, [])), ...over });
 
+  it('PRD omni-loop-44 1.A: with the box shown, its Start is the one primary action and a draft\'s Start is a plain button', () => {
+    const out = shown({}, row({}));
+    expect(out.match(/data-primary/g)).toHaveLength(1);
+    expect(out).toMatch(/<button type="submit"[^>]*data-primary[^>]*>Start/);
+    expect(out).toMatch(/<button type="button" class="ask-button mission-action">Start<span class="ask-sr"> Pay online/);
+  });
+
   it('1.B draws the box above No mission yet, with Start as its primary action and the hint', () => {
     const out = shown({});
     expect(text(out)).toContain('New mission Start Back as one PR. No mission yet.');

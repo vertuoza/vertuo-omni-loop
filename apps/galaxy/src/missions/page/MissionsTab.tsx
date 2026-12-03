@@ -270,13 +270,13 @@ function RequestItem({ request }: { request: RequestLine }) {
   );
 }
 
-/** The one move a status allows: `Start` is the primary action of a draft. */
-function ActionButton({ action, title, busy, disabled, onMove }: { action: MissionAction; title: string; busy: boolean; disabled: boolean; onMove: (action: MissionAction) => void }) {
+/** The one move a status allows: `Start` is the primary action of a draft, unless the New mission box is shown, whose Start is the tab's one primary (PRD omni-loop-44). */
+function ActionButton({ action, title, busy, disabled, primary, onMove }: { action: MissionAction; title: string; busy: boolean; disabled: boolean; primary: boolean; onMove: (action: MissionAction) => void }) {
   return (
     <button
       type="button"
       className={action === 'start' ? 'ask-button mission-action' : 'ask-button quiet mission-action'}
-      {...(action === 'start' ? { 'data-primary': '' } : {})}
+      {...(action === 'start' && primary ? { 'data-primary': '' } : {})}
       disabled={disabled}
       onClick={() => { onMove(action); }}
     >
@@ -322,8 +322,10 @@ function FleetLines({ mission }: { mission: MissionsView['missions'][number] }) 
 }
 
 /** One mission's row: its words at the left, its one button at the right. */
-function MissionItem({ mission, demo, busy, problem, onMove, onLevel, onPick, onSendBack, onBudget, onAnswer, onStop, onItem }: {
+function MissionItem({ mission, demo, primary, busy, problem, onMove, onLevel, onPick, onSendBack, onBudget, onAnswer, onStop, onItem }: {
   demo: boolean;
+  /** Whether a draft's Start is the tab's primary action: not when the New mission box is shown (PRD omni-loop-44). */
+  primary: boolean;
   mission: MissionsView['missions'][number];
   busy: string | null;
   problem: string | null;
@@ -361,7 +363,7 @@ function MissionItem({ mission, demo, busy, problem, onMove, onLevel, onPick, on
           {mission.stopped !== null && <p className="mission-stopped ask-muted">{mission.stopped}</p>}
           {problem !== null && <p className="mission-problem" role="alert">{problem}</p>}
         </div>
-        {action !== null && <ActionButton action={action} title={mission.title} busy={busy === mission.id} disabled={blocked} onMove={onMove} />}
+        {action !== null && <ActionButton action={action} title={mission.title} busy={busy === mission.id} disabled={blocked} primary={primary} onMove={onMove} />}
       </li>
   );
 }
@@ -509,6 +511,7 @@ export function MissionsTab({ view, port }: MissionsTabProps) {
             key={mission.id}
             mission={mission}
             demo={view.workspace === null}
+            primary={view.box === undefined}
             busy={busy}
             problem={problem?.mission === mission.id ? problem.message : null}
             onMove={(action) => { void move(mission.id, action); }}
