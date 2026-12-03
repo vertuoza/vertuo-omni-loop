@@ -1,7 +1,6 @@
 'use client';
 import type { IconName } from '@omni/design';
-import { Badge, Button, EmptyState, Icon, Kbd, SegmentedControl, Tag, Text } from '@omni/ui';
-import Link from 'next/link';
+import { Badge, Button, EmptyState, Icon, Kbd, Menu, Tag, Text } from '@omni/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
@@ -12,7 +11,7 @@ import { ItemPanel, QuestionPanel } from './InboxScreen.panel';
 import './inbox-open.css';
 import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys';
 
-// The Inbox's Open tab (PRD omni-loop-22, s5; PRD omni-loop-39, s2): the kind chips, then one list in sections, each shown
+// The Inbox's Open tab (PRD omni-loop-22, s5; PRD omni-loop-39, s2): the filter menu (and its chip while filtered), then one list in sections, each shown
 // only when it has an item or a part it reads failed, oldest first inside each (src/inbox/inbox.ts),
 // drawn from the app shell's waiting list (no read of its own). From 1280 px the list sits beside the
 // panel; below, the list is full width and the open item opens in place under its row. On landing the
@@ -50,18 +49,44 @@ const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedi
 
 type Counts = Pick<Waiting['counts'], 'questions' | 'approvals' | 'outbox' | 'reviews' | 'shared' | 'total'>;
 
-const CHIP = (filter: InboxFilter) => (filter.shared ? 'shared' : filter.kind);
+/** The one filter in force, as the address holds it (`?kind=`, `?from=shared`); null when the list is whole. */
+export function filterLabel(filter: InboxFilter): string | null {
+  if (filter.shared) return 'Shared with me';
+  return filter.kind === 'all' ? null : KIND_LABEL[filter.kind];
+}
 
-function chipsOf(counts: Counts) {
-  const option = (id: string, label: string, n: number, href: string) => ({ id, label, count: String(n), href });
+const KIND_LABEL: Record<Exclude<InboxFilter['kind'], 'all'>, string> = { question: 'Questions', approval: 'Approvals', outbox: 'Outbox', review: 'Reviews' };
+
+/** The menu's choices, each a link to the address that holds the filter, with the count it would show. */
+export function filterItems(counts: Counts) {
+  const item = (id: string, label: string, n: number, href: string) => ({ id, label: `${label} · ${String(n)}`, href });
   return [
-    option('all', 'All', counts.total, '/app/inbox'),
-    option('question', 'Questions', counts.questions, '/app/inbox?kind=question'),
-    option('approval', 'Approvals', counts.approvals, '/app/inbox?kind=approval'),
-    option('outbox', 'Outbox', counts.outbox, '/app/inbox?kind=outbox'),
-    option('review', 'Reviews', counts.reviews, '/app/inbox?kind=review'),
-    option('shared', 'Shared with me', counts.shared, '/app/inbox?from=shared'),
+    item('all', 'All', counts.total, '/app/inbox'),
+    item('question', 'Questions', counts.questions, '/app/inbox?kind=question'),
+    item('approval', 'Approvals', counts.approvals, '/app/inbox?kind=approval'),
+    item('outbox', 'Outbox', counts.outbox, '/app/inbox?kind=outbox'),
+    item('review', 'Reviews', counts.reviews, '/app/inbox?kind=review'),
+    item('shared', 'Shared with me', counts.shared, '/app/inbox?from=shared'),
   ];
+}
+
+/** The filter menu (PRD omni-loop-39, s3): one button, `Filter`, and while filtered its count, `3 of 7` (what shows of what waits). */
+function InboxFilterMenu({ counts, filter, shown }: { counts: Counts; filter: InboxFilter; shown: number }) {
+  const on = filterLabel(filter) !== null;
+  return <Menu trigger={on ? `Filter · ${String(shown)} of ${String(counts.total)}` : 'Filter'} items={filterItems(counts)} />;
+}
+
+/** The filter in force as a removable chip, with Clear all, under the toolbar; nothing while the list is whole (UX-14). */
+function InboxFilterChips({ filter }: { filter: InboxFilter }) {
+  const label = filterLabel(filter);
+  if (label === null) return null;
+  return (
+    <div role="group" aria-label="Active filters">
+      <Tag>{label}</Tag>
+      <Button variant="quiet" size="sm" href="/app/inbox" title={`Remove the filter ${label}`}>Remove</Button>
+      <Button variant="quiet" size="sm" href="/app/inbox">Clear all</Button>
+    </div>
+  );
 }
 
 /** The pixel icon that anchors a row: what kind of wait it is (a face needs a person, which the waiting list does not name). */
@@ -141,11 +166,12 @@ export function InboxOpenView({ inbox, problems, counts, filter, now, open, sent
   return (
     <div className="inbox-open">
       <div className="inbox-toolbar">
-        <SegmentedControl label="Show" size="sm" variant="pills" options={chipsOf(counts)} value={CHIP(filter)} link={Link} />
+        <InboxFilterMenu counts={counts} filter={filter} shown={inbox.count} />
         {inbox.rows.length > 0 && (
           <span className="inbox-toolbar-end"><Kbd size="small">j</Kbd> <Kbd size="small">k</Kbd> move · <Kbd size="small">↵</Kbd> open · <Kbd size="small">o</Kbd> its page · <Kbd size="small">e</Kbd> clears an update</span>
         )}
       </div>
+      <InboxFilterChips filter={filter} />
       {zero && (
         <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
           New questions land here the moment an agent asks.
