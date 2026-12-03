@@ -850,10 +850,10 @@ saw any (**The follow-up line**).
 
 ## Asking on a runner
 
-At **The stop** of step 4, and only there (PRD 2255): when `OMNI_UNATTENDED` is set (a runner job, with
+At **The stop** of step 4 and at stop rule 8, and only there (PRD 2255, issue 3523): when `OMNI_UNATTENDED` is set (a runner job, with
 nobody to read a comment) and there is an issue, ask the person on the job before the stop comment goes
 up. Run by a person in a terminal, `OMNI_UNATTENDED` is not set, and **The stop** is exactly as step 4
-says.
+says. Stop rule 8 asks its own question: **A hook this machine cannot run**, below.
 
 **The questions.** Write them to a scratch file, never in the repository: 1 to 4 questions in the shape
 `omni ask question --file` reads, each with a `header`, a `question`, a `multiSelect` and 2 to 4 options.
@@ -889,9 +889,38 @@ sign-in, a questions file it rejects), post today's stop comment, with the `/omn
 end as **The stop** says, with `Outcome: needs-brainstorm`. The hand-off says the one line
 `omni runner ask` printed.
 
+**A hook this machine cannot run (stop rule 8).** The behaviour is settled here: only the machine falls
+short, so the question is not about the fix. Write one question, its `header` `Check on the runner`, its
+`question` naming the hook, what it refused (the commit or the push) and why, from the hook's own output,
+`multiSelect` false, and two options, with no `Design it first`:
+
+- `Push without this check`, described `Push once with the escape hatch the hook names; CI runs the check
+  and the pull request says why`;
+- `Runner fixed, run the check`, described `Answer once this runner can run the check; the fix runs it
+  again`.
+
+The lead names the hook, why this machine cannot run its check, and the escape hatch the hook names
+(its own words: a flag, a variable). Ask as above. On exit 0, the stop comment is this one, found by its
+first line and edited in place on a rerun, on the issue and, when step 7's draft is open, on the pull
+request too. Push nothing more, and end with exit 0, the hand-off carrying `Outcome: need-human` (stop
+rule 8 on a runner). On any other exit, post the same comment with no waiting line, its last line
+`A person decides: make this machine able to run the check, or push once with the escape hatch and say
+why on the pull request.`, and end with `Outcome: blocked`. The hand-off says the one line
+`omni runner ask` printed.
+
+```markdown
+<!-- omni-bug:need-human -->
+
+<the hook> refused the <commit | push> on this runner: <why, from its output>. Its escape hatch,
+`<the escape hatch the hook names>`, is never passed without an answer. The fix is on
+`<fix branch>` as far as it was pushed.
+
+Waiting for an answer on Omni: <the Runners page link, with ?answer=<job>>
+```
+
 ## Resuming with answers
 
-Only with `--answers <job>` (PRD 2255): the run resumes one that stopped at step 4 and asked on its job
+Only with `--answers <job>` (PRD 2255): the run resumes one that stopped at step 4 or at stop rule 8 and asked on its job
 `<job>`, and a person answered on the Omni page. Run step 0, then:
 
 **Read the answers.** Run `node .omni-loop/bin/omni.mjs runner answers <job>`. It prints the job's row as
@@ -916,10 +945,26 @@ Job <job>
 
 One `**<the question's header>**` block per question, in the order they were asked.
 
-**Carry on.** Go on from step 3, the triage, with the answers as the behaviour wanted: they settle the
+**Carry on.** After step 4's stop, go on from step 3, the triage, with the answers as the behaviour wanted: they settle the
 decision the stop named, and that one only, so step 4 does not stop on it again. A line crossed for any
 other reason, at step 4 or after, is a new stop. The reproduction, the fix, the guard and the pull
 request run as written, and a person merges the pull request.
+
+**After stop rule 8.** When the question was `Check on the runner`, the behaviour is already settled: go
+on from the step that stopped, on what `<remote>` holds (the fix branch and its draft pull request,
+fetched and checked out in a worktree as step 5 does). What the stopped job had not pushed (the fix, its
+guard, its record) stayed on the stopped job's runner and is not restored: steps 8 to 11 write it again,
+test-first, on the reproduction already on the branch. Then, at the commit or push the hook refused:
+
+- `Push without this check`: it passes the escape hatch the hook names, once, for that commit or push
+  only, and every other hook runs as written: the pull request body says so, one line under
+  **Verified**: `Skipped on the runner: <the hook> — <why this machine could not run it>; decided in
+  <the decision comment's link>; CI runs it`.
+- `Runner fixed, run the check`: it runs as written, with no escape hatch. When the hook still cannot
+  run its check, stop as stop rule 8 says without asking again, since it is never asked twice, and end
+  with `Outcome: blocked`.
+- The person's own words are read for which of the two they mean. Words that mean neither stop as the
+  line above does.
 
 **Design it first.** When an answer is `Design it first`, stop as step 4 does: post the stop comment with
 the `/omni:brainstorm` line, open no pull request, push nothing, and end with exit 0, the hand-off
@@ -996,11 +1041,11 @@ never another.
 |---|---|
 | `pr-opened` | at step 12 with the pull request open: step 13's hand-off |
 | `already-fixed` | at stop rule 3: the reproduction passes before the fix |
-| `need-human` | at stop rule 2, or at stop rule 4 on a runner whose `omni runner ask` exited 0 |
+| `need-human` | at stop rule 2, or at stop rule 4 or 8 on a runner whose `omni runner ask` exited 0 |
 | `needs-brainstorm` | at stop rule 4 anywhere else, or on an answer `Design it first` |
 | `not-a-bug` | at stop rule 1 |
 | `stuck` | at stop rule 5 |
-| `blocked` | at stop rule 6 or 7 |
+| `blocked` | at stop rule 6 or 7, or at stop rule 8 when no one was asked |
 | `waiting-ci` | at a park of **Parking for CI**, on a runner only: it writes the `Waiting for CI:` line after it |
 
 Stop rule 3 adds one line after it, `Fixed by: <PR URL>`, and only for a pull request **Who fixed it**
@@ -1043,6 +1088,7 @@ carries (**The outcome line**):
 6. `--answers <job>` whose answers `omni runner answers` cannot read, or reads empty, or `--ci <job>` whose park `omni runner ci` cannot read: stop with its
    line and touch nothing: `Outcome: blocked`.
 7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. `Outcome: blocked`.
+8. A git hook refuses a commit or a push because this machine cannot run its check (a tool it lacks or has at another version, a registry that refuses it), not because of the change: never pass its escape hatch on your own. A hook that refuses the change itself (a finding, a red test) is no stop: fix the cause (the briefing's **Hooks**). Keep the work on the fix branch, and comment on the issue, and on the draft pull request when it is open, with the hook, why it refused and the escape hatch it names (on a runner, ask first: **Asking on a runner**; in a terminal, ask in the chat, and carry on from the answer as **Resuming with answers** does after stop rule 8): `Outcome: blocked`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
 
 For rules 3, 4 and 7, the reproduction is committed alone on the fix branch and the branch is pushed
 (step 7, **A stop keeps the reproduction**).
@@ -1067,6 +1113,8 @@ comment on the issue with the PR's link.
   `Fixed by` line for a pull request that is not proven.
 - **Never cross the boundary** to finish a fix: stop, and hand over the `/omni:brainstorm` line.
 - **Never park unless `OMNI_UNATTENDED` is set**, never on `gh failed: …`, never twice on a red CI cannot see, and never write a fix while parked on `wait red`: a person in a terminal keeps `--wait 30`.
+- **Never pass a hook's escape hatch on your own**: only a person's answer `Push without this check`
+  passes it, once, for the commit or push the hook refused (stop rule 8).
 - **Never ask on a job unless `OMNI_UNATTENDED` is set**: a person in a terminal gets the stop as it is.
   Never carry on from answers that could not be read, and never read the answers as a leave to merge.
 - Never commit on `repo.defaultBranch`.
