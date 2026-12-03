@@ -376,7 +376,9 @@ may be reading, and closing it is yours.
 
 **When one fails.** A sub-session that ends without a result file, or whose transcript stays silent
 past `limits.claimStaleMinutes`, fails: its slices count as failed slices, and the next wave retries
-them. On a runner, a child job no slot takes within 10 minutes is cancelled, and the lead builds that
+them. A headless session or a child job that ends is seen at the lead's next look, and its line ends
+on what it last wrote, such as a `claude` that is not signed in: `acme/api: failed · it ended without
+a result file, after it wrote: Failed to authenticate`. On a runner, a child job no slot takes within 10 minutes is cancelled, and the lead builds that
 repository's part of the wave itself. Stopping the lead's job stops its children, and a mission counts
 only the lead's job.
 

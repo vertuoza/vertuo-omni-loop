@@ -91,6 +91,8 @@ export interface Opener {
   transcript(handle: SubSessionHandle): Promise<TranscriptLine[]>;
   /** Whether `message`, sent by the lead, reached the sub-session. */
   sent(handle: SubSessionHandle, message: string): Promise<boolean>;
+  /** Whether the sub-session has ended, for an opener that can tell: a headless process exited, a child job finished. */
+  ended?(handle: SubSessionHandle): Promise<boolean>;
 }
 
 /** The line the first message ends on, which tells whoever reads it that they may step in. */

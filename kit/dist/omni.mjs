@@ -74715,10 +74715,14 @@ var HEADLESS_ARGS = ["--dangerously-skip-permissions", "-p", "--output-format", 
 var headlessArgs = (sessionId) => [...HEADLESS_ARGS, "--session-id", sessionId];
 function headlessOpener(deps) {
   const logs = deps.logs ?? join178(tmpdir7(), "omni-sub-sessions");
-  return claudeOpener("headless", (start5, id, message2) => {
+  const exited = /* @__PURE__ */ new Map();
+  const opener2 = claudeOpener("headless", (start5, id, message2) => {
     const started = deps.proc.start("claude", headlessArgs(id), { cwd: start5.folder, stdin: message2, env: { [KIT_VARIABLE]: start5.kit }, log: join178(logs, `${id}.log`) });
-    return Promise.resolve("pid" in started ? null : started.refused);
+    if (!("pid" in started)) return Promise.resolve(started.refused);
+    exited.set(id, started.exited);
+    return Promise.resolve(null);
   }, deps);
+  return { ...opener2, ended: (handle4) => Promise.resolve(exited.get(handle4.id)?.() ?? false) };
 }
 
 // kit/lib/sub-session/openers/proc.ts
@@ -74749,6 +74753,10 @@ function realProc(base) {
       const out = openSync3(log, "a");
       try {
         const child = spawn6(file2, args, { cwd, env: envWith(env), detached: true, stdio: ["pipe", out, out] });
+        let exited = false;
+        child.on("exit", () => {
+          exited = true;
+        });
         child.on("error", () => {
         });
         const input2 = child.stdin;
@@ -74756,7 +74764,7 @@ function realProc(base) {
         });
         input2?.end(stdin ?? "");
         child.unref();
-        return child.pid === void 0 ? { refused: `${file2}: could not be started` } : { pid: child.pid };
+        return child.pid === void 0 ? { refused: `${file2}: could not be started` } : { pid: child.pid, exited: () => exited };
       } finally {
         closeSync3(out);
       }
@@ -74884,6 +74892,12 @@ function slicesLine(result3) {
   }).join(", ");
 }
 var minutes2 = (ms) => `${String(Math.round(ms / 6e4))} min`;
+var LAST_WORDS = 200;
+function lastWords2(transcript) {
+  const said2 = transcript.findLast((line3) => "agent" in line3.from && !line3.text.startsWith("tool: ") && line3.text.trim() !== "");
+  const first = said2?.text.split("\n").map((line3) => line3.trim()).find((line3) => line3 !== "");
+  return first === void 0 ? "" : `, after it wrote: ${first.slice(0, LAST_WORDS)}`;
+}
 async function followSubSessions(round2, deps) {
   const { sessions, staleMs, lines: lines5 } = round2;
   const pollMs = round2.pollMs ?? DEFAULT_POLL_MS;
@@ -74920,7 +74934,7 @@ async function followSubSessions(round2, deps) {
       return false;
     }
     print4(lines5.opened(repo, opener2.kind));
-    running.push({ session: session2, cap, handle: opened, seen: 0, lastActive: now2(), takenOverBy: null, invalid: null });
+    running.push({ session: session2, cap, handle: opened, seen: 0, lastActive: now2(), takenOverBy: null, invalid: null, lastWords: "" });
     return true;
   };
   const openWaiting = async () => {
@@ -74960,6 +74974,7 @@ async function followSubSessions(round2, deps) {
     if (transcript.length > one2.seen) {
       one2.seen = transcript.length;
       one2.lastActive = now2();
+      one2.lastWords = lastWords2(transcript);
     }
     const by = one2.takenOverBy === null ? takenOverBy(transcript) : null;
     if (by === null) return;
@@ -74976,7 +74991,7 @@ async function followSubSessions(round2, deps) {
     if (one2.takenOverBy !== null) return false;
     if (await hasEnded(one2)) {
       if (settled2(one2)) return true;
-      fail3(one2.session.repo, one2.invalid ?? round2.noOutput, "failed");
+      fail3(one2.session.repo, `${one2.invalid ?? round2.noOutput}${one2.lastWords}`, "failed");
       return true;
     }
     const silent = now2() - one2.lastActive;
@@ -75158,16 +75173,15 @@ function runnerOpener(deps) {
     async ended(handle4) {
       const child = await look3(handle4);
       if (child.instead !== null && "refused" in child.instead) return true;
-      if (child.instead !== null && "handle" in child.instead) return false;
+      if (child.instead !== null && "handle" in child.instead) return await deps.fallback.ended?.(child.instead.handle) ?? false;
       return ENDED.has(child.status);
     }
   };
 }
 function endedOf2(opener2) {
-  if (!isRunnerOpener(opener2)) return void 0;
-  return (handle4) => opener2.ended(handle4);
+  if (opener2.ended === void 0) return void 0;
+  return (handle4) => opener2.ended?.(handle4) ?? Promise.resolve(false);
 }
-var isRunnerOpener = (opener2) => "ended" in opener2 && typeof opener2.ended === "function";
 
 // kit/lib/sub-session/openers/t3.ts
 init_define_OMNI_BUNDLE();

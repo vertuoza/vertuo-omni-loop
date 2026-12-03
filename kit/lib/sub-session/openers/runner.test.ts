@@ -63,7 +63,9 @@ function fakeChildren({ cancelRefused = false }: { cancelRefused?: boolean } = {
 /** A fake fallback opener: the starts it was handed, and the transcript it reads. */
 function fakeFallback(refused: string | null = null) {
   const opened: SubSessionStart[] = [];
+  const state = { ended: false };
   const opener: Opener = {
+    ended: () => Promise.resolve(state.ended),
     kind: 'headless',
     open(given) {
       opened.push(given);
@@ -72,7 +74,7 @@ function fakeFallback(refused: string | null = null) {
     transcript: () => Promise.resolve([{ at: 0, from: { agent: true }, text: 'built here' }]),
     sent: () => Promise.resolve(false),
   };
-  return { opener, opened };
+  return { opener, opened, state };
 }
 
 function build({ cancelRefused = false, fallbackRefused = null as string | null } = {}) {
@@ -187,6 +189,16 @@ describe('the runner opener', () => {
     await opener.transcript(handle);
     expect(fake.cancelled).toHaveLength(1);
     expect(fallback.opened).toHaveLength(1);
+  });
+
+  it('a part built here has ended once its own session did', async () => {
+    const { fallback, clock, opener } = build();
+    const handle = await opened(opener);
+    clock.now += TAKE_MS + 1;
+    await opener.transcript(handle);
+    expect(await endedOf(opener)?.(handle)).toBe(false);
+    fallback.state.ended = true;
+    expect(await endedOf(opener)?.(handle)).toBe(true);
   });
 
   it('keeps following a child a slot took, however long it queued first', async () => {

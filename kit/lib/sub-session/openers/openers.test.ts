@@ -34,6 +34,7 @@ type Call = { file: string; args: readonly string[]; options: ProcOptions & { lo
 /** A fake of this machine's processes: it records every call and answers `answer`'s. */
 function fakeProc(answer: (file: string, args: readonly string[]) => ProcResult = () => ({ code: 0, stdout: '', stderr: '' })) {
   const calls: Call[] = [];
+  let exited = false;
   const proc: Proc = {
     run(file, args, options) {
       calls.push({ file, args, options });
@@ -42,10 +43,10 @@ function fakeProc(answer: (file: string, args: readonly string[]) => ProcResult 
     start(file, args, options) {
       calls.push({ file, args, options });
       const { code, stderr } = answer(file, args);
-      return code === 0 ? { pid: 4242 } : { refused: stderr };
+      return code === 0 ? { pid: 4242, exited: () => exited } : { refused: stderr };
     },
   };
-  return { proc, calls };
+  return { proc, calls, exit: () => { exited = true; } };
 }
 
 /** A Claude transcript: the lead's first message, the agent's words and a tool call, then a message a person typed. */
@@ -230,6 +231,16 @@ describe('the Claude openers', () => {
     expect(headlessArgs(SESSION)).toEqual(['--dangerously-skip-permissions', '-p', '--output-format', 'stream-json', '--verbose', '--session-id', SESSION]);
   });
 
+  it('tell the lead that a headless session ended once its process exited, and never for one it did not start', async () => {
+    const { proc, exit } = fakeProc();
+    const opener = headlessOpener(claudeDeps(proc, () => ''));
+    const handle = handleOf(await opener.open(start()));
+    expect(await opener.ended?.(handle)).toBe(false);
+    exit();
+    expect(await opener.ended?.(handle)).toBe(true);
+    expect(await opener.ended?.({ ...handle, id: 'another-session' })).toBe(false);
+  });
+
   it('say why a start failed, naming the opener', async () => {
     const { proc } = fakeProc(() => ({ code: 1, stdout: '', stderr: 'no server running on /tmp/tmux-501/default\n' }));
     expect(await tmuxOpener(claudeDeps(proc, () => '')).open(start())).toEqual({ refused: 'acme/widgets: not opened in tmux: no server running on /tmp/tmux-501/default' });
@@ -314,5 +325,20 @@ describe('realProc', () => {
     for (let tries = 0; tries < 50 && !readFileSync(log, 'utf8').includes('hello'); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(readFileSync(log, 'utf8')).toBe('hello');
     expect(realProc(process.env).start('omni-no-such-program', [], { cwd: tmpdir(), log })).toEqual({ refused: 'omni-no-such-program: could not be started' });
+  });
+
+  it('says that a process it started exited, and not while it still runs', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'omni-proc-')), 'run.log');
+    const proc = realProc(process.env);
+    const running = proc.start(process.execPath, ['-e', 'setTimeout(() => undefined, 60_000)'], { cwd: tmpdir(), log });
+    const quick = proc.start(process.execPath, ['-e', 'process.exit(1)'], { cwd: tmpdir(), log });
+    if (!('pid' in running) || !('pid' in quick)) throw new Error('not started');
+    try {
+      for (let tries = 0; tries < 100 && !quick.exited(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(quick.exited()).toBe(true);
+      expect(running.exited()).toBe(false);
+    } finally {
+      process.kill(running.pid);
+    }
   });
 });

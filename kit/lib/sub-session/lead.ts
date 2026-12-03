@@ -10,7 +10,9 @@
 //   (`./result.ts`) and prints one line per event:
 //   `wave 2 · <repo>: sub-session opened in <opener>`, `<repo>: s3 merged, s4 left open (gate)`,
 //   `<repo>: taken over by <login>`, `<repo>: done`, `<repo>: failed · <why>`.
-// - A sub-session fails (AC-6) when its opener says it ended with no result file that reads, or when
+// - A sub-session fails (AC-6) when its opener says it ended with no result file that reads (the line
+//   then ends on what its agent last wrote, which is why it stopped: `after it wrote: Failed to
+//   authenticate`), or when
 //   its transcript gains no line for `staleMs` (`limits.claimStaleMinutes`): its slices count as
 //   failed slices (`failedResult`), whose claims go stale for the next wave to retry.
 // - Taken over (AC-5): a line in its transcript the lead did not send (`takenOverBy`) marks it
@@ -188,9 +190,21 @@ type Running = {
   lastActive: number;
   takenOverBy: string | null;
   invalid: string | null;
+  /** What its agent last wrote, as `lastWords` puts it. */
+  lastWords: string;
 };
 
 const minutes = (ms: number): string => `${String(Math.round(ms / 60_000))} min`;
+
+/** The most of a sub-session's last words the lead repeats. */
+const LAST_WORDS = 200;
+
+/** `, after it wrote: <first line>` of the last words the session's agent wrote, or nothing when it wrote none. */
+function lastWords(transcript: readonly TranscriptLine[]): string {
+  const said = transcript.findLast((line) => 'agent' in line.from && !line.text.startsWith('tool: ') && line.text.trim() !== '');
+  const first = said?.text.split('\n').map((line) => line.trim()).find((line) => line !== '');
+  return first === undefined ? '' : `, after it wrote: ${first.slice(0, LAST_WORDS)}`;
+}
 
 /**
  * Opens a round's sub-sessions through one opener, the cap split by `splitCap` (those past it wait
@@ -237,7 +251,7 @@ export async function followSubSessions<T>(round: FollowRound<T>, deps: LeadDeps
       return false;
     }
     print(lines.opened(repo, opener.kind));
-    running.push({ session, cap, handle: opened, seen: 0, lastActive: now(), takenOverBy: null, invalid: null });
+    running.push({ session, cap, handle: opened, seen: 0, lastActive: now(), takenOverBy: null, invalid: null, lastWords: '' });
     return true;
   };
 
@@ -282,6 +296,7 @@ export async function followSubSessions<T>(round: FollowRound<T>, deps: LeadDeps
     if (transcript.length > one.seen) {
       one.seen = transcript.length;
       one.lastActive = now();
+      one.lastWords = lastWords(transcript);
     }
     const by = one.takenOverBy === null ? takenOverBy(transcript) : null;
     if (by === null) return;
@@ -303,7 +318,7 @@ export async function followSubSessions<T>(round: FollowRound<T>, deps: LeadDeps
     if (await hasEnded(one)) {
       // It may have written its output just before it ended.
       if (settled(one)) return true;
-      fail(one.session.repo, one.invalid ?? round.noOutput, 'failed');
+      fail(one.session.repo, `${one.invalid ?? round.noOutput}${one.lastWords}`, 'failed');
       return true;
     }
     const silent = now() - one.lastActive;

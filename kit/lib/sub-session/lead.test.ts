@@ -195,6 +195,20 @@ describe('runLeadWave', () => {
     expect(result.failed).toEqual([{ repo: 'acme/api', slice: 's1', reason: 'it ended without a result file', out: null }]);
   });
 
+  it('says what a sub-session that ended with no result file last wrote, in one line', async () => {
+    const { wave } = waveOf({ 'acme/api': ['s1'] });
+    const fake = fakeOpener('headless');
+    const lines: string[] = [];
+    const time = clock([() => {
+      fake.write('acme/api', { from: { agent: true }, text: '\nFailed to authenticate: OAuth session expired and could not be refreshed\nmore' });
+      fake.write('acme/api', { from: { agent: true }, text: 'tool: Bash' });
+    }]);
+    const { result } = await runLeadWave(wave, { opener: fake.opener, now: time.now, sleep: time.sleep, print: (line) => lines.push(line), ended: () => Promise.resolve(true) });
+    const why = 'it ended without a result file, after it wrote: Failed to authenticate: OAuth session expired and could not be refreshed';
+    expect(lines.at(-1)).toBe(`acme/api: failed · ${why}`);
+    expect(result.failed).toEqual([{ repo: 'acme/api', slice: 's1', reason: why, out: null }]);
+  });
+
   it('fails one that ended on a result file that does not read, saying why', async () => {
     const { wave } = waveOf({ 'acme/api': ['s1'] });
     const fake = fakeOpener('headless');
