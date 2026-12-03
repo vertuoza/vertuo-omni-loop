@@ -1,0 +1,9 @@
+profile: app
+laws:
+  default: error
+capabilities: []
+registry: 858ccafb20b2faa5727d8363910919de316d865c
+at: 2026-12-03
+omni:
+  manifest: .vui/omni-design.json
+  screens: draft

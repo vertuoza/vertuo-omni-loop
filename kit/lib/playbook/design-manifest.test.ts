@@ -1,6 +1,7 @@
 // PRD omni-loop-13, slice s5: this repository's design form names its design system in one line,
-// `See: packages/design/design-system.json`, the file `design.manifest` names, and `omni kb show
-// design` prints the components index there, never the raw JSON. Read from this checkout; no
+// `See: .vui/omni-design.json`, the file `design.manifest` names (Vertuoza's design system, its
+// @vertuoza/ui components), and `omni kb show design` prints the components index there, never the
+// raw JSON. Read from this checkout; no
 // network, no model.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,7 +13,7 @@ import { formatComponents, parseManifest } from '../design/manifest.ts';
 import { parseForm } from './forms.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const MANIFEST = 'packages/design/design-system.json';
+const MANIFEST = '.vui/omni-design.json';
 const FORM = '.omni-loop/knowledge/playbook/design.md';
 
 async function kbShowDesign() {
@@ -36,6 +37,9 @@ describe("this repository's design form (PRD omni-loop-13)", () => {
     expect(code).toBe(0);
     expect(out).toContain(`## System  [→ ${MANIFEST}]\n${componentsIndex()}\n\n## Deliberate`);
     expect(out).not.toContain('"omni-design"');
+    expect(out).toContain('\nButton  @vertuoza/ui/button\n');
+    expect(out).toContain('\nDataTable  @vertuoza/ui/data-table\n');
+    expect(out).not.toContain('@omni/ui');
   });
 
   it('holds the System section as the one line See: <manifest>, and leaves every other section as text', () => {

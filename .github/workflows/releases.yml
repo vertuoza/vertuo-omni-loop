@@ -18,6 +18,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
+  packages: read
   contents: read
 jobs:
   sync:
@@ -30,6 +31,7 @@ jobs:
       group: releases             # two syncs never number together
       cancel-in-progress: false
     permissions:
+      packages: read
       contents: read
     env:
       # The service role alone writes public.releases. The same project and key as the game workflow.
@@ -43,5 +45,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm releases:sync

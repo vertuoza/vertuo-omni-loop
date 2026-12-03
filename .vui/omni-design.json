@@ -1,0 +1,4325 @@
+{
+  "components": [
+    {
+      "do": [
+        "CompanyMenu: the Shell's `company`.",
+        "UserMenu: the last thing of the TopBar's `end`."
+      ],
+      "dont": [
+        "Switching company in place, on the same record: onSwitch goes to the other company's home and a toast names where the p…"
+      ],
+      "example": "<Shell menu={menu} company={<CompanyMenu current={company} companies={companies} onSwitch={switchTo} settings={settings} />} topBar={<TopBar end={<UserMenu person={me} links={links} themes={themes} theme={theme} onTheme={setTheme} locales={locales} locale={getLocale()} onLocale={setLocale} onShortcuts={openKeys} onSignOut={signOut} />} />} … />",
+      "import": "@vertuoza/ui/account-menu",
+      "name": "CompanyMenu",
+      "replaces": [
+        "org switcher",
+        "tenant switcher",
+        "profile menu"
+      ],
+      "usage": "Where you are and who you are. CompanyMenu sits under the Vertuoza mark, always in sight (its logo alone in the rail): it says which company the person works in, switches to another one they may open (a search from six), marks a sandbox, and opens the company's settings (company, users and roles, billing and plan, integrations, document templates, numbering, VAT). UserMenu is the avatar on the right of the top bar: profile, preferences, keyboard shortcuts, theme, language (each named in itself), sign out. Both are dialogs anchored to their button; an open CompanyMenu keeps the rail's peek open.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A record's side pane, first, in a Card bare titled Activity: sent, opened, reminded, signed, refused, edited.",
+        "Entered the kit for two apps: vertuo-apps' quote and worksite pages (today a V1 history modal) and the catalogue's law…"
+      ],
+      "dont": [
+        "Field-by-field audit of one record's settings: HistoryTable",
+        "Dates and amounts formatted inside the kit: format them in the app (when: '30 Oct, 14:12'): the kit has no clock"
+      ],
+      "example": "<ActivityFeed />",
+      "import": "@vertuoza/ui/activity-feed",
+      "name": "ActivityFeed",
+      "replaces": [
+        "timeline",
+        "history-feed",
+        "activity-log"
+      ],
+      "usage": "What happened to a record, newest first, who and when (vertuo-crew-domain P-ACTIVITY-1): a few at a time, then 'Show N older'; one person's edits in one go as one line with before → after on demand (vnext fil-du-chantier); a line Vertuo AI drafted says so and who sent it; bad news as an alert. A new line rises into place once; it refreshes in place or fails alone (UX-12, UX-19).",
+      "variants": {
+        "state": [
+          "loading",
+          "refreshing",
+          "failed"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Interventions, visits, meetings, absences, due days: anything people look at by date, in any app.",
+        "A record's own agenda (a worksite's visits) in a part of a detail page, or a whole agenda page (agenda-page)."
+      ],
+      "dont": [
+        "People or worksites as rows over time (who works where, a Gantt): the app's own planning: a planning is an app's concer…",
+        "A date to pick in a form: DateRange or PeriodPicker"
+      ],
+      "example": "const { view = \"week\", date = toDayKey(new Date()) } = Route.useSearch() <Agenda label={m.agenda_label()} items={visits} view={view} date={date} onViewChange={(v) => navigate({ search: (s) => ({ ...s, view: v }) })} onDateChange={(d) => navigate({ search: (s) => ({ ...s, date: d }) })} onOpen={(item) => openVisit(item.id)} onCreate={(slot) => newVisit(slot)} onMove={(item, to) => moveVisit(item.id, to)} closedWeekdays={[0, 6]} />",
+      "import": "@vertuoza/ui/agenda",
+      "name": "Agenda",
+      "replaces": [
+        "calendar",
+        "schedule",
+        "scheduler"
+      ],
+      "usage": "What happens when, by day, week or month (modelled on vertuo-apps' Agenda): a bar to move between periods (previous, the period's name, next, Today while today is off screen, Day / Week / Month), then the hours of a day or a week with an all-day band, or the weeks of a month with three lanes and «+N». Overlapping items sit side by side; an item crossing midnight is cut there. The app holds the view, the date and the items; the Agenda opens an item, offers an empty slot, and moves an item to another time or day, by a drag (snapped to the quarter hour) or the keyboard (Space, the arrows, Space), or stretches its end; the app's canMove refuses a target before the drop, and the focus follows the moved card.",
+      "variants": {
+        "view": [
+          "day",
+          "week",
+          "month"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Every list page, at the end of list-toolbar's row (UX-17)."
+      ],
+      "dont": [
+        "A second entry point somewhere else on the page: this one button; the agent is in one place"
+      ],
+      "example": "<AgentButton />",
+      "import": "@vertuoza/ui/ai",
+      "name": "AgentButton",
+      "replaces": [
+        "ask-ai",
+        "ask-gaston"
+      ],
+      "usage": "'Ask Gaston' (or 'Ask Vertuo AI'): the one way to the agent, in the same place on every list, the last control of the toolbar. A 1px aurora frame flows once (5s) when it appears, then holds.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Long work with Vertuo AI: a conversation that grows, documents to read, several changes to review.",
+        "The Vertuo AI page of the menu, and Open on a full page from the panel."
+      ],
+      "dont": [
+        "Asking about the page in view: agent-panel, beside it (UX-17)",
+        "A floating chat bubble: agent-panel or this page"
+      ],
+      "example": "<AgentPage />",
+      "import": "@vertuoza/ui/agent-page",
+      "name": "AgentPage",
+      "replaces": [
+        "ai-page",
+        "assistant-page",
+        "chat-page"
+      ],
+      "usage": "Vertuo AI on a page of its own: the person's conversations on the left (a new one, a search, by day and by folder), the conversation in a column of reading width, the composer at its foot. An empty conversation greets the person in the agent's voice and offers what it does well as cards; a card puts its words in the composer, never sends them (BR-ADVISOR-96). Under 52rem of its own width the list becomes a sheet. The same thread, cards and composer as agent-panel: a conversation moves between them unbroken.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every list page, opened by agent-button; it narrows the list, never covers it."
+      ],
+      "dont": [
+        "A floating chat bubble over the data: this panel beside the list",
+        "The agent changing data on its own: AgentAction buttons and draft-review: the person clicks"
+      ],
+      "example": "<AgentPanel />",
+      "import": "@vertuoza/ui/agent-panel",
+      "name": "AgentPanel",
+      "replaces": [
+        "ai-panel",
+        "gaston-panel",
+        "assistant-panel"
+      ],
+      "usage": "Vertuo AI beside the screen, the same on every page (UX-17): who answers and what it reads, Open on a full page and Close; the conversation (its answers unboxed and cited, what it did and read one press away, each proposed change a card with its own Save, receipts with Undo, Stop and Try again); and the composer (a growing field, the context chip, files, dictation, the credits left). The full page (agent-page) is the same conversation, wider.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Anything Vertuo AI says, proposes or keeps up to date: before its name, beside its answers, on a view it maintains.",
+        "useAgentName() for the words: 'Gaston' once chosen, 'Vertuo AI' otherwise."
+      ],
+      "dont": [
+        "Decorating a feature that is not Vertuo AI: a lucide icon; the gradient means Vertuo AI only",
+        "Showing Gaston to someone who did not choose him: AiFace: it reads the person's choice (vertuo-ai-domain P-ADVISOR-18,…"
+      ],
+      "example": "<AiFace />",
+      "import": "@vertuoza/ui/ai",
+      "name": "AiFace",
+      "replaces": [
+        "ai-mark",
+        "gaston",
+        "vertuo-ai-mark"
+      ],
+      "usage": "Who speaks for Vertuo AI: Gaston's head (vnext's Bobby, the builder) for a person who chose him, the Vertuo AI sparkles mark otherwise. The mark is drawn in the Vertuo AI gradient, used only on Vertuo AI; `flowing` plays the gradient once, then holds.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Something in the list needs the person, and they would not see it otherwise."
+      ],
+      "dont": [
+        "Bad news about the system (a failed load): the empty state's error kind; AI never speaks on bad news",
+        "Marketing the AI: nothing: the notice exists only when it has something to say"
+      ],
+      "example": "<AiNotice />",
+      "import": "@vertuoza/ui/ai",
+      "name": "AiNotice",
+      "replaces": [
+        "ai-banner",
+        "insight-banner"
+      ],
+      "usage": "One line from Vertuo AI above a list, only when something matters, with the way to see it ('27 quotes over 10 000 € have had no reply for more than 3 weeks · Show them'). Dismissable. It settles in 220ms; its stripe flows once. AiReason says why a row is there.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Its other props go to its <input>, as they would to the element: name, placeholder, disabled, onFocus, onKeyDown, aria-…",
+        "A price, a cost, a quantity, a discount or a deposit in a form: suffix='€' (10rem box), '%' or 'm²' (8rem).",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "An amount that is read, not typed: ReadValue (right-aligned when it ends in € or %)",
+        "<input type='number'>: AmountInput: no spin buttons, the Belgian separators"
+      ],
+      "example": "<FormControl><AmountInput {...field} suffix=\"€\" /></FormControl> // schema: z.string().check((ctx) => { const parsed = parseAmount(ctx.value); if (parsed.kind !== \"ok\") ctx.issues.push({ code: \"custom\", input: ctx.value, message: amountMessage(parsed.kind) }) })",
+      "import": "@vertuoza/ui/amount-input",
+      "name": "AmountInput",
+      "replaces": [
+        "money-input",
+        "price-input",
+        "number-input"
+      ],
+      "usage": "An amount, a quantity or a percentage, typed as people in Belgium and France type them ('1250,50', '1.250,50', '1 250,50'; a leading minus where a credit is allowed), shown in the KitWords locale once left (fr-BE by default: '1 250,50', narrow no-break space; en-GB '1,250.50') and raw again to edit. The pure helpers (formatAmount, parseAmount, tidyAmount, rawAmount, amountMessage) take the locale, and amountMessage the words, as arguments. Right-aligned in tabular figures, a text box with a numeric keyboard: never a spin button. The form keeps the text; the schema reads it with parseAmount from @vertuoza/ui/amount, which refuses only what could mean two things ('1.250').",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Around the Shell, from the route: the area of the page shown («sales» on the quotes), so its window takes the area's to…",
+        "A menu group: ShellNavGroup's area, so its icons take its area's hue; \"none\" keeps a group of no area quiet.",
+        "An area's icon on a card's head: text-area-icon on bg-area-tile."
+      ],
+      "dont": [
+        "Telling a status (late, paid): StatusChip: a status is a family, never an area's hue (UX-5)",
+        "Colouring an action or a link by area: the action stays blue in every area (V5 C3)"
+      ],
+      "example": "// main.tsx, once: AREAS is generated from .vui/areas.yml ({ sales: 193, purchasing: 64 }) <KitAreas areas={AREAS}><App /></KitAreas> // the root route <AreaScope area={areaOf(route)}><Shell …>{page}</Shell></AreaScope> // a settings page const [tones, setTones] = useTones() <Switch checked={tones} onCheckedChange={setTones}>{m.settings_area_colours()}</Switch>",
+      "import": "@vertuoza/ui/area",
+      "name": "AreaScope",
+      "replaces": [
+        "area-colour",
+        "module-colour",
+        "tones"
+      ],
+      "usage": "One theme, a hue per area of the app (vnext V5's Colors themes, without a theme each): AreaScope puts a part of the page in an area («sales»), and with tones on (data-tones=\"on\" on <html>: setTones, useTones) the theme gives that hue, at its own lightness and chroma, to the roles it lists: the window (surface-page), an area's icon and its tile (area-icon, area-tile), a menu group's icons (area-icon-sidebar). Actions, focus and statuses never change. The app's areas and hues are its .vui/areas.yml; vui laws --write generates AREAS for KitAreas. vui check measures every contrast pair at every hue.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A field whose value must be unique or known to a server: a VAT number, an email, a reference.",
+        "Give view to FormField check, call onChange(value) with each new value, read verdict(value) in withNotes (error or warn…",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A rule the browser can check (a format, check digits, a range): the zod schema, on blur (onTouched)"
+      ],
+      "example": "const vatCheck = useAsyncCheck({ what: \"VAT number\", ready: (v) => checkVat(v).ok, run: async (v) => (await api.clientByVat(v)) ? \"Already a client: Lambert & Fils.\" : null, onAnswer: () => { void form.trigger(\"vat\") } }) const resolver = withNotes(zodResolver(schema()), (values) => { const v = vatCheck.verdict(values.vat); return v.error ? { vat: { message: v.error, type: \"server\" } } : v.warning ? { vat: warning(v.warning) } : {} })",
+      "import": "@vertuoza/ui/async-check",
+      "name": "useAsyncCheck",
+      "replaces": [
+        "server-check",
+        "remote-validation"
+      ],
+      "usage": "A check only the server can make ('this VAT number is already a client', 'this email is taken'), as a hook: it starts 400ms after typing stops, only on a well-formed value (ready), shows 'Checking…' and a spinner in the field's right slot (its view, given to FormField's check), ignores a stale answer, and shows a quiet mark for 1.5s when it passes. A refusal is an error on the field; a check that could not run is a warning, never an error ('Could not check the VAT number right now; you can still save'). Submit waits for a running check and says so on its button ('Checking VAT number…'). Options: what (the words, 'VAT number'), ready(value), run(value) (resolves null when free, or why it is refused: the reason, or { reason, link: { href, label } } whose link shows after the field's error as the way out, «Open Lambert & Fils»; rejects when it could not run), onAnswer() (form.trigger(name)), words ({ form_could_not_check: ({ what }) => string }, over the app's KitWords).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A landing page's proof: what the system holds, each with a live part of it."
+      ],
+      "dont": [
+        "A list of records: DataTable"
+      ],
+      "example": "<BentoGrid> <BentoColumn> <BentoCard title=\"97 composants\" action={<KitLink href=\"/fr/components\">Explorer</KitLink>}> <Button variant=\"primary\">Enregistrer</Button> </BentoCard> </BentoColumn> </BentoGrid>",
+      "import": "@vertuoza/ui/marketing/bento",
+      "name": "BentoCard",
+      "replaces": [],
+      "usage": "Cards in three columns, each what it offers, a link further and a live demo below: the proof under the hero.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every card of a Board (its renderCard)."
+      ],
+      "dont": [
+        "A record outside a board: a DataTable row, or the record's page",
+        "A description on the card: the side pane: a card carries what decides a move, not the record"
+      ],
+      "example": "<BoardCard />",
+      "import": "@vertuoza/ui/board-card",
+      "name": "BoardCard",
+      "replaces": [
+        "kanban-card"
+      ],
+      "usage": "A card on a Board, the same anatomy everywhere: its checkbox, number, priority and one actions button on top; its title, the door to the record and the only thing that opens it; for whom; its labels; what matters now (why it is blocked, Vertuo AI's hint, a move waiting to be sent, who just moved it); then its facts (due date, days in this column, attachments, comments, photos) with the people and the amount. Compact keeps the number, the title, the people, the amount and what is late. Long Dutch and French titles wrap, never cut.",
+      "variants": {
+        "priority": [
+          "high",
+          "urgent"
+        ],
+        "state": [
+          "pending",
+          "failed"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Records that move through a few statuses, where where-they-are is the question: the opportunities pipeline, quotes by s…",
+        "Entered the kit for two apps: vnext's board (standard-list kanban) and vertuo-apps' opportunities, tasks and worksites…"
+      ],
+      "dont": [
+        "Many records to scan, sort and act on in bulk, with no flow: DataTable (list-page); the kanban-page offers the same dat…",
+        "More than about 8 columns, or statuses no one moves by hand (derived from a lifecycle): a list grouped by status",
+        "A move that needs a form (a lost reason, a signed date): the app opens a small dialog from its check; the board never a…"
+      ],
+      "example": "<Board />",
+      "import": "@vertuoza/ui/board",
+      "name": "Board",
+      "replaces": [
+        "kanban",
+        "kanban-board",
+        "pipeline",
+        "drag-board"
+      ],
+      "usage": "Cards in columns (a sales pipeline, quotes by status, a worksite's tasks, invoices to approve), moved by mouse, touch, pen and keyboard alike. The person always knows where a card is, what a move will do and how to undo it: a lifted card leaves a gap where it would land; a column that refuses it says why while it is over it, one that will do more says what (the app's check); Space picks a card up, the arrows move it to the next column that takes it, Space drops it, Escape puts it back, each step said in a polite live region; every card has Move to in its one actions button (WCAG 2.5.7), the only way on a phone; the focus follows the moved card; a card someone else moved travels to its new place and glows once, never taking the focus or breaking a drag. The board holds no business rule: check answers, onMove applies (optimistically, with Undo), onRefuse says why.",
+      "variants": {
+        "density": [
+          "compact",
+          "comfortable",
+          "large"
+        ],
+        "layout": [
+          "auto",
+          "board",
+          "one"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Its other props go to its <button>, as they would to the element: onClick, disabled, aria-*; type defaults to button",
+        "The user triggers an action on this page.",
+        "variant=primary: the ONE main action of a view or a card footer (Save, Run now)."
+      ],
+      "dont": [
+        "It goes to another address: LinkButton, or the router's Link with its classes: never a button with onClick navigate, no…",
+        "Two primary buttons side by side: one primary, the rest secondary",
+        "Only an icon: Button with an icon AND aria-label, or CopyButton for copy"
+      ],
+      "example": "<Button onClick={cancel}>Cancel</Button> <Button variant=\"primary\" onClick={save} disabled={!dirty}>Save</Button>",
+      "import": "@vertuoza/ui/button",
+      "name": "Button",
+      "replaces": [],
+      "usage": "Something to press that does an action in place (save, edit, run, export). 32px tall, 8px corners.",
+      "variants": {
+        "variant": [
+          "primary",
+          "secondary",
+          "danger",
+          "ghost",
+          "danger-ghost"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Any block of content on a page: a table, a chart, a property list, a form.",
+        "flush: a table or chart that runs edge to edge."
+      ],
+      "dont": [
+        "A card inside a card: PropertyList with a title, or sections inside one card",
+        "Editable settings: read-edit-section (it is a Card already)"
+      ],
+      "example": "<Card title=\"Runs\" subtitle=\"Last 30 days\" actions={<Button>Export</Button>} flush> <RunsTable rows={runs} /> </Card>",
+      "import": "@vertuoza/ui/card",
+      "name": "Card",
+      "replaces": [],
+      "usage": "The white box every block of content sits in, with an optional header (title, subtitle, actions) and grey footer. With a title it is a named region.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A statement the person confirms in a form ('Client's statement received'), or a few options of which several may be pic…",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A setting that applies at once, with no Save: Switch",
+        "One of a few: RadioRows or Segmented",
+        "Many options, several picked: MultiSelect"
+      ],
+      "example": "<FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} onBlur={field.onBlur} label=\"Home over 10 years old, used as a dwelling: client's statement received\" /></FormControl>",
+      "import": "@vertuoza/ui/checkbox",
+      "name": "Checkbox",
+      "replaces": [
+        "check-box",
+        "checkbox-group"
+      ],
+      "usage": "A yes-or-no in a form, its label on the right and what it means under it, the box ticked in the action colour; a group of them under one legend (a fieldset), the picks kept in the options' order. A row is at least 32px tall, 44px under a finger.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ],
+        "CheckboxGroup.data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A record's lifecycle status: StatusChip, never a hand-made Chip with the same words.",
+        "An app's own status (a quote to send, a paid invoice): list it in .vui/statuses.yml with its family (vui laws --write g…",
+        "Another short fact that must stand out: Chip with a tone (neutral, primary, warning, success, error)."
+      ],
+      "dont": [
+        "A data source's freshness: verdict-pill",
+        "Something clickable: button"
+      ],
+      "example": "<StatusChip status=\"published\" />",
+      "import": "@vertuoza/ui/chip",
+      "name": "Chip",
+      "replaces": [],
+      "usage": "A small rounded label for a status or a short fact. StatusChip names the admin's lifecycle statuses (draft, edited, code-default, next-run, published) the same way everywhere; an app's own take the family its .vui/statuses.yml gives (KitStatuses).",
+      "variants": {
+        "tone": [
+          "neutral",
+          "primary",
+          "warning",
+          "success",
+          "error"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The first choice of a create flow that decides the form's shape: a renovation, a new build or maintenance.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "Options without much to say: Segmented",
+        "More than four options: RadioRows or Combobox"
+      ],
+      "example": "<FormControl><ChoiceCards {...field} legend=\"Kind of work\" options={[{ value: \"renovation\", label: \"Renovation\", hint: \"Existing building\", icon: <Hammer size={18} aria-hidden=\"true\" /> }, …]} /></FormControl>",
+      "import": "@vertuoza/ui/choice-cards",
+      "name": "ChoiceCards",
+      "replaces": [
+        "radio-cards",
+        "option-cards"
+      ],
+      "usage": "One of a few options as cards, for a choice that shapes what follows: an icon, a title and a line each, on a quiet track; the picked card is the card surface, raised, its title weight 500, its dot in text-fg, never the action blue. Three in a row from the container's md width.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Its other props go to its <button>, as they would to the element: The button's own: disabled, className (merged last),…",
+        "A filter of a whole page or list in its PageHeader's actions or its toolbar, beside PeriodPicker: the team, the source,…",
+        "More values than Segmented holds (5 or more), or labels too long to keep in sight."
+      ],
+      "dont": [
+        "A field of a form: Select (36px, the browser's own)",
+        "2 to 4 short values always in sight: Segmented",
+        "A long list, searched: Combobox"
+      ],
+      "example": "<PageHeader compact title=\"Calls\" actions={<> <PeriodPicker periods={periods} value={search.period} onChange={(period) => navigate({ search: { ...search, period } })} /> <ChoiceMenu label=\"Team\" align=\"end\" value={search.team} onChange={(team) => navigate({ search: { ...search, team } })} options={[{ value: 'all', label: 'All' }, { value: 'cs', label: 'Customer success' }, { value: 'support', label: 'Support' }]} /> </>} />",
+      "import": "@vertuoza/ui/choice-menu",
+      "name": "ChoiceMenu",
+      "replaces": [
+        "header-select",
+        "toolbar-select",
+        "dropdown-menu-select"
+      ],
+      "usage": "A value picked in a header: «Team: All». One button at the control's height (32px), beside PeriodPicker, Segmented and the header's buttons, that says what it picks and the value picked; its list opens in the kit's Popover. A listbox's keys: ↓ or ↑ on the button opens it on the picked value, ↑ ↓ Home End move, a letter jumps, Enter or Space picks, Escape and Tab close and the focus comes back. The app keeps the value in the URL (UX-15).",
+      "variants": {
+        "align": [
+          "start",
+          "end"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A command, a snippet or a prompt on a docs page, from a tested source (MK-7)."
+      ],
+      "dont": [
+        "A code inline in a sentence: <code>",
+        "An id to copy in an app: Identifier"
+      ],
+      "example": "<CodeBlock language=\"bash\" caption=\"Terminal\" code=\"bunx vui init .\" />",
+      "import": "@vertuoza/ui/marketing/code-block",
+      "name": "CodeBlock",
+      "replaces": [],
+      "usage": "Code to read and copy in one press (MK-7): its caption above, its language, its copy button.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The two-step code from an authenticator app, an email or a text message, and setting it up (public-page)."
+      ],
+      "dont": [
+        "A backup code (letters and dashes): an Input with autoComplete one-time-code"
+      ],
+      "example": "<CodeInput />",
+      "import": "@vertuoza/ui/code-input",
+      "name": "CodeInput",
+      "replaces": [],
+      "usage": "A one-time code for two-step verification: one real input (16px text, its caret kept at the end), so a phone fills it from the message (autocomplete one-time-code), a paste fills it whole and a screen reader reads one field; drawn as one 56px box per digit, 3 + 3 as authenticator apps show it, the next one lit with a caret (taller than the 40px controls on purpose: the code is the page). Digits only; once whole it calls onComplete, so the app checks it with no button to press.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Pick a client, a worksite, a contact or a product in a form, from more than about 7 options.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A short list (a unit, a VAT rate): Select, or Segmented / RadioRows for 2 to 5 options",
+        "Several picks: MultiSelect"
+      ],
+      "example": "<FormControl><Combobox {...field} noun=\"client\" options={clients} placeholder=\"Search clients\" onCreate={(label) => addClient(label)} /></FormControl>",
+      "import": "@vertuoza/ui/combobox",
+      "name": "Combobox",
+      "replaces": [
+        "searchable-select",
+        "autocomplete",
+        "typeahead"
+      ],
+      "usage": "One choice among many, searched: the select with search for a long list (a client among many), and, with onCreate, a combobox that offers to create what it does not find ('Create «Lambert & Fils»'). Typing filters and the count is announced; the search reads each option's label and hint, so a client is found by its city or the digits of its VAT number. Typing highlights the first match, ↑ ↓ move the highlight, Enter picks, Escape closes the list only. Focusing a filled one selects its text; leaving with no pick puts back the picked label. It wraps Base UI's Combobox (TECH-11); the list floats over the page in the field's theme.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The app frame's global search: records (quotes, clients, worksites, invoices), pages, settings and actions.",
+        "ShortcutSheet: the account menu's Keyboard shortcuts, and «?».",
+        "A docs site's search (⌘K from the SiteHeader's actions): its pages, components and templates."
+      ],
+      "dont": [
+        "Searching inside one list: the ListToolbar's search",
+        "An action only the palette offers: give it a place to click too: the palette only makes it faster"
+      ],
+      "example": "<CommandPalette open={open} onOpenChange={setOpen} query={query} onQuery={setQuery} scopes={[{ id: \"all\", label: m.search_all() }, { id: \"quotes\", label: m.nav_quotes() }]} scope={scope} onScope={setScope} recent={recent} loading={records.isFetching} groups={[{ id: \"pages\", label: m.search_pages(), items: pages }, { id: \"quotes\", label: m.nav_quotes(), items: quotes }]} onSelect={(item, how) => go(item, how.newTab)} />",
+      "import": "@vertuoza/ui/command-palette",
+      "name": "CommandPalette",
+      "replaces": [
+        "global search",
+        "omnibox",
+        "command menu"
+      ],
+      "usage": "One palette for finding and doing (GitHub, Linear, Apple's search fields): ⌘K / Ctrl+K or the top bar's field opens it over the frame. Before typing, the person's recent searches and what the app suggests; pages and actions answer at once, records follow with «Searching…»; scopes narrow it; nothing found says where it looked and offers everywhere. The keyboard alone reaches everything, as the kit's comboboxes: ↓ from the field to the answers, ↑ ↓, Enter (⌘/Ctrl+Enter in a new tab), Escape clears then closes; the focus goes back where it was. ShortcutSheet lists the keys and turns single-key ones off (WCAG 2.1.4). Both are built from the kit's Overlay parts (Base UI's Dialog: Overlay, OverlayPopup, OverlayClose) and pass the Dialog.Root's props through: open and onOpenChange(open, details), which says why it closed (escape-key, outside-press, close-press, imperative-action for a choice made).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The top of a component's reference page: the real component, never a picture of it."
+      ],
+      "dont": [
+        "A screen of the product: ProductShot"
+      ],
+      "example": "<ComponentPreview caption=\"primary · secondary\"> <Button variant=\"primary\">Enregistrer</Button> </ComponentPreview>",
+      "import": "@vertuoza/ui/marketing/component-preview",
+      "name": "ComponentPreview",
+      "replaces": [],
+      "usage": "A component drawn live, centred on a quiet stage, its variants named under it.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Delete or Archive from a record's ⋯ menu (a menu item with tone danger and confirm: false opens it).",
+        "Discard unsaved changes when leaving a form (discard, cancel: 'Keep editing', confirm: 'Discard').",
+        "A question that asks for an answer (Reject with a reason, Delete and move its proposals to…): the form in children, pen…"
+      ],
+      "dont": [
+        "Deleting a row of a list: the row menu's own confirm (Menu, DataTable rowActions)",
+        "An action that can be undone: do it, and offer Undo in a toast (useToast)"
+      ],
+      "example": "<RecordLayout overlay={<ConfirmDialog open={asking} title={`Delete ${q.number}?`} text={<>Its {n} lines and its activity go with it. This can’t be undone.</>} confirm=\"Delete the quote\" onConfirm={remove} onCancel={() => setAsking(false)} />}>…</RecordLayout>",
+      "import": "@vertuoza/ui/confirm-dialog",
+      "name": "ConfirmDialog",
+      "replaces": [
+        "confirm-modal",
+        "alert-dialog"
+      ],
+      "usage": "The question before a destructive action on a whole record (UX-18, BL-QUOTES-6): it names the record and what goes with it, says when it cannot be undone, and Cancel, the safe action, has the focus. Escape cancels. It covers the region it is placed in. It wraps Base UI's Dialog (role alertdialog, not modal over the page, no click outside closes it) and stays mounted: only `open` changes (TECH-11). While its action runs (pending) its confirm says so and takes one press; a form it asks for goes in children, and the dialog then opens on its first field.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "An id, key, table or path a person will paste elsewhere: Identifier.",
+        "A copy action beside other content: CopyButton.",
+        "A code in a list's row that opens its record: Identifier beside the row's RowLink, never inside it (a button cannot sit…"
+      ],
+      "dont": [
+        "A secret: never show it; show its last 4 characters without copy",
+        "Inside a PropertyList row: the row's identifier field (it renders Identifier for you)",
+        "A <code> in a list's cell or a page's header, with or without a CopyButton beside it: Identifier: the code in mono, its…"
+      ],
+      "example": "<Identifier value=\"gold.materials_v3\" label=\"table\" />",
+      "import": "@vertuoza/ui/copy-button",
+      "name": "CopyButton",
+      "replaces": [],
+      "usage": "Copy a value to the clipboard with a short 'Copied' confirmation. Identifier shows a code (an id, a table name, a file) in mono in a small box with its copy button.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Customize, on a person's dashboard or on a role's default (no Reset there) (pattern dashboard-page).",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home."
+      ],
+      "dont": [
+        "Save and Cancel: the PageHeader's actions",
+        "A list's toolbar: ListToolbar"
+      ],
+      "example": "<CustomizeBar />",
+      "import": "@vertuoza/ui/customize-bar",
+      "name": "CustomizeBar",
+      "replaces": [
+        "edit-bar",
+        "customize-toolbar"
+      ],
+      "usage": "The band under the header while a dashboard is customized (UX-3): Add a tile, Reset to the role's default, and one line that says where the layout comes from, or the last change with its Undo. Cancel and Save stay in the PageHeader (UX-4). One line at every width; it fades in once.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Under a dashboard's PageHeader, its tiles in order (pattern dashboard-page).",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home."
+      ],
+      "dont": [
+        "Cards in a gutter: the dashboard is one sheet: TileFrame cells",
+        "Packing tiles out of order to fill holes (grid-auto-flow dense): keep reading order; let the role's default pack its ro…"
+      ],
+      "example": "<DashboardGrid />",
+      "import": "@vertuoza/ui/dashboard-grid",
+      "name": "DashboardGrid",
+      "replaces": [
+        "tile-grid",
+        "bento-grid"
+      ],
+      "usage": "The sheet a dashboard's tiles sit on: one edge-to-edge grid, cells told apart by one hairline, no card and no gap (UX-7 for a dashboard, UX-22). Twelve columns from 1280px, six below; with a side pane open, six at every width so tiles are never crushed. Order is the place: a keyboard move and a screen reader's 'place 3 of 11' mean what a drag means. Before the layout is known, loading draws that many tiles' skeletons, the sheet busy (UX-19).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every list of records; with fill it takes the space left, header row and footer pinned, edge to edge (UX-16).",
+        "rowActions: one action inline (shown on hover and focus), the rest in the row's ⋯ menu, Delete last, red, asking first…",
+        "bulk: actions on many rows; the bar takes the header row's place, says the count and the summary (the sum excl."
+      ],
+      "dont": [
+        "The fields of one record: property-list",
+        "A change log of one record: history-table",
+        "A hand-made <table> with its own paging or selection: this DataTable: same keyboard, ranges, states and pager in every…"
+      ],
+      "example": "const col = dataTableColumns<Quote>(); const columns = col.columns([ col.accessor('number', { header: 'Quote', cell: (i) => <Link to={`/quotes/${i.row.original.id}`}>{i.getValue()}</Link> }), col.accessor('client', { header: 'Client', meta: { width: '14rem' } }), col.accessor('amount', { header: 'Amount excl. VAT', cell: (i) => euros(i.getValue()), meta: { align: 'right' } }), col.accessor('status', { header: 'Status', cell: (i) => <StatusChip status={i.getValue()} />, meta: { skeleton: 'pill' } }), ]);  <DataTable fill label=\"Quotes\" rows={shown} columns={columns} getRowId={(q) => q.id} noun={{ one: 'quote', other: 'quotes' }} loading={isLoading} refreshing={isFetching} error={isError ? 'The server did not answer.' : null} onRetry={refetch} retrying={isError && isFetching} empty={rules.length ? noMatch : { kind: 'first-use', title: 'Your quotes will live here', action: create, ghost: COLUMN_LABELS }} rowActions={[{ label: 'Follow up', icon: <Send size={15} />, onSelect: followUp, inline: true }, { label: 'Delete', icon: <Trash2 size={15} />, onSelect: remove, tone: 'danger' }]} rowLabel={(q) => q.number} bulk={{ actions: [{ label: 'Export', onRun: exportRows }, { label: 'Delete', onRun: removeAll, tone: 'danger' }], summary: (rs) => `${euros(sum(rs))} excl. VAT` }} summary={(rs) => <>Total excl. VAT {euros(sum(rs))}</>} />",
+      "import": "@vertuoza/ui/data-table",
+      "name": "DataTable",
+      "replaces": [
+        "datagrid",
+        "data-grid",
+        "table",
+        "list-table"
+      ],
+      "usage": "A list of records on TanStack Table 9, as vertuo-front's list datagrid: sortable headers, pages of 50 with the range, the total and a pager (paged and sorted by the table, or by the server with rowCount), one inline row action and a ⋯ menu, selection with a bulk bar over the header row, three densities. Its body shows, in this order, skeleton rows, an error, the empty state, or the rows; while refreshing the rows stay, dimmed.",
+      "variants": {
+        "density": [
+          "compact",
+          "normal",
+          "large"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A worksite's or a task's planned period in a form.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "The period a list or a dashboard shows: PeriodPicker",
+        "One date: Input type='date'"
+      ],
+      "example": "<FormControl><DateRange {...field} endLabel=\"Planned end\" /></FormControl>",
+      "import": "@vertuoza/ui/date-range",
+      "name": "DateRange",
+      "replaces": [
+        "period-input",
+        "start-end-dates"
+      ],
+      "usage": "Two dates in one box, start → end, in a form: one field, so a rule across both ('End date is before the start date') lands on it. One calendar button opens the date that comes next, and an empty date shows its example ('e.g. 08/03/2027') as every other field does.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A question or a short task that needs the person's attention before going on.",
+        "Building a kit dialog (ConfirmDialog is built from these parts)."
+      ],
+      "dont": [
+        "A destructive action on a record: confirm-dialog",
+        "Something anchored to a button: popover"
+      ],
+      "example": "<Dialog />",
+      "import": "@vertuoza/ui/dialog",
+      "name": "Dialog",
+      "replaces": [
+        "modal"
+      ],
+      "usage": "Base UI's Dialog as composable parts, as vertuo-apps' kit composes it: <Dialog><DialogTrigger render={<Button />}>…</DialogTrigger><DialogPopup><DialogTitle/><DialogDescription/>…<DialogClose render={<Button />}/></DialogPopup></Dialog>. It stays mounted; open or the trigger shows it (TECH-11).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Cancel, Escape, closing a side pane or a link away from a dirty form: guard.ask(close).",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "Deleting a record: ConfirmDialog with the record's name",
+        "A form with nothing typed: close at once (ask does)"
+      ],
+      "example": "const guard = useDiscardGuard(form.formState.isDirty, \"the contact\") <SidePane onClose={() => guard.ask(close)}><form {...submit.formProps} {...guard.track}>…</form>{guard.dialog}</SidePane>",
+      "import": "@vertuoza/ui/discard-guard",
+      "name": "useDiscardGuard",
+      "replaces": [
+        "unsaved-guard",
+        "leave-guard"
+      ],
+      "usage": "Never lose work: useDiscardGuard(dirty, what, words?) returns { ask, dialog, open, track }. ask(run) runs at once when nothing changed; when the form is dirty it opens 'Discard changes?' (ConfirmDialog discard: Keep editing primary and focused, Discard a danger text button, the page behind it out of reach). Keep editing returns the focus to the field last focused (spread track on the form), Discard runs. Leaving the page asks through the browser (beforeunload) while dirty. Place dialog in a relative parent.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A docs page, a component's or a law's reference page."
+      ],
+      "dont": [
+        "An app's settings with sections: the settings-page pattern in the Shell"
+      ],
+      "example": "<DocsLayout nav={<SideNav>…</SideNav>} toc={<Toc>…</Toc>}> <h1>Commencer</h1> </DocsLayout>",
+      "import": "@vertuoza/ui/marketing/docs-layout",
+      "name": "DocsLayout",
+      "replaces": [],
+      "usage": "A page to read (docs, a component's reference): the menu on the left, one reading column (MK-4), what is on the page on the right; menu and contents stay in view.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A record's side pane, in a Card bare titled Documents: the quote's PDF, its signed copy, the lines for Excel.",
+        "Entered the kit for two apps: vertuo-apps' quote, invoice and worksite pages, and the catalogue."
+      ],
+      "dont": [
+        "No document yet: PartNote saying when each will come",
+        "Many files to sort and filter: a DataTable"
+      ],
+      "example": "<DocumentList />",
+      "import": "@vertuoza/ui/document-list",
+      "name": "DocumentList",
+      "replaces": [
+        "file-list",
+        "attachments"
+      ],
+      "usage": "A record's documents: each a link that opens it and a download, with what it is and when; a signed copy first, marked as signed (green).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The agent prepared several messages or changes (reminders to send, statuses to set)."
+      ],
+      "dont": [
+        "Acting directly on the person's behalf: drafts: nothing changes or leaves without a click"
+      ],
+      "example": "<DraftReview />",
+      "import": "@vertuoza/ui/ai",
+      "name": "DraftReview",
+      "replaces": [
+        "drafts",
+        "proposal-review"
+      ],
+      "usage": "What Vertuo AI proposes, as drafts the person reviews one by one: each names its record and source, can be edited, and is sent or dropped only by the person's click (vertuo-ai-domain P-INBOX-1: a proposal is a draft until approved).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The one action the email asks for: register, open the quote, accept the invitation."
+      ],
+      "dont": [
+        "A link inside a sentence: an <a> in EmailText",
+        "A button drawn in an image: EmailButton: live text reads without images (EM-2)"
+      ],
+      "example": "<EmailButton align=\"center\" href=\"https://formation-rh-vertuoza.lovable.app\"> Inscris-toi à la formation </EmailButton>",
+      "import": "@vertuoza/ui/email/email-button",
+      "name": "EmailButton",
+      "replaces": [],
+      "usage": "The email's way in: a link drawn as a button, in live text, its colour on the cell around it so Outlook paints it too (a bulletproof button). One primary per email, said again at the end at most (EM-1).",
+      "variants": {
+        "variant": [
+          "primary",
+          "secondary"
+        ],
+        "align": [
+          "left",
+          "center"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The last row of every email."
+      ],
+      "dont": [
+        "A site's foot: SiteFooter"
+      ],
+      "example": "<EmailFooter address=\"{{ site_settings.company_name }} – {{ site_settings.company_street_address_1 }}\" unsubscribeHref=\"{{ unsubscribe_link }}\" />",
+      "import": "@vertuoza/ui/email/email-footer",
+      "name": "EmailFooter",
+      "replaces": [],
+      "usage": "The foot of an email: its links, who sends it and how to stop receiving it (EM-4), on the muted text colour that still reads (UX-6).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The promise of the email, when no banner says it."
+      ],
+      "dont": [
+        "A word set in bold inside a paragraph: EmailText with <strong>"
+      ],
+      "example": "<EmailHeading>Votre équipe, votre croissance</EmailHeading>",
+      "import": "@vertuoza/ui/email/email-heading",
+      "name": "EmailHeading",
+      "replaces": [],
+      "usage": "An email's title (level 1, one per email) or a section's (level 2), in live text, never only in an image (EM-2).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A logo, a banner, a video's picture (in a link to the video)."
+      ],
+      "dont": [
+        "The email's only words: EmailHeading or EmailText: the words live, the image beside them (EM-2)"
+      ],
+      "example": "<EmailSection bleed space=\"none\"> <EmailImage src=\"https://…/banner.png\" alt=\"Formation exclusive. Votre équipe, votre croissance.\" width={600} className=\"w-full\" /> </EmailSection>",
+      "import": "@vertuoza/ui/email/email-image",
+      "name": "EmailImage",
+      "replaces": [],
+      "usage": "An image of an email: its width in px for Outlook, fluid on a phone, its alt saying what it says when images are blocked (EM-2).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "What a reader gets, three to five points (Tu apprendras à …)."
+      ],
+      "dont": [
+        "One point: EmailText"
+      ],
+      "example": "<EmailList items={[\"mieux attirer et recruter ;\", \"déléguer avec méthode.\"]} />",
+      "import": "@vertuoza/ui/email/email-list",
+      "name": "EmailList",
+      "replaces": [],
+      "usage": "A bulleted list of an email, its points on the text colour.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every block of an email: the logo, the banner, the text, the call to action.",
+        "tone tinted: the one fact a reader must not miss (the dates of a training)."
+      ],
+      "dont": [
+        "The foot of the email: EmailFooter"
+      ],
+      "example": "<EmailSection tone=\"tinted\" space=\"lg\"> <EmailText><strong>Les mardis 3, 10, 17 et 24 novembre à 16h, en visio</strong></EmailText> </EmailSection>",
+      "import": "@vertuoza/ui/email/email-section",
+      "name": "EmailSection",
+      "replaces": [],
+      "usage": "One row of an Email: its 40px gutter (20px on a phone), its space above and below, and a tone. A tinted section sets one fact apart; a bleeding one lets a banner run the column's full width.",
+      "variants": {
+        "tone": [
+          "plain",
+          "tinted",
+          "page"
+        ],
+        "space": [
+          "none",
+          "md",
+          "lg"
+        ],
+        "align": [
+          "left",
+          "center"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Every paragraph of an email; <strong> inside it for the words that carry it."
+      ],
+      "dont": [
+        "A list of points: EmailList"
+      ],
+      "example": "<EmailText>Comme annoncé, nous lançons une <strong>formation exclusive</strong>.</EmailText>",
+      "import": "@vertuoza/ui/email/email-text",
+      "name": "EmailText",
+      "replaces": [],
+      "usage": "A paragraph of an email: 14px (16px for lg) on the theme's text colour, 12px below it.",
+      "variants": {
+        "size": [
+          "md",
+          "lg"
+        ],
+        "tone": [
+          "default",
+          "muted"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Any email Vertuoza sends: a campaign, an invitation, a notice."
+      ],
+      "dont": [
+        "A page in a browser: landing-page or public-page",
+        "A report shared outside the app: report-artifact"
+      ],
+      "example": "<Email lang=\"fr-BE\" title=\"Formation RH\" preheader=\"4 modules de 2h en visio, en novembre\"> <EmailSection space=\"lg\"> <EmailText>Bonjour {\"{{ contact.firstname }}\"},</EmailText> </EmailSection> <EmailFooter address=\"Vertuoza – Rue …\" unsubscribeHref=\"{{ unsubscribe_link }}\" /> </Email>",
+      "import": "@vertuoza/ui/email/email",
+      "name": "Email",
+      "replaces": [
+        "mail template",
+        "email template"
+      ],
+      "usage": "A whole email (ADR 0033): the document, the preheader, and one centred column of 600px on the theme's page, built as tables, the one layout every mail client reads. Its sections are its rows. Rendered, then passed through the pre-mailer.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every list (data-table empty and error use it); any card with no content.",
+        "first-use: the one primary action to create, a secondary (import), and Vertuo AI's offer as a tertiary line.",
+        "no-match: Remove this filter as the primary, Clear all filters beside it."
+      ],
+      "dont": [
+        "A lone 'No data': this, with a title, one sentence and the way forward (UX-11)",
+        "Sample or fake rows to fill the space: the ghost preview: the real column labels over empty bars",
+        "Vertuo AI on a failed load: nothing: no AI on bad news"
+      ],
+      "example": "<EmptyState />",
+      "import": "@vertuoza/ui/empty-state",
+      "name": "EmptyState",
+      "replaces": [
+        "zero-state",
+        "blank-slate",
+        "no-results"
+      ],
+      "usage": "What a list shows with nothing to show, in five kinds that never look alike: first use (a hero, the ghost of the columns to come, the ways in), no match (near the filters, naming the one to blame), all clear (good news, the rule checked), load failed and no access (calm, data is safe). Each illustration tells a one-time 4 to 6s story, at one size per density (S 120, M 160, L 200, 4:3).",
+      "variants": {
+        "kind": [
+          "first-use",
+          "no-match",
+          "all-clear",
+          "no-access",
+          "error"
+        ],
+        "illustration": [
+          "quote",
+          "worksite"
+        ],
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Every form with useFormSubmit: give it the hook's summary and summaryRef.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A refusal that names no field: FormBanner (one banner, never a toast as well)",
+        "Disabling Save until the form is valid: Save enabled, and the summary when pressed"
+      ],
+      "example": "<ErrorSummary form={form} id=\"new-client\" fields={FIELDS} open={submit.summary} summaryRef={submit.summaryRef} />",
+      "import": "@vertuoza/ui/error-summary",
+      "name": "ErrorSummary",
+      "replaces": [
+        "validation-summary",
+        "form-errors"
+      ],
+      "usage": "'3 fields need attention', at the top of the form after a submit that found 3 or more errors, or one out of sight: each item a link that puts the focus on its field, with its message. A long form (several sections) puts the focus on it; otherwise the focus goes to the first error. It follows the fixes and leaves with the last, silently: it is announced once, by the submit. It reserves no space when hidden.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Why it matters, after the proof.",
+        "The counts of the system, each read from the registry (MK-3)."
+      ],
+      "dont": [
+        "A figure typed by hand: a count read from the registry at build"
+      ],
+      "example": "<StatRow> <Stat value={registry.components.length} label=\"composants\" /> </StatRow>",
+      "import": "@vertuoza/ui/marketing/feature-band",
+      "name": "FeatureBand",
+      "replaces": [],
+      "usage": "A band of reasons, its title and lead beside three Features; StatRow: figures in a row between two rules, each read from the registry (MK-3).",
+      "variants": {
+        "Feature.tone": [
+          "brand",
+          "ink",
+          "line",
+          "info",
+          "success",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Inside a ReadEditSection bare='page' (renderRead with Field, renderEdit with FieldControl), for a record made of forms:…",
+        "Entered the kit for two apps: vertuo-apps' record Info pages (vnext record-info-form F-a, F-e) and the catalogue's comp…"
+      ],
+      "dont": [
+        "Label and value side by side in a narrow side pane: PropertyList",
+        "A rule or a box between groups: FieldGroup: space and a name"
+      ],
+      "example": "<ReadEditSection bare=\"page\" title=\"Dates\" value={site} canEdit onSave={save} renderRead={(w) => <FieldGrid><FieldRow><Field label=\"Start\">{fmt(w.start)}</Field><Field label=\"Planned end\">{fmt(w.end)}</Field></FieldRow></FieldGrid>} renderEdit={(w, set) => <FieldGrid><FieldRow><FieldControl label=\"Start\">{(id) => <input id={id} type=\"date\" className={fieldInputVariants()} value={w.start} onChange={(e) => set({ ...w, start: e.target.value })} />}</FieldControl></FieldRow></FieldGrid>} />",
+      "import": "@vertuoza/ui/field-grid",
+      "name": "FieldGrid",
+      "replaces": [
+        "form-grid",
+        "fields",
+        "form-layout"
+      ],
+      "usage": "A record's fields, read or edited in the same places (detail-page review, 25 Nov 2026): labels on top and quiet, values in ink, one grid of three equal tracks on one reading measure (56rem, never centred) shared by every group so columns line up down the page; groups told apart by 40px and a sentence-case name (16/600, 16px above its fields), never by rules (forms review, 26 Nov 2026). An empty value says 'Not set'. In edit, FieldControl gives the control its label and its refusal.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Plans, photos or a signed quote attached to a record while it is created or edited.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A record's documents, read: DocumentList"
+      ],
+      "example": "<FormControl><FileDrop {...field} hint=\"PDF, DWG or JPG, up to 20 MB\" accept=\".pdf,.dwg,.jpg\" /></FormControl>",
+      "import": "@vertuoza/ui/file-drop",
+      "name": "FileDrop",
+      "replaces": [
+        "file-upload",
+        "dropzone",
+        "uploader"
+      ],
+      "usage": "Files in a form: a drop zone that is also the button to browse (the file input covers it, so a drop lands on it natively), lit while a file is dragged over it, then each file listed with its size and a remove button.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Whenever a filter is in force: the person always sees why the list is short (UX-14)."
+      ],
+      "dont": [
+        "Hiding the rules in the Filter button's count only: these chips, always visible"
+      ],
+      "example": "<FilterChips />",
+      "import": "@vertuoza/ui/list-filters",
+      "name": "FilterChips",
+      "replaces": [
+        "active-filters",
+        "filter-pills"
+      ],
+      "usage": "The rules in force, as removable chips on a band under the toolbar, with Clear all. A rule Vertuo AI set carries its mark. A new chip settles in 140ms.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Any list over one page: advanced filters by field (choice, text, number, date)."
+      ],
+      "dont": [
+        "A filter people use every day: a view (view-tabs) that holds it"
+      ],
+      "example": "<FilterMenu />",
+      "import": "@vertuoza/ui/list-filters",
+      "name": "FilterMenu",
+      "replaces": [
+        "filters",
+        "advanced-filter"
+      ],
+      "usage": "The Filter button of a list and its editor: pick a field, a condition and a value, and a rule is added. applyFilters runs the rules on the rows; describeRule words one ('Amount excl. VAT is at least 10 000 €').",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Any form that creates or edits a record: a page, a side pane, a dialog, a ReadEditSection's edit (the form-page pattern…",
+        "useForm({ mode: 'onTouched', resolver: withNotes(zodResolver(schema()), notes) }), a schema factory with cross-field ru…",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A read-only record, label above value: FieldGrid with Field, or ReadValue where the edit will be",
+        "A setting that applies at once, with no Save: Switch, written on change",
+        "A hand-rolled <input> with its own label and error: FormField + FormItem + FormLabel + FormControl + Input + FormMessage"
+      ],
+      "example": "const schema = () => z.object({ vat: z.string().min(1, \"Enter the VAT number.\").max(20) }) const form = useForm({ defaultValues: { vat: \"\" }, mode: \"onTouched\", resolver: zodResolver(schema()) }) <Form form={form} id=\"new-client\"> <form {...submit.formProps}> <RequiredLegend /> <FormField control={form.control} name=\"vat\" schema={schema().shape.vat} render={({ field }) => ( <FormItem> <FormLabel>VAT number</FormLabel> <FormControl><VatInput {...field} /></FormControl> <FormDescription format>Printed on every invoice.</FormDescription> <FormMessage /> </FormItem> )} /> </form> </Form>",
+      "import": "@vertuoza/ui/form",
+      "name": "Form",
+      "replaces": [
+        "form-field",
+        "form-item",
+        "hook-form"
+      ],
+      "usage": "The wiring of every create and edit form, as vertuo-apps' shadcn form on react-hook-form 7.92 and zod: Form provides the form (and its words), FormField is a Controller that reads the field's zod schema (its .max(n) becomes maxLength, an empty value refused becomes the red star), FormItem lays out one field (label on top, or beside it for settings), FormLabel, FormControl gives the control inside it its id, aria-describedby, aria-invalid on an error (never on a warning) and data-status, FormDescription and FormMessage. Errors show after the field is left and clear as it is fixed (mode onTouched); a warning is an error whose type is 'warning' (withNotes, warning): amber, data-status='warning', and it never blocks.",
+      "variants": {
+        "FormItem.orientation": [
+          "vertical",
+          "horizontal"
+        ],
+        "FieldMessage.tone": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Filtering a gallery by surface or family: All, Application, Marketing, Artifact."
+      ],
+      "dont": [
+        "Filtering records in an app: FilterChips and FilterMenu"
+      ],
+      "example": "<GalleryFilter label=\"Surface\" value={surface} onChange={setSurface} options={[{ value: \"all\", label: \"Tous\" }]} />",
+      "import": "@vertuoza/ui/marketing/gallery-filter",
+      "name": "GalleryFilter",
+      "replaces": [],
+      "usage": "A gallery's filters as pills in a row, one always picked (Base UI's ToggleGroup: arrows move).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A component's reference page: its use_when and avoid_when, its props."
+      ],
+      "dont": [
+        "Records in an app: DataTable"
+      ],
+      "example": "<GuidanceTable rows={[{ id: \"one-primary\", kind: \"do\", text: \"One primary per view.\" }]} />",
+      "import": "@vertuoza/ui/marketing/guidance-table",
+      "name": "GuidanceTable",
+      "replaces": [],
+      "usage": "A component's reference read from its registry entry: when to use it (Do, Don't) and its props (name, type with its description, default).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The top of a landing page: what it is, for whom, and one way in (MK-1)."
+      ],
+      "dont": [
+        "An app page's title: PageHeader"
+      ],
+      "example": "<Hero title=\"Vertuoza UI\" tagline=\"Le design system de Vertuoza, et la première chose que lit votre agent\" actions={<PillLink href=\"/fr/docs\" size=\"lg\">Commencer</PillLink>} > <ProductShot frames={frames} /> </Hero>",
+      "import": "@vertuoza/ui/marketing/hero",
+      "name": "Hero",
+      "replaces": [],
+      "usage": "The first screen of a marketing page (MK-1): the name very large, the promise in two lines, the way in, a short note, then what the page shows below them (a ProductShot).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "An audit trail or change log of a settings record."
+      ],
+      "dont": [
+        "A list of runs, jobs or records: a domain table (see pattern list-page)"
+      ],
+      "example": "<Card title=\"History\" flush><HistoryTable rows={edits} /></Card>",
+      "import": "@vertuoza/ui/history-table",
+      "name": "HistoryTable",
+      "replaces": [],
+      "usage": "The edits of a record, newest first: when, field, before → after (struck out → highlighted), who, and optionally the publication state.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Items that each wait for one person's yes or no: supplier invoices and receipts that arrived, approvals, requests by ma…",
+        "Entered the kit for two apps: vnext's « À traiter » and Crew's proposals; the catalogue's /demos/inbox shows both."
+      ],
+      "dont": [
+        "Records to scan, sort and act on, many at a time: DataTable in the list-page",
+        "Notifications that only inform: NotificationPanel in the shell",
+        "Records moved between statuses: Board in the kanban-page"
+      ],
+      "example": "<InboxList />",
+      "import": "@vertuoza/ui/inbox",
+      "name": "InboxList",
+      "replaces": [
+        "mailbox",
+        "queue",
+        "triage list",
+        "reading pane"
+      ],
+      "usage": "What waits for one person's decision, read as mail is read (inbox-page, UX-32). InboxList holds the items grouped by day (InboxGroup), J and K or the arrows to go through them and open each; InboxItem is a message, not a row, in one order at every density: who it is from and when, then its subject in full ink, its stage (a plain Chip) and its amount right-aligned, then a preview; one line (Compact, 40px), two (Normal, 64px) or three (Large, 88px), the viewer's density; a new item in bold with a dot that stays under the pointer; its box over its 40px lead and its quick actions on hover; the open item tinted apart from the ticked ones; a decided item tints and folds away. InboxSelection takes the list pane's head while items are ticked (ToolPane head), and InboxHeld the line under it that names what its actions leave to be opened one by one. InboxReader is the wide reading pane: a bar that stays in sight with the item's place, its steps and InboxDecision (later, no, then yes, the one primary); a doubt as a band under it; the subject as its heading, the sender's mark, name, detail and when, the amount and the stage, the files. focusReadItem gives the focus back to the list after a decision, so J and K go on.",
+      "variants": {
+        "density": [
+          "compact",
+          "normal",
+          "large"
+        ],
+        "InboxItem.leaving": [
+          "yes",
+          "no"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Why a field is asked, when it is worth telling and not needed to fill it: «Printed on every invoice».",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "What the person needs to fill the field: FormDescription, under the field"
+      ],
+      "example": "<FormLabel tip=\"Printed on every invoice.\">VAT number</FormLabel>",
+      "import": "@vertuoza/ui/info-tip",
+      "name": "InfoTip",
+      "replaces": [
+        "tooltip",
+        "info-icon"
+      ],
+      "usage": "The extra why of a field behind an info icon, shown on hover and on keyboard focus, hidden by Escape, portalled so a window's edge never clips it. Never something needed to fill the field (that is the help under it). With lock, the icon is a lock and the text says why the value cannot be changed here. FormLabel draws it from its tip and lock.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Its other props go to its <input>, as they would to the element: type, value, onChange, onBlur, placeholder (an example…",
+        "Inside FormControl, with {...field} from FormField: it takes the field's id, description, status and maxLength.",
+        "A date: Input type='date' (one date) or DateRange (a period)."
+      ],
+      "dont": [
+        "An amount typed the Belgian way: AmountInput",
+        "A VAT number: VatInput",
+        "A phone number: PhoneInput"
+      ],
+      "example": "<FormField control={form.control} name=\"discount\" render={({ field }) => ( <FormItem><FormLabel>Discount</FormLabel><FormControl><Input {...field} inputMode=\"decimal\" suffix=\"%\" align=\"end\" /></FormControl><FormMessage /></FormItem> )} />",
+      "import": "@vertuoza/ui/input",
+      "name": "Input",
+      "replaces": [
+        "text-input",
+        "text-field",
+        "textarea"
+      ],
+      "usage": "The text controls of a form: one 36px box (44px under a finger), its edge red on an error and amber on a warning, the theme's focus ring on the box. Input takes text, an email, a number, a percentage or a date; a prefix or a suffix (€, %, m²) sits inside the box, amounts right-aligned in tabular figures; its right slot shows a server check ('Checking…', then a quiet mark); an empty date shows its example ('e.g. 08/03/2027'). Textarea is long text. Both show a counter from 80% of the schema's limit, amber at 100%, which typing cannot pass. A box is as wide as what it holds: 8rem for a short number, 10rem for money.",
+      "variants": {
+        "align": [
+          "start",
+          "end"
+        ],
+        "width": [
+          "short",
+          "money",
+          "full"
+        ],
+        "data-status": [
+          "error",
+          "warning"
+        ],
+        "Textarea.data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Its other props go to its <a>, as they would to the element: className, target, download, aria-*, onClick (called first…",
+        "Once, at the root of every app with a router (TanStack Router: navigate={(href) => router.navigate({ href })}), beside…",
+        "A link the app draws inside a kit part's slot (a DataTable cell, a tile's actions), so it follows the same router."
+      ],
+      "dont": [
+        "A link that looks like a button: LinkButton (a KitLink itself)",
+        "An action that changes something here: Button"
+      ],
+      "example": "<LinkProvider navigate={(href) => void router.navigate({ href })}> <KitWords words={m} locale={getLocale()}><App /></KitWords> </LinkProvider>",
+      "import": "@vertuoza/ui/kit-link",
+      "name": "KitLink",
+      "replaces": [
+        "link-provider",
+        "router-link"
+      ],
+      "usage": "The kit's anchor, and the app's router for it. Every link the kit draws (KpiFigure's count, LinkButton, RecordRows, DocumentList, BoardCard's title, ShellNav, the TopBar's crumbs, the account menu, the notifications) is a KitLink: a real <a href> (UX-21), so ⌘/Ctrl-click, middle-click and Open in new tab work. In an app with a router, the app gives its navigate once at its root (LinkProvider) and a plain click stays in the app instead of reloading the page; a modified click, another target, a download, another origin or a hash on this page stay the browser's. Without a provider, a plain anchor.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "At the root of every app that is not in English: its Paraglide m and getLocale().",
+        "Around a part of a page that speaks another language or writes another locale (nested: it adds to the outer one).",
+        "Inside a kit component: useKitWords(X_WORDS, words) reads its words, useKitLocale('fr-BE') its locale."
+      ],
+      "dont": [
+        "One component's words only: its own words prop",
+        "A label that names the app's data (a column, a section's title): that component's prop"
+      ],
+      "example": "import * as m from \"./paraglide/messages.js\" import { getLocale } from \"./paraglide/runtime.js\" <KitWords words={m} locale={getLocale()}> <App /> </KitWords>",
+      "import": "@vertuoza/ui/words",
+      "name": "KitWords",
+      "replaces": [
+        "i18n-provider",
+        "translations"
+      ],
+      "usage": "Every word the kit says, and the locale it writes numbers, amounts, sizes and dates in, set once at the app's root (TECH-8). Each component keeps its English in X_WORDS (all of them together in KIT_WORDS, @vertuoza/ui/kit-words), keyed <component>_<word> in snake_case, every word a function as Paraglide's messages are: an app passes its m whole. Every sentence is one word with named params (TECH-8); a part of it that is not plain text goes where its slot is (Slotted). Their messages in fr-BE, nl-BE and en-US are registry/messages (TECH-9). A component's own words win over the nearest KitWords (a Form's words is one), which win over the root's, which win over English.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A dashboard tile's figure (pattern dashboard-page): signed this month, left to invoice, follow-ups due.",
+        "Entered the kit for two apps: the Vertuoza dashboard (catalogue /dashboards) and the catalogue's own home."
+      ],
+      "dont": [
+        "A number inside a table or a list row: the row's cell, tabular, in fg",
+        "A figure that opens nothing: give it the list it was counted from: a figure is a door, not a picture",
+        "A chart: Chart (the data-viz brain, kpi-tile included)"
+      ],
+      "example": "<KpiFigure />",
+      "import": "@vertuoza/ui/kpi-figure",
+      "name": "KpiFigure",
+      "replaces": [
+        "stat",
+        "metric",
+        "kpi-tile",
+        "big-number"
+      ],
+      "usage": "A figure that is a door: its label, the value at 28px (a dashboard's hero), what it counts as a link in the link colour to the list it was counted from, then the comparison in words. A value that changes fades in where the old one was and never counts up (UX-20). KpiCompare says the change with an arrow and words, never green or red (UX-5).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A site in more than one language: in its header, the same place on every page (MK-5, MK-8)."
+      ],
+      "dont": [
+        "Choosing a language inside the product: the account menu's language, which the app keeps"
+      ],
+      "example": "<LanguageSwitch current=\"fr-BE\" languages={[ { lang: \"fr-BE\", short: \"FR\", name: \"Français\", href: \"/fr/docs\" }, { lang: \"en-US\", short: \"EN\", name: \"English\", href: \"/en/docs\" }, ]} />",
+      "import": "@vertuoza/ui/marketing/language-switch",
+      "name": "LanguageSwitch",
+      "replaces": [],
+      "usage": "The site's languages side by side (FR · EN): each a link to the same page in that language (MK-5), named in itself and marked when it is the page's.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The lines of a quote, an invoice, a purchase order: inside RecordLayout, in a scrolling box between LineItemsBar and To…",
+        "Entered the kit for two apps: vertuo-apps' quote and invoice pages (today an ag-Grid editor) and the catalogue."
+      ],
+      "dont": [
+        "A list of records: DataTable",
+        "Line types beyond priced lines (titles, text, page breaks), moving lines, the library picker: not built yet: the lines…"
+      ],
+      "example": "<LineItemsBar summary=\"5 sections · 14 lines\" folded={allFolded} onFoldAll={foldAll} saved={saved} actions={<Button onClick={edit}><Pencil size={14} aria-hidden=\"true\" />Edit lines</Button>} /> <div className=\"min-h-0 flex-1 overflow-auto\"><LineItems label={`Lines of ${q.number}`} sections={q.sections} format={fmt} closed={closed} onClosedChange={setClosed} draft={draft} onDraft={setDraft} vat={q.vat} /></div> <TotalsBar note={note} figures={[{ label: 'Total excl. VAT', value: eur(t.excl) }, { label: `VAT ${pct(q.vat)}`, value: eur(t.vat) }, { label: 'Total incl. VAT', value: eur(t.incl) }]} />",
+      "import": "@vertuoza/ui/line-items",
+      "name": "LineItems",
+      "replaces": [
+        "quote-lines",
+        "document-lines",
+        "item-table"
+      ],
+      "usage": "A document's lines as the page itself, edge to edge (vnext lines-frame): sections that fold and keep their subtotal in sight, the column head pinned, an option shown and never counted (BL-QUOTES-4), a missing VAT marked where it is (BL-QUOTES-1). Read by default; with a draft the same rows are edited in place (UX-3): description, quantity, price, a line added or removed, every total following. LineItemsBar sits over it: the name and size, Fold all, Saved, and the actions.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Its other props go to its <a>, as they would to the element: download, target, aria-*",
+        "An action that is a navigation: Edit lines → the lines editor, Invoice → the worksite's invoices, Back to my quotes, PD…",
+        "Entered the kit for two apps: vertuo-apps' record pages (quote, worksite) and this catalogue's own detail pages."
+      ],
+      "dont": [
+        "An action that changes something here (Save, Send, Delete): Button",
+        "A link in running text: a plain <a> or <Link>, in the link colour (UX-21)"
+      ],
+      "example": "<LinkButton variant=\"primary\" href={`/worksites/${w.id}/invoices/new`}><ReceiptText className=\"size-3.5\" aria-hidden=\"true\" />Invoice</LinkButton>",
+      "import": "@vertuoza/ui/button",
+      "name": "LinkButton",
+      "replaces": [
+        "button-link",
+        "anchor-button"
+      ],
+      "usage": "A link that looks like a button: it takes the person to another page, so it is an <a href> (UX-21): ⌘/Ctrl-click, middle-click and Open in new tab work, the address can be copied. Primary or secondary, the same 32px and corners as Button. A KitLink: a plain click follows the app's LinkProvider.",
+      "variants": {
+        "variant": [
+          "primary",
+          "secondary"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The first paint of a list page, while its definition (columns, views, permissions) loads."
+      ],
+      "dont": [
+        "The page is known and only rows are coming: data-table loading: the real header row over skeleton rows"
+      ],
+      "example": "{read.isPending ? <ListPageSkeleton label=\"Loading the Pods\" columns={6} views={0} search={false} filters={false} agent={false} /> : <PodsList … />}",
+      "import": "@vertuoza/ui/skeleton",
+      "name": "ListPageSkeleton",
+      "replaces": [
+        "page-skeleton",
+        "skeleton-screen"
+      ],
+      "usage": "A whole list page before anything is known: the header and its actions, the views, the search and the buttons, the header row, the rows and the footer, each where it will be, so the page does not move when it arrives. It draws only the toolbar controls the page has (search, filters, viewMenu, agent).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every list page with records (none on the first-use empty state).",
+        "Under it, filter-chips while a rule is in force."
+      ],
+      "dont": [
+        "A second row of tabs above the toolbar: view-tabs embedded in this row"
+      ],
+      "example": "<ListToolbar />",
+      "import": "@vertuoza/ui/data-table",
+      "name": "ListToolbar",
+      "replaces": [
+        "table-toolbar",
+        "filter-bar"
+      ],
+      "usage": "The one 52px row above a list: the views on the left (or the search leading), then the search (widening when focused), Filter, View options and Ask Gaston on the right, always in that order on every list.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A row's actions beyond the one shown inline (Duplicate, Download PDF, Delete)."
+      ],
+      "dont": [
+        "One frequent action: show it on the row, on hover and focus (data-table rowActions inline)",
+        "Choosing a value: a select, or filter-menu"
+      ],
+      "example": "<ActionsMenu />",
+      "import": "@vertuoza/ui/menu",
+      "name": "ActionsMenu",
+      "replaces": [
+        "action-menu",
+        "overflow-menu",
+        "kebab"
+      ],
+      "usage": "Base UI's Menu as composable parts (Menu, MenuTrigger with render=, MenuPopup, MenuItem, MenuGroup and MenuGroupLabel, MenuRadioGroup and MenuRadioItem, MenuSeparator; Base UI's own props pass through), and ActionsMenu, built from them: a ⋯ button and its list of actions: arrow keys move, Enter chooses, a destructive item comes last, in red, and asks before acting.",
+      "variants": {
+        "align": [
+          "start",
+          "end"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A move made from it says itself after, with Undo, in a toast: useToast().toast({ text, action: { label: 'Undo', run } }…",
+        "Inside a BoardCard (it draws one by itself, with the card's actions)."
+      ],
+      "dont": [
+        "A row's actions in a list: DataTable's rowActions, a Menu"
+      ],
+      "example": "<MoveToMenu />",
+      "import": "@vertuoza/ui/move-to-menu",
+      "name": "MoveToMenu",
+      "replaces": [
+        "card-actions"
+      ],
+      "usage": "A card's one actions button (one trigger per card, Atlassian's rule) and its menu: Move to, every column with what it would say to the card (a column that refuses it listed, dimmed, with its reason; one that will do more says what), then to the top or the bottom of its own column, then the app's own actions. It is how a card moves without dragging (WCAG 2.5.7): a phone's only way, and a pointer's, a voice's and a keyboard's (M on a card).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Trades on a worksite, the people a task is assigned to, tags: more than a handful of options, several picked.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A few options, several picked: CheckboxGroup",
+        "One pick: Combobox"
+      ],
+      "example": "<FormControl><MultiSelect {...field} noun=\"trade\" options={trades} placeholder=\"e.g. Roofing\" /></FormControl>",
+      "import": "@vertuoza/ui/multi-select",
+      "name": "MultiSelect",
+      "replaces": [
+        "tag-input",
+        "chips-input",
+        "multiselect"
+      ],
+      "usage": "Several choices among many, searched: each pick a chip in the box, removed by its ✕ or by Backspace in an empty search. The same search and keys as Combobox; the picked values keep the options' order.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Notifications, NotificationsTrigger and NotificationPanel: the bell (a TopBarButton with its unread count, rendered by…",
+        "Toasts: once, inside the Shell's frame, for a list of toasts the app keeps itself; a new screen takes useToast (toast),…"
+      ],
+      "dont": [
+        "A toast for something someone else did: the inbox: it adds to the count",
+        "A save confirmed on the field itself: SavedMark, in place"
+      ],
+      "example": "<Notifications open={open} onOpenChange={setOpen}> <NotificationsTrigger render={<TopBarButton label={m.shell_notifications()} icon={<Bell className=\"size-4.5\" aria-hidden=\"true\" />} count={unread} />} /> <NotificationPanel tab={tab} onTab={setTab} groups={groups} onRead={read} onReadAll={readAll} onSnooze={snooze} onOpen={openRecord} settingsHref=\"/settings/notifications\" /> </Notifications>",
+      "import": "@vertuoza/ui/notifications",
+      "name": "NotificationPanel",
+      "replaces": [
+        "notification center",
+        "activity inbox"
+      ],
+      "usage": "The inbox and the toasts. The inbox is Base UI's Popover as composable parts: <Notifications open onOpenChange><NotificationsTrigger render={<TopBarButton label icon count={unread} />} /><NotificationPanel tab onTab groups … /></Notifications>; Base UI keeps aria-expanded and aria-haspopup on the bell, Escape, the click outside and the focus going back to the bell (TECH-11). The inbox (from the top bar's bell) keeps what others or the system did until it is read: grouped by record, Unread · All · Mentions, mark read, snooze until later, its settings; a new one adds to the bell's count and the frame says it politely (useShell().announce), it never takes the focus nor pops up. A toast is the answer to what the person just did (sent, saved, exported): it goes by itself (5s, an error 10s), waits while hovered or focused, and stays when it offers an action.",
+      "variants": {
+        "tab": [
+          "unread",
+          "all",
+          "mentions"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Every page.",
+        "A record's page: its breadcrumb leads back to the list it was opened from, with that list's selection, as { label, href…"
+      ],
+      "dont": [
+        "A second header lower in the page: a Card title",
+        "A <Link> in the breadcrumb, or a second trail built by hand for the TopBar: { label, href } steps in PageHeader's bread…",
+        "A hand-made <h1>: PageHeader's title (exactly one h1 per page)"
+      ],
+      "example": "<PageHeader compact title=\"Calls\" count=\"412 calls\" source={{ line: `Modjo, low trust · ${dateTime(asOf)}`, full: m.calls_source_as_of({ date: dateTime(asOf) }) }} actions={<PeriodPicker mode=\"window\" periods={windows} value={range} onChange={setRange} />} />",
+      "import": "@vertuoza/ui/page-header",
+      "name": "PageHeader",
+      "replaces": [],
+      "usage": "The one white header band of every page (UX law 2): breadcrumb, h1 title with optional badge, a line of details, actions on the right, optional tabs on its bottom edge.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A part of a record: no documents yet, no subcontractor yet, nothing has happened yet; the activity or the contract that…",
+        "Entered the kit for two apps: vertuo-apps' record pages and this catalogue's detail pages."
+      ],
+      "dont": [
+        "A whole list or a whole page with nothing to show: EmptyState, in its kind and size",
+        "A refused save: ReadEditSection's alert, beside the work"
+      ],
+      "example": "<PartNote />",
+      "import": "@vertuoza/ui/part-note",
+      "name": "PartNote",
+      "replaces": [
+        "section-note",
+        "empty-note"
+      ],
+      "usage": "A part of a page with nothing to show, or that failed: a title, one sentence and at most one way forward, small and in its place, while the rest of the page stays (UX-11, UX-12). The part-sized sibling of EmptyState.",
+      "variants": {
+        "kind": [
+          "empty",
+          "error"
+        ],
+        "inset": [
+          "pane",
+          "page"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Signing in, choosing or changing a password (public-page; the account's security settings).",
+        "Entered the kit for two apps: vnext's Keycloak theme (PasswordField) and vertuo-apps' vertuo-auth."
+      ],
+      "dont": [
+        "A secret the person never types again (an API key shown once): CopyButton beside the value"
+      ],
+      "example": "<PasswordInput />",
+      "import": "@vertuoza/ui/password-input",
+      "name": "PasswordInput",
+      "replaces": [],
+      "usage": "A password box, the kit's Input with the eye that shows what is typed (it keeps the focus in the field; the password is hidden again when its form is sent, so it never stays on screen) and «Caps Lock is on.» under it, and PasswordRules: the rules a new password must meet, ticked as they are typed, each said with its state to a screen reader. The app writes the rules (its policy); the kit draws and says them.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A dashboard's month, in its PageHeader's actions (pattern dashboard-page, UX-2).",
+        "An analytics page over a trailing window, mode window: «Last 4/12/26/52 weeks», «Last 3/6/12/24 months», with the unit…",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home (health over a period)."
+      ],
+      "dont": [
+        "A date in a form: a date field",
+        "Filtering a list by date: FilterMenu's date rule"
+      ],
+      "example": "<PeriodPicker mode=\"window\" periods={WINDOWS[search.unit]} value={String(search.range)} onChange={(range) => navigate({ search: { ...search, range: Number(range) } })} unit={{ label: 'Unit', options: [{ value: 'week', label: 'Weeks' }, { value: 'month', label: 'Months' }], value: search.unit, onChange: (unit) => navigate({ search: { ...search, unit, range: 12 } }) }} />",
+      "import": "@vertuoza/ui/period-picker",
+      "name": "PeriodPicker",
+      "replaces": [
+        "month-picker",
+        "date-range-picker"
+      ],
+      "usage": "The period of a page as one control: previous, the period (a list of them in a Popover), next. One line at every width: the short name below 1024px, a note ('to date') from 1280px. The app keeps the period in the URL (UX-15) and names the periods; the kit has no clock. In window mode it is a trailing window instead («Last 12 weeks»): the options run shortest first, the steps are a minus and a plus named Shorter and Longer, never earlier and later, and an optional unit (Weeks, Months) is picked at the top of its list.",
+      "variants": {
+        "mode": [
+          "calendar",
+          "window"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A client's, a contact's or a site's phone in a form (autocomplete tel).",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A phone shown in a read view: ReadValue with groupNational's text, or a tel: link"
+      ],
+      "example": "<FormControl><PhoneInput {...field} defaultPrefix=\"+32\" /></FormControl>",
+      "import": "@vertuoza/ui/phone-input",
+      "name": "PhoneInput",
+      "replaces": [
+        "tel-input",
+        "telephone-input"
+      ],
+      "usage": "A phone number: the country prefix picked in the box (+32, +33, +352, +31), then the national number as the person types it ('0470 12 34 56'). The form keeps it as E.164 ('+32470123456'); once left it reads grouped ('470 12 34 56'). A number pasted with its own prefix brings it. One box, one focus ring, one edge. The E.164 helpers (splitPhone, toE164, phoneProblem, phoneExample) are in @vertuoza/ui/phone.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The hero's way in: one primary PillLink, one secondary at most.",
+        "A call to action on a marketing page that takes the person to another page."
+      ],
+      "dont": [
+        "An action in the product (Save, Run): Button: a marketing pill never sits in an app screen",
+        "A link inside a sentence: KitLink"
+      ],
+      "example": "<PillLink href=\"/fr/docs\" size=\"lg\">Commencer</PillLink> <PillLink href=\"/fr/components\" variant=\"secondary\" size=\"lg\">Voir les composants</PillLink>",
+      "import": "@vertuoza/ui/marketing/pill-link",
+      "name": "PillLink",
+      "replaces": [],
+      "usage": "A marketing call to action: a link drawn as a pill, 36px or 44px tall (Get started, Browse components). One primary per hero (MK-1).",
+      "variants": {
+        "variant": [
+          "primary",
+          "secondary",
+          "outline"
+        ],
+        "size": [
+          "md",
+          "lg"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Building a molecule that opens from a button: a menu, a filter editor, view options."
+      ],
+      "dont": [
+        "A list of actions: menu",
+        "A dialog that needs the person's full attention: dialog"
+      ],
+      "example": "<Popover />",
+      "import": "@vertuoza/ui/popover",
+      "name": "Popover",
+      "replaces": [
+        "dropdown",
+        "flyout"
+      ],
+      "usage": "Base UI's Popover as composable parts: <Popover><PopoverTrigger render={<Button />}>…</PopoverTrigger><PopoverPopup aria-label=…>…<PopoverClose render={<Button />}>Done</PopoverClose></PopoverPopup></Popover>. A floating surface anchored to its trigger: placed below (or above when there is no room), portalled into the closest [data-theme] so it keeps the theme, closed by Escape or a click outside. It grows from its anchor's corner in 140ms; closing is instant.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Its other props go to its <input>, as they would to the element: name, onBlur, disabled, aria-*; inputMode numeric, aut…",
+        "An address in a form: Street and number, Postcode, City (autocomplete postal-code).",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A postcode shown, not typed: ReadValue"
+      ],
+      "example": "<FormControl><PostcodeInput {...field} cities={CITIES} onCity={(city) => { if (!form.getFieldState(\"city\").isDirty) form.setValue(\"city\", city) }} /></FormControl>",
+      "import": "@vertuoza/ui/postcode-input",
+      "name": "PostcodeInput",
+      "replaces": [
+        "zip-input",
+        "postal-code"
+      ],
+      "usage": "A postcode, in its short 8rem box, that offers the city of a code it knows (4000 → Liège, 1000 → Bruxelles, 9000 → Gent, 75001 → Paris) through onCity. The form decides whether to take it: never over a city the person typed (form.getFieldState('city').isDirty).",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Under the hero, or wherever the page shows the product: catalogue captures only (MK-2)."
+      ],
+      "dont": [
+        "A drawing or a mock of a screen: a real capture of the catalogue (bun run shots)"
+      ],
+      "example": "<ProductShot frames={[ { src: shots.dashboard, alt: \"A Vertuoza dashboard\", label: \"Dashboard\", url: \"vertuoza.app/home\" }, ]} />",
+      "import": "@vertuoza/ui/marketing/product-shot",
+      "name": "ProductShot",
+      "replaces": [],
+      "usage": "The product shown as it is (MK-2): real screens in a browser's frame, one after the other, with dots to pick one; it stops once a dot has the focus or is pressed, and never moves under reduced motion (MK-6). FloatingCard: a fragment of the product beside it, on wide screens.",
+      "variants": {
+        "FloatingCard.place": [
+          "start-top",
+          "start-bottom",
+          "end-top",
+          "end-bottom"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The fields of one record (a detail page's overview, a settings card's read mode)."
+      ],
+      "dont": [
+        "Many records: a table",
+        "Editable fields: read-edit-section with PropertyList in renderRead"
+      ],
+      "example": "<PropertyList title=\"Source\" items={[ { label: 'Table', identifier: 'raw.sage_invoices' }, { label: 'Cadence', value: 'Daily' }, { label: 'Owner', value: null }, ]} />",
+      "import": "@vertuoza/ui/property-list",
+      "name": "PropertyList",
+      "replaces": [],
+      "usage": "Label → value rows (a dl): a label column beside the values when its container is 24rem wide or more, each label above its value when narrower (a 288px side pane, a phone: a container query, not the viewport), hairlines between rows, long values wrapping, identifiers in mono with copy. With a title, an overline-headed group.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Signing in or accepting an invitation, under the email form, in PublicFrame's providers slot (public-page); alone, with…",
+        "Keycloak's identity providers (vnext, vertuo-apps' vertuo-auth) start the flow; the kit draws the button."
+      ],
+      "dont": [
+        "Linking an account inside the app (Calendar, Drive): a settings row with its own Connect button"
+      ],
+      "example": "<ProviderButton />",
+      "import": "@vertuoza/ui/provider-button",
+      "name": "ProviderButton",
+      "replaces": [],
+      "usage": "Single sign-on: «Continue with Microsoft», «Continue with Google». A link to the provider's sign-in, which the app's server starts, with the provider's own mark in its own colours (their branding guidelines ask it), the column's width, bordered and quiet, under the email form: the email chooses the way in (identifier-first), the providers are the other one, never the page's primary action. Busy after the press while the provider's page loads. Its name and mark are props: the providers' marks ship as PROVIDER_LOGOS (@vertuoza/ui/provider-logos: google, microsoft).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every screen a person sees before they are in the app, or when the app cannot open: sign in, password reset, invitation…",
+        "Entered the kit for two apps: vnext's Keycloak theme (apps/keycloak-theme) and its route errors and outage card; vertuo…"
+      ],
+      "dont": [
+        "A screen inside the app: the Shell and a page pattern; an empty or failed part is an EmptyState in its place (UX-11)",
+        "A step that needs the app's menu (a settings page, the account): the app frame and the settings-page pattern"
+      ],
+      "example": "<PublicFrame />",
+      "import": "@vertuoza/ui/public-frame",
+      "name": "PublicFrame",
+      "replaces": [
+        "auth layout",
+        "login layout",
+        "error page layout"
+      ],
+      "usage": "The frame of every page before the app (public-page): sign in, a forgotten password, a link sent, a new password, an email to verify, signed out, a page not found, no access, an error, the app under maintenance. No menu and no top bar: the brand at the top, one 360px column holding the page's one heading, its words, a message, its one form and a quiet line under it, and the legal links and languages at the foot. On a wide frame (960px and more) the app may put its own panel beside the column (vnext's photographs of the trades and a customer's words). Widths follow the frame, not the window.",
+      "variants": {
+        "align": [
+          "start",
+          "center"
+        ]
+      }
+    },
+    {
+      "do": [
+        "PublicFrame's illustration on 404, 403, 500, maintenance, offline and expired-link pages (public-page)."
+      ],
+      "dont": [
+        "A page that asks something (sign in, a code, a password): no illustration: the form is the page",
+        "An empty list or a failed part inside the app: EmptyState, in its place (UX-11)"
+      ],
+      "example": "<PublicIllustration />",
+      "import": "@vertuoza/ui/public-illustration",
+      "name": "PublicIllustration",
+      "replaces": [],
+      "usage": "The kit's small stories from the building site, for PublicFrame's illustration on a page that cannot do what was asked: a plan searched in vain (not-found), the site's gate held by its padlock (no-access), a plug out of its socket (error), a crane setting its load down (maintenance), a tablet with no signal (offline), an email whose clock ran out (expired). 200×150, theme roles only with an amber accent, played once in about 4 seconds, still with reduced motion, hidden on a frame under 400px, decorative.",
+      "variants": {
+        "kind": [
+          "not-found",
+          "no-access",
+          "error",
+          "maintenance",
+          "offline",
+          "expired"
+        ]
+      }
+    },
+    {
+      "do": [
+        "PublicFrame's aside on the sign-in pages (public-page): photographs of the trades with customers' words."
+      ],
+      "dont": [
+        "Error and maintenance pages: no aside: one calm column",
+        "Anything the page needs: the column: the aside is hidden under 960px"
+      ],
+      "example": "<PublicPhotos />",
+      "import": "@vertuoza/ui/public-photos",
+      "name": "PublicPhotos",
+      "replaces": [],
+      "usage": "The panel beside a public page's column on a wide frame (PublicFrame aside), as vnext's Keycloak theme draws it: the app's photographs, each with its words (a tag, a customer's quote, who said it), one at a time, cross-faded every few seconds unless motion is reduced, with dots to pick one. Every photograph and word is the app's; the kit draws and times them.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "One of 2 to 6 options whose meaning needs a line each: a VAT regime, a payment term.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "Short labels in a row: Segmented",
+        "A choice that shapes what follows: ChoiceCards",
+        "A long list: Combobox or Select"
+      ],
+      "example": "<FormControl><RadioRows {...field} legend=\"VAT regime\" options={REGIMES} /></FormControl>",
+      "import": "@vertuoza/ui/radio-rows",
+      "name": "RadioRows",
+      "replaces": [
+        "radio-group",
+        "radios"
+      ],
+      "usage": "One of a few options as rows under one legend: the radio, its label and, under it, what it means, a hairline between rows. A row is at least 32px tall, 44px under a finger; arrows move between the options.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A card that ranks what a list holds and lets the person narrow the list to one of them: the main reasons, the pillars,…",
+        "Entered the kit for Market Pulse's Calls, Churn and Support screens, which drew it by hand."
+      ],
+      "dont": [
+        "A ranking only read, never pressed: VizChart drawing the bar chart viz_recommend_chart proposes (UX-8)",
+        "Hand-drawn bars in an app (a grid of divs with a width in %): RankBars: never draw a chart by hand (UX-8)",
+        "Filters over a list's fields (status, amount, owner): FilterMenu and FilterChips"
+      ],
+      "example": "import { RankBars, RankBarsFilter } from \"@vertuoza/dataviz-react/rank-bars\"  <Card title={m.calls_reasons_title()} actions={search.reason === undefined ? null : <RankBarsFilter label={m.calls_filter_reason()} value={search.reason} onClear={() => pick(undefined)} />}> <RankBars label={m.calls_reasons_title()} heading={m.calls_heading_reason()} countHeading={m.calls_heading_calls()} empty={m.calls_reasons_empty()} bars={data.reasons.map((r) => ({ key: r.value, label: r.value, count: r.n_calls, share: r.share_percent / 100 }))} selected={search.reason} onSelectedChange={pick} /> </Card>",
+      "import": "@vertuoza/dataviz-react/rank-bars",
+      "name": "RankBars",
+      "replaces": [],
+      "usage": "Ranked bars that filter the page: each row a name, a bar against the largest (viz-cat-1, so data-theme re-colours it), its count and its share, and a toggle (aria-pressed) that picks it as the filter; pressing it again clears it. The pick shows in the card's header as RankBarsFilter, a removable chip «Reason: Price ✕». It lives in the chart renderer (@vertuoza/dataviz-react, ADR 0009) beside VizChart; its English words are RANK_BARS_WORDS (@vertuoza/dataviz-react/rank-bars-words), passed once through VizText.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Any editable setting or record section.",
+        "Several on one page: wrap them in EditScope (RecordLayout does it) and only one is in edit at a time; the others say 'F…"
+      ],
+      "dont": [
+        "Always-editable forms (create flows): a Card with the form and a primary Button",
+        "Re-implementing edit/cancel/save state: this component; never hand-roll it"
+      ],
+      "example": "<ReadEditSection title=\"Schedule\" value={schedule} canEdit={role === 'editor'} onSave={(next) => api.saveSchedule(next)} renderRead={(s) => <PropertyList items={[{ label: 'Cadence', value: s.cadence }]} />} renderEdit={(s, set) => <input className=\"h-input rounded-control border border-line-control px-3\" value={s.cadence} onChange={(e) => set({ ...s, cadence: e.target.value })} />} />",
+      "import": "@vertuoza/ui/read-edit-section",
+      "name": "ReadEditSection",
+      "replaces": [],
+      "usage": "Read-only before edit (UX law 3): a Card showing its value until Edit; then Cancel / Save, Save disabled until dirty with 'No changes yet' beside it, 'Unsaved changes' hint, a refused save keeps the draft and shows why. Cancel or Escape with changes asks 'Discard changes?' first (useDiscardGuard: Keep editing primary and focused, back to the field last edited, the draft kept; Discard drops it), and closes at once with none (UX-12). Readers see 'Editors only'.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The read view of a ReadEditSection whose edit is a form: ReadValue under the same labels, in the same grid.",
+        "A value locked by something else (a signed quote's amounts, a template's setting): ReadOnlyValue, its reason in FormLab…",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A value that is not applicable now (disabled): the control disabled, its reason in the help under it",
+        "Label and value in a side pane: PropertyList"
+      ],
+      "example": "renderRead={(c) => <FormItem><span className=\"font-medium\">VAT number</span><ReadValue>{c.vat}</ReadValue></FormItem>} <FormLabel lock=\"Signed on 12/10/2026\">Total</FormLabel><FormControl><ReadOnlyValue value=\"12 400,00 €\" reason=\"The quote is signed.\" /></FormControl>",
+      "import": "@vertuoza/ui/read-value",
+      "name": "ReadValue",
+      "replaces": [
+        "read-only-value",
+        "locked-value"
+      ],
+      "usage": "Values that are read, not typed, at the pixel of their input. ReadValue is a value in a record's section before Edit: the input's height and padding, a transparent edge, so Edit shifts nothing; an amount (ending in € or %) right-aligned in tabular figures. ReadOnlyValue is shown here and changed elsewhere: no edge, a lock in the label (FormLabel lock), its reason said once to screen readers, and the value can still be selected and copied.",
+      "variants": {
+        "align": [
+          "start",
+          "end"
+        ],
+        "ReadOnlyValue.align": [
+          "start",
+          "end"
+        ],
+        "ReadOnlyValue.data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Every detail page, under Shell layout='list' and the PageHeader: a document (LineItems as the page) or a record of form…",
+        "Entered the kit for two apps: vertuo-apps' quote and worksite pages, and the catalogue's own component and law pages."
+      ],
+      "dont": [
+        "A list of records: Shell layout list with DataTable fill (list-page)",
+        "Cards in a gutter, or a card on a card: parts edge to edge (Card bare), told apart by space and one rule"
+      ],
+      "example": "<RecordLayout />",
+      "import": "@vertuoza/ui/record-layout",
+      "name": "RecordLayout",
+      "replaces": [
+        "record-page",
+        "detail-layout"
+      ],
+      "usage": "The body of a detail page, edge to edge (UX-1, UX-7): the record is the page, on the card surface; beside it from 1280px (under it below), a tinted side pane holds what comes from other records and around it, its parts Card bare. Vertuo AI's panel takes the pane's place while open, and the pane fades back. An overlay slot takes a ConfirmDialog. It is an EditScope: one part in edit at a time. RecordPageSkeleton draws the body before the record is known, in its template's shape (document or form); RecordHeaderSkeleton the header.",
+      "variants": {
+        "RecordPageSkeleton.template": [
+          "document",
+          "form"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Needs you today, Starting soon, Running late, the top three of a figure (pattern dashboard-page).",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home (lint findings)."
+      ],
+      "dont": [
+        "More than ten rows, or rows to sort and filter: a list page (DataTable)",
+        "Events in time: ActivityFeed"
+      ],
+      "example": "<RecordRows />",
+      "import": "@vertuoza/ui/record-rows",
+      "name": "RecordRows",
+      "replaces": [
+        "needs-list",
+        "mini-list"
+      ],
+      "usage": "Records, one per line, inside a tile or a part: what it is first, then its number as a quiet link and why it is here, the amount on the right. Rules between, no boxes (UX-22). The reason takes the warning colour only when late or due within two days (UX-5). A row that arrives after the first render rises in once; the others stay still (UX-20).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Sub-pages of one record, in PageHeader's `tabs`.",
+        "A reference page's sections, each its own address (a component's Overview, Props, Accessibility, Examples)."
+      ],
+      "dont": [
+        "Switching a view in place without a URL: product toggle-group (@acme/ui/toggle-group) — not in the kit yet"
+      ],
+      "example": "<RouteTabs />",
+      "import": "@vertuoza/ui/route-tabs",
+      "name": "RouteTabs",
+      "replaces": [],
+      "usage": "Tabs that are links: each tab has its own address, the current address is selected (2px primary underline), arrows/Home/End move focus.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Its other props go to its <a>, as they would to the element: aria-*, title, onClick (called first; preventDefault in it…",
+        "A list whose rows open their record and hold a control too: the record's code as an Identifier (UX-13), a link to anoth…",
+        "Every list whose rows open their record: the record's name is the RowLink, one per row."
+      ],
+      "dont": [
+        "Wrapping the whole cell, or the record's code and its copy button, in one <a> or <Link>: RowLink around the name only,…",
+        "An onClick on the <tr> that navigates: RowLink: a real link, so a new tab, a copied address and a screen reader's link…",
+        "A second link over the same row: one RowLink per row; other links in the row are plain KitLinks, lifted above it"
+      ],
+      "example": "col.accessor('name', { header: m.features_col_feature(), cell: (c) => ( <span className=\"flex min-w-0 items-center gap-2\"> <RowLink href={router.buildLocation({ to: '/features/$code', params: { code: c.row.original.code }, search }).href}>{c.getValue()}</RowLink> <Identifier value={c.row.original.code} /> </span> ) })",
+      "import": "@vertuoza/ui/row-link",
+      "name": "RowLink",
+      "replaces": [
+        "stretched-link",
+        "clickable-row"
+      ],
+      "usage": "The one link of a DataTable row that opens its record, drawn over the whole row (a stretched link): the row's main cell holds the real <a href> (a KitLink, named by the record), its ::after covers the row, so a click anywhere on the row opens the record, and a middle click, ⌘/Ctrl-click or Open in new tab work too (UX-21). DataTable lifts the row's other controls above it, so the record's code as an Identifier beside it (its copy button, UX-13), another link or the row's actions stay their own: a button never sits inside an <a>.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A part of a page saved in place: ReadEditSection shows it in its header after a save; the lines bar after Save lines."
+      ],
+      "dont": [
+        "A save that can be undone or that changed something out of sight: a toast that says what changed, with Undo (useToast)",
+        "A refused save: the reason in a role=alert beside the work (UX-12)"
+      ],
+      "example": "<SavedMark />",
+      "import": "@vertuoza/ui/motion",
+      "name": "SavedMark",
+      "replaces": [
+        "save-confirmation",
+        "saved"
+      ],
+      "usage": "The confirmation of a save, where the save happened: a tick that draws itself and 'Saved', which fade in, hold two seconds and fade out, once. No toast, no timer: CSS plays it once per save (a new `at` replays it).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A short exclusive choice that changes the fields that follow: the client type first in a new client.",
+        "In a page's header or a toolbar, its legend hidden (hideLegend): Week / Month beside a PeriodPicker.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "Options that need a line of meaning: RadioRows",
+        "Switching views of a page: ViewTabs or RouteTabs",
+        "Five or more values in a header, or long labels: ChoiceMenu"
+      ],
+      "example": "<FormControl><Segmented {...field} legend=\"Client type\" options={[{ label: \"Company\", value: \"company\" }, { label: \"Private person\", value: \"private\" }]} /></FormControl>",
+      "import": "@vertuoza/ui/segmented",
+      "name": "Segmented",
+      "replaces": [
+        "segmented-control",
+        "toggle-group"
+      ],
+      "usage": "Two to four exclusive options in a row, short labels (Company / Private person, Per m² / Per unit / Lump sum): native radios on a quiet track, the picked one the card surface, raised, in text-fg and weight 500, never the action blue; arrows move. The bold copy holds each label's width, so picking one shifts nothing.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Its other props go to its <select>, as they would to the element: name, onBlur, onKeyDown, disabled, aria-label (in a g…",
+        "A short list (up to about 10 options) where the native picker is the fastest, a grid's cell included.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A long list, searched: Combobox",
+        "A value picked in a page's or a list's header (Team: All): ChoiceMenu, at the control's height",
+        "2 to 4 options always in sight: Segmented or RadioRows"
+      ],
+      "example": "<FormControl><Select {...field} aria-label={`Unit, line ${n}`} options={UNITS.map((u) => ({ label: u, value: u }))} /></FormControl>",
+      "import": "@vertuoza/ui/select",
+      "name": "Select",
+      "replaces": [
+        "native-select",
+        "dropdown-select"
+      ],
+      "usage": "A short list, the browser's own select in the form's box: a unit (m², h, forfait), a VAT rate on a quote line, a payment term. Its edge, fill and focus ring are every text control's, red on an error, amber on a warning.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A document that lives as a draft before it goes out: a quote, an invoice, an order.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A record that is complete or not saved at all (a client): the red star alone (FormField's schema)"
+      ],
+      "example": "const { intent, pick } = useIntent() const form = useForm({ mode: \"onTouched\", resolver: byIntent((i) => (i === \"send\" ? sendSchema() : draftSchema()), intent) }) <form {...submit.formProps} onSubmit={(e) => { pick(e); submit.formProps.onSubmit(e) }}> <div className=\"flex flex-wrap items-baseline gap-x-4 gap-y-1\"><RequiredLegend /><SendLegend /></div> <FormLabel>Client<SendMark /></FormLabel> … <SubmitBar … save=\"Save draft\" extra={<SendButton busy={submit.phase !== \"idle\"} />} /> </form>",
+      "import": "@vertuoza/ui/send-mark",
+      "name": "SendButton",
+      "replaces": [
+        "needed-to-send",
+        "send-button",
+        "draft-send"
+      ],
+      "usage": "Required to save, or needed to send. A draft saves with what it needs alone (a quote: its title); the client, the worksite, the VAT rate and the payment term can wait and are checked when it is sent. Those fields carry a second, quieter mark, SendMark ('Needed to send', muted, after the label), explained by SendLegend beside RequiredLegend. Save draft (and ⌘↵) is a draft; SendButton (value 'send') sends; useIntent tells the form which, and byIntent gives the resolver the draft's schema or the send's, so Send lists what is missing in the same summary as Save.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The Shell's `banners` when `menu` is set."
+      ],
+      "dont": [
+        "The answer to what the person just did: Toasts",
+        "What happened on a record: the NotificationPanel",
+        "A problem with one form: FormBanner, in the form"
+      ],
+      "example": "<ShellBanners banners={[ { id: \"sandbox\", tone: \"sandbox\", message: m.shell_sandbox() }, { id: \"as\", tone: \"viewing-as\", message: m.shell_viewing_as({ name: \"Sophie Peeters\" }), action: <BannerAction onClick={stop}>{m.shell_stop_viewing()}</BannerAction> }, ]} />",
+      "import": "@vertuoza/ui/shell-banner",
+      "name": "ShellBanners",
+      "replaces": [
+        "system banner",
+        "announcement bar"
+      ],
+      "usage": "What changes the consequences of everything on screen, across the whole frame above the menu and the page: a sandbox company (striped, never dismissed, Stripe), viewing as someone (never dismissed, GitHub), offline or reconnecting (said when it happens), a plan or billing limit, a notice. Two at most, by that order; the others wait their turn. Above the page, never over it, so they never hide the focus (WCAG 2.4.11).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The Shell's `navigation` when `menu` is set: the product's menu.",
+        "BottomBar: the Shell's `bottomBar`, below 768px."
+      ],
+      "dont": [
+        "A third level in the menu: the page's tabs (RouteTabs in its PageHeader)",
+        "A forbidden page shown disabled: filter it out before ShellNav: only plan and setup gaps are shown locked"
+      ],
+      "example": "<ShellNav current=\"quotes\" groups={[ { id: \"start\", items: [{ id: \"home\", label: m.nav_home(), icon: <House size={18} aria-hidden=\"true\" />, href: \"/\" }] }, { id: \"sales\", label: m.nav_sales(), items: [ { id: \"quotes\", label: m.nav_quotes(), icon: <FileText size={18} aria-hidden=\"true\" />, href: \"/quotes\", count: 3 }, { id: \"payments\", label: m.nav_payments(), icon: <Landmark size={18} aria-hidden=\"true\" />, access: \"locked\", reason: m.nav_payments_reason() }, ] }, ]} renderLink={(item, link) => <Link to={item.href} {...link} />} />",
+      "import": "@vertuoza/ui/shell-nav",
+      "name": "ShellNav",
+      "replaces": [
+        "side menu",
+        "main menu"
+      ],
+      "usage": "The app's menu, built from data, inside the Shell's app frame: groups of sections and pages, never more than two deep (Apple HIG). A section opens inline (and inside the rail's peek); a page's sub-pages are its tabs and keep the page lit. One item is lit. What a role can never use is filtered out by the app (fail closed, as vertuo-apps' sidebar-core); what the plan does not include, or what waits on a setup step, stays, locked, and says why. BottomBar is a phone's menu, from vertuo-apps.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The root layout of every Vertuoza app, with `menu` (the app frame) for the product.",
+        "The root layout of every internal Vertuoza app (admin, back-office, tools)."
+      ],
+      "dont": [
+        "A custom frame or a hand-coloured sidebar: this Shell; its sidebar follows the theme (dark in Vertuoza classic, per ver…"
+      ],
+      "example": "<Shell productName=\"Vertuoza\" appName=\"Connector admin\" navigation={ <NavGroup label=\"Data\"> <Link to=\"/connectors\" {...NAV_LINK}><Plug size={18} aria-hidden=\"true\" />Connectors</Link> <NavSoon icon={<Map size={18} aria-hidden=\"true\" />}>Lineage</NavSoon> </NavGroup> } footer={<SignedIn email={me.email} role={me.role} formToken={token} />} header={<PageHeader title=\"Connectors\" />} > {children} </Shell>",
+      "import": "@vertuoza/ui/shell",
+      "name": "Shell",
+      "replaces": [],
+      "usage": "The frame every Vertuoza screen lives in. With `menu`, the app frame (app shell review, 26 Nov 2026): the menu expanded, as a 60px rail that peeks open, hidden for focus or a drawer by the frame's own width; a TopBar, banners, a phone's bottom bar, a pane beside the page, a skip link and a polite live region. Without it, an internal app's frame: the sidebar (dark blue in Vertuoza classic) (brand, grouped links, footer) then the page — one PageHeader and full-width content with a 32px gutter (UX law 1) — with the `aside` pane beside it and the app's toasts (ToastProvider) at its foot.",
+      "variants": {
+        "layout": [
+          "page",
+          "list"
+        ],
+        "menu": [
+          "auto",
+          "expanded",
+          "rail",
+          "hidden"
+        ],
+        "pointer": [
+          "fine",
+          "coarse"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The tile library while customizing a dashboard (TileLibrary).",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home."
+      ],
+      "dont": [
+        "Vertuo AI: AgentPanel: one agent, one place (UX-17)",
+        "A question before a destructive action: ConfirmDialog"
+      ],
+      "example": "<SidePane />",
+      "import": "@vertuoza/ui/side-pane",
+      "name": "SidePane",
+      "replaces": [
+        "drawer",
+        "sheet"
+      ],
+      "usage": "A pane beside the page's main part, its title and Close: beside the content from 1280px, over it with a shadow below. It comes in from the side once (UX-20).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The end of every page of a marketing site (MK-8)."
+      ],
+      "dont": [
+        "An app screen: none: the Shell has no footer"
+      ],
+      "example": "<SiteFooter brand={<Brand />} links={<KitLink href=\"/fr/docs\">Docs</KitLink>} legal=\"© 2026 Vertuoza\" />",
+      "import": "@vertuoza/ui/marketing/site-footer",
+      "name": "SiteFooter",
+      "replaces": [],
+      "usage": "The foot of every marketing page: the brand, the site's links, icons, and a legal line.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every page of a marketing site, the same on each (MK-8)."
+      ],
+      "dont": [
+        "An app screen: Shell and its TopBar"
+      ],
+      "example": "<SiteHeader brand={<Brand />} nav={ <SiteNav> <SiteNavLink href=\"/fr/docs\" current>Docs</SiteNavLink> </SiteNav> } actions={<PillLink href=\"/fr/docs\">Commencer</PillLink>} />",
+      "import": "@vertuoza/ui/marketing/site-header",
+      "name": "SiteHeader",
+      "replaces": [],
+      "usage": "The marketing site's top bar (MK-8): the brand on the left, the sections in the middle, search, the language switch and the call to action on the right; sticky and translucent. Below lg the sections move into a menu button at the bar's end, opened as a column.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Building a loading shape that no organism draws for you: a card's figure, a header's title.",
+        "Size it as the content it stands for (h-2.5 for a line of text, h-5 standing for a chip, h-8 standing for a control: a…"
+      ],
+      "dont": [
+        "A table's rows loading: data-table (loading): it draws skeleton rows shaped like its columns",
+        "A whole list page before anything is known: list-page-skeleton",
+        "A spinner: a skeleton in the shape of what comes (UX-19)"
+      ],
+      "example": "<Skeleton />",
+      "import": "@vertuoza/ui/skeleton",
+      "name": "Skeleton",
+      "replaces": [
+        "placeholder",
+        "loading-bar"
+      ],
+      "usage": "One placeholder shape while something loads, in the theme's skeleton role: clearly there, clearly not content. It waits 150ms before it shows (--delay-skeleton), so a fast load never flashes it, then pulses while it loads; with less motion asked for it only appears after the wait.",
+      "variants": {
+        "standsFor": [
+          "text",
+          "chip",
+          "control"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Beside the words of a running action, inside the part that runs it.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A page or a card that loads: Skeleton in the loaded shape (UX-19)",
+        "Alone, without words: the words beside it"
+      ],
+      "example": "<Button variant=\"primary\" aria-disabled>{busy ? <Spinner /> : null}Saving…</Button>",
+      "import": "@vertuoza/ui/spinner",
+      "name": "Spinner",
+      "replaces": [
+        "loader",
+        "busy-indicator"
+      ],
+      "usage": "A small spinner in the text's colour, for work in progress next to words that say what happens: 'Saving…' on a button, 'Checking…' in a field, a switch's thumb while its write runs. It turns only while the work runs, and stands still under reduced motion. Sized by its class on the spacing scale: size-3.5 (14px) by default, size-3 in a field's slot, size-2.5 on a switch's thumb.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The actions of every create or edit form: a page, a side pane (its footer), a dialog, a ReadEditSection's edit.",
+        "Throw new SaveError(message, { fields, network }) from save to refuse: fields land on their fields, the rest in the ban…",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "disabled={!formState.isValid} on Save: SubmitBar: Save stays enabled and pressing it shows what is missing",
+        "A toast and a banner for the same refusal: FormBanner alone (never both, never neither)"
+      ],
+      "example": "const submit = useFormSubmit({ form, id: \"new-client\", fields: FIELDS, save: async (values) => { await api.createClient(values) }, checks: [vatCheck], onCancel: () => guard.ask(close) }) <form {...submit.formProps} aria-labelledby={headingId(\"new-client\")}> <FormBanner banner={submit.banner} bannerRef={submit.bannerRef} onRetry={submit.handleRetry} /> <ErrorSummary form={form} id=\"new-client\" fields={FIELDS} open={submit.summary} summaryRef={submit.summaryRef} /> … <SubmitBar phase={submit.phase} waitingOn={submit.waitingOn} said={submit.said} dirty={form.formState.isDirty} savedAt={submit.savedAt} save=\"Create client\" onCancel={() => guard.ask(close)} /> </form>",
+      "import": "@vertuoza/ui/submit-bar",
+      "name": "SubmitBar",
+      "replaces": [
+        "form-actions",
+        "save-bar",
+        "form-footer"
+      ],
+      "usage": "The submit of a form. useFormSubmit (spread its formProps on the <form>) waits for running server checks, lets warnings through, lands a SaveError's fields on them (form.setError) and the rest in ONE banner that keeps the work and takes the focus, shows the summary for 3 or more errors or one out of sight, says what happened once, and answers ⌘↵ / Ctrl+Enter (submit) and Escape (onCancel, going no further). SubmitBar is Cancel (type button) and Save: Save is never disabled because the form is invalid; it is aria-disabled with its fill and a spinner while saving or waiting on a check ('Checking VAT number…'), and disabled only in an edit with no change yet, 'No changes yet' beside it; 'Unsaved changes' while dirty, 'Saved' after. FormBanner is the one place for a refusal that names no field shown, with Retry for a network failure.",
+      "variants": {
+        "phase": [
+          "idle",
+          "checking",
+          "saving"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A notification or a preference saved on change, in a settings page.",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A choice saved with the rest of a form: Checkbox"
+      ],
+      "example": "<span id=\"signed-label\">Email me when a quote is signed</span> <Switch aria-labelledby=\"signed-label\" checked={on} pending={writing} onCheckedChange={(next) => write(next)} />",
+      "import": "@vertuoza/ui/switch",
+      "name": "Switch",
+      "replaces": [
+        "toggle",
+        "toggle-switch"
+      ],
+      "usage": "A setting that applies at once, with no Save: on in the action colour, off muted. While its write runs, a spinner turns on the thumb and it cannot be flipped; a failure puts it back and the page says why beside it; a new write clears the last outcome, so only the latest shows.",
+      "variants": {
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A gallery of templates or examples, each opening its own page."
+      ],
+      "dont": [
+        "A record in an app's list: DataTable and RowLink"
+      ],
+      "example": "<TemplateGrid> <TemplateCard href=\"/fr/templates/dashboard\" image={{ src: shots.dashboard, alt: \"Un tableau de bord\" }} title=\"Tableau de bord\" /> </TemplateGrid>",
+      "import": "@vertuoza/ui/marketing/template-card",
+      "name": "TemplateCard",
+      "replaces": [],
+      "usage": "A template to open in a gallery: its real screen (MK-2), its name, its purpose in two lines; TemplateGrid lays them in three columns.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "An account or settings page where people choose how the app looks: ThemePicker.",
+        "The app's <head>: inline THEME_BOOT_SCRIPT so the saved theme paints before the first frame.",
+        "A preview of one theme inside another (a thumbnail, a document): applyTheme(id, element), or data-theme on the element."
+      ],
+      "dont": [
+        "Styling a part differently in dark mode by hand: theme roles (text-fg-muted, bg-surface-card…): every theme gives them…",
+        "A new colour scheme in one app: a new theme in registry/themes, checked for contrast by vui check"
+      ],
+      "example": "// index.html, before the stylesheet <script>{THEME_BOOT_SCRIPT}</script>  // the account page <Card title=\"Appearance\"><ThemePicker tones /></Card>",
+      "import": "@vertuoza/ui/theme",
+      "name": "ThemePicker",
+      "replaces": [],
+      "usage": "Switches the app's theme (ADR 0029): a family, Vertuoza classic (default), vNext or Omni Loop, and a mode, light, dark or the device's. Sets data-theme on <html> to the family's light or dark theme, remembers the viewer's choice, and every role utility follows.",
+      "variants": {
+        "ThemeTile.theme": [
+          "classic",
+          "vnext",
+          "vnext-dark"
+        ]
+      }
+    },
+    {
+      "do": [
+        "A count that changes while the person watches: a view tab's count, the bulk bar's 'N selected'."
+      ],
+      "dont": [
+        "Amounts and totals in euros: plain tabular figures, no motion (UX-20)"
+      ],
+      "example": "<Tick />",
+      "import": "@vertuoza/ui/motion",
+      "name": "Tick",
+      "replaces": [
+        "counter",
+        "count"
+      ],
+      "usage": "A count that changes in place: the new figure rises (or drops, when it goes down) in 140ms. Never a count-up: the figure is true the moment it shows. Still on first render and with reduced motion.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every tile of a dashboard, whatever its body: KpiFigure, RecordRows, a Chart; state 'failed' with onRetry when its quer…",
+        "A fixed analytics page's tile that lists or filters: its subtitle says what it covers, the filter it holds is a chip in…",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home."
+      ],
+      "dont": [
+        "A part of a record page: Card bare",
+        "A box with a shadow on a grey page: TileFrame inside DashboardGrid: one sheet"
+      ],
+      "example": "<TileFrame />",
+      "import": "@vertuoza/ui/tile-frame",
+      "name": "TileFrame",
+      "replaces": [
+        "widget",
+        "dashboard-card",
+        "tile"
+      ],
+      "usage": "A dashboard tile: a cell of the DashboardGrid sheet, never a card. Lists and charts carry a title, a subtitle under it when it says what the tile covers, a filter chip and actions in its top right corner, a footer note; a figure is titled by its label. An anchor lets a link on the page land on it. Its states: loading (its skeleton at the loaded height, UX-19), refreshing (dims in place), failed (its title in sight, a sentence and Try again in its place at the loaded height, the focus on its heading after Try again, UX-12), new from the role (a chip, Keep and Remove, once), locked (a lock that says by whom and why). In Customize: a handle, its settings and a ⋯ menu over its corner, links off, its hairline darker; nothing moves (UX-3). Space picks it up, arrows move it, Space drops it, Escape puts it back (UX-10).",
+      "variants": {
+        "size": [
+          "S",
+          "M",
+          "L"
+        ],
+        "state": [
+          "loading",
+          "refreshing",
+          "failed"
+        ],
+        "skeleton": [
+          "figure",
+          "rows",
+          "columns",
+          "bars"
+        ],
+        "TileSkeleton.kind": [
+          "figure",
+          "rows",
+          "columns",
+          "bars"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Add a tile, in Customize (pattern dashboard-page).",
+        "Entered the kit for two apps: the Vertuoza dashboard and the catalogue's home."
+      ],
+      "dont": [
+        "Offering a tile the person cannot read: leave it out and say so in the footnote",
+        "A tile proposed by Vertuo AI: the proposal in AgentPanel, added on a click (UX-17)"
+      ],
+      "example": "<TileLibrary />",
+      "import": "@vertuoza/ui/tile-library",
+      "name": "TileLibrary",
+      "replaces": [
+        "widget-picker",
+        "add-tile"
+      ],
+      "usage": "The tiles a person may add to their dashboard, in a SidePane with its search focused: searched by what they answer (every word counts, in the languages the keywords carry), grouped, each previewed on the person's own figures. Only tiles they may read are offered, and the footnote says how many were left out and why (BL-IDENTITYANDACCESS-3). One already there says Added.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A move with Undo (UX-29): Move to, a drop, a status changed in a menu.",
+        "A change made out of sight of where it was asked (archived from a menu, sent from a list), or a refusal said where the…",
+        "Entered the kit for every app: market-pulse's My Pods needed it for Move to's Undo, and the kanban pattern asks it (UX-…"
+      ],
+      "dont": [
+        "A save confirmed where it happened: SavedMark, in place",
+        "Something someone else did: NotificationPanel: the inbox adds to the bell's count",
+        "A refused save of a form: FormMessage and ErrorSummary beside the work (UX-12)"
+      ],
+      "example": "// main.tsx: once, at the root <KitWords words={m} locale={getLocale()}><ToastProvider><RouterProvider router={router} /></ToastProvider></KitWords>  // my-pods-page.tsx const { toast } = useToast() const moveTo = (row: Proposal, pod: Pod) => { move.mutate({ id: row.id, pod: pod.id }) toast({ text: m.my_pods_moved({ proposal: row.code, pod: pod.name }), action: { label: m.my_pods_undo(), run: () => move.mutate({ id: row.id, pod: row.pod_id }) } }) }",
+      "import": "@vertuoza/ui/toast",
+      "name": "ToastProvider",
+      "replaces": [
+        "snackbar",
+        "toasts",
+        "notifier"
+      ],
+      "usage": "The answer to what the person just did (moved, archived, sent, saved out of sight), at the foot of the app's frame, with Undo when it can be undone (UX-29). Base UI's Toast: useToast().toast({ text, tone, action }) shows one and gives its id, dismiss(id) takes it back. Said in a polite live region (an error at once), reached with F6, its timer paused while it is hovered or focused, swiped away. It goes by itself in 6s, in 10s when it offers an action, never when it says something went wrong; three at most. Its look is vnext V5's (O6, O9): neutral on the card, success and error tinted with their status fill, each led by a round dot of its tone, the × in the toast's colour; 16px above the foot of the frame, centred, its bottom-right corner left to the agent, above the phone's BottomBar; it moves only without prefers-reduced-motion.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "A tool, not a record or a list: the planning (agenda, resources by days, Gantt), a builder (PDF templates, automations,…",
+        "Entered the kit for two apps: vertuo-apps' planning and builders, vnext's agenda, load and Gantt, rules and fields; the…"
+      ],
+      "dont": [
+        "Records to scan, filter and act on: DataTable in the list-page; a board of statuses is the kanban-page",
+        "One record to read and edit: RecordLayout in the detail-page; its side pane is the RecordLayout's own",
+        "A pane beside a list or a record (a card opened, the tile library): SidePane, in the Shell's aside"
+      ],
+      "example": "<ToolLayout />",
+      "import": "@vertuoza/ui/tool-layout",
+      "name": "ToolLayout",
+      "replaces": [
+        "workbench",
+        "editor layout",
+        "split panes"
+      ],
+      "usage": "A tool's workbench (tool-page): the kit gives the frame, the app the tool. An optional toolbar row, then a free canvas between up to three panes: a palette or an outline at the start, the inspector of what is chosen at the end, a tray at the bottom. Each pane has its toggle in the toolbar row (52px, as the list's) and Hide in its 40px head (its title, no rule under it), and resizes from its handle by a drag or the keyboard (the arrows, 16px or 64px with Shift; Home, End; Enter hides it; a double click gives back its size); the handle's line is the only line between a pane and the canvas. The canvas keeps at least 480px. The app keeps where the person left the panes (onLayoutChange) and gives it back (layout). Under 1200px (a 1280 or 1366 laptop with its menu) the start pane opens over the canvas and the inspector stays beside it, Escape closing it; under 1024px (lg) each side pane opens as a sheet over the tool, one at a time (Base UI's Dialog, from its side, from the bottom under 640px on a phone), with its close button, Escape and a press beside it closing it and the focus going back to what opened it, and the buttons grow to 44px for touch. The app opens the details' sheet when something is chosen (overlay); a pane chosen while it sat beside the canvas is dropped (onOverlayChange(null)) when the frame narrows, so no sheet opens by itself. A toggle whose pane is a sheet says aria-haspopup=\"dialog\".",
+      "variants": {}
+    },
+    {
+      "do": [
+        "The Shell's `topBar` when `menu` is set."
+      ],
+      "dont": [
+        "The page's primary action or its title: PageHeader: one header band, one primary action (UX-2, UX-4)",
+        "A shortcut to a page: ShellNav, or a favourite in it"
+      ],
+      "example": "<TopBar breadcrumb={[{ id: \"worksites\", label: m.nav_worksites(), href: \"/worksites\" }, { id: \"ws-1\", label: \"Rénovation toiture, Uccle\" }]} search={<TopBarSearch onOpen={openSearch} />} end={<> <TopBarButton label={m.shell_help()} icon={<CircleHelp className=\"size-4.5\" aria-hidden=\"true\" />} onClick={openHelp} wideOnly /> <Notifications open={inbox} onOpenChange={setInbox}> <NotificationsTrigger render={<TopBarButton label={m.shell_notifications()} icon={<Bell className=\"size-4.5\" aria-hidden=\"true\" />} count={3} />} /> <NotificationPanel {...notices} /> </Notifications> <UserMenu {...account} /> </>} />",
+      "import": "@vertuoza/ui/top-bar",
+      "name": "TopBar",
+      "replaces": [
+        "toolbar",
+        "shell bar"
+      ],
+      "usage": "The 48px bar above every page of the app frame, in three zones (Apple's toolbars, SAP's shell bar): on the left the menu button (collapse, expand, Menu in focus, the drawer on a tablet) and the breadcrumb; in the middle the search field; on the right the person's things (Vertuo AI, help, notifications, the account). The page's title and its one primary action stay in its PageHeader (UX-2, UX-4). On a phone it says only the page's name.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Under LineItems, outside its scroll, so the totals stay in sight: a quote, an invoice, a purchase order.",
+        "Entered the kit for two apps: vertuo-apps' quote and invoice pages, and the catalogue."
+      ],
+      "dont": [
+        "A list's sum: DataTable summary in its footer"
+      ],
+      "example": "<TotalsBar />",
+      "import": "@vertuoza/ui/totals-bar",
+      "name": "TotalsBar",
+      "replaces": [
+        "totals",
+        "totals-footer"
+      ],
+      "usage": "A document's totals, pinned under its lines (vnext lines/footer): a note on the left (what is left out, the deposit), the figures on the right, the last one the strongest. Every label says excl. or incl. VAT; amounts arrive formatted to the cent and never count up (UX-13, UX-20).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Its other props go to its <input>, as they would to the element: name, disabled, aria-*.",
+        "A company client's VAT number (required only for a company, never for a private person).",
+        "Entered the kit for every app (vertuo-apps, Insight, the Universal Connector): forms are needed by all of them, the pro…"
+      ],
+      "dont": [
+        "A VAT rate: Select or Segmented of the rates"
+      ],
+      "example": "<FormField control={form.control} name=\"vat\" schema={schema.shape.vat} check={vatCheck.view} render={({ field }) => ( <FormItem><FormLabel>VAT number</FormLabel><FormControl><VatInput {...field} country=\"BE\" onChange={(v) => { field.onChange(v); vatCheck.onChange(v) }} /></FormControl><FormMessage /></FormItem> )} />",
+      "import": "@vertuoza/ui/vat-input",
+      "name": "VatInput",
+      "replaces": [
+        "vat-number",
+        "tax-id-input"
+      ],
+      "usage": "A VAT number, typed any way ('be 0412 335 815', '0412335815'), written the way the country prints it once left ('BE0412.335.815') when it is valid. Its placeholder is a valid example of the client's country. Belgium (mod-97), France, Luxembourg and the Netherlands: the check digits are checked locally on blur by the schema (checkVat and vatMessage from @vertuoza/ui/vat), an instant error before any server is asked; the server ('already a client') is a check in its right slot (useAsyncCheck), asked only once the number is valid.",
+      "variants": {
+        "country": [
+          "BE",
+          "FR",
+          "LU",
+          "NL"
+        ],
+        "data-status": [
+          "error",
+          "warning"
+        ]
+      }
+    },
+    {
+      "do": [
+        "Showing whether a data source or pipeline is up to date."
+      ],
+      "dont": [
+        "A record's lifecycle status: chip (StatusChip)",
+        "Computing freshness in the browser: take the server's verdict"
+      ],
+      "example": "<VerdictPill />",
+      "import": "@vertuoza/ui/verdict",
+      "name": "VerdictPill",
+      "replaces": [],
+      "usage": "A data source's freshness: Fresh (green), Stale (error red, never orange), No cadence / Not built yet (grey). The verdict is always computed by the server.",
+      "variants": {
+        "verdict": [
+          "fresh",
+          "stale",
+          "no_cadence",
+          "not_built"
+        ]
+      }
+    },
+    {
+      "do": [
+        "The product's mark beside its name: a site's SiteBrand (mark={<VertuozaMark className=\"size-full\" />}), a public page,…"
+      ],
+      "dont": [
+        "The app's sidebar: Shell, which draws the mark and the wordmark",
+        "An email: the hosted mark as an img (EM-2: it reads without images)"
+      ],
+      "example": "<SiteBrand href=\"/fr\" mark={<VertuozaMark className=\"size-full\" />} name=\"Vertuoza UI\" />",
+      "import": "@vertuoza/ui/vertuoza-mark",
+      "name": "VertuozaMark",
+      "replaces": [],
+      "usage": "The Vertuoza mark, its blue-to-orange gradient as the brand draws it, never recoloured by a theme (a brand's own colours, as the providers' marks): the mark of a SiteBrand, a sign-in page, a report's cover. The kit's one copy, so no app keeps its own svg.",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Every list page's toolbar, as one icon button."
+      ],
+      "dont": [],
+      "example": "<ViewMenu />",
+      "import": "@vertuoza/ui/density",
+      "name": "ViewMenu",
+      "replaces": [
+        "density",
+        "density-switch"
+      ],
+      "usage": "The View options button of a list toolbar: the density today (Compact 36px, Normal 48px, the default, Large 60px rows), the columns next. The choice is the viewer's, remembered, and shared by every list; empty-state illustrations follow it (S, M, L).",
+      "variants": {}
+    },
+    {
+      "do": [
+        "Two to five ways of looking at the same records, each a set of filters with a name.",
+        "embedded inside list-toolbar's row (the usual), or on its own band above a list."
+      ],
+      "dont": [
+        "Separate pages of a record: route-tabs",
+        "One-off filtering: filter-menu and filter-chips"
+      ],
+      "example": "<ViewTabs embedded label=\"Proposal status\" views={views} current={search.status ?? \"open\"} viewHref={(id) => `/proposals/list?status=${id}`} />",
+      "import": "@vertuoza/ui/list-filters",
+      "name": "ViewTabs",
+      "replaces": [
+        "list-views",
+        "saved-views"
+      ],
+      "usage": "A list's saved views as tabs with their counts: All, Needs attention (kept up to date by Vertuo AI), To follow up, My quotes. One ink glides to the chosen tab in 220ms; the counts tick; a count being computed is a skeleton pill.",
+      "variants": {}
+    }
+  ],
+  "omni-design": 1,
+  "patterns": [],
+  "surfaces": {
+    "exclude": [],
+    "include": []
+  },
+  "tokens": [
+    {
+      "group": "color",
+      "name": "color-surface-page",
+      "role": "surface-page",
+      "themes": {
+        "dark": "oklch(17.5% 0.035 268)",
+        "light": "oklch(93.32% 0.0075 260.73)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-surface-card",
+      "role": "surface-card",
+      "themes": {
+        "dark": "oklch(22.5% 0.04 268)",
+        "light": "oklch(100% 0 0)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-surface-subtle",
+      "role": "surface-subtle",
+      "themes": {
+        "dark": "oklch(26% 0.042 268)",
+        "light": "oklch(97.89% 0.0029 264.54)",
+        "omni": "#f9fafb"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-surface-hover",
+      "role": "surface-hover",
+      "themes": {
+        "dark": "oklch(28.5% 0.045 268)",
+        "light": "oklch(95.45% 0.0046 258.32)",
+        "omni": "#f3f4f6"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-surface-sidebar",
+      "role": "surface-sidebar",
+      "themes": {
+        "dark": "#09112e",
+        "light": "oklch(93.32% 0.0075 260.73)",
+        "omni": "#0a1437"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-surface-sidebar-active",
+      "role": "surface-sidebar-active",
+      "themes": {
+        "dark": "#182349",
+        "light": "oklch(100% 0 0)",
+        "omni": "#182349"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg",
+      "role": "fg",
+      "themes": {
+        "dark": "oklch(96.5% 0.008 268)",
+        "light": "oklch(20.24% 0.0183 274.9)",
+        "omni": "#111927"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-strong",
+      "role": "fg-strong",
+      "themes": {
+        "dark": "oklch(86% 0.02 268)",
+        "light": "oklch(43.21% 0.0276 269.03)",
+        "omni": "#374051"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-muted",
+      "role": "fg-muted",
+      "themes": {
+        "dark": "oklch(73% 0.03 268)",
+        "light": "oklch(48.97% 0.0267 269.13)",
+        "omni": "#6b7280"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-faint",
+      "role": "fg-faint",
+      "themes": {
+        "dark": "oklch(56% 0.03 268)",
+        "light": "oklch(70.54% 0.0215 267.22)",
+        "omni": "#9ca3af"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-on-action",
+      "role": "fg-on-action",
+      "themes": {
+        "dark": "#ffffff",
+        "light": "oklch(100% 0 0)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-sidebar",
+      "role": "fg-sidebar",
+      "themes": {
+        "dark": "#c8ccdf",
+        "light": "oklch(43.21% 0.0276 269.03)",
+        "omni": "#c8ccdf"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-sidebar-muted",
+      "role": "fg-sidebar-muted",
+      "themes": {
+        "dark": "#8a92bd",
+        "light": "oklch(48.97% 0.0267 269.13)",
+        "omni": "#8a92bd"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-sidebar-active",
+      "role": "fg-sidebar-active",
+      "themes": {
+        "dark": "#ffffff",
+        "light": "oklch(20.24% 0.0183 274.9)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-link",
+      "role": "link",
+      "themes": {
+        "dark": "oklch(75% 0.13 262)",
+        "light": "oklch(45.51% 0.1919 263.79)",
+        "omni": "#0050e9"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-link-hover",
+      "role": "link-hover",
+      "themes": {
+        "dark": "oklch(84% 0.09 262)",
+        "light": "oklch(50.51% 0.2028 263.88)",
+        "omni": "#0036b3"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-line",
+      "role": "line",
+      "themes": {
+        "dark": "oklch(100% 0 0 / 0.11)",
+        "light": "oklch(20.24% 0.0183 274.9 / 0.10)",
+        "omni": "#e5e7eb"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-line-control",
+      "role": "line-control",
+      "themes": {
+        "dark": "oklch(100% 0 0 / 0.36)",
+        "light": "oklch(25.68% 0.0345 274.11 / 0.5)",
+        "omni": "#8a919c"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-line-hairline",
+      "role": "line-hairline",
+      "themes": {
+        "dark": "oklch(100% 0 0 / 0.06)",
+        "light": "oklch(95.45% 0.0046 258.32)",
+        "omni": "#f3f4f6"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-line-error",
+      "role": "line-error",
+      "themes": {
+        "dark": "oklch(70% 0.15 18)",
+        "light": "oklch(55% 0.17 20)",
+        "omni": "#c13232"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-line-warning",
+      "role": "line-warning",
+      "themes": {
+        "dark": "oklch(78% 0.12 78)",
+        "light": "oklch(60% 0.12 75)",
+        "omni": "#936d24"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-action",
+      "role": "action",
+      "themes": {
+        "dark": "oklch(57.5% 0.215 262)",
+        "light": "oklch(53.95% 0.2029 264.01)",
+        "omni": "#0050e9"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-action-hover",
+      "role": "action-hover",
+      "themes": {
+        "dark": "oklch(52.5% 0.205 262)",
+        "light": "oklch(57.52% 0.1933 263.92)",
+        "omni": "#0042cc"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-danger",
+      "role": "danger",
+      "themes": {
+        "dark": "oklch(52.04% 0.1687 14.33)",
+        "light": "oklch(52.04% 0.1687 14.33)",
+        "omni": "#c13232"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-danger-hover",
+      "role": "danger-hover",
+      "themes": {
+        "dark": "oklch(56.8% 0.1767 16.03)",
+        "light": "oklch(48% 0.165 14.5)",
+        "omni": "#942121"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-fg-on-danger",
+      "role": "fg-on-danger",
+      "themes": {
+        "dark": "#ffffff",
+        "light": "oklch(100% 0 0)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-focus",
+      "role": "focus",
+      "themes": {
+        "dark": "oklch(75% 0.13 262)",
+        "light": "oklch(45.51% 0.1919 263.79)",
+        "omni": "#0050e9"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-scrim",
+      "role": "scrim",
+      "themes": {
+        "dark": "oklch(8% 0.02 268 / 0.62)",
+        "light": "oklch(22% 0.02 265 / 0.32)",
+        "omni": "oklch(21% 0.06 268 / 0.45)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-focus-sidebar",
+      "role": "focus-sidebar",
+      "themes": {
+        "dark": "#c8ccdf",
+        "light": "oklch(45.51% 0.1919 263.79)",
+        "omni": "#c8ccdf"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-skeleton",
+      "role": "skeleton",
+      "themes": {
+        "dark": "oklch(31% 0.04 268)",
+        "light": "oklch(91.05% 0.0127 255.51)",
+        "omni": "#e5e7eb"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-neutral",
+      "role": "status-neutral",
+      "themes": {
+        "dark": "oklch(35.22% 0.0128 267.17)",
+        "light": "oklch(95.45% 0.0046 258.32)",
+        "omni": "#f3f4f6"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-neutral-fg",
+      "role": "status-neutral-fg",
+      "themes": {
+        "dark": "oklch(83.83% 0.012 264.5)",
+        "light": "oklch(43.21% 0.0276 269.03)",
+        "omni": "#4b5363"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-info",
+      "role": "status-info",
+      "themes": {
+        "dark": "oklch(34.49% 0.029 233.02)",
+        "light": "oklch(94.43% 0.0193 235.73)",
+        "omni": "#e3edff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-info-fg",
+      "role": "status-info-fg",
+      "themes": {
+        "dark": "oklch(80.12% 0.0959 232.99)",
+        "light": "oklch(45.39% 0.0759 233.82)",
+        "omni": "#0036b3"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-success",
+      "role": "status-success",
+      "themes": {
+        "dark": "oklch(34.55% 0.0271 165.72)",
+        "light": "oklch(94.5% 0.0184 166.37)",
+        "omni": "#d9f2e7"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-success-fg",
+      "role": "status-success-fg",
+      "themes": {
+        "dark": "oklch(79.98% 0.0925 165.99)",
+        "light": "oklch(45.51% 0.0758 166.17)",
+        "omni": "#196e5c"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-warning",
+      "role": "status-warning",
+      "themes": {
+        "dark": "oklch(34.48% 0.0325 75.97)",
+        "light": "oklch(96.53% 0.0224 87.15)",
+        "omni": "#fff8db"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-warning-fg",
+      "role": "status-warning-fg",
+      "themes": {
+        "dark": "oklch(79.98% 0.1096 76.25)",
+        "light": "oklch(45.5% 0.0775 72.27)",
+        "omni": "#523b14"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-error",
+      "role": "status-error",
+      "themes": {
+        "dark": "oklch(34.47% 0.0381 14.17)",
+        "light": "oklch(94.43% 0.0219 14.07)",
+        "omni": "#fdecec"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-status-error-fg",
+      "role": "status-error-fg",
+      "themes": {
+        "dark": "oklch(79.92% 0.0927 14.31)",
+        "light": "oklch(45.5% 0.145 14.85)",
+        "omni": "#942121"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-1",
+      "role": "viz-cat-1",
+      "themes": {
+        "dark": "oklch(63.97% 0.1906 263.87)",
+        "light": "oklch(50.51% 0.2028 263.88)",
+        "omni": "#0050e9"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-2",
+      "role": "viz-cat-2",
+      "themes": {
+        "dark": "oklch(70.00% 0.1100 195.00)",
+        "light": "oklch(59.00% 0.1100 195.00)",
+        "omni": "oklch(59.00% 0.1100 195.00)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-3",
+      "role": "viz-cat-3",
+      "themes": {
+        "dark": "oklch(63.00% 0.1200 100.00)",
+        "light": "oklch(56.94% 0.1138 100.12)",
+        "omni": "oklch(56.94% 0.1138 100.12)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-4",
+      "role": "viz-cat-4",
+      "themes": {
+        "dark": "oklch(59.14% 0.2201 306.13)",
+        "light": "oklch(44.94% 0.2198 311.82)",
+        "omni": "#7b1fa2"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-5",
+      "role": "viz-cat-5",
+      "themes": {
+        "dark": "oklch(66.04% 0.1992 350.10)",
+        "light": "oklch(65.45% 0.1500 340.01)",
+        "omni": "oklch(65.45% 0.1500 340.01)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-6",
+      "role": "viz-cat-6",
+      "themes": {
+        "dark": "oklch(64.00% 0.1300 145.00)",
+        "light": "oklch(55.00% 0.1300 145.00)",
+        "omni": "oklch(55.00% 0.1300 145.00)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-7",
+      "role": "viz-cat-7",
+      "themes": {
+        "dark": "oklch(58.08% 0.1597 323.99)",
+        "light": "oklch(43.02% 0.1218 328.04)",
+        "omni": "oklch(43.02% 0.1218 328.04)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-cat-8",
+      "role": "viz-cat-8",
+      "themes": {
+        "dark": "oklch(69.00% 0.1100 280.00)",
+        "light": "oklch(64.94% 0.1499 295.97)",
+        "omni": "oklch(64.94% 0.1499 295.97)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-1",
+      "role": "viz-seq-1",
+      "themes": {
+        "dark": "oklch(34.43% 0.0310 306.18)",
+        "light": "oklch(96.58% 0.0180 303.42)",
+        "omni": "oklch(96.58% 0.0180 303.42)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-2",
+      "role": "viz-seq-2",
+      "themes": {
+        "dark": "oklch(40.53% 0.0692 305.34)",
+        "light": "oklch(90.51% 0.0440 304.49)",
+        "omni": "oklch(90.51% 0.0440 304.49)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-3",
+      "role": "viz-seq-3",
+      "themes": {
+        "dark": "oklch(48.90% 0.1197 304.84)",
+        "light": "oklch(77.94% 0.1003 305.03)",
+        "omni": "oklch(77.94% 0.1003 305.03)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-4",
+      "role": "viz-seq-4",
+      "themes": {
+        "dark": "oklch(58.07% 0.1598 305.04)",
+        "light": "oklch(68.04% 0.1500 304.88)",
+        "omni": "oklch(68.04% 0.1500 304.88)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-5",
+      "role": "viz-seq-5",
+      "themes": {
+        "dark": "oklch(67.04% 0.1491 305.09)",
+        "light": "oklch(57.97% 0.1895 304.98)",
+        "omni": "oklch(57.97% 0.1895 304.98)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-6",
+      "role": "viz-seq-6",
+      "themes": {
+        "dark": "oklch(76.93% 0.1106 304.71)",
+        "light": "oklch(48.01% 0.1999 305.05)",
+        "omni": "oklch(48.01% 0.1999 305.05)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-seq-7",
+      "role": "viz-seq-7",
+      "themes": {
+        "dark": "oklch(87.01% 0.0603 304.61)",
+        "light": "oklch(38.00% 0.1593 305.10)",
+        "omni": "oklch(38.00% 0.1593 305.10)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-div-neg",
+      "role": "viz-div-neg",
+      "themes": {
+        "dark": "oklch(61.00% 0.1698 331.75)",
+        "light": "oklch(39.02% 0.1602 342.96)",
+        "omni": "oklch(39.02% 0.1602 342.96)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-div-neg-soft",
+      "role": "viz-div-neg-soft",
+      "themes": {
+        "dark": "oklch(41.90% 0.0702 331.66)",
+        "light": "oklch(86.07% 0.0450 344.91)",
+        "omni": "oklch(86.07% 0.0450 344.91)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-div-mid",
+      "role": "viz-div-mid",
+      "themes": {
+        "dark": "oklch(37.11% 0.0073 264.48)",
+        "light": "oklch(94.02% 0.0042 271.37)",
+        "omni": "oklch(94.02% 0.0042 271.37)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-div-pos-soft",
+      "role": "viz-div-pos-soft",
+      "themes": {
+        "dark": "oklch(44.93% 0.0602 242.92)",
+        "light": "oklch(86.01% 0.0449 244.18)",
+        "omni": "oklch(86.01% 0.0449 244.18)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-div-pos",
+      "role": "viz-div-pos",
+      "themes": {
+        "dark": "oklch(81.94% 0.0992 242.25)",
+        "light": "oklch(59.91% 0.1397 245.10)",
+        "omni": "oklch(59.91% 0.1397 245.10)"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-reference",
+      "role": "viz-reference",
+      "themes": {
+        "dark": "oklch(66.57% 0.0159 264.46)",
+        "light": "oklch(55.26% 0.0259 269.22)",
+        "omni": "#6b7280"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-target",
+      "role": "viz-target",
+      "themes": {
+        "dark": "oklch(83.83% 0.0120 264.50)",
+        "light": "oklch(35.86% 0.0303 272.02)",
+        "omni": "#1f2737"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-viz-muted",
+      "role": "viz-muted",
+      "themes": {
+        "dark": "oklch(49.92% 0.0186 266.14)",
+        "light": "oklch(70.54% 0.0215 267.22)",
+        "omni": "#9ca3af"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-land",
+      "role": "map-land",
+      "themes": {
+        "dark": "oklch(25.2% 0.008 264)",
+        "light": "oklch(96.2% 0.004 260)",
+        "omni": "#f1f2f4"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-urban",
+      "role": "map-urban",
+      "themes": {
+        "dark": "oklch(27.4% 0.009 264)",
+        "light": "oklch(94.2% 0.006 260)",
+        "omni": "#e9ebee"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-park",
+      "role": "map-park",
+      "themes": {
+        "dark": "oklch(29.5% 0.03 160)",
+        "light": "oklch(91.5% 0.045 158)",
+        "omni": "#d5ecdc"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-water",
+      "role": "map-water",
+      "themes": {
+        "dark": "oklch(31% 0.045 245)",
+        "light": "oklch(85.5% 0.055 245)",
+        "omni": "#b9d4f3"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-road",
+      "role": "map-road",
+      "themes": {
+        "dark": "oklch(36% 0.01 264)",
+        "light": "oklch(100% 0 0)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-road-edge",
+      "role": "map-road-edge",
+      "themes": {
+        "dark": "oklch(22% 0.008 264)",
+        "light": "oklch(86% 0.01 260)",
+        "omni": "#d7dbe1"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-motorway",
+      "role": "map-motorway",
+      "themes": {
+        "dark": "oklch(47% 0.055 75)",
+        "light": "oklch(91% 0.075 85)",
+        "omni": "#ffe2a0"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-motorway-edge",
+      "role": "map-motorway-edge",
+      "themes": {
+        "dark": "oklch(30% 0.03 75)",
+        "light": "oklch(78% 0.1 78)",
+        "omni": "#e3bd63"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-label",
+      "role": "map-label",
+      "themes": {
+        "dark": "oklch(76% 0.0168 266.24)",
+        "light": "oklch(45% 0.0267 269.13)",
+        "omni": "#4b5363"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-route",
+      "role": "map-route",
+      "themes": {
+        "dark": "oklch(68% 0.17 263.87)",
+        "light": "oklch(53.95% 0.2029 264.01)",
+        "omni": "#0050e9"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-route-edge",
+      "role": "map-route-edge",
+      "themes": {
+        "dark": "oklch(22% 0.01 264)",
+        "light": "oklch(100% 0 0)",
+        "omni": "#ffffff"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-map-place",
+      "role": "map-place",
+      "themes": {
+        "dark": "oklch(92% 0.006 264)",
+        "light": "oklch(20.24% 0.0183 274.9)",
+        "omni": "#1f2737"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-area-icon",
+      "role": "area-icon",
+      "themes": {
+        "dark": "oklch(84% 0.02 268)",
+        "light": "oklch(43.21% 0.0276 269.03)",
+        "omni": "#6b7280"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-area-tile",
+      "role": "area-tile",
+      "themes": {
+        "dark": "oklch(26% 0.042 268)",
+        "light": "oklch(97.89% 0.0029 264.54)",
+        "omni": "#f9fafb"
+      }
+    },
+    {
+      "group": "color",
+      "name": "color-area-icon-sidebar",
+      "role": "area-icon-sidebar",
+      "themes": {
+        "dark": "#8a92bd",
+        "light": "oklch(48.97% 0.0267 269.13)",
+        "omni": "#8a92bd"
+      }
+    },
+    {
+      "group": "font",
+      "name": "font-inter",
+      "role": "font",
+      "themes": {
+        "dark": "\"Inter Variable\", \"Inter\", sans-serif",
+        "light": "\"Inter Variable\", \"Inter\", sans-serif",
+        "omni": "\"Inter Variable\", \"Inter\", sans-serif"
+      }
+    },
+    {
+      "group": "font",
+      "name": "font-sans",
+      "role": "font",
+      "themes": {
+        "dark": "var(--font-inter, \"Inter Variable\", \"Inter\"), \"ui-sans-serif\", \"system-ui\", \"sans-serif\", '\"Apple Color Emoji\"', '\"Segoe UI Emoji\"', '\"Segoe UI Symbol\"', '\"Noto Color Emoji\"'",
+        "light": "var(--font-inter, \"Inter Variable\", \"Inter\"), \"ui-sans-serif\", \"system-ui\", \"sans-serif\", '\"Apple Color Emoji\"', '\"Segoe UI Emoji\"', '\"Segoe UI Symbol\"', '\"Noto Color Emoji\"'",
+        "omni": "var(--font-inter, \"Inter Variable\", \"Inter\"), \"ui-sans-serif\", \"system-ui\", \"sans-serif\", '\"Apple Color Emoji\"', '\"Segoe UI Emoji\"', '\"Segoe UI Symbol\"', '\"Noto Color Emoji\"'"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-xs",
+      "role": "text",
+      "themes": {
+        "dark": "0.625rem",
+        "light": "0.625rem",
+        "omni": "0.625rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-xs--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1rem",
+        "light": "1rem",
+        "omni": "1rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-sm",
+      "role": "text",
+      "themes": {
+        "dark": "0.75rem",
+        "light": "0.75rem",
+        "omni": "0.75rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-sm--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.125rem",
+        "light": "1.125rem",
+        "omni": "1.125rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-md",
+      "role": "text",
+      "themes": {
+        "dark": "0.875rem",
+        "light": "0.875rem",
+        "omni": "0.875rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-md--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.25rem",
+        "light": "1.25rem",
+        "omni": "1.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lg",
+      "role": "text",
+      "themes": {
+        "dark": "1rem",
+        "light": "1rem",
+        "omni": "1rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lg--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.5rem",
+        "light": "1.5rem",
+        "omni": "1.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-overline",
+      "role": "text",
+      "themes": {
+        "dark": "0.6875rem",
+        "light": "0.6875rem",
+        "omni": "0.6875rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-dense",
+      "role": "text",
+      "themes": {
+        "dark": "0.8125rem",
+        "light": "0.8125rem",
+        "omni": "0.8125rem"
+      }
+    },
+    {
+      "group": "tracking",
+      "name": "tracking-overline",
+      "role": "tracking",
+      "themes": {
+        "dark": "0.06em",
+        "light": "0.06em",
+        "omni": "0.06em"
+      }
+    },
+    {
+      "group": "tracking",
+      "name": "tracking-display",
+      "role": "tracking",
+      "themes": {
+        "dark": "-0.02em",
+        "light": "-0.02em",
+        "omni": "-0.02em"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-sm",
+      "role": "text",
+      "themes": {
+        "dark": "1rem",
+        "light": "1rem",
+        "omni": "1rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-sm--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.5rem",
+        "light": "1.5rem",
+        "omni": "1.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-sm--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-md",
+      "role": "text",
+      "themes": {
+        "dark": "1.25rem",
+        "light": "1.25rem",
+        "omni": "1.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-md--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.75rem",
+        "light": "1.75rem",
+        "omni": "1.75rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-md--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-lg",
+      "role": "text",
+      "themes": {
+        "dark": "1.5rem",
+        "light": "1.5rem",
+        "omni": "1.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-lg--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "2rem",
+        "light": "2rem",
+        "omni": "2rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-lg--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-xl",
+      "role": "text",
+      "themes": {
+        "dark": "1.75rem",
+        "light": "1.75rem",
+        "omni": "1.75rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-xl--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "2.25rem",
+        "light": "2.25rem",
+        "omni": "2.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-xl--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-2xl",
+      "role": "text",
+      "themes": {
+        "dark": "2rem",
+        "light": "2rem",
+        "omni": "2rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-2xl--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "2.5rem",
+        "light": "2.5rem",
+        "omni": "2.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-heading-2xl--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-eyebrow",
+      "role": "text",
+      "themes": {
+        "dark": "1.25rem",
+        "light": "1.25rem",
+        "omni": "1.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-eyebrow--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.75rem",
+        "light": "1.75rem",
+        "omni": "1.75rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-eyebrow--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-body",
+      "role": "text",
+      "themes": {
+        "dark": "2rem",
+        "light": "2rem",
+        "omni": "2rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-body--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "2.75rem",
+        "light": "2.75rem",
+        "omni": "2.75rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-title",
+      "role": "text",
+      "themes": {
+        "dark": "4rem",
+        "light": "4rem",
+        "omni": "4rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-title--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "4.5rem",
+        "light": "4.5rem",
+        "omni": "4.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-title--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-statement",
+      "role": "text",
+      "themes": {
+        "dark": "6rem",
+        "light": "6rem",
+        "omni": "6rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-statement--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "6.5rem",
+        "light": "6.5rem",
+        "omni": "6.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-statement--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-figure",
+      "role": "text",
+      "themes": {
+        "dark": "15rem",
+        "light": "15rem",
+        "omni": "15rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-figure--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "15rem",
+        "light": "15rem",
+        "omni": "15rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-slide-figure--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-sm",
+      "role": "text",
+      "themes": {
+        "dark": "3.25rem",
+        "light": "3.25rem",
+        "omni": "3.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-sm--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1",
+        "light": "1",
+        "omni": "1"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-sm--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "800",
+        "light": "800",
+        "omni": "800"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-md",
+      "role": "text",
+      "themes": {
+        "dark": "5rem",
+        "light": "5rem",
+        "omni": "5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-md--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "0.95",
+        "light": "0.95",
+        "omni": "0.95"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-md--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "800",
+        "light": "800",
+        "omni": "800"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-lg",
+      "role": "text",
+      "themes": {
+        "dark": "7.5rem",
+        "light": "7.5rem",
+        "omni": "7.5rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-lg--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "0.95",
+        "light": "0.95",
+        "omni": "0.95"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-display-lg--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "800",
+        "light": "800",
+        "omni": "800"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lede-lg",
+      "role": "text",
+      "themes": {
+        "dark": "2.25rem",
+        "light": "2.25rem",
+        "omni": "2.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lede-lg--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.2",
+        "light": "1.2",
+        "omni": "1.2"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lede-lg--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "500",
+        "light": "500",
+        "omni": "500"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-title-lg",
+      "role": "text",
+      "themes": {
+        "dark": "2.25rem",
+        "light": "2.25rem",
+        "omni": "2.25rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-title-lg--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.12",
+        "light": "1.12",
+        "omni": "1.12"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-title-lg--font-weight",
+      "role": "text",
+      "themes": {
+        "dark": "600",
+        "light": "600",
+        "omni": "600"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lede",
+      "role": "text",
+      "themes": {
+        "dark": "1.0625rem",
+        "light": "1.0625rem",
+        "omni": "1.0625rem"
+      }
+    },
+    {
+      "group": "text",
+      "name": "text-lede--line-height",
+      "role": "text",
+      "themes": {
+        "dark": "1.6",
+        "light": "1.6",
+        "omni": "1.6"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-primary",
+      "role": "shadow",
+      "themes": {
+        "dark": "0 0 0 4px #e5edfd",
+        "light": "0 0 0 4px #e5edfd",
+        "omni": "0 0 0 4px #e5edfd"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-success",
+      "role": "shadow",
+      "themes": {
+        "dark": "0 0 0 4px #aee9d5",
+        "light": "0 0 0 4px #aee9d5",
+        "omni": "0 0 0 4px #aee9d5"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-error",
+      "role": "shadow",
+      "themes": {
+        "dark": "0 0 0 4px #fed1d1",
+        "light": "0 0 0 4px #fed1d1",
+        "omni": "0 0 0 4px #fed1d1"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-sm",
+      "role": "shadow",
+      "themes": {
+        "dark": "1px 3px 6px 0 rgb(10 20 55 / 0.1)",
+        "light": "1px 3px 6px 0 rgb(10 20 55 / 0.1)",
+        "omni": "1px 3px 6px 0 rgb(10 20 55 / 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-md",
+      "role": "shadow",
+      "themes": {
+        "dark": "2px 4px 6px -1px rgb(10 20 55 / 0.1), 2px 2px 4px -2px rgb(10 20 55 / 0.1)",
+        "light": "2px 4px 6px -1px rgb(10 20 55 / 0.1), 2px 2px 4px -2px rgb(10 20 55 / 0.1)",
+        "omni": "2px 4px 6px -1px rgb(10 20 55 / 0.1), 2px 2px 4px -2px rgb(10 20 55 / 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-lg",
+      "role": "shadow",
+      "themes": {
+        "dark": "6px 10px 15px -3px rgb(10 20 55 / 0.1), 2px 4px 6px -4px rgb(10 20 55 / 0.1)",
+        "light": "6px 10px 15px -3px rgb(10 20 55 / 0.1), 2px 4px 6px -4px rgb(10 20 55 / 0.1)",
+        "omni": "6px 10px 15px -3px rgb(10 20 55 / 0.1), 2px 4px 6px -4px rgb(10 20 55 / 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-xlg",
+      "role": "shadow",
+      "themes": {
+        "dark": "8px 15px 20px -4px rgba(0, 0, 0, 0.1), 3px 6px 8px -5px rgba(0, 0, 0, 0.1)",
+        "light": "8px 15px 20px -4px rgba(0, 0, 0, 0.1), 3px 6px 8px -5px rgba(0, 0, 0, 0.1)",
+        "omni": "8px 15px 20px -4px rgba(0, 0, 0, 0.1), 3px 6px 8px -5px rgba(0, 0, 0, 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-xl",
+      "role": "shadow",
+      "themes": {
+        "dark": "10px 20px 25px -5px rgba(10, 20, 55, 0.1), 4px 8px 10px -6px rgba(10, 20, 55, 0.1)",
+        "light": "10px 20px 25px -5px rgba(10, 20, 55, 0.1), 4px 8px 10px -6px rgba(10, 20, 55, 0.1)",
+        "omni": "10px 20px 25px -5px rgba(10, 20, 55, 0.1), 4px 8px 10px -6px rgba(10, 20, 55, 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-2xl",
+      "role": "shadow",
+      "themes": {
+        "dark": "12px 25px 50px -12px rgba(0, 0, 0, 0.25)",
+        "light": "12px 25px 50px -12px rgba(0, 0, 0, 0.25)",
+        "omni": "12px 25px 50px -12px rgba(0, 0, 0, 0.25)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-left-drawer",
+      "role": "shadow",
+      "themes": {
+        "dark": "-10px 0px 15px -3px rgba(10, 20, 55, 0.1)",
+        "light": "-10px 0px 15px -3px rgba(10, 20, 55, 0.1)",
+        "omni": "-10px 0px 15px -3px rgba(10, 20, 55, 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-pin-start",
+      "role": "shadow",
+      "themes": {
+        "dark": "5px 0 10px 0 rgba(31, 39, 55, 0.1)",
+        "light": "5px 0 10px 0 rgba(31, 39, 55, 0.1)",
+        "omni": "5px 0 10px 0 rgba(31, 39, 55, 0.1)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-pin-end",
+      "role": "shadow",
+      "themes": {
+        "dark": "-5px 0 10px 0 rgba(31, 39, 55, 0.1)",
+        "light": "-5px 0 10px 0 rgba(31, 39, 55, 0.1)",
+        "omni": "-5px 0 10px 0 rgba(31, 39, 55, 0.1)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-1",
+      "role": "spacing",
+      "themes": {
+        "dark": "0.25rem",
+        "light": "0.25rem",
+        "omni": "0.25rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-2",
+      "role": "spacing",
+      "themes": {
+        "dark": "0.5rem",
+        "light": "0.5rem",
+        "omni": "0.5rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-3",
+      "role": "spacing",
+      "themes": {
+        "dark": "0.75rem",
+        "light": "0.75rem",
+        "omni": "0.75rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-4",
+      "role": "spacing",
+      "themes": {
+        "dark": "1rem",
+        "light": "1rem",
+        "omni": "1rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-5",
+      "role": "spacing",
+      "themes": {
+        "dark": "1.25rem",
+        "light": "1.25rem",
+        "omni": "1.25rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-6",
+      "role": "spacing",
+      "themes": {
+        "dark": "1.5rem",
+        "light": "1.5rem",
+        "omni": "1.5rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-8",
+      "role": "spacing",
+      "themes": {
+        "dark": "2rem",
+        "light": "2rem",
+        "omni": "2rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-10",
+      "role": "spacing",
+      "themes": {
+        "dark": "2.5rem",
+        "light": "2.5rem",
+        "omni": "2.5rem"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-control-xs",
+      "role": "spacing",
+      "themes": {
+        "dark": "calc(var(--spacing) * 7)",
+        "light": "calc(var(--spacing) * 7)",
+        "omni": "calc(var(--spacing) * 7)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-control-sm",
+      "role": "spacing",
+      "themes": {
+        "dark": "calc(var(--spacing) * 8)",
+        "light": "calc(var(--spacing) * 8)",
+        "omni": "calc(var(--spacing) * 8)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-control-md",
+      "role": "spacing",
+      "themes": {
+        "dark": "calc(var(--spacing) * 9)",
+        "light": "calc(var(--spacing) * 9)",
+        "omni": "calc(var(--spacing) * 9)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-control-lg",
+      "role": "spacing",
+      "themes": {
+        "dark": "calc(var(--spacing) * 10)",
+        "light": "calc(var(--spacing) * 10)",
+        "omni": "calc(var(--spacing) * 10)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-tab-md",
+      "role": "spacing",
+      "themes": {
+        "dark": "calc(var(--spacing) * 11)",
+        "light": "calc(var(--spacing) * 11)",
+        "omni": "calc(var(--spacing) * 11)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-control",
+      "role": "spacing",
+      "themes": {
+        "dark": "var(--spacing-control-sm)",
+        "light": "var(--spacing-control-sm)",
+        "omni": "var(--spacing-control-sm)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-input",
+      "role": "spacing",
+      "themes": {
+        "dark": "var(--spacing-control-md)",
+        "light": "var(--spacing-control-md)",
+        "omni": "var(--spacing-control-md)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-tab",
+      "role": "spacing",
+      "themes": {
+        "dark": "var(--spacing-tab-md)",
+        "light": "var(--spacing-tab-md)",
+        "omni": "var(--spacing-tab-md)"
+      }
+    },
+    {
+      "group": "spacing",
+      "name": "spacing-touch",
+      "role": "spacing",
+      "themes": {
+        "dark": "calc(var(--spacing) * 11)",
+        "light": "calc(var(--spacing) * 11)",
+        "omni": "calc(var(--spacing) * 11)"
+      }
+    },
+    {
+      "group": "radius",
+      "name": "radius-chip",
+      "role": "radius",
+      "themes": {
+        "dark": "6px",
+        "light": "6px",
+        "omni": "6px"
+      }
+    },
+    {
+      "group": "radius",
+      "name": "radius-control",
+      "role": "radius",
+      "themes": {
+        "dark": "8px",
+        "light": "8px",
+        "omni": "8px"
+      }
+    },
+    {
+      "group": "radius",
+      "name": "radius-card",
+      "role": "radius",
+      "themes": {
+        "dark": "12px",
+        "light": "12px",
+        "omni": "12px"
+      }
+    },
+    {
+      "group": "radius",
+      "name": "radius-pill",
+      "role": "radius",
+      "themes": {
+        "dark": "9999px",
+        "light": "9999px",
+        "omni": "9999px"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-board-target",
+      "role": "shadow",
+      "themes": {
+        "dark": "inset 0 0 0 2px var(--vui-focus)",
+        "light": "inset 0 0 0 2px var(--vui-focus)",
+        "omni": "inset 0 0 0 2px var(--vui-focus)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-board-refused",
+      "role": "shadow",
+      "themes": {
+        "dark": "inset 0 0 0 1px var(--vui-line-error)",
+        "light": "inset 0 0 0 1px var(--vui-line-error)",
+        "omni": "inset 0 0 0 1px var(--vui-line-error)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-board-selected",
+      "role": "shadow",
+      "themes": {
+        "dark": "0 0 0 1px var(--vui-action)",
+        "light": "0 0 0 1px var(--vui-action)",
+        "omni": "0 0 0 1px var(--vui-action)"
+      }
+    },
+    {
+      "group": "shadow",
+      "name": "shadow-board-current",
+      "role": "shadow",
+      "themes": {
+        "dark": "inset 3px 0 0 var(--vui-action)",
+        "light": "inset 3px 0 0 var(--vui-action)",
+        "omni": "inset 3px 0 0 var(--vui-action)"
+      }
+    }
+  ],
+  "vui": {
+    "laws": ".vui/laws.md",
+    "profile": "app",
+    "registry": "858ccafb20b2faa5727d8363910919de316d865c",
+    "themes": {
+      "dark": "classic-dark",
+      "light": "vnext",
+      "omni": "classic"
+    }
+  }
+}

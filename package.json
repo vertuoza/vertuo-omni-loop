@@ -41,7 +41,8 @@
     "galaxy:artifact": "pnpm --filter @omni/galaxy-app artifact",
     "galaxy:seed": "pnpm --filter @omni/galaxy-app seed",
     "galaxy:shots": "pnpm --filter @omni/galaxy-app shots",
-    "schemas:verify": "node --env-file-if-exists=apps/galaxy/.env.local scripts/schemas-verify.ts"
+    "schemas:verify": "node --env-file-if-exists=apps/galaxy/.env.local scripts/schemas-verify.ts",
+    "vui": "vui"
   },
   "devDependencies": {
     "@playwright/test": "~1.56.1",
@@ -52,6 +53,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "@vertuoza/ui-cli": "0.4.1",
     "esbuild": "^0.28.1",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",

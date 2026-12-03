@@ -1,4 +1,27 @@
 {
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .omni-loop/bin/omni.mjs kb show briefing"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "pnpm vui check-page --hook",
+            "timeout": 120,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  },
   "extraKnownMarketplaces": {
     "omni-loop": {
       "source": {
@@ -10,18 +33,6 @@
   "enabledPlugins": {
     "omni@omni-loop": true,
     "omni-hud@omni-loop": true
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node .omni-loop/bin/omni.mjs kb show briefing"
-          }
-        ]
-      }
-    ]
   },
   "statusLine": {
     "type": "command",

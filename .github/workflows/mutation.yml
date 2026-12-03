@@ -23,6 +23,7 @@ on:
     - cron: '0 2 * * *'
   workflow_dispatch:
 permissions:
+  packages: read
   contents: read
 concurrency:
   group: mutation-${{ github.ref }}
@@ -52,7 +53,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/cache@v4
         with:
           path: reports/mutation/incremental.json
@@ -75,6 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      packages: read
       contents: read
       issues: write
     steps:
@@ -82,7 +86,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/download-artifact@v4
         with:
           pattern: mutation-*
