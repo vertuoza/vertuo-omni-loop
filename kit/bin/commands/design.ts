@@ -57,10 +57,11 @@ import { readForm } from '../../lib/playbook/forms.ts';
 import { designTouched, formatScreensTouched, formatStaleMocks, formatTouched, screensRead, screensTouched, staleMocks } from '../../lib/design/touched.ts';
 import { branchPaths } from '../branch-range.ts';
 import { parseArgs, println, usageError } from '../args.ts';
+import { designConnect, designDoctor } from '../design.ts';
 import type { Command, CommandIo } from '../io.ts';
 import { synchronous } from '../synchronous.ts';
 
-const USAGE = 'usage: omni design touched [<base>] | omni design screens | omni design words <page.html>… | omni design gallery [--out <file>] | omni design components | omni design component <name> | omni design tokens [<group>] | omni design pattern <name>';
+const USAGE = 'usage: omni design touched [<base>] | omni design screens | omni design words <page.html>… | omni design gallery [--out <file>] | omni design components | omni design component <name> | omni design tokens [<group>] | omni design pattern <name> | omni design connect <package> [--replace] | omni design doctor [--fleet] [--json]';
 
 /** The checked-out branch, or null on a detached head or when git cannot say. */
 function currentBranch({ ctx, exec }: CommandIo): string | null {
@@ -221,14 +222,23 @@ const VERBS: Readonly<Record<string, (io: CommandIo, operands: readonly string[]
   pattern: (io, operands) => (operands.length !== 1 ? null : patternCard(io, operands[0] ?? '')),
 };
 
+/** The verbs that await a process (PRD omni-loop-38): the doctor starts the design server, connect runs the package's setup. */
+const ASYNC_VERBS: Readonly<Record<string, (args: string[], io: CommandIo) => Promise<number>>> = { connect: designConnect, doctor: designDoctor };
+
+const runPlain = synchronous((args: string[], io: CommandIo): number => {
+  const { positional, flags } = parseArgs('design', args, { values: ['out'] });
+  const [verb = '', ...operands] = positional;
+  if (flags.out !== undefined && verb !== 'gallery') throw usageError(USAGE);
+  const answer = Object.hasOwn(VERBS, verb) ? VERBS[verb]?.(io, operands, flags.out) : null;
+  if (!answer) throw usageError(USAGE);
+  for (const line of answer.lines) println(io.stdout, line);
+  return answer.code;
+});
+
 export const design: Command = {
-  run: synchronous((args: string[], io: CommandIo): number => {
-    const { positional, flags } = parseArgs('design', args, { values: ['out'] });
-    const [verb = '', ...operands] = positional;
-    if (flags.out !== undefined && verb !== 'gallery') throw usageError(USAGE);
-    const answer = Object.hasOwn(VERBS, verb) ? VERBS[verb]?.(io, operands, flags.out) : null;
-    if (!answer) throw usageError(USAGE);
-    for (const line of answer.lines) println(io.stdout, line);
-    return answer.code;
-  }),
+  run: (args: string[], io: CommandIo): Promise<number> => {
+    const [verb = '', ...rest] = args;
+    const awaited = Object.hasOwn(ASYNC_VERBS, verb) ? ASYNC_VERBS[verb] : undefined;
+    return awaited ? awaited(rest, io) : runPlain(args, io);
+  },
 };

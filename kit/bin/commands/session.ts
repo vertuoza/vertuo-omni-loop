@@ -28,7 +28,7 @@
 //   `sub-sessions: off · <why>`, exit 1, and ultra-yolo runs as it does without the flag.
 // - `wave <prd> --wave <w> [--plan <file>]` (PRD omni-loop-36 s6) is the lead's wave: it reads the plan (the file
 //   `--plan` names; else a product PRD's through `omni dossier get <key>-<n> plan`, a repository PRD's from its folder), opens
-//   one sub-session per target repository with slices in wave `<w>`, in `<worktrees>/targets/<name>@<prd>`, through the opener
+//   one sub-session per target repository with slices in wave `<w>`, in `<worktrees>/targets/<name>@<prd>` (`targets/job-<id>/<name>` on a runner), through the opener
 //   picked from where it runs (`omni session opener` wins), the cap `limits.parallelSteps`, the stale limit
 //   `limits.claimStaleMinutes` (`../../lib/sub-session/lead.ts`). It prints one line per event, then writes the wave's one
 //   result to `wave.json` in the wave's result folder and prints `wave result: <file>`, exit 0. Exit 1 is one line: no plan,
@@ -52,7 +52,7 @@
 //
 // It runs before a context exists, like `constituents`; a test hands it `tokens` (the token store),
 // `home`, `fetch`, `now` and `budgetMs`.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { askClient } from '../../lib/ask/client.ts';
 import type { Fetch, TokenStore } from '../../lib/ask/client.ts';
@@ -77,6 +77,7 @@ import { mainCheckout } from '../../lib/dossier/local.ts';
 import { openSessionId, sessionIdOf } from '../../lib/dossier/session.ts';
 import { findRoot } from '../../lib/init/repo.ts';
 import { messageOf } from '../../lib/narrow.ts';
+import { designSessionLines } from '../../lib/design/cache.ts';
 import { readSyncCache } from '../../lib/sync/cache.ts';
 import { syncLines } from '../../lib/sync/render.ts';
 import type { SyncRecord } from '../../lib/sync/schema.ts';
@@ -219,8 +220,9 @@ function printSync(io: FreeIo, budget: { now: () => number; budgetMs: number }):
   try {
     const root = mainCheckout(io.cwd, io.exec);
     if (!root) return;
-    loadConfig(root);
+    const config = loadConfig(root);
     for (const line of syncBlock(io, root, budget)) println(io.stdout, line);
+    for (const line of designSessionLines(root, config.design, budget.now())) println(io.stdout, line);
   } catch {
     // Not installed here, or the config does not read: the briefing says what it can.
   }
@@ -363,7 +365,7 @@ async function wave(io: FreeIo, args: string[], { home, openers, sleep, now, scr
     return 1;
   }
   const leadKit = io.script !== undefined && isAbsolute(io.script) ? io.script : join(ctx.root, '.omni-loop', 'bin', 'omni.mjs');
-  const repos = waveRepos(parsePlanSlices(plan), prd, number, { root: ctx.root, worktrees: ctx.config.worktrees, leadKit, hasKit: existsSync });
+  const repos = waveRepos(parsePlanSlices(plan), prd, number, { root: ctx.root, worktrees: ctx.config.worktrees, job: openerEnvOf(io.env).job, leadKit, hasKit: existsSync });
   if (repos.length === 0) {
     println(io.stdout, `wave ${String(number)}: no repository has slices in it`);
     return 1;
@@ -381,6 +383,7 @@ async function wave(io: FreeIo, args: string[], { home, openers, sleep, now, scr
     { opener, now, sleep, print: (line) => { println(io.stdout, line); }, ended: endedOf(opener) },
   );
   const file = join(resultDir, 'wave.json');
+  mkdirSync(resultDir, { recursive: true });
   writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
   println(io.stdout, `wave ${String(number)}: ${String(result.merged.length)} merged, ${String(result.open.length)} left open, ${String(result.failed.length)} failed`);
   println(io.stdout, `wave result: ${file}`);
@@ -417,7 +420,7 @@ function briefsOf(io: FreeIo, given: string, reopen: string | undefined): { dir:
 /** The planner of each target whose clone is ready, and the targets the lead plans since theirs is not, each said in one line. */
 function plannersOf(io: FreeIo, ctx: Context, { prd, dir, asked, bases }: { prd: PrdNumber | ProductPrdId; dir: string; asked: readonly string[]; bases: Map<string, string> }): { repos: PlanRepo[]; lead: string[] } {
   const leadKit = io.script !== undefined && isAbsolute(io.script) ? io.script : join(ctx.root, '.omni-loop', 'bin', 'omni.mjs');
-  const where = { root: ctx.root, worktrees: ctx.config.worktrees, leadKit, hasKit: existsSync };
+  const where = { root: ctx.root, worktrees: ctx.config.worktrees, job: openerEnvOf(io.env).job, leadKit, hasKit: existsSync };
   const git: Git = (cwd, gitArgs) => io.exec('git', gitArgs, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const repos: PlanRepo[] = [];
   const lead: string[] = [];

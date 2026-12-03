@@ -1,6 +1,7 @@
 import { IssueNumberSchema, type IssueNumber, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { HERO_ROLES, roleOf, worksAlone, type HeroRole } from 'omni-loop/kit/lib/virtual-fleet/roles.ts';
 import type { WaitLine } from '../limit-wait';
+import type { HeldLine } from './held';
 import { prOfLink, qaNowWords, tokensWords, type JobTokens, type QaJob } from './qa';
 import type { ReviewLine, WaitingPoint } from './review';
 import { bugMoveOf, repairLinkLabel, repairStateWord, type RepairLine } from '../repair';
@@ -158,6 +159,8 @@ export interface NowLine {
   repair?: RepairLine;
   /** A hero whose PRD waits on a provider limit or on room (PRD 2949): the line says so, names the job and links it. */
   wait?: WaitLine;
+  /** A hero whose PRD's queued job every able runner holds back, its design system unreachable (PRD omni-loop-38): the reason, its title and the job. */
+  held?: HeldLine;
 }
 
 /** The state of a hero whose PRD repairs or waits on an Omni Loop bug: a bug that moved reads as what it did (PRD 3088). */
@@ -235,7 +238,7 @@ function workingOn(role: EventRole, events: readonly EventRow[]): PrdNumber | nu
 
 /** One line per hero of the fleet: what a working hero does, else Idle; a hero none of whose skills a runner takes reads that a
  * person does it. */
-export function nowLines(heroes: readonly HeroLine[], events: readonly EventRow[], waits: readonly WaitLine[] = [], repairs: readonly RepairLine[] = [], qa: readonly QaJob[] = []): NowLine[] {
+export function nowLines(heroes: readonly HeroLine[], events: readonly EventRow[], waits: readonly WaitLine[] = [], repairs: readonly RepairLine[] = [], qa: readonly QaJob[] = [], held: readonly HeldLine[] = []): NowLine[] {
   return heroes.map((hero) => {
     const heading = `${roleOf(hero.role).name} · ${ROOM_WORDS.agent}`;
     if (!worksAlone(hero.skills)) return { id: hero.id, role: hero.role, heading, words: ROOM_WORDS.person, state: 'person' };
@@ -245,6 +248,9 @@ export function nowLines(heroes: readonly HeroLine[], events: readonly EventRow[
     if (repair !== undefined) return { id: hero.id, role: hero.role, heading, words: repair.headline, state: repairStateOf(repair), repair };
     const wait = waits.find((one) => events.some((e) => e.role === hero.role && e.kind === 'dispatched' && e.prd === one.prd && e.mission === one.mission));
     if (wait !== undefined) return { id: hero.id, role: hero.role, heading, words: wait.headline, state: 'waiting', wait };
+    // A PRD whose queued job no runner may take, the design system out of reach (PRD omni-loop-38): the reason the Runners page gives the job.
+    const heldBack = held.find((one) => events.some((e) => e.role === hero.role && e.kind === 'dispatched' && e.prd === one.prd && e.mission === one.mission));
+    if (heldBack !== undefined) return { id: hero.id, role: hero.role, heading, words: heldBack.reason, state: 'waiting', held: heldBack };
     // QA's job that runs (PRD 3001): the pull request it checks, from the newest link a pull request gave the PRD, and its round; or the preview it waits for.
     const checking = hero.role === 'qa' ? qa[0] : undefined;
     if (checking !== undefined) {

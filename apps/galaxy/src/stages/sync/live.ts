@@ -8,6 +8,7 @@ import { liveRecountSummary } from '../../dossier/snapshot/live';
 import { conceptFactsStore, fixFactsStore } from '../../fixes/facts/store';
 import { knowledgeReader, type KnowledgeReader } from '../../knowledge/github';
 import { appCredentials } from '../../signup/github-app';
+import { continueCiLive } from '../../runners/continue-ci.live';
 import { outboxDeps } from '../outbox/live';
 import { stageStore, type StageStore } from '../store';
 import type { MilestoneStore } from '../../timeline/store';
@@ -44,6 +45,7 @@ import { log as runLog } from 'omni-loop/kit/lib/log/log.ts';
 // PRD 2370 (s1): each PRD's milestones are recorded in prd_milestones, as the service role.
 // PRD 2370 (s3): each PRD's idea and plan times are read from its dossier (./dossier-times.ts).
 // PRD 2377 (s1, s2): each repository's waits are kept in public.waits, as the service role (./waits.repository.ts).
+// PRD 3480 (s3): the bug fixes parked for CI in the last 48 hours are asked to continue (../../runners/continue-ci.live.ts).
 
 let knowledge: KnowledgeReader | undefined;
 let reader: StagesReader | undefined;
@@ -180,6 +182,7 @@ export function syncDeps(env: Pick<ArcadeEnv, 'stagesSyncSecret'> = serverEnv())
     concepts: conceptDeps(),
     snapshots: snapshotDeps(),
     waits: waitDeps(),
+    continueCi: () => continueCiLive('all'),
     now: () => new Date().toISOString(),
     log: (line) => { console.error(line); },
     timer: () => {

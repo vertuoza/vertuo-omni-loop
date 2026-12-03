@@ -46,7 +46,7 @@ async function fleetsOf(reads: RunnersPageReads, workspaceId: string): Promise<F
  * repository's switch aside, so the page reads Answered where a person may press Fix with answers. A stand
  * that cannot be read leaves the job at Waiting on answers. */
 export async function answeredJobs(reads: RunnersPageReads, workspaceId: string, jobs: readonly Job[]): Promise<string[]> {
-  const seen = jobs.map((job) => ({ id: job.id, line: job.line, status: job.status, outcome: job.outcome, continues: job.continues, queued_at: job.queuedAt, repo: job.repo }));
+  const seen = jobs.map((job) => ({ id: job.id, line: job.line, status: job.status, outcome: job.outcome === 'waiting-ci' ? null : job.outcome, continues: job.continues, queued_at: job.queuedAt, repo: job.repo }));
   const candidates = seen.filter((job) => job.status === 'done' && job.outcome === 'answers' && !seen.some((other) => other.continues === job.id));
   const found = await Promise.all(candidates.map(async (candidate) => {
     const prd = prdOfLine(candidate.line);

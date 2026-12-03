@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseIssue, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
+import { parseIssue, parsePr, parsePrd, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
 import type { OutboxStand } from '../dossier/page/stage';
 import { canResume, canSendAgain } from './page/model';
-import { ENDED_JOBS_SHOWN, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
+import { ENDED_JOBS_SHOWN, HealthReportSchema, JobUpdateSchema, STORED_OUTCOMES, type Notifier, type Ping } from './runners.contract';
 import type { ContinuationsRepository, JobLineRow, JobRow, QuestionsRow, RunnerRow, SampleRow } from './runners.repository';
-import { continuationsService, cutLogTail, NEXT_POLL_MS, runnersService, runnerState } from './runners.service';
+import { continuationsService, cutLogTail, jobOf, NEXT_POLL_MS, runnersService, runnerState } from './runners.service';
 import {
   API_KEY, CIA_BOX, ELSEWHERE, EVE, fakeStore, jobRow, KEY_APP, lineRows, MO, OLGA, OTHER, OTHER_KEY, PIA, QUESTION, questionsRow, runnerRow, RUNNERS, SAM, SHARED, T0, WORKSPACE,
   type AllowedSkillRow,
@@ -923,6 +923,48 @@ describe('reading a job\'s live lines (PRD 1904)', () => {
   });
 });
 
+// A bug fix parked for CI (PRD 3480 s2): the done report's waiting-ci and ciWait are stored together, and a member reads
+// the park back with the minutes since the job ended.
+describe('a bug fix parked for CI (PRD 3480)', () => {
+  const PARK = { repo: 'demo-org/widgets', pr: parsePr(42), wait: 'red' as const, reproduction: '1a2b3c4', fix: null, test: 'parses an empty basket', attempt: 0 };
+  const running = () => jobRow({ status: 'running', line: '/omni:bug-fix #42', runner_id: SHARED, claimed_at: T0.toISOString(), running_at: T0.toISOString() });
+
+  it('AC-8: stores a done report ending waiting-ci with its ciWait, and neither of a failed one', async () => {
+    const job = running();
+    const w = world({ jobs: [job] });
+    value(await w.service.update(OLGA, job.id, JobUpdateSchema.parse({ status: 'done', exitCode: 0, outcome: 'waiting-ci', ciWait: PARK })));
+    expect(w.state.jobs[0]).toMatchObject({ status: 'done', outcome: 'waiting-ci', ci_wait: PARK });
+    const failed = running();
+    const f = world({ jobs: [failed] });
+    value(await f.service.update(OLGA, failed.id, { status: 'failed', exitCode: 1, outcome: 'waiting-ci', ciWait: PARK }));
+    expect(f.state.jobs[0]).not.toHaveProperty('ci_wait');
+    expect(f.state.jobs[0]).not.toHaveProperty('outcome');
+  });
+
+  it('answers the park, when the job parked and the whole minutes since, to a member', async () => {
+    const parked = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: at(-12 * 60 - 59).toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+    const w = world({ jobs: [parked] });
+    expect(value(await w.service.ciWait(PIA, parked.id))).toEqual({ job: parked.id, ciWait: PARK, parkedAt: parked.ended_at, minutes: 12 });
+  });
+
+  it('is refused, as missing, for a job that did not park, outside the workspace and for an unknown job', async () => {
+    const parked = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+    const done = jobRow({ status: 'done', runner_id: SHARED, claimed_at: T0.toISOString(), ended_at: T0.toISOString(), outcome: 'pr-opened' });
+    const w = world({ jobs: [parked, done, running()] });
+    expect(await w.service.ciWait(MO, done.id)).toMatchObject({ ok: false, kind: 'missing', error: 'This job did not park for CI.' });
+    expect(await w.service.ciWait(MO, w.state.jobs[2]?.id ?? '')).toMatchObject({ ok: false, kind: 'missing', error: 'This job did not park for CI.' });
+    expect(await w.service.ciWait(EVE, parked.id)).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
+    expect(await w.service.ciWait(MO, '00000000-0000-4000-8000-000003480fff')).toMatchObject({ ok: false, kind: 'missing', error: 'No such job.' });
+  });
+
+  it('AC-9: the board carries a parked job as waiting-ci with its ciWait, and any other bug fix end as none', () => {
+    const parked = jobRow({ status: 'done', ended_at: T0.toISOString(), outcome: 'waiting-ci', ci_wait: PARK });
+    expect(jobOf(parked, new Map())).toMatchObject({ outcome: 'waiting-ci', ciWait: PARK });
+    expect(jobOf(jobRow({ status: 'done', outcome: 'pr-opened' }), new Map())).toMatchObject({ outcome: null, ciWait: null });
+    expect(jobOf(jobRow({ status: 'done', outcome: 'held' }), new Map())).toMatchObject({ outcome: 'held', ciWait: null });
+  });
+});
+
 // A runner's health (PRD 2102 s1): its owner's report becomes its last health with the server's time and
 // counts as a check-in, adds one sample, and drops the runner's samples older than an hour; the Runners
 // page reads each runner's last health and its hour of samples, oldest first.
@@ -984,6 +1026,50 @@ describe('a runner\'s health (PRD 2102)', () => {
     expect(shared?.samples?.map((s) => [s.at, s.cpu])).toEqual([[at(-30).toISOString(), 40], [at(-15).toISOString(), 63.5]]);
     expect(shared?.samples?.[0]).toEqual({ at: at(-30).toISOString(), cpu: 40, memUsed: GB, memTotal: 16 * GB, diskFree: 40 * GB, tokens5h: null });
     expect(board.runners.find((r) => r.id === CIA_BOX)).toMatchObject({ health: null, samples: [] });
+  });
+
+  // PRD omni-loop-38: a runner whose design doctor is red reports a design hold per repository it holds back, which the
+  // health report stores (runner_report_health() copies it into runners.design_holds, which runner_claim() reads).
+  describe('its design holds (PRD omni-loop-38)', () => {
+    const HOLD = { repo: 'acme/widgets', check: 'tool server acme-ui did not answer in 10 s', fix: 'run the setup from the installed package' };
+
+    it('stores the design holds a report carries with its last health', async () => {
+      const w = world();
+      value(await w.service.health(OLGA, SHARED, { ...REPORT, designHolds: [HOLD] }));
+      expect(w.state.runners.find((r) => r.id === SHARED)?.health).toEqual({ ...REPORT, designHolds: [HOLD], at: T0.toISOString() });
+    });
+
+    it('accepts a report without design holds, from an older runner', () => {
+      expect(HealthReportSchema.safeParse(REPORT).success).toBe(true);
+      expect(HealthReportSchema.parse({ ...REPORT, designHolds: [] })).toEqual({ ...REPORT, designHolds: [] });
+    });
+
+    it('refuses more than 50 holds, a text past 160 characters, an empty one, a repository out of shape or another field', () => {
+      expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: Array.from({ length: 50 }, () => HOLD) }).success).toBe(true);
+      expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: Array.from({ length: 51 }, () => HOLD) }).success).toBe(false);
+      expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: [{ ...HOLD, check: 'x'.repeat(160) }] }).success).toBe(true);
+      for (const bad of [
+        { ...HOLD, check: 'x'.repeat(161) }, { ...HOLD, fix: 'x'.repeat(161) }, { ...HOLD, check: '' }, { ...HOLD, fix: '' },
+        { ...HOLD, repo: 'widgets' }, { ...HOLD, line: 'omni design doctor --fleet' }, { repo: HOLD.repo, check: HOLD.check },
+      ]) {
+        expect(HealthReportSchema.safeParse({ ...REPORT, designHolds: [bad] }).success).toBe(false);
+      }
+    });
+
+    it('gives the Runners page each runner\'s design holds from its last health, none for a runner without', async () => {
+      const w = world({
+        runners: [runnerRow({ id: SHARED, name: 'shared', health: { ...REPORT, designHolds: [HOLD], at: at(-15).toISOString() } }), runnerRow({ id: CIA_BOX, name: 'cia-box', fleet: 'cia' })],
+      });
+      const board = value(await w.service.board(MO, RUNNERS[0]?.workspace_id ?? ''));
+      expect(board.runners.find((r) => r.id === SHARED)?.designHolds).toEqual([HOLD]);
+      expect(board.runners.find((r) => r.id === CIA_BOX)?.designHolds).toEqual([]);
+    });
+
+    it('reads the board\'s design holds from runners.design_holds, which wins over the last health', async () => {
+      const w = world({ runners: [runnerRow({ id: SHARED, name: 'shared', design_holds: [HOLD], health: { ...REPORT, at: at(-15).toISOString() } })] });
+      const board = value(await w.service.board(MO, RUNNERS[0]?.workspace_id ?? ''));
+      expect(board.runners.find((r) => r.id === SHARED)?.designHolds).toEqual([HOLD]);
+    });
   });
 });
 
@@ -1091,6 +1177,8 @@ describe('a continuation', () => {
         state.jobs.push(row);
         return Promise.resolve({ ...row });
       },
+      // The parks of PRD 3480 s3 are proven in ./runners.continue-ci.test.ts: none here.
+      parkedJobs: () => Promise.resolve([]),
     };
   }
 

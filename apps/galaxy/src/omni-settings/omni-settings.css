@@ -1,17 +1,12 @@
-/* Settings → Playbook (PRD 2417, s6), on the ask pages' reading surface: the head card, then one card
+/* Settings → Playbook (PRD 2417, s6), on the ask pages' reading surface: the settings parts' header and sections, then one row
    per playbook page with its source tag and its text, and an owner's edit (s7). Every colour is a token of
    src/ask/theme-tokens.ts. Nothing is wider than the window: at 393 px the tag wraps under the name and
    the text wraps rather than scrolls the page. */
 
-.omni-settings .ask-card { justify-items: stretch; }
-.omni-settings-head,
-.omni-settings-empty { justify-items: start; }
 .omni-settings-source { overflow-wrap: anywhere; }
 
-.omni-settings-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.omni-settings-page { display: grid; gap: 12px; min-width: 0; }
-.omni-settings-page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.omni-settings-page-head h2 { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.omni-settings-pages { list-style: none; margin: 0; padding: 0; }
+.omni-settings-page { min-width: 0; }
 
 .omni-settings-source-tag {
   padding: 2px 10px;
@@ -59,7 +54,7 @@
 .omni-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .omni-settings-opened a { overflow-wrap: anywhere; }
 
-/* The Settings repository line in the head card (PRD 2543, s3): the repository named, or the badge of the
+/* The Settings repository line in its section (PRD 2543, s3): the repository named, or the badge of the
    plan repository used by default, then its buttons; the picker is a label, a select and its buttons. The
    select takes the card's width, up to the 900 px every form field of the app pages keeps. */
 .omni-settings-line { display: grid; gap: 10px; justify-items: start; min-width: 0; }
@@ -72,4 +67,3 @@
   color: var(--ask-muted);
 }
 .omni-settings-picker { justify-items: stretch; }
-.omni-settings-picker-label { font-weight: 700; color: var(--ask-ink); }

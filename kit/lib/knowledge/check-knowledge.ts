@@ -44,7 +44,13 @@
  *   is a contradiction, naming both entries and their levels (`knowledge-tree/product.ts`). A
  *   repository with no level above it grades as before;
  * - **law variants** (PRD 3375) — `product/law-variants.json`, when there is one, reads (`law-variants.ts`),
- *   declares every audience it maps, names only the folder's business laws, and dates no check after today.
+ *   declares every audience it maps, names only the folder's business laws, and dates no check after today;
+ *   in version 2 (PRD 3475), declares every dimension and value a variant or `holds` names, uses no
+ *   dimension or value id twice, and restricts in `holds` only the folder's laws or ids shaped `L-<CODE>-<n>`;
+ * - **law checks** (PRD 3475) — `product/law-checks.json`, when there is one, reads (`law-checks.ts`), names
+ *   only the folder's business laws or ids shaped `L-<CODE>-<n>`, sets each record's setup inside the
+ *   dimensions of `law-variants.json` and where its id holds (graded only when that file reads), and dates
+ *   no check after today.
  *
  * In an imported copy's context (`ctx.copyOf`, PRD 522, `copies.mjs`) every path names a file of
  * the target, so none is looked up: the honesty checks on paths and the owning libraries are skipped.
@@ -80,6 +86,7 @@ import { isLayer, LAYER_ALIASES, layerList } from '../layers/layers.ts';
 import { readDecisions } from '../playbook/decisions.ts';
 import { BUSINESS_LAWS_FILE, businessLawProblems, readBusinessLaws } from './business-laws.ts';
 import { lawVariantProblems, readLawVariants } from './law-variants.ts';
+import { lawCheckProblems, readLawChecks } from './law-checks.ts';
 import { invalidGoverns } from './disclose.ts';
 import { readThesis, thesisPath, thesisProblems } from './thesis.ts';
 import { ownersBlockProblems } from '../codeowners-laws.ts';
@@ -717,8 +724,9 @@ function findBusinessLawViolations(ctx: CheckCtx): Violation[] {
 
 /**
  * The law variants (PRD 3375), when the folder holds `product/law-variants.json`: each problem the file has,
- * named by its path and the JSON path at fault, its laws looked up among the folder's business laws and its
- * days against `today`. Whether a `legal` id is one the product holds is asked online, never here.
+ * named by its path and the JSON path at fault, its laws and the ids `holds` restricts (PRD 3475) looked up
+ * among the folder's business laws and its days against `today`. Whether a `legal` id, or a Legal id in
+ * `holds`, is one the product holds is asked online, never here.
  */
 function findLawVariantViolations(ctx: CheckCtx, today: Date): Violation[] {
   const read = readLawVariants({ ctx });
@@ -726,6 +734,21 @@ function findLawVariantViolations(ctx: CheckCtx, today: Date): Violation[] {
   const problems = read.state === 'unreadable'
     ? read.problems
     : lawVariantProblems(read.variants, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), today });
+  return problems.map((problem) => ({ text: `${read.file}: ${problem}` }));
+}
+
+/**
+ * The law checks (PRD 3475), when the folder holds `product/law-checks.json`: each problem the file has, named
+ * by its path and the JSON path at fault, its ids looked up among the folder's business laws, its setups
+ * against `law-variants.json` (not graded when that file does not read: the online pass notes it) and its
+ * days against `today`. Whether a Legal id is one the product holds is asked online, never here.
+ */
+function findLawCheckViolations(ctx: CheckCtx, today: Date): Violation[] {
+  const read = readLawChecks({ ctx });
+  if (read.state === 'none') return [];
+  const problems = read.state === 'unreadable'
+    ? read.problems
+    : lawCheckProblems(read.checks, { laws: readBusinessLaws({ ctx }).map(({ id }) => id), variants: readLawVariants({ ctx }), today });
   return problems.map((problem) => ({ text: `${read.file}: ${problem}` }));
 }
 
@@ -766,7 +789,7 @@ export function findProposals(entries: readonly KnowledgeEntry[]): Violation[] {
  * with `readKnowledge({ ctx }).entries` reduced to their `file`s — already knows which files those
  * are). `glossaryText` lets a caller supply the glossary's text directly instead of having it read
  * from `ctx.config.paths.glossary`, which is `null` when the repository configures none. `now` is the
- * clock a law variant's day is judged by (PRD 3375).
+ * clock a law variant's day (PRD 3375) and a law check's (PRD 3475) are judged by.
  */
 export function gradeKnowledge({
   ctx,
@@ -799,6 +822,7 @@ export function gradeKnowledge({
     ...findLevelContradictions(ctx),
     ...findBusinessLawViolations(ctx),
     ...findLawVariantViolations(ctx, now()),
+    ...findLawCheckViolations(ctx, now()),
     ...files.flatMap((file) => findUnresolvedCitations(file, readRepoFile(ctx, file), resolve)),
   ];
 

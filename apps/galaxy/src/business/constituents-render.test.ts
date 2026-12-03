@@ -104,7 +104,23 @@ describe('an owner writing a product\'s constituents', () => {
 
   it('shows Edit, + Never line and a Remove per line', async () => {
     const { state } = await filled();
-    expect(buttons(render(state)).map((b) => b.text)).toEqual([EDIT_STATEMENT, REMOVE, ADD_NEVER_LINE]);
+    expect(buttons(render(state)).map((b) => b.text)).toEqual([EDIT_STATEMENT, expect.stringMatching(new RegExp(`^${REMOVE} never#1`)), ADD_NEVER_LINE]);
+  });
+
+  it('AC-3: a non-owner sees each setting read only, with the reason, and no control', async () => {
+    const { state } = await filled();
+    const html = render(state, { owner: false });
+    expect(text(html).match(/Read only: Only an owner of the workspace changes them\./g)).toHaveLength(2);
+    expect(buttons(html).map((b) => b.text)).toEqual([]);
+  });
+
+  it('AC-1: the save bar says Saving while a save runs, Not saved when refused, Saved when told', async () => {
+    const { state } = await filled();
+    const busy = constituentsReducer(state, { type: 'busy' });
+    expect(text(render(busy))).toContain('Saving…');
+    expect(text(render({ ...state, refusal: NOT_OWNER }))).toContain('Not saved');
+    expect(text(renderToStaticMarkup(createElement(ConstituentsPanel, { state, product: PRODUCT, owner: true, people: PEOPLE, saved: true })))).toContain('Saved.');
+    expect(text(render(state))).not.toContain('Saving…');
   });
 
   it('offers + Statement on an empty product, and says there is no line yet', () => {

@@ -2,7 +2,7 @@ import { Table } from '@omni/ui';
 import Link from 'next/link';
 import { LAWS_NONE_TEXT } from './business-laws-section';
 import { loadBusinessLaws } from './business-laws-load';
-import { LAW_VARIANTS_FILE_HINT, NO_LAW_VARIANTS, lawVariantsViewOf, shortSha, type Ref, type VariantRow, type LawVariantsView } from './law-variants-section';
+import { LAW_VARIANTS_FILE_HINT, NO_LAW_VARIANTS, lawVariantsViewOf, shortSha, type HoldsRow, type Ref, type VariantRow, type LawVariantsView } from './law-variants-section';
 import type { LawsRead } from './business-laws-section';
 import type { KnowledgeTab } from './product-knowledge.contract';
 
@@ -52,10 +52,43 @@ const CheckedCell = ({ row }: { row: VariantRow }) => (
 /** The audience's column id, apart from the fixed columns whatever the file calls it. */
 const audienceColumn = (id: string): string => `audience:${id}`;
 
-function Matrix({ view }: { view: Extract<LawVariantsView, { state: 'matrix' }> }) {
+type MatrixView = Extract<LawVariantsView, { state: 'matrix' }>;
+
+/** The cell of one value: what the variant says, `any` muted when it names no such dimension. */
+const StateCell = ({ state }: { state: string }) => <span className="kn-cell" data-cell={state}>{state}</span>;
+
+/** Under the matrix, where each restricted law or Legal entry holds: a row per id of `holds`. */
+function HoldsTable({ holds }: { holds: readonly HoldsRow[] }) {
+  if (holds.length === 0) return null;
+  const columns = [{ id: 'id', label: 'Law or entry' }, { id: 'holds', label: 'Holds in' }];
+  const rows = holds.map(({ ref, groups }) => ({
+    id: ref.id,
+    cells: {
+      id: <Refs refs={[ref]} />,
+      holds: <span data-holds={ref.id}>{groups.map(({ dimension, values }) => <span key={dimension} className="kn-holds">{dimension} {values.join(', ')}</span>)}</span>,
+    },
+  }));
+  return <div className="kn-scroll"><Table caption="Holds in" columns={columns} rows={rows} /></div>;
+}
+
+/**
+ * The value columns, one header group per dimension. @omni/ui's Table has one header row, so a file of several
+ * dimensions names the dimension in a first line of each of its columns' headers (beside its first column, and
+ * blank over the rest) with the value under it; a file of one dimension keeps its single line.
+ */
+function valueColumns(view: MatrixView) {
+  const several = view.groups.length > 1;
+  return view.groups.flatMap((group) => group.columns.map(({ id, label, note }, i) => {
+    const value = note === null ? label : <span title={note}>{label}</span>;
+    const header = several ? <><span className="kn-group" data-dimension={group.id} data-group-start={i === 0}>{i === 0 ? group.label : ' '}</span>{value}</> : value;
+    return { id: audienceColumn(id), label: header };
+  }));
+}
+
+function Matrix({ view }: { view: MatrixView }) {
   const columns = [
     { id: 'variant', label: 'Variant' },
-    ...view.audiences.map(({ id, label, note }) => ({ id: audienceColumn(id), label: note === null ? label : <span title={note}>{label}</span> })),
+    ...valueColumns(view),
     { id: 'laws', label: 'Laws' },
     { id: 'legal', label: 'Legal' },
     { id: 'checked', label: 'Checked' },
@@ -64,7 +97,7 @@ function Matrix({ view }: { view: Extract<LawVariantsView, { state: 'matrix' }> 
     id: row.id,
     cells: {
       variant: <VariantCell row={row} />,
-      ...Object.fromEntries(view.audiences.map(({ id }, i) => [audienceColumn(id), <span key={id} className="kn-cell" data-cell={row.cells[i]}>{row.cells[i]}</span>])),
+      ...Object.fromEntries(view.audiences.map(({ id }, i) => [audienceColumn(id), <StateCell key={id} state={row.cells[i] ?? '—'} />])),
       laws: <span data-laws><Refs refs={row.laws} /></span>,
       legal: <span data-legal><Refs refs={row.legal} /></span>,
       checked: <CheckedCell row={row} />,
@@ -73,6 +106,7 @@ function Matrix({ view }: { view: Extract<LawVariantsView, { state: 'matrix' }> 
   return (
     <>
       <div className="kn-scroll"><Table caption="Conditions by audience" columns={columns} rows={rows} /></div>
+      <HoldsTable holds={view.holds} />
       <p><a className="kn-open" data-primary href={view.fileHref} rel="noreferrer">Open the file on GitHub</a></p>
     </>
   );

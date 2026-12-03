@@ -5,6 +5,8 @@ import { HERO_ROLES, HeroRoleSchema } from 'omni-loop/kit/lib/virtual-fleet/role
 import { orThrow, parseRows } from '../../data/parse-rows';
 import { qaJobOf, type JobTokens, type QaJob } from './qa';
 import type { PlanDecisionRow } from './review';
+import { DesignHoldSchema } from '../../runners/runners.contract';
+import type { HeldJob, HeldRunner } from './held';
 import type { EventRow, HeroLine, KeptSave } from './room';
 
 // The Operation room's reads (PRD 2842 s8; ADR-0095), on the signed-in person's own client: row-level security
@@ -44,6 +46,8 @@ const DecisionRowSchema = z.object({
   why: z.array(z.string()),
   decided_at: z.string(),
 });
+const HeldJobRowSchema = z.object({ id: z.uuid(), mission_id: z.uuid(), mission_key: z.string().nullable(), repo: z.string(), to_runner: z.string().nullable(), to_fleet: z.string().nullable(), queued_at: z.string() });
+const HeldRunnerRowSchema = z.object({ id: z.string(), name: z.string(), fleet: z.string().nullable(), repos: z.array(z.string()), design_holds: z.array(DesignHoldSchema).catch([]) });
 const SaveRowSchema = z.object({ bytes: z.number(), keep_until: z.string() });
 
 export function roomRepository(db: RoomDb) {
@@ -97,6 +101,23 @@ export function roomRepository(db: RoomDb) {
       return orThrow(parseRows(DecisionRowSchema, data, `${WHERE}: mission_decisions`)).map((row) => ({
         mission: row.mission_id, prd: row.product_prd, kind: row.kind, outcome: row.outcome, plan: row.plan, settled: row.settled, why: row.why, at: row.decided_at,
       }));
+    },
+
+    /** These missions' queued jobs (PRD omni-loop-38): where each was sent and its repository, to tell the ones a design hold keeps from every runner. */
+    async queuedJobs(missions: readonly string[]): Promise<HeldJob[]> {
+      if (missions.length === 0) return [];
+      const { data, error } = await db.from('runner_jobs').select('id, mission_id, mission_key, repo, to_runner, to_fleet, queued_at').in('mission_id', [...missions]).eq('status', 'queued');
+      if (error) throw new Error(`Supabase: could not read the missions' queued jobs (${error.message})`);
+      return orThrow(parseRows(HeldJobRowSchema, data, `${WHERE}: runner_jobs`)).map((row) => ({
+        id: row.id, mission: row.mission_id, key: row.mission_key, repo: row.repo, toRunner: row.to_runner, toFleet: row.to_fleet, queuedAt: row.queued_at,
+      }));
+    },
+
+    /** A workspace's runners with the repositories each holds back (PRD omni-loop-38, runners.design_holds). */
+    async runners(workspace: string): Promise<HeldRunner[]> {
+      const { data, error } = await db.from('runners').select('id, name, fleet, repos, design_holds').eq('workspace_id', workspace);
+      if (error) throw new Error(`Supabase: could not read the runners (${error.message})`);
+      return orThrow(parseRows(HeldRunnerRowSchema, data, `${WHERE}: runners`)).map((row) => ({ id: row.id, name: row.name, fleet: row.fleet, repos: row.repos, designHolds: row.design_holds }));
     },
 
     /** The saves a workspace's runners still keep (PRD 2809): not deleted, not past their day. */

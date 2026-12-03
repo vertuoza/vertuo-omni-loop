@@ -295,3 +295,20 @@ review is the screen's reference in the tab (`2.C`, after). Tested in
 ## PRD omni-loop-13, slice s6 — the design manifest
 
 Not a re-port: kit-local prose. Step 1's design memory runs `omni design components` before the form's `system` prose, and `omni design component <name>` for each part the slice uses; a repository with no design manifest reads the `system` section as before. Tested in `kit/test/design-manifest-skills.test.ts`.
+
+## PRD 3447, slice s3 — the Technical tab
+
+Not a re-port: kit-local prose.
+
+- **Step 1, item 8** reads the Technical tab of the PRD's before/after page: Flow, Deploy order and the
+  whole block of the slice's service (Structure, Database, API / schema, Behaviour, contract blocks),
+  taken with `omni dossier get <id> before-after` for a product PRD. What it shows for the territory is
+  what the slice starts from.
+- **Step 3, A departure from the Technical tab:** one medium outbox item per departure, naming the
+  section, what the page shows, what was built and why, with what counts for each section; a renamed
+  class or a private helper records none, and neither does a section `na` or `gap`, an older page or no
+  page.
+
+### Tests
+
+`kit/test/structure-do-work.test.ts` (AC-9).

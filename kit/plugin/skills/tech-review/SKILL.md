@@ -74,7 +74,8 @@ anyone may review, and the review tells the named person what was settled.
 
 Check out the PRD's feature branch (`<remote>/<feature branch>`) in this worktree, and read, in full:
 
-- the spec and the plan, and the before/after page's **Technical** tab;
+- the spec and the plan, and the before/after page's **Technical** tab, its **Structure** section first
+  in each service's block: the sketch of each unit that orchestrates, read against the code;
 - `omni kb show architecture`, `omni kb show testing`, `omni kb show conventions` and
   `omni kb show ci`;
 - the laws the plan's territories touch: `omni kb laws --slice <n> <id>` for each slice;
@@ -103,7 +104,7 @@ same thing twice, and stops when the reviewer says enough.
 | the reviewer may change | the reviewer may not change |
 |---|---|
 | the spec's **Conventions**, **Test seams** and **Risks**, and the technical side of **Solution** and **Decisions** | **Problem**, **User stories**, **Scope**, **Acceptance criteria** |
-| the before/after page's **Technical** tab | its **Functional & design** tab |
+| the before/after page's **Technical** tab, its **Structure** section included | its **Functional & design** tab |
 | the plan: its slices, territories, blockers and waves | the `proof` and `e2e` front matter |
 
 A question only the PM can settle (scope, a user story, an acceptance criterion, the proof video, the
@@ -118,7 +119,8 @@ For each answer that changes something, edit only the files in the table's left 
 2. Record each settled question in the spec's **Decisions**, under a `### Tech review` heading
    (made on the first answer, kept below the existing decisions). One entry per question: the
    question, the answer, what changed, and who answered it (the reviewer's login, written as
-   `answered by <login>, recorded by an agent`).
+   `answered by <login>, recorded by an agent`). A change to a Structure sketch names the unit whose
+   sketch changed.
 
 A question the reviewer answers with "keep it as it is" is recorded too, with `what changed: nothing`.
 

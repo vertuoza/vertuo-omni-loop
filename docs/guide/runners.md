@@ -66,6 +66,11 @@ Press **Terminal** on a job, or on a busy runner, to read what the job is doing,
 happens: each step Claude takes, each command and its result. It is read-only: you watch, you do
 not type.
 
+A job that stays **Queued** with the reason `Design system unreachable on <runner>` waits for a
+repository whose design system the runner cannot reach: the runner checks it before it takes any job
+of that repository, and the job goes by itself once the check is green. What the runner needs, and
+the line that reproduces the check, are on [Plug in your design system](/docs/design-system).
+
 **Cancel** stops a queued or running job within a few seconds. **Send again** queues a failed or
 cancelled job once more: a job never runs again by itself.
 

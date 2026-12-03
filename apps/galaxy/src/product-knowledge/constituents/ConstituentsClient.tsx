@@ -37,19 +37,22 @@ export function ConstituentLine({ source, read, product, focus, backHref }: Prop
   const router = useRouter();
   const [state, act] = useReducer(constituentsReducer, read, (r) => initialConstituentsState(r.constituents ?? [], r.events));
   const getPort = usePort(source, read, product);
+  const [saved, setSaved] = useState(false);
   const write = async (w: Parameters<typeof writeConstituent>[1]) => {
     if (state.busy) return;
+    setSaved(false);
     act({ type: 'busy' });
     const answer = await writeConstituent(getPort(), w, read.me);
     act(answer);
     if (answer.type !== 'saved') return;
+    setSaved(true);
     if (answer.action === 'removed') router.push(backHref);
     router.refresh();
   };
   const on: ConstituentHandlers = {
-    editStatement: (statement) => { act({ type: 'edit-statement', statement }); },
-    addNever: () => { act({ type: 'add-never' }); },
-    text: (text) => { act({ type: 'text', text }); },
+    editStatement: (statement) => { setSaved(false); act({ type: 'edit-statement', statement }); },
+    addNever: () => { setSaved(false); act({ type: 'add-never' }); },
+    text: (text) => { setSaved(false); act({ type: 'text', text }); },
     cancel: () => { act({ type: 'cancel' }); },
     save: () => {
       const field = state.editing;
@@ -57,7 +60,7 @@ export function ConstituentLine({ source, read, product, focus, backHref }: Prop
     },
     remove: (line) => void write({ kind: 'remove', line }),
   };
-  return <ConstituentsPanel state={state} product={product} owner={read.owner} people={read.people} unreadable={read.constituents === null} focus={focus} on={on} />;
+  return <ConstituentsPanel state={state} product={product} owner={read.owner} people={read.people} unreadable={read.constituents === null} saved={saved} focus={focus} on={on} />;
 }
 
 type Kind = 'statement' | 'never';

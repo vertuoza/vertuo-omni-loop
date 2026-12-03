@@ -125,6 +125,8 @@ export type Attempt = {
   heldOn?: readonly MissionPrd[];
   /** Whether a product PRD's build ended on its red gate, its last line `/omni:ultra-yolo-fix <id>` (bug #3345, ./held.ts); absent otherwise. */
   gateRed?: boolean;
+  /** When the job ended (`runner_jobs.ended_at`, bug #3463); absent while it runs or when not read. */
+  endedAt?: string;
 };
 
 /** Why a running PRD does not run yet (PRD 2949): its job met a provider limit and its resume waits for the reset, or no runner of its target can take it now. */
@@ -1247,8 +1249,14 @@ export function eventsOf({
 // BR-PRODUCT-139, ./repair.ts): `/omni:repair --prd <key>-<n>`, within the same 3 per cause and 9 per mission, its build sent again once
 // the repair allows it; a person once the repairs are spent, saying why. On any other end (a question for a person) it waits for a person.
 
-/** A product PRD of the scope, as a run read it: its approval, the PRDs it waits on, its plan's repositories, and its open items. */
-export type ProductFact = { prd: ProductPrdId; approval: Approval; blockers: readonly MissionPrd[]; targets: readonly string[]; items?: OpenItems };
+/** A person's settlement of an item of a product PRD's page (bug #3463): the item, `agreed` or `drifted`, and when. */
+type Settled = { item: string; verdict: 'agreed' | 'drifted'; at: string };
+
+/**
+ * A product PRD of the scope, as a run read it: its approval, the PRDs it waits on, its plan's repositories, its open items, and the
+ * items a person settled (bug #3463; an adoption is no person's answer).
+ */
+export type ProductFact = { prd: ProductPrdId; approval: Approval; blockers: readonly MissionPrd[]; targets: readonly string[]; items?: OpenItems; settled?: readonly Settled[] };
 
 /** One build the mission sent for a product PRD: its run, its job and its attempts, the job's first. */
 /** A product PRD's build: its run, its job and the job's attempts, and when it was sent (bug #3369: the job's `queued_at`), absent when not read. */
@@ -1259,7 +1267,8 @@ export type ProductState =
   | { state: 'joined' }
   | { state: 'blocked'; by: readonly MissionPrd[] }
   | { state: 'waits'; why: string }
-  | { state: 'startable'; run: number }
+  /** Its build to send as run `run`; `fix` (bug #3463) when a person's drifted answer sends `/omni:ultra-yolo-fix` in place of the build. */
+  | { state: 'startable'; run: number; fix?: true }
   | { state: 'running' }
   | { state: 'ready'; run: ProductRun }
   /** Its build failed, was held twice or spent its resumes (bug #3302): its repair to send, or at work, saying so. */
@@ -1429,7 +1438,7 @@ function redGate(fact: ProductFact, own: readonly ProductRun[], latest: ProductR
   const mine = asks.filter((one) => one.prd === fact.prd);
   const answered = fleetAnswered(mine);
   const open = stillOpenOf(items?.open ?? [], answered);
-  return open.length === 0 ? redCleared(fact.prd, own, latest, answeredSince(mine)) : redOpen(fact.prd, open, alone ? mine : null);
+  return open.length === 0 ? redCleared(fact, own, latest, answeredSince(mine)) : redOpen(fact.prd, open, alone ? mine : null);
 }
 
 /** A red gate with items open (`open`): below `alone` (`asks` null) a person answers them; at it, the fleet's committee (bug #3363). */
@@ -1466,11 +1475,28 @@ const FLEET_RED_MAX = 2;
  * A red gate none of whose items is open any more: built again, once only after the fleet answered some (`since`, when its latest
  * answered committee was sent; undefined when that does not read, null when the fleet answered none). Bug #3369: a build that ended
  * red before then counts for nothing; one sent after it, ending red again, waits for a person. Times that do not read count every red.
+ *
+ * Bug #3463: a person's answer settled after the latest red build ended sends the next run, as the red build's last line says:
+ * `/omni:ultra-yolo-fix` (`fix`) when one of those answers drifted, the build again when every one agreed. The run it sends is sent after
+ * those answers, so its own red end waits for a newer answer: each run sent so follows a person's answer, never a loop.
  */
-function redCleared(prd: ProductPrdId, own: readonly ProductRun[], latest: ProductRun, since: number | undefined | null): ProductState {
+function redCleared(fact: ProductFact, own: readonly ProductRun[], latest: ProductRun, since: number | undefined | null): ProductState {
   const reds = own.filter((one) => one.attempts.at(-1)?.gateRed === true && (typeof since !== 'number' || one.sentAt === undefined || Date.parse(one.sentAt) > since)).length;
-  if (since !== null && reds >= (since === undefined ? FLEET_RED_MAX : 1)) return { state: 'waits', why: `PRD ${prd}: its gate stayed red once the fleet answered its items, and its build was sent again once already` };
-  return { state: 'startable', run: latest.run + 1 };
+  const person = answeredAfter(fact.settled ?? [], latest);
+  if (person === null && since !== null && reds >= (since === undefined ? FLEET_RED_MAX : 1)) return { state: 'waits', why: `PRD ${fact.prd}: its gate stayed red once the fleet answered its items, and its build was sent again once already` };
+  return person === 'drifted' ? { state: 'startable', run: latest.run + 1, fix: true } : { state: 'startable', run: latest.run + 1 };
+}
+
+/**
+ * How a person answered the items of a product PRD after its latest build ended (bug #3463): `drifted` when one of those answers
+ * drifted, else `agreed`; null when none came after it. The build's end is its job's, else when it was sent; null when neither reads.
+ */
+function answeredAfter(settled: readonly Settled[], latest: ProductRun): Settled['verdict'] | null {
+  const ended = latest.attempts.at(-1)?.endedAt ?? latest.sentAt;
+  if (ended === undefined) return null;
+  const after = settled.filter((one) => Date.parse(one.at) > Date.parse(ended));
+  if (after.length === 0) return null;
+  return after.some((one) => one.verdict === 'drifted') ? 'drifted' : 'agreed';
 }
 
 /**
@@ -1606,15 +1632,22 @@ export function reviewNext(prd: ProductPrdId, run: number, steps: readonly Produ
   return { next: 'waits', why: `PRD ${prd}: ${reviewStepWords(latest.step)} ended ${end}; take it to the mission branch by hand` };
 }
 
-/** What the product PRDs left for the mission: whether one is not on the branch yet, one moved or is at work, and what they wait on. */
-export type ProductsRun = { pending: boolean; moving: boolean; waits: readonly string[] };
+/**
+ * What the product PRDs left for the mission: whether one is not on the branch yet, one moved or is at work, and what they wait on;
+ * `delivered` once every one landed on the default branch and every repository PRD is merged (bug #3473).
+ */
+export type ProductsRun = { pending: boolean; moving: boolean; waits: readonly string[]; delivered?: boolean };
 
 /**
  * The mission's conclusion once its product PRDs are read (PRD omni-loop-21 s9b): never delivered while one is not on the branch,
- * running while one moved or is at work, else waiting on what they wait on. Paused or a draft: as it is.
+ * delivered once every one landed (bug #3473), running while one moved or is at work, else waiting on what they wait on. Paused or a
+ * draft: as it is.
  */
 export function withProducts(next: Concluded, products: ProductsRun, now: number): Concluded {
-  if (next.status === 'paused' || next.status === 'draft' || (!products.pending && products.waits.length === 0)) return next;
+  if (next.status === 'paused' || next.status === 'draft') return next;
+  // Every product PRD landed, and every repository PRD merged (bug #3473): the mission is delivered, as ./supervisor.ts › conclude says.
+  if (products.delivered === true) return { status: 'delivered', waitingOn: null, nextWakeAt: null };
+  if (!products.pending && products.waits.length === 0) return next;
   const wake = new Date(now + WAKE_MS).toISOString();
   // Every product PRD on the branch: a mission that would stop for want of a PRD to start waits for a person to land it instead.
   if (!products.pending) return next.status === 'stopped' ? { status: 'waiting', waitingOn: fitted(products.waits, ' · '), nextWakeAt: wake } : next;

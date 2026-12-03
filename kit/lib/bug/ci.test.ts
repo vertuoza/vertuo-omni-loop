@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PrNumberSchema } from '../ids.ts';
-import { failedNames, finished, proveCi } from './ci.ts';
+import { failedNames, finished, proveCi, proveRed, waitingLine } from './ci.ts';
 import type { CiJob, CiSide } from './ci.ts';
 
 const TEST = 'saves once';
@@ -102,5 +102,25 @@ describe('finished and failedNames', () => {
 
   it('names the failed jobs only', () => {
     expect(failedNames(side(RED_SHA, green({ name: 'lint' }), red()))).toEqual(['stories']);
+  });
+});
+
+describe('waitingLine and proveRed — the park (PRD 3480)', () => {
+  const running = job({ status: 'in_progress', conclusion: '' });
+
+  it('names the short sha of each side not finished, and nothing when both finished', () => {
+    expect(waitingLine([side(RED_SHA, red()), side(GREEN_SHA, green())])).toBeNull();
+    expect(waitingLine([side(RED_SHA, red()), side(GREEN_SHA, running)])).toBe('waiting: 2222222');
+    expect(waitingLine([side(RED_SHA, running), side(GREEN_SHA)])).toBe('waiting: 1111111 2222222');
+  });
+
+  it('proves the red of the reproduction side alone, or says why not', () => {
+    const asked = { pr: PrNumberSchema.parse(34), test: TEST };
+    expect(proveRed({ ...asked, reproduction: side(RED_SHA, red()) })).toEqual({
+      ok: true,
+      red: '#34 · 1111111 · job stories\nFAIL saves once\nAssertionError: expected 2 to be 1\nRun: https://github.com/acme/widgets/actions/runs/7/job/70\n',
+    });
+    expect(proveRed({ ...asked, reproduction: side(RED_SHA, job({ conclusion: 'skipped' })) })).toEqual({ ok: false, line: 'job stories skipped' });
+    expect(proveRed({ ...asked, reproduction: side(RED_SHA, green()) })).toEqual({ ok: false, line: 'every check passed on 1111111' });
   });
 });

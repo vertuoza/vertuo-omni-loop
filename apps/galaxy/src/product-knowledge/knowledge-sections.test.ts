@@ -23,8 +23,8 @@ describe('a save', () => {
 });
 
 describe('the sections', () => {
-  it('are eleven, in the sub-menu\'s order, Domains after Glossary, Law variants right after Business laws, Search before Settings, Knowledge opening on the first', () => {
-    expect(SECTION_KEYS).toEqual(['constituents', 'personas', 'legal', 'glossary', 'domains', 'business-laws', 'law-variants', 'pitch', 'repositories', 'search', 'settings']);
+  it('are twelve, in the sub-menu\'s order, Domains after Glossary, Law variants right after Business laws, Verification right after Law variants, Search before Settings, Knowledge opening on the first', () => {
+    expect(SECTION_KEYS).toEqual(['constituents', 'personas', 'legal', 'glossary', 'domains', 'business-laws', 'law-variants', 'verification', 'pitch', 'repositories', 'search', 'settings']);
     expect(FIRST_SECTION).toBe('constituents');
   });
 
@@ -47,11 +47,12 @@ describe('the sections', () => {
 
   it('give a count only to the sections whose items are read, and none at 0 once drawn', () => {
     const tabs = knowledgeSectionTabs('p', { legal: 3, glossary: 0, domains: 6 });
-    expect(tabs.map((t) => t.label)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Pitch', 'Repositories', 'Search', 'Settings']);
-    expect(tabs.map((t) => t.count)).toEqual([undefined, undefined, 3, 0, 6, undefined, undefined, undefined, undefined, undefined, undefined]);
-    expect(tabs[9]?.href).toBe('/app/products/p/knowledge/search');
+    expect(tabs.map((t) => t.label)).toEqual(['Constituents', 'Personas', 'Legal', 'Glossary', 'Domains', 'Business laws', 'Law variants', 'Verification', 'Pitch', 'Repositories', 'Search', 'Settings']);
+    expect(tabs.map((t) => t.count)).toEqual([undefined, undefined, 3, 0, 6, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    expect(tabs[10]?.href).toBe('/app/products/p/knowledge/search');
+    expect(tabs[7]?.href).toBe('/app/products/p/knowledge/verification');
     expect(tabs[4]?.href).toBe('/app/products/p/knowledge/domains');
-    expect(tabs[8]?.href).toBe('/app/products/p/knowledge/repositories');
+    expect(tabs[9]?.href).toBe('/app/products/p/knowledge/repositories');
     expect(tabs[0]?.href).toBe('/app/products/p/knowledge/constituents');
   });
 

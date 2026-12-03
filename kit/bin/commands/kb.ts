@@ -36,7 +36,8 @@ import { parsePlanSlices } from '../../lib/inbox/territory.ts';
 import { briefingLaws } from '../../lib/knowledge/briefing-laws.ts';
 import { readBusinessLaws, selectBusinessLaws, type BusinessLaw } from '../../lib/knowledge/business-laws.ts';
 import { businessLawsAt, type LawsAt } from '../../lib/knowledge/business-laws-home.ts';
-import { businessLawsText, lawsOfDomain, lawVariantsChangeText, lawVariantsText, selectionText, type VariantsOf } from '../../lib/knowledge/business-laws-text.ts';
+import { businessLawsText, lawChecksChangeText, lawChecksText, lawsOfDomain, lawVariantsChangeText, lawVariantsText, selectionText, type VariantsOf } from '../../lib/knowledge/business-laws-text.ts';
+import { LAW_CHECKS_FILE, lawChecksDiff, parseLawChecks, readLawChecks, type LawChecksFound } from '../../lib/knowledge/law-checks.ts';
 import { LAW_VARIANTS_FILE, lawVariantsDiff, parseLawVariants, readLawVariants, type LawVariantsFound } from '../../lib/knowledge/law-variants.ts';
 import { nextFreeId } from '../../lib/knowledge/next-id.ts';
 import { readPlaces } from '../../lib/knowledge/next-id-read.ts';
@@ -96,7 +97,7 @@ const PACK_USAGE = 'usage: omni kb pack get <repo> [--read-at <commit>]';
 const GRAPH_USAGE = 'usage: omni kb graph [<id> | --paths <file>[,<file>…] [<file>…]] [--depth <1-3>] [--json]';
 const GRAPH_PRODUCT_USAGE = 'usage: omni kb graph --product <key> <id> [--depth <1-3>] [--json]';
 const GRAPH_PUSH_USAGE = 'usage: omni kb graph push';
-const USAGE = `usage: omni kb init | omni kb show <form> [--json] [--all] | omni kb status [--json] | omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json] | omni kb graph --product <key> <id> [--depth <1-3>] [--json] | omni kb graph push | omni kb laws […] | omni kb business-laws [--domain <key> | --spec <file>] [--json] | omni kb law-variants [--base <ref>] | omni kb owners [--json] | omni kb pack get <repo> [--read-at <commit>] | omni kb legal [add|edit …] | omni kb glossary [add|edit …] | omni kb domains [add|edit …] | omni kb index [--json] | omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json] | omni kb get <id> [--json]`;
+const USAGE = `usage: omni kb init | omni kb show <form> [--json] [--all] | omni kb status [--json] | omni kb graph [<id> | --paths <file>…] [--depth <1-3>] [--json] | omni kb graph --product <key> <id> [--depth <1-3>] [--json] | omni kb graph push | omni kb laws […] | omni kb business-laws [--domain <key> | --spec <file>] [--json] | omni kb law-variants [--base <ref>] | omni kb law-checks [--domain <key>] [--base <ref>] | omni kb owners [--json] | omni kb pack get <repo> [--read-at <commit>] | omni kb legal [add|edit …] | omni kb glossary [add|edit …] | omni kb domains [add|edit …] | omni kb index [--json] | omni kb search <query> [--kind <kind>] [--domain <key>] [--repo <repo>] [--json] | omni kb get <id> [--json]`;
 
 function init(positional: string[], flags: KbFlags, { ctx, stdout }: CommandIo): number {
   if (positional.length > 0 || flags.json) throw usageError('usage: omni kb init');
@@ -754,7 +755,7 @@ async function businessLaws(args: string[], io: CommandIo & PackOptions): Promis
   const { ctx, stdout, stderr } = io;
   const placed = await placedLaws('business-laws', io);
   if (placed === null) return 1;
-  const variants = { variants: placed.variants, today: (io.now ?? (() => new Date()))() };
+  const variants = { variants: placed.variants, checks: placed.checks, today: (io.now ?? (() => new Date()))() };
   println(stdout, want.spec === null ? lawsOf(placed.laws, want.domain, want.json, ctx, variants) : specLaws(placed.laws, want.spec, want.json, io, variants));
   for (const note of placed.notes) println(want.json ? stderr : stdout, note);
   return 0;
@@ -815,20 +816,25 @@ function specLaws(all: BusinessLaw[], spec: string, json: boolean, { ctx, exec }
 
 const LAW_VARIANTS_USAGE = 'usage: omni kb law-variants [--base <ref>]';
 
-/** The variants of `ref`'s commit in this checkout (`git show <ref>:<path>`): `none` when the file is not there, a note when it does not read there. */
-function variantsAt(ref: string, path: string, { ctx, exec }: Pick<CommandIo, 'ctx' | 'exec'>): LawVariantsFound {
+/** The content of `path` at `ref`'s commit in this checkout (`git show <ref>:<path>`): `null` when the file is not there; a ref that is no commit is a usage error. */
+function contentAt(ref: string, path: string, verb: string, usage: string, { ctx, exec }: Pick<CommandIo, 'ctx' | 'exec'>): string | null {
   const git = (args: string[]): string => exec('git', args, { cwd: ctx.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   try {
     git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
   } catch {
-    throw usageError(`omni kb law-variants: ${ref} is not a commit of this repository. ${LAW_VARIANTS_USAGE}`);
+    throw usageError(`omni kb ${verb}: ${ref} is not a commit of this repository. ${usage}`);
   }
-  let content: string;
   try {
-    content = git(['show', `${ref}:${path}`]);
+    return git(['show', `${ref}:${path}`]);
   } catch {
-    return { state: 'none' };
+    return null;
   }
+}
+
+/** The variants of `ref`'s commit in this checkout (`git show <ref>:<path>`): `none` when the file is not there, a note when it does not read there. */
+function variantsAt(ref: string, path: string, io: Pick<CommandIo, 'ctx' | 'exec'>): LawVariantsFound {
+  const content = contentAt(ref, path, 'law-variants', LAW_VARIANTS_USAGE, io);
+  if (content === null) return { state: 'none' };
   const read = parseLawVariants(content);
   return read.ok
     ? { state: 'read', file: path, variants: read.value }
@@ -861,6 +867,54 @@ function variantsSince(ref: string, path: string, io: Pick<CommandIo, 'ctx' | 'e
   for (const found of [base, head]) if (found.state === 'unreadable') println(io.stdout, found.note);
   const diff = lawVariantsDiff(base.state === 'read' ? base.variants : null, head.state === 'read' ? head.variants : null);
   println(io.stdout, lawVariantsChangeText(diff, ref));
+  return 0;
+}
+
+const LAW_CHECKS_USAGE = 'usage: omni kb law-checks [--domain <key>] [--base <ref>]';
+
+/** The checks of `ref`'s commit in this checkout: `none` when the file is not there, a note when it does not read there. */
+function checksAt(ref: string, path: string, io: Pick<CommandIo, 'ctx' | 'exec'>): LawChecksFound {
+  const content = contentAt(ref, path, 'law-checks', LAW_CHECKS_USAGE, io);
+  if (content === null) return { state: 'none' };
+  const read = parseLawChecks(content);
+  return read.ok
+    ? { state: 'read', file: path, checks: read.value }
+    : { state: 'unreadable', file: path, problems: read.problems, note: `law checks: ${path} does not read at ${ref} — ${read.problems[0] ?? 'no problem named'}` };
+}
+
+/**
+ * `omni kb law-checks [--domain <key>] [--base <ref>]` (PRD 3475): a line per domain (laws verified, stale, not
+ * testable, never checked; `· complete` when none is stale or never checked), each law that is not verified with the
+ * setup behind it, and the Legal entries the file names; `--domain` keeps one domain. With `--base <ref>`, only what
+ * changed in this checkout's `law-checks.json` since `<ref>`, the changed fields as `old → new`. A file that does not
+ * read is one note; it exits 0 whatever it finds. Without `--base` it is read from the same place as the laws.
+ */
+async function lawChecks(args: string[], io: CommandIo & PackOptions): Promise<number> {
+  const { domain, base } = lawChecksArgs(args);
+  const { ctx, stdout } = io;
+  if (base !== null) return checksSince(base, `${ctx.layout.knowledgeRoot}/product/${LAW_CHECKS_FILE}`, io);
+  const placed = await placedLaws('law-checks', io);
+  if (placed === null) return 1;
+  const today = (io.now ?? (() => new Date()))();
+  const text = placed.checksUnreadable ? [] : [lawChecksText(placed.checks, { laws: placed.laws, variants: placed.variants, today, domain, home: placed.home ?? ctx.layout.knowledgeRoot })];
+  for (const line of [...text, ...placed.notes]) println(stdout, line);
+  return 0;
+}
+
+/** The `--domain` and `--base` of `omni kb law-checks`; anything else, or both, is a usage error. */
+function lawChecksArgs(args: string[]): { domain: string | null; base: string | null } {
+  const { positional, flags } = parseArgs('kb law-checks', args, { values: ['domain', 'base'] });
+  if (positional.length > 0 || (flags.base !== undefined && flags.domain !== undefined)) throw usageError(LAW_CHECKS_USAGE);
+  return { domain: flags.domain ?? null, base: flags.base ?? null };
+}
+
+/** `omni kb law-checks --base <ref>`: what changed in this checkout's file since `ref`, a file that does not read as one note. */
+function checksSince(ref: string, path: string, io: Pick<CommandIo, 'ctx' | 'exec' | 'stdout'>): number {
+  const base = checksAt(ref, path, io);
+  const head = readLawChecks({ ctx: io.ctx });
+  for (const found of [base, head]) if (found.state === 'unreadable') println(io.stdout, found.note);
+  const diff = lawChecksDiff(base.state === 'read' ? base.checks : null, head.state === 'read' ? head.checks : null);
+  println(io.stdout, lawChecksChangeText(diff, ref));
   return 0;
 }
 
@@ -909,6 +963,7 @@ const ASYNC: Readonly<Record<string, (args: string[], io: CommandIo & PackOption
   pack,
   'business-laws': businessLaws,
   'law-variants': lawVariants,
+  'law-checks': lawChecks,
   search: (args, io, free) => productKnowledgeVerb('search', args, io, free.cwd),
   get: (args, io, free) => productKnowledgeVerb('get', args, io, free.cwd),
 };

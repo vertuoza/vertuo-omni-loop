@@ -5,6 +5,7 @@
 // the disk.
 //
 // PRD 2850, s1: the template is of version 3: three tabs, Functional, Technical and Pixel perfect.
+// PRD 3447, s1: a service's Technical block opens with a Structure section, before Database.
 // The Pixel perfect section is written once for the page, in its own tab, by the template itself: it
 // belongs to no service, so a service's Functional block holds its Functional section alone.
 
@@ -21,6 +22,7 @@ const FUNCTIONAL_SECTIONS = [['functional', 'Functional']] as const;
 
 /** The sections of a service in the Technical tab: their `data-section` and heading. */
 const TECHNICAL_SECTIONS = [
+  ['structure', 'Structure'],
   ['db', 'Database'],
   ['api', 'API / schema'],
   ['behaviour', 'Behaviour'],

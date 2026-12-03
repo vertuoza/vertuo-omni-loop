@@ -46,10 +46,26 @@ describe('beforeAfterSkeleton', () => {
       expect(part.indexOf('data-service="kit"')).toBeLessThan(part.indexOf('data-service="galaxy"'));
     }
     expect(functional.match(/data-section="[^"]*"/g)).toEqual(['data-section="functional"', 'data-section="functional"']);
-    expect(technical.match(/data-section="(db|api|behaviour)"/g)).toHaveLength(6);
+    expect(technical.match(/data-section="(structure|db|api|behaviour)"/g)).toHaveLength(8);
     expect(technical).toContain('data-section="flow"');
     expect(technical).toContain('data-section="deploy"');
     expect(tab(html, 'pixel-perfect')).not.toContain('data-service=');
+  });
+
+  it('AC-1: writes structure, db, api and behaviour, in that order, each in state gap with a FILL mark, in each service block of the Technical tab', () => {
+    const technical = tab(page(['kit', 'app']), 'technical');
+    for (const service of ['kit', 'app']) {
+      const start = technical.indexOf(`<div data-service="${service}">`);
+      const next = technical.indexOf('<div data-service="', start + 1);
+      const block = technical.slice(start, next === -1 ? undefined : next);
+      const sections = [...block.matchAll(/<div data-section="([^"]+)" data-state="([^"]+)">([\s\S]*?)<\/div>/g)];
+      expect(sections.map((match) => match[1])).toEqual(['structure', 'db', 'api', 'behaviour']);
+      for (const match of sections) {
+        expect(match[2]).toBe('gap');
+        expect(match[3]).toContain(FILL);
+      }
+      expect(block).toContain('<h4>Structure</h4>');
+    }
   });
 
   it('writes one pixel-perfect section, for the page, inside the Pixel perfect tab', () => {
@@ -60,8 +76,8 @@ describe('beforeAfterSkeleton', () => {
 
   it('leaves every section, and each role badge, a FILL marker', () => {
     const html = page(['kit', 'galaxy']);
-    // flow, deploy and pixel perfect; per service: one functional section, three technical ones and a role badge
-    expect(html.split(FILL)).toHaveLength(3 + 2 * (1 + 3 + 1) + 1);
+    // flow, deploy and pixel perfect; per service: one functional section, four technical ones and a role badge
+    expect(html.split(FILL)).toHaveLength(3 + 2 * (1 + 4 + 1) + 1);
   });
 
   it('writes the screens stylesheet once for the page, and the frames, the index and the 100 % view in the template', () => {
@@ -87,7 +103,7 @@ describe('beforeAfterSkeleton', () => {
     const filled = page(['kit', 'galaxy']).replaceAll(FILL, '<p>N/A — nothing changes</p>');
     expect(grade(filled)).toEqual([]);
     expect(grade(asVersion2(filled))).toEqual([]);
-    expect(grade(asVersion2(page(['kit'])))).toEqual(['before-after.html: 8 <!-- FILL --> markers left']);
+    expect(grade(asVersion2(page(['kit'])))).toEqual(['before-after.html: 9 <!-- FILL --> markers left']);
   });
 });
 

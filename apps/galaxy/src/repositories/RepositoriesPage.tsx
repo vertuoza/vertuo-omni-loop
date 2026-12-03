@@ -1,5 +1,5 @@
 'use client';
-import { useReducer, useRef } from 'react';
+import { useReducer, useRef, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import type { Database } from '../../../../supabase/database.types.ts';
 import { initialState, repositoriesReducer, type RepositoryRow } from './model';
@@ -30,15 +30,23 @@ export function RepositoriesPage({ source, owner, repositories, access, now }: R
     ? demoRepositoriesPort(repositories)
     : databaseRepositories(createBrowserClient<Database>(source.url, source.key), source.workspace));
 
+  const [saved, setSaved] = useState(false);
+  const last = useRef<(() => Promise<void>) | null>(null);
+
   const run = async (call: (p: RepositoriesPort) => Promise<Saved>, done: 'saved' | 'removed' = 'saved') => {
     if (state.busy) return;
+    const again = () => run(call, done);
+    last.current = again;
+    setSaved(false);
     dispatch({ type: 'busy' });
-    const saved = await call(getPort());
-    dispatch(saved.ok ? { type: done, repository: saved.repository } : { type: 'refused', message: saved.message });
+    const result = await call(getPort());
+    dispatch(result.ok ? { type: done, repository: result.repository } : { type: 'refused', message: result.message });
+    setSaved(result.ok);
   };
 
   const on: RepositoriesHandlers = {
-    pick: () => { dispatch({ type: 'pick' }); },
+    retry: () => { void last.current?.(); },
+    pick: () => { setSaved(false); dispatch({ type: 'pick' }); },
     close: () => { dispatch({ type: 'close' }); },
     add: (fullName) => void run((p) => p.add(fullName)),
     setTracked: (fullName, tracked) => void run((p) => p.setTracked(fullName, tracked)),
@@ -60,5 +68,5 @@ export function RepositoriesPage({ source, owner, repositories, access, now }: R
     },
   };
 
-  return <RepositoriesView state={state} owner={owner} access={access} now={now} on={on} />;
+  return <RepositoriesView state={state} owner={owner} access={access} now={now} saved={saved} on={on} />;
 }

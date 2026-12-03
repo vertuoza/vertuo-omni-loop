@@ -40,7 +40,10 @@
 //   the server's time, becomes the runner's last health and counts as a check-in; each adds one sample,
 //   and the runner's samples older than an hour are deleted. The Runners page reads each runner's last
 //   health and its samples of the hour, oldest first. A report's machine tokens of the last 5 h are
-//   stored in the sample as the sum of their four counts (`tokens_5h`).
+//   stored in the sample as the sum of their four counts (`tokens_5h`). A report's design holds (PRD omni-loop-38), the
+//   repositories the runner holds back because their design doctor is red, are kept with its last health, and
+//   runner_report_health() copies them into `runners.design_holds`, which runner_claim() reads; a report without them clears
+//   them. The page reads each runner's design holds from its last health.
 // - A job's tokens (PRD 2102): a job report may carry the tokens of its worktree; they are stored in
 //   `runner_jobs.tokens`, a report without them keeps them, and the page reads them with the job. The report
 //   that ends a job may carry null (PRD 3001): its agent gave no count of its run, and the job keeps none.
@@ -96,15 +99,17 @@
 //   job's own runner while the job is claimed or running, and refuses one that ended, whatever its status (PRD 2809 s3).
 import type { IssueNumber, PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { missionRefusal } from 'omni-loop/kit/lib/runner/line.ts';
+import { WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
 import {
   CHECKPOINT_BYTES_MAX, type FleetMessageClaim, MAX_FLEET_MESSAGES, type CheckpointLinkReply, type CheckpointManifest, type CheckpointRecordReply, type CheckpointRequest, type ResumeClaim, type ResumeSave, checkLine, checkLineShape, ENDED_JOBS_SHOWN, isAppLine, JOB_LINES_KEPT, JOB_LINES_PAGE, JOB_OUTCOMES, linePrd, LOG_TAIL_BYTES, LOG_TAIL_LINES, LOST_AFTER_MS, NEXT_HOLD_MS, SAMPLES_KEPT_MS, STARTING_LOST_AFTER_MS,
-  type StoredOutcome, type AnswerRequest, type AskRequest, type Board, type BoardSave, type GithubGrant, type GithubTokenReply, type HealthReport, type Job, type JobLines, type JobQuestions, type JobUpdate, type LineCheck, type RegisterReply, type RegisterRequest,
+  type StoredOutcome, type AnswerRequest, type AskRequest, type Board, type BoardSave, type GithubGrant, type GithubTokenReply, type HealthReport, type Job, type JobCiWait, type JobLines, type JobQuestions, type JobUpdate, type LineCheck, type RegisterReply, type RegisterRequest,
   type Runner, type RunnerJob, RunnerJobSchema, type RunnerRefusal, type RunnerSample, type KeyCloser, type KeyJob, type KeySend, type KitRunner, type Notifier, type PingEvent, type PrdJob, type RunnerState, type Target,
 } from './runners.contract';
 import type { OutboxStand } from '../dossier/page/stage';
 import type { AppCredentials, AppInstallation, MintedToken } from '../public-api/keys/github-app';
 import { missionJobRole } from './mission-role';
 import { shouldContinue, unansweredWhy } from './continue';
+import { CI_PARK_LOOKBACK_MS, ciLine, commitToRead, issueOf, parkWhy, shouldContinueCi, type CiContinued, type CiGithub, type CiScope } from './continue-ci';
 import { childFromPlan, leadRefusal, type ChildSendRequest, type Lead } from './runners.parent';
 import type { AppOfJob, ProductPlanReads, CheckpointRow, CheckpointsRepository, ContinuationsRepository, JobPatch, JobRow, JobRowStatus, KeyStart, NewJob, NewRelaunch, QuestionsRefusal, QuestionsRow, RunnerRow, RunnersRepository, SampleRow } from './runners.repository';
 
@@ -372,8 +377,10 @@ function senderFields(row: JobRow, logins: Map<string, string>, keys: Map<string
 
 /** What the page and the terminal read of a stored outcome: the yolo hand-off's words and `human`; a bug fix's own end
  * reads as none, which the page shows as Done, as it did before PRD 2425. */
-const isPageOutcome = (outcome: StoredOutcome): outcome is NonNullable<Job['outcome']> => JOB_OUTCOMES.some((word) => word === outcome);
-const pageOutcome = (outcome: StoredOutcome | null | undefined): NonNullable<Job['outcome']> | null => (outcome && isPageOutcome(outcome) ? outcome : null);
+const isPageOutcome = (outcome: StoredOutcome): outcome is (typeof JOB_OUTCOMES)[number] => JOB_OUTCOMES.some((word) => word === outcome);
+const pageOutcome = (outcome: StoredOutcome | null | undefined): (typeof JOB_OUTCOMES)[number] | null => (outcome && isPageOutcome(outcome) ? outcome : null);
+/** The outcome the board's job carries (PRD 3480 s4): the page's, and `waiting-ci` for a bug fix parked for CI. */
+const boardOutcome = (outcome: StoredOutcome | null | undefined): Job['outcome'] => (outcome === WAITING_CI ? WAITING_CI : pageOutcome(outcome));
 
 /** What the page reads of a key's part in a job (PRD 2425): whom the key said it acted for, and the key that cancelled it, by its name. */
 function keyActionFields(row: JobRow, keys: Map<string, string>): Pick<Job, 'actingFor' | 'cancelledByKey'> {
@@ -397,7 +404,7 @@ export function jobOf(row: JobRow, logins: Map<string, string>, keys: Map<string
     id: row.id, line: row.line, repo: row.repo, toRunner: row.to_runner, toFleet: row.to_fleet, ...senderFields(row, logins, keys), ...keyActionFields(row, keys),
     status: row.status, runner: row.runner_id, cancelRequested: row.cancel_requested,
     logTail: row.log_tail, prUrl: row.pr_url, exitCode: row.exit_code, reason: row.reason, tokens: row.tokens ?? null, parts: row.parts ?? null,
-    released: row.released ?? null, releaseError: row.release_error ?? null, outcome: pageOutcome(row.outcome), slicesMerged: row.slices_merged ?? null, slicesTotal: row.slices_total ?? null, continues: row.continues ?? null, parent: row.parent_job_id ?? null,
+    released: row.released ?? null, releaseError: row.release_error ?? null, outcome: boardOutcome(row.outcome), ciWait: row.outcome === WAITING_CI ? row.ci_wait ?? null : null, slicesMerged: row.slices_merged ?? null, slicesTotal: row.slices_total ?? null, continues: row.continues ?? null, parent: row.parent_job_id ?? null,
     ...missionFields(row), ...resumeFields(row), queuedAt: row.queued_at, claimedAt: row.claimed_at, runningAt: row.running_at, endedAt: row.ended_at,
   };
 }
@@ -415,7 +422,8 @@ function boardSaveOf(row: CheckpointRow): BoardSave[] {
 function runnerOf(row: RunnerRow, used: number, now: Date, samples?: RunnerSample[]): Runner {
   return {
     id: row.id, name: row.name, owner: row.owner, fleet: row.fleet, slots: row.slots, used, repos: row.repos, version: row.version,
-    lastSeenAt: row.last_seen_at, state: runnerState(row, used, now), health: row.health, ...(samples ? { samples } : {}),
+    lastSeenAt: row.last_seen_at, state: runnerState(row, used, now), health: row.health, designHolds: row.design_holds ?? row.health?.designHolds ?? [],
+    ...(samples ? { samples } : {}),
   };
 }
 
@@ -472,11 +480,12 @@ function reportRefusal(job: JobRow, report: JobUpdate): Served<never> | null {
 const storedOutcome = (word: JobUpdate['outcome']): JobPatch['outcome'] => (word === 'need-human' ? 'human' : word);
 
 /** The columns only a done report writes: its outcome (PRD 2223), the proved pull request (PRD 2425), the follow-ups it saw
- * and left alone (PRD 2508) and the slice count of a stopped job (PRD 2375). A failed or cancelled report's are never stored. */
+ * and left alone (PRD 2508), what a bug fix parked for CI waits on (PRD 3480) and the slice count of a stopped job (PRD 2375).
+ * A failed or cancelled report's are never stored. */
 function doneColumns(report: JobUpdate): JobPatch {
   if (report.status !== 'done') return {};
   return {
-    outcome: storedOutcome(report.outcome), fixed_by: report.fixedBy, follow_ups: report.followUps,
+    outcome: storedOutcome(report.outcome), fixed_by: report.fixedBy, follow_ups: report.followUps, ci_wait: report.ciWait,
     slices_merged: report.slicesMerged, slices_total: report.slicesTotal,
   };
 }
@@ -1366,6 +1375,18 @@ export function runnersService(
       return ok({ status: job.status, line: job.line, reason: job.reason, lines: read.slice(0, JOB_LINES_PAGE), more: read.length > JOB_LINES_PAGE, first, logTail });
     },
 
+    /** What a bug fix parked for CI waits on (PRD 3480), for a member of its workspace: the park, when the job parked (its
+     * end) and the whole minutes since. A job that did not park answers 404, as one of another workspace does. */
+    async ciWait(caller: string, jobId: string): Promise<Served<JobCiWait>> {
+      const job = await store.job(jobId);
+      const member = job ? await store.member(job.workspace_id, caller) : null;
+      if (!job || !member) return no('missing', 'No such job.');
+      const park = job.outcome === WAITING_CI ? job.ci_wait : null;
+      if (!park || job.ended_at === null) return no('missing', 'This job did not park for CI.');
+      const minutes = Math.max(0, Math.floor((clock.now().getTime() - Date.parse(job.ended_at)) / 60_000));
+      return ok({ job: job.id, ciWait: park, parkedAt: job.ended_at, minutes });
+    },
+
     /** The terminal's read of the runners (PRD 2251): every runner of the workspace the repository belongs
      * to for the caller, with its state and slots, by name. A member only. */
     async runnersFor(caller: string, repo: string): Promise<Served<KitRunner[]>> {
@@ -1590,8 +1611,65 @@ export function continuationsService(store: RunnersRepository, continuations: Co
       const keys = row.sent_by_key === null ? new Map<string, string>() : await store.keyNames(workspaceId, [row.sent_by_key]);
       return { queued: jobOf(row, await store.logins(workspaceId, sendersOf([row])), keys), why: null };
     },
+
+    /**
+     * Continues the bug fixes parked for CI (PRD 3480 s3) that a trigger asks about: those of one pull request (a touch), or
+     * every one that ended in the last 48 hours (the sync). Each is decided by ./continue-ci.ts on what is read of it, GitHub
+     * read only when the job alone does not hold it back; one that continues is queued as a relaunch that carries it on. One
+     * park that cannot be decided (GitHub or the database failing) is answered with why, and the others still are.
+     */
+    async continueCi(scope: CiScope, github: CiGithub, now: Date): Promise<CiContinued[]> {
+      const parks = await continuations.parkedJobs(scope === 'all'
+        ? { endedSince: new Date(now.getTime() - CI_PARK_LOOKBACK_MS).toISOString() }
+        : { repo: scope.repository.toLowerCase(), pr: scope.pr });
+      const results: CiContinued[] = [];
+      for (const job of parks) {
+        const answered = (queued: string | null, why: string | null): CiContinued => ({ job: job.id, repo: job.repo, queued, why });
+        try {
+          const continued = await continueParked(job, github, now);
+          results.push(answered(continued.queued, continued.why));
+        } catch (error) {
+          results.push(answered(null, `job ${job.id} could not be decided: ${error instanceof Error ? error.message : String(error)}`));
+        }
+      }
+      return results;
+    },
   };
+
+  /** Decides one parked job, reading of GitHub only what the decision needs: its pull request, then the check runs of the
+   * commit it waits on while they can still hold it back. */
+  async function continueParked(job: JobRow, github: CiGithub, now: Date): Promise<ParkAnswer> {
+    const continuedBy = await store.continuedBy(job.id);
+    const held = parkWhy(job, continuedBy);
+    if (held !== null || !job.ci_wait) return heldBack(held ?? `job ${job.id} is not parked for CI`);
+    // BR-PRODUCT-63: the job's own repository is the one read, the park having been checked to name it.
+    const pull = await github.pull(job.repo, job.ci_wait.pr);
+    const commit = commitToRead(job, pull, now);
+    const checks = commit === null ? null : await github.checks(job.repo, commit);
+    const decision = shouldContinueCi({ job, continuedBy, pull, checks, now });
+    if (!decision.continue) return heldBack(decision.why);
+    const issue = pull === null ? null : issueOf(job.line, pull);
+    return issue === null ? heldBack(`job ${job.id} names no issue, and its pull request closes none`) : queueCi(job, issue);
+  }
+
+  /** Queues `/omni:bug-fix #<issue> --ci <job>` in the parked job's sender's name, with its key, its target, whom it acts for
+   * and its link (BR-PRODUCT-125); the unique runner_jobs.continues lets two triggers queue one. */
+  async function queueCi(job: JobRow, issue: IssueNumber): Promise<ParkAnswer> {
+    const placed = await memberOf(store, job.workspace_id, job.sent_by);
+    if (!placed) return heldBack(senderGone(undefined));
+    const target = await mayTarget(store, job.workspace_id, placed.sender, targetOf(job));
+    if (!target.ok) return heldBack(target.error);
+    const row = await store.insertRelaunch({
+      workspaceId: job.workspace_id, line: ciLine(issue, job.id), repo: job.repo, ...target.value, sentBy: placed.person, sentByKey: job.sent_by_key,
+      continues: job.id, actingFor: job.acting_for ?? null, notifyUrl: job.notify_url ?? null,
+    });
+    return row ? { queued: row.id, why: null } : heldBack(`job ${job.id} was continued already`);
+  }
 }
+
+/** What became of one park: the job queued to continue it, or why none was. */
+type ParkAnswer = { queued: string | null; why: string | null };
+const heldBack = (why: string): ParkAnswer => ({ queued: null, why });
 
 /** How long a signed upload link works: the storage gives every one 2 hours, which no option shortens (PRD 2809, s4). */
 export const SIGNED_UPLOAD_MS = 2 * 60 * 60 * 1000;
