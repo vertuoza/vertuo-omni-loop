@@ -1,5 +1,5 @@
 import type { IconName } from '@omni/design';
-import { Icon, SegmentedControl } from '@omni/ui';
+import { Badge, Icon, SegmentedControl, Tag } from '@omni/ui';
 import type { ReactNode } from 'react';
 import { Notice } from '../ask/page/Notice';
 import { supabaseEnv } from '../data/supabase-server';
@@ -14,7 +14,10 @@ import './waiting-board.css';
 
 // PRD omni-loop-23 s7: the board is drawn as the Inbox's shared rows, not a table: Late (past the
 // escalation limit) first, as a word, then Waiting; a Whose turn column of faces and names; the views as
-// pills, the product filter and the stale line on the toolbar line.
+// pills, the product filter and the stale line on the toolbar line. PRD omni-loop-41 s4: it is the
+// Inbox's Workspace folder, read-only, in the Open list's shape (the same rows, a chip for what each
+// waits on, a Late badge, the folder's name as the breadcrumb's last crumb, so no heading of its own); its
+// views stay in the folder's address (`/app/inbox/workspace?tab=`).
 //
 // /app/waiting in each situation (PRD 2377 s3), decided once by the page, as /app/engineering decides its
 // own: the demo and any member get the workspace's Waiting board, headed by Waiting and its tabs (Workspace, My PRDs, My reviews with its
@@ -69,15 +72,15 @@ function WaitRow({ row }: { row: BoardRow }) {
       <span className="inbox-r-anchor"><Icon name={KIND_ICON[row.kind]} /></span>
       <span className="inbox-r-main">
         <p className="inbox-r-title"><Subject row={row} /></p>
-        <p className="inbox-r-line wait-what">{row.what}</p>
         <p className="inbox-r-quiet">
           {row.pr ? <a href={row.pr.href}>{`${row.pr.repo}#${row.pr.number}`}</a> : <span>{row.prd ? `${row.repo} · no pull request yet` : row.repo}</span>}
         </p>
       </span>
       <span className="wait-turn-col"><TurnCell row={row} /></span>
       <span className="inbox-r-end">
+        <Tag>{row.what}</Tag>
+        {row.overdue ? <Badge tone="danger">Late</Badge> : null}
         <span className="wait-age">{row.age}</span>
-        {row.overdue ? <span className="wait-late">Late</span> : null}
       </span>
     </li>
   );
@@ -87,10 +90,10 @@ function WaitRow({ row }: { row: BoardRow }) {
 function Group({ label, count, note, rows }: { label: string; count: number; note?: string; rows: BoardRow[] }) {
   return (
     <section className="inbox-group" aria-label={label}>
-      <h3 className="inbox-group-head wait-group-head">
+      <h2 className="inbox-group-head wait-group-head">
         <span>{label} <span className="wait-group-count">{count}</span>{note ? <span className="wait-group-note">{` · ${note}`}</span> : null}</span>
         <span className="wait-group-col">Whose turn</span>
-      </h3>
+      </h2>
       <ol className="wait-rows">{rows.map((row) => <WaitRow key={row.id} row={row} />)}</ol>
     </section>
   );
@@ -113,7 +116,7 @@ function Views({ tab, reviews }: { tab: TabId; reviews: number }) {
   const options = TABS.map((t) => ({
     id: t.id,
     label: t.label,
-    href: `/app/waiting?tab=${t.id}`,
+    href: `/app/inbox/workspace?tab=${t.id}`,
     ...(t.id === 'reviews' && reviews > 0 ? { count: String(reviews) } : {}),
   }));
   return <SegmentedControl label="Waiting views" variant="pills" options={options} value={tab} />;
@@ -134,7 +137,6 @@ export function WaitingScreen({ view, tab, signinError }: WaitingScreenProps) {
   const stale = staleSummary(view.board.stale);
   return (
     <div className="dash wait-board" data-screen="waiting">
-      <h2 className="dash-name">Waiting</h2>
       <div className="inbox-toolbar wait-toolbar">
         <Views tab={tab} reviews={view.board.reviews} />
         <div className="inbox-toolbar-end">
