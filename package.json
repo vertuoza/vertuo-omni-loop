@@ -1,4 +1,18 @@
 {
+  "name": "omni-loop",
+  "version": "0.0.768",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "omni": "kit/dist/omni.mjs"
+  },
+  "files": [
+    "kit/dist/omni.mjs"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsgo -p . && tsgo -p kit/pitch-engine && tsgo -p packages/ui && pnpm --filter @omni/galaxy-app typecheck",
@@ -29,20 +43,6 @@
     "galaxy:shots": "pnpm --filter @omni/galaxy-app shots",
     "schemas:verify": "node --env-file-if-exists=apps/galaxy/.env.local scripts/schemas-verify.ts",
     "vui": "vui"
-  },
-  "name": "omni-loop",
-  "version": "0.0.767",
-  "private": true,
-  "license": "AGPL-3.0-only",
-  "type": "module",
-  "bin": {
-    "omni": "kit/dist/omni.mjs"
-  },
-  "files": [
-    "kit/dist/omni.mjs"
-  ],
-  "engines": {
-    "node": ">=22.18"
   },
   "devDependencies": {
     "@playwright/test": "~1.56.1",

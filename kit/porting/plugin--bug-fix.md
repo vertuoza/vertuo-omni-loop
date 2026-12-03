@@ -104,3 +104,9 @@ Bug section are PRD 556's spec, carried whole.
   targets it (`<base>`, **The base**), in place of `repo.defaultBranch`; with no `--base`, nothing
   changes. `/omni:repair` uses it to fix into a mission's branch. Its test is
   `kit/test/repair-skill.test.ts`.
+- **The preflight on the reproduction** (#3449): step 7 runs the formatter and `commands.preflight` on
+  the reproduction before its commit and the draft, and again after any amend of that commit; a
+  preflight failure that is not about the reproduction's files never blocks it, and the PR's
+  **Verified** section says which command ran and why. Every preflight run writes its whole output once
+  to `preflight-<k>.txt` in the run folder, read there, and runs again only after a change. Its tests
+  are `kit/test/bug-fix-proof.test.ts`.
