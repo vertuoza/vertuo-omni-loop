@@ -15,7 +15,9 @@
 //    holds, until when it is kept (`KEEP_DAYS`), and its size, folder and bundle together. The sweep removes a
 //    kept folder at that date, or the oldest first while the kept saves pass the runner's `--keep-budget`, its
 //    manifest then saying what was lost (`sweep.ts`). A save that fails keeps the folder all the same, its
-//    manifest saying why.
+//    manifest saying why. A kept folder frees the branches origin already holds: each of its worktrees on a
+//    branch other than the job's own, with nothing origin lacks, is detached at its commit, so a later job can
+//    check that branch out (bug 3509: a CI park's continuation takes its fix branch back from origin).
 // 5. `sendSave` (s4) sends it: a signed upload link from the app (`POST /api/runners/jobs/<id>/checkpoint`), the
 //    bundle to the private bucket `runner-checkpoints`, then its manifest (`checkpoint.manifest.ts`, the handoff note
 //    masked and cut to 8 KB) recorded `portable`, the runner's own manifest saying where it went (`sent`). A save that
@@ -297,8 +299,40 @@ function writeBundle(exec: ExecText, checkout: string, found: readonly SavedBran
   }
 }
 
-/** The local save of `options`'s folder: its manifest written beside it, its size counted. */
+/**
+ * Whether `worktree` holds nothing origin lacks: its head on origin and nothing uncommitted. `false` when git cannot
+ * tell.
+ */
+function onOrigin(exec: ExecText, worktree: Worktree): boolean {
+  try {
+    const ahead = exec('git', ['-C', worktree.path, 'rev-list', '--count', worktree.head, '--not', '--remotes=origin'], QUIET).trim();
+    return ahead === '0' && exec('git', ['-C', worktree.path, 'status', '--porcelain'], QUIET).trim() === '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Detaches every worktree of the kept folder that is on a branch other than the job's own `agent/job-<id>` and holds
+ * nothing origin lacks (bug 3509): a branch a kept folder holds is one no later job can check out, such as a CI
+ * park's continuation taking its fix branch back from origin (PRD 3480). Each stays at its commit: no file, index or
+ * branch moves. A branch with work origin lacks keeps its worktree, so a later save names it; one git cannot detach
+ * keeps its branch too.
+ */
+function freeBranches({ exec, checkout, folder, job }: SaveOptions): void {
+  for (const worktree of worktreesIn(exec, checkout, folder)) {
+    if (worktree.branch === null || worktree.branch === `agent/job-${job}` || !onOrigin(exec, worktree)) continue;
+    try {
+      exec('git', ['-C', worktree.path, 'update-ref', '--no-deref', 'HEAD', worktree.head], QUIET);
+    } catch {
+      // It keeps its branch: the save is made all the same.
+    }
+  }
+}
+
+/** The local save of `options`'s folder: its manifest written beside it, its size counted, its branches freed. */
 function keep(options: SaveOptions, branches: SavedBranch[], bundle: string | null, failed: string | null): LocalSave {
+  freeBranches(options);
   const bundleBytes = bundle === null ? 0 : statSync(bundle).size;
   const save: LocalSave = {
     job: options.job,

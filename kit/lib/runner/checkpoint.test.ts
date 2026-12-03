@@ -222,6 +222,73 @@ describe('saveJob', () => {
     expect(existsSync(savePaths(f.folder).bundle)).toBe(false);
     expect(readSave(savePaths(f.folder).manifest)).toEqual(save);
   });
+
+  it('lets a CI park\'s continuation check out the fix branch the kept folder held (bug 3509)', () => {
+    const f = fixture();
+    // The parked bug fix (PRD 3480): its fix branch pushed from the worktree its skill made inside the job's
+    // folder, and its proof's output, which origin lacks, beside it: the folder is kept for the save.
+    const fix = join(f.folder, '.claude', 'worktrees', '12-x');
+    git(f.folder, 'worktree', 'add', '-q', '--no-track', '-b', 'fix/12-x', fix, 'origin/main');
+    writeFileSync(join(fix, 'repro.test.ts'), 'red\n');
+    git(fix, 'add', '-A');
+    git(fix, 'commit', '-q', '-m', 'reproduce');
+    git(fix, 'push', '-q', 'origin', 'fix/12-x');
+    mkdirSync(join(f.folder, '.claude', 'worktrees', 'proof-bug-12', 'ci'), { recursive: true });
+    writeFileSync(join(f.folder, '.claude', 'worktrees', 'proof-bug-12', 'ci', 'red.txt'), 'red\n');
+    expect(f.save()).not.toBeNull();
+    // Its continuation, job 8, checks the fix branch out in its own folder, as the skill's resume does.
+    const next = join(f.home, 'wt', 'widgets-job-8');
+    git(f.checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'agent/job-8', next, 'origin/main');
+    exec('git', ['-C', next, 'fetch', '-q', 'origin'], { encoding: 'utf8' });
+    exec('git', ['-C', next, 'checkout', '-q', '-B', 'fix/12-x', 'origin/fix/12-x'], { encoding: 'utf8' });
+    expect(git(next, 'branch', '--show-current').trim()).toBe('fix/12-x');
+  });
+
+  it('frees each branch origin holds in the folder it keeps, each worktree at its commit, and keeps one with work origin lacks', () => {
+    const f = fixture();
+    writeFileSync(join(f.folder, 'work.md'), 'work\n');
+    // One branch with a commit origin lacks, one with an edit uncommitted: both stay named for a later save.
+    const ahead = join(f.folder, '.claude', 'worktrees', 's3');
+    git(f.folder, 'worktree', 'add', '-q', '--no-track', '-b', 'feat/x--s3', ahead, 'origin/main');
+    writeFileSync(join(ahead, 'slice.ts'), 'export const one = 1;\n');
+    git(ahead, 'add', '-A');
+    git(ahead, 'commit', '-q', '-m', 'slice: one');
+    const dirty = join(f.folder, '.claude', 'worktrees', 's4');
+    git(f.folder, 'worktree', 'add', '-q', '--no-track', '-b', 'feat/x--s4', dirty, 'origin/main');
+    writeFileSync(join(dirty, 'slice.md'), 'slice\n');
+    const heads = worktreesIn(exec, f.checkout, f.folder).map(({ path, head }) => ({ path, head }));
+    const before = f.state();
+    expect(f.save()).not.toBeNull();
+    expect(f.state()).toBe(before);
+    expect(worktreesIn(exec, f.checkout, f.folder)).toEqual([
+      { path: f.folder, head: heads[0]?.head, branch: 'agent/job-7' },
+      { path: f.nested, head: heads[1]?.head, branch: null },
+      { path: ahead, head: heads[2]?.head, branch: 'feat/x--s3' },
+      { path: dirty, head: heads[3]?.head, branch: 'feat/x--s4' },
+    ]);
+  });
+
+  it('frees nothing when there was nothing to save: the folder goes', () => {
+    const f = fixture();
+    expect(f.save()).toBeNull();
+    expect(worktreesIn(exec, f.checkout, f.folder).map(({ branch }) => branch)).toEqual(['agent/job-7', 'feat/x--s2']);
+  });
+
+  it('frees the branches of a folder kept for a save that failed, and keeps a branch git cannot detach', () => {
+    const f = fixture();
+    writeFileSync(join(f.folder, 'work.md'), 'work\n');
+    const failing: ExecText = (file, args, options) => {
+      if (args.includes('bundle')) throw new Error('no space left on device');
+      if (args.includes('update-ref') && args.includes(f.nested)) throw new Error('cannot lock HEAD');
+      return exec(file, args, options);
+    };
+    expect(f.save({ exec: failing })).toMatchObject({ failed: 'the save failed: no space left on device' });
+    expect(worktreesIn(exec, f.checkout, f.folder).map(({ branch }) => branch)).toEqual(['agent/job-7', 'feat/x--s2']);
+    const other = join(f.folder, '.claude', 'worktrees', 's3');
+    git(f.folder, 'worktree', 'add', '-q', '--no-track', '-b', 'feat/x--s3', other, 'origin/main');
+    expect(f.save({ exec: failing })).toMatchObject({ failed: 'the save failed: no space left on device' });
+    expect(worktreesIn(exec, f.checkout, f.folder).map(({ branch }) => branch)).toEqual(['agent/job-7', 'feat/x--s2', null]);
+  });
 });
 
 // Sending a save to the app (PRD 2809, s4): the bundle goes through a signed link to the private bucket and its
