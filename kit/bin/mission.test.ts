@@ -216,7 +216,7 @@ describe('omni mission send-back (bug #3302)', () => {
     const { calls, fetch } = recordingFetch(() => json(200, { sentBack: { mission: 'm-1', prd: 'omni-loop-28' } }));
     const done = await mission(['send-back', '12', 'omni-loop-28'], { root, fetch });
     expect(done.code).toBe(0);
-    expect(done.out).toContain('PRD omni-loop-28 goes back to the PM of mission 12: its rounds start again with the Architect\'s latest open points.');
+    expect(done.out).toContain('PRD omni-loop-28 goes back to the PM of mission M12: its rounds start again with the Architect\'s latest open points.');
     expect(calls).toEqual([{ url: `${BASE}/api/missions/send-back`, method: 'POST', body: { repo: 'acme/widgets', mission: 12, prd: 'omni-loop-28' } }]);
   });
 
