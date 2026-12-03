@@ -38,7 +38,7 @@ function openTab(filter: InboxFilter = { kind: 'all', shared: false }) {
   const open = nextOpen([], inbox, null, new Set());
   const counts = { questions: 1, approvals: 1, outbox: 0, reviews: 0, shared: 0, total: 2 };
   return renderToStaticMarkup(createElement(InboxOpenView, {
-    inbox, problems: problemsOf(parts.unread, parts.unreadPrds), counts, filter, now: NOW, open, sent: new Set<string>(), wide: true, notice: null,
+    inbox, problems: problemsOf(parts.unread, parts.unreadPrds), counts, filter, now: NOW, open, sent: new Set<string>(), layout: 'split', notice: null,
     panelOf: (row) => (row.kind === 'question'
       ? createElement(QuestionPanel, { roundId: row.item.id, subject: row.item.question, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, initial: ROUND, now: NOW, place: placeOf(inbox.rows, row.key), onStep: () => {} })
       : null),
@@ -83,12 +83,12 @@ describe('the Open tab, restyled', () => {
   });
 
   it('AC-2: the picked answer option takes the same tint, a signal key and a check, with no border', () => {
-    const picked = rule(css, '.inbox-panel .ask-opt:has(input:checked)');
+    const picked = rule(css, '.inbox-answer .ask-opt:has(input:checked)');
     expect(picked).toContain('var(--color-signal-soft)');
     expect(picked).toContain('border-color: transparent');
     expect(picked).not.toMatch(/box-shadow|border-left|border-inline/);
     expect(css).toContain("content: '✓'");
-    expect(rule(css, '.inbox-panel .ask-opt:has(input:checked) .ask-key')).toContain('var(--color-signal)');
+    expect(rule(css, '.inbox-answer .ask-opt:has(input:checked) .ask-key')).toContain('var(--color-signal)');
   });
 
   it('draws a kind icon, the title and one quiet line with the kind word, on the shared anatomy', () => {
@@ -103,7 +103,7 @@ describe('the Open tab, restyled', () => {
   it('AC-2: puts the reader’s bar first on a question: its place among the rows, InboxDecision with ⌘↵ and its page, then today’s form with one Send', () => {
     const html = openTab();
     const reader = html.slice(html.indexOf('aria-label="The open question"'));
-    const bar = reader.slice(0, reader.indexOf('class="inbox-panel"'));
+    const bar = reader.slice(0, reader.indexOf('class="omni-card'));
     expect(bar).toContain('role="toolbar"');
     expect(bar).toContain('1 of 2');
     expect(bar).toContain('Blocking');
@@ -112,7 +112,7 @@ describe('the Open tab, restyled', () => {
     expect(bar).toContain('Open its page');
     expect(bar).toContain('aria-label="Next item"');
     expect(bar).not.toMatch(/<(form|input|textarea)/);
-    const body = reader.slice(reader.indexOf('class="inbox-panel"'));
+    const body = reader.slice(reader.indexOf('class="omni-card'));
     expect(body).toMatch(/<h2[^>]*>Ship CSV only\?<\/h2>/);
     expect(body).toMatch(/Send to the agent/);
     expect(reader.match(/ask-button/g)).toHaveLength(1);
@@ -147,7 +147,7 @@ describe('the Open list, grouped by day', () => {
     const inbox = inboxOf(inputOf({ ...parts, approvals: [older, approval] }, NOW));
     const two = renderToStaticMarkup(createElement(InboxOpenView, {
       inbox, problems: {}, counts: { questions: 1, approvals: 2, outbox: 0, reviews: 0, shared: 0, total: 7 }, filter: { kind: 'all', shared: false },
-      now: NOW, open: null, sent: new Set<string>(), wide: true, notice: null, panelOf: () => null,
+      now: NOW, open: null, sent: new Set<string>(), layout: 'split', notice: null, panelOf: () => null,
     }));
     expect(groups(two)).toEqual([['Today', '2026-11-22'], ['Yesterday', '2026-11-21'], ['Today', '2026-11-22']]);
     expect(two.indexOf('data-key="approval:ap0"')).toBeLessThan(two.indexOf('data-key="approval:ap1"'));
@@ -207,7 +207,7 @@ describe('the reading pane for an item that is not a question', () => {
     const only: InboxParts = { ...parts, list: { questions: [], outbox: [] }, approvals: [], runners: 1 };
     const inbox = inboxOf(inputOf(only, NOW), { kind: 'all', shared: false });
     const html = renderToStaticMarkup(createElement(InboxOpenView, {
-      inbox, problems: problemsOf(only.unread, only.unreadPrds), counts: { questions: 0, approvals: 0, outbox: 0, reviews: 0, shared: 0, total: 0 }, filter: { kind: 'all', shared: false }, now: NOW, open: null, sent: new Set<string>(), wide: true, notice: null, panelOf: () => null,
+      inbox, problems: problemsOf(only.unread, only.unreadPrds), counts: { questions: 0, approvals: 0, outbox: 0, reviews: 0, shared: 0, total: 0 }, filter: { kind: 'all', shared: false }, now: NOW, open: null, sent: new Set<string>(), layout: 'split', notice: null, panelOf: () => null,
     }));
     const side = html.slice(html.indexOf('class="inbox-side"'));
     expect(side).toContain('Nothing is open.');
