@@ -28,7 +28,7 @@ describe('the internal repository rule', () => {
   it("flags the maintainer's organisation followed by another repository, naming the file, the line and the fix", () => {
     expect(linesFor(`const ok = 1;\nconst repo = '${ORG}/back-office';\n`)).toEqual(['kit/lib/a.ts:2: internal repository — use demo-org/<name>']);
     expect(linesFor(`see https://github.com/${ORG}/back-office/pull/7\n`)).toHaveLength(1);
-    expect(linesFor(`"name": "@${ORG}/ui"\n`)).toHaveLength(1);
+    expect(linesFor(`"name": "@${ORG}/back-office"\n`)).toHaveLength(1);
     expect(linesFor(`${ORG.toUpperCase()}/Back-Office\n`)).toHaveLength(1);
   });
 
@@ -36,6 +36,19 @@ describe('the internal repository rule', () => {
     expect(linesFor(`cd ../${PREFIX}-brain\n`)).toEqual(['kit/lib/a.ts:1: internal repository — use nimbus-<rest of the name>']);
     expect(linesFor(`import { x } from '${PREFIX}-omni-plan/kit/lib/x.ts';\n`)).toHaveLength(1);
     expect(linesFor(`${PREFIX}-omni-loop-staging\n`)).toHaveLength(1);
+  });
+
+  it('passes the design system never#11 allows: its @org/ui packages and its repository, and nothing beside them', () => {
+    const designSystem = [
+      `import { Button } from '@${ORG}/ui/button';`,
+      `"@${ORG}/ui-cli": "0.5.0",`,
+      `npx --no-install vui omni setup --write # @${ORG}/ui-tokens`,
+      `see https://github.com/${ORG}/system-design`,
+    ];
+    expect(linesFor(designSystem.join('\n'))).toEqual([]);
+    expect(linesFor(`"@${ORG}/uikit-internal": "1.0.0"\n`)).toHaveLength(1);
+    expect(linesFor(`"${ORG}/ui-cli"\n`)).toHaveLength(1);
+    expect(linesFor(`see https://github.com/${ORG}/system-design-private\n`)).toHaveLength(1);
   });
 
   it('passes the fictional names the cleanup writes', () => {
