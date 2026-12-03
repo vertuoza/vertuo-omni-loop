@@ -1,6 +1,6 @@
 'use client';
 
-import { Popover, Select } from '@omni/ui';
+import { Popover, Select, Tag } from '@omni/ui';
 import { useEffect, useRef, useState } from 'react';
 import { PersonChip } from '../../people/PersonChip';
 import { detailsKey, isTyping } from '../../inbox/keys';
@@ -149,11 +149,10 @@ function detailsOf(context: readonly string[]) {
 
 const VIA = { page: 'on the page', terminal: 'in the terminal' } as const;
 
-/** The row's one quiet line: the category (under All only), the repository, the PRD, who answered where
+/** The row's one quiet line: the repository, the PRD, who answered where
  * and how fast, and who asked when it is someone else. */
-function quietOf(item: HistoryItem, parts: ReturnType<typeof detailsOf>, showCategory: boolean): string {
+function quietOf(item: HistoryItem, parts: ReturnType<typeof detailsOf>): string {
   const line: string[] = [];
-  if (showCategory) line.push(item.category);
   if (parts.repo !== null) line.push(parts.repo);
   if (parts.prd !== null) line.push(parts.prd);
   if (item.answeredBy === null) line.push('moved to the terminal');
@@ -209,9 +208,10 @@ function Row({ item, now, showCategory, open, onOpenChange, onHover }: {
           {item.answer !== null && (
             <span className="inbox-r-line done-answer"><span aria-hidden="true">✓ </span><span className="ask-history-answer">{item.answer}</span><Screenshots count={item.screenshots} /></span>
           )}
-          <span className="inbox-r-quiet">{quietOf(item, parts, showCategory)}</span>
+          <span className="inbox-r-quiet">{quietOf(item, parts)}</span>
         </span>
         <span className="inbox-r-end">
+          {showCategory && <Tag>{item.category}</Tag>}
           <time className="done-age" dateTime={item.at} title={`${item.at.slice(0, 16).replace('T', ' ')} UTC`} suppressHydrationWarning>{ago(item.at, now)}</time>
         </span>
       </a>
@@ -243,7 +243,7 @@ function Days({ items, now, showCategory }: { items: HistoryItem[]; now: number;
     else days.push({ title, items: [item] });
   }
   return (
-    <div className="done-days">
+    <div className="inbox-list done-days">
       {days.map((day) => (
         <section key={day.title} className="inbox-group done-day-group" aria-label={day.title}>
           <h2 className="inbox-group-head done-day">{day.title} <span className="done-day-count">{day.items.length}</span></h2>
