@@ -24780,6 +24780,18 @@ var routes = (facts) => escalations(facts).map((line3) => ({ case: line3, to: li
 
 // kit/lib/committee/record.ts
 import { z as z104 } from "zod";
+
+// kit/lib/record-line.ts
+var STAMP2 = /^\d{2}:\d{2}:\d{2} /;
+var TICK = "`";
+function recordText2(raw) {
+  const line3 = raw.trim().replace(STAMP2, "");
+  if (line3.length < 3 || !line3.startsWith(TICK) || !line3.endsWith(TICK)) return line3;
+  const inner = line3.slice(1, -1);
+  return inner.startsWith(TICK) || inner.endsWith(TICK) ? line3 : inner;
+}
+
+// kit/lib/committee/record.ts
 var COMMITTEE_LINE = "omni committee: ";
 var REASONS_MAX = 10;
 var REASON_MAX = 300;
@@ -24799,10 +24811,9 @@ var CommitteeRecordSchema = z104.discriminatedUnion("kind", [
   // An answer names a repository PRD by its number, or a product PRD by its id (bug #3363): an approval, a number only.
   z104.object({ ...RECORD2, prd: z104.union([PrdNumberSchema, ProductPrdIdSchema]), kind: z104.literal("answer"), item: OutboxItemIdSchema, option: z104.string().regex(/^[A-Z]$/) })
 ]);
-var STAMP2 = /^\d{2}:\d{2}:\d{2} /;
 function* recordsOf(log2) {
   for (const raw of log2.split("\n").reverse()) {
-    const line3 = raw.trim().replace(STAMP2, "");
+    const line3 = recordText2(raw);
     if (!line3.startsWith(COMMITTEE_LINE)) continue;
     let json3;
     try {
@@ -25052,10 +25063,9 @@ function fitCap(rows, cap) {
   return { written: rows.slice(0, room), unwritten: rows.slice(room) };
 }
 var notWrittenWords = (cap) => `not written: the cap is ${String(cap)}`;
-var STAMP3 = /^\d{2}:\d{2}:\d{2} /;
 function lastRecordOf(log2, prefix, schema, match) {
   for (const raw of log2.split("\n").reverse()) {
-    const line3 = raw.trim().replace(STAMP3, "");
+    const line3 = recordText2(raw);
     if (!line3.startsWith(prefix)) continue;
     let json3;
     try {
@@ -25120,8 +25130,14 @@ function idOf(value) {
   }
 }
 
+// kit/lib/mission/send-back.ts
+var SENT_BACK = "sent-back";
+var architectLeftWords = (prd) => `PRD ${prd}: the Architect left it to you`;
+var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
+var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
+
 // apps/omni-app/src/missions/held.ts
-var STAMP4 = /^\d{2}:\d{2}:\d{2} /;
+var STAMP3 = /^\d{2}:\d{2}:\d{2} /;
 var HELD = /^held: PRD (\S+) (?:is blocked by|waits on|waits for) (.+)$/i;
 var sibling = (prd, seq) => parseProductPrdId(`${productPrdParts(prd).key}-${String(seq)}`);
 function siblingsIn(text22, prd) {
@@ -25130,7 +25146,7 @@ function siblingsIn(text22, prd) {
   return [...new Set(named2)].filter((one) => one !== prd);
 }
 function heldOnOf(log2, prd) {
-  const lines2 = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").replaceAll("**", "").trim());
+  const lines2 = log2.split("\n").map((line3) => line3.trim().replace(STAMP3, "").replaceAll("**", "").trim());
   for (const line3 of lines2.reverse()) {
     const match = HELD.exec(line3);
     if (match?.[1]?.replace(/[.:,]$/, "") !== prd) continue;
@@ -25148,7 +25164,7 @@ var KIT_REFUSED = "kit-refused";
 var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
 var RUNNER_PR = /^PR: https?:\/\/\S+$/;
 function lastWords(log2) {
-  const last = log2.split("\n").map((line3) => line3.trim().replace(STAMP4, "").trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
+  const last = log2.split("\n").map((line3) => line3.trim().replace(STAMP3, "").trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3) && !RUNNER_PR.test(line3)).at(-1) ?? "";
   return last.replaceAll("`", "").trim().split(/\s+/);
 }
 function endsOn(log2, command, prd) {
@@ -25543,7 +25559,22 @@ function limitWords(wait2) {
   return wait2.on === "limit" ? `waiting for a provider limit until ${clockOf(wait2.until)} UTC${wait2.guessed ? " (guessed)" : ""}` : "waiting for room on the fleet's runners";
 }
 var CARRY_ON = "Take it to ready by hand and the mission carries on.";
+function headOf(part) {
+  const prd = ProductPrdIdSchema.safeParse(/^PRD ([^:]+): /.exec(part)?.[1]);
+  if (!prd.success) return part;
+  const words = [architectLeftWords(prd.data), pmLeftWords(prd.data), roundsSpentWords(prd.data)].find((one) => part.startsWith(one) && part.length > one.length + 1);
+  return words === void 0 ? part : `${words}\u2026`;
+}
 function fitted(parts, glue, max = WORDS_MAX) {
+  const kept3 = [...parts];
+  const longest = parts.map((part, at5) => ({ part, at: at5 })).sort((a, b) => b.part.length - a.part.length);
+  for (const { part, at: at5 } of longest) {
+    if (kept3.join(glue).length <= max) break;
+    kept3[at5] = headOf(part);
+  }
+  return firstFitting(kept3, glue, max);
+}
+function firstFitting(parts, glue, max) {
   let text22 = "";
   for (const [n, part] of parts.entries()) {
     const longer = text22 === "" ? part : `${text22}${glue}${part}`;
@@ -26081,12 +26112,6 @@ function withPm(next, writing, wakeAt2, wait2 = null) {
   return next.status === "running" ? { ...next, waitingOn } : { status: "waiting", waitingOn, nextWakeAt: wakeAt2 };
 }
 
-// kit/lib/mission/send-back.ts
-var SENT_BACK = "sent-back";
-var architectLeftWords = (prd) => `PRD ${prd}: the Architect left it to you`;
-var pmLeftWords = (prd) => `PRD ${prd}: the PM's plan approval went to you`;
-var roundsSpentWords = (prd) => `PRD ${prd}: the PM and the Architect did not approve one plan version`;
-
 // kit/lib/virtual-fleet/tech-record.ts
 import { z as z107 } from "zod";
 
@@ -26424,7 +26449,6 @@ function scrub(input) {
 // kit/lib/repair/line.ts
 var REPAIR_LINE = "omni repair: ";
 var REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-var STAMP5 = /^\d{2}:\d{2}:\d{2} /;
 var RepairRecordSchema = z109.object({
   v: z109.literal(1),
   mission: z109.number().int().positive(),
@@ -26448,7 +26472,7 @@ function withOwnFingerprint(record) {
   };
 }
 function repairLine(log2) {
-  const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP5, "")).findLast((line3) => line3.startsWith(REPAIR_LINE));
+  const last = log2.split("\n").map(recordText2).findLast((line3) => line3.startsWith(REPAIR_LINE));
   if (last === void 0) return { readable: false, reason: "missing" };
   let json3;
   try {
@@ -27173,7 +27197,6 @@ var MissionItemSchema = z112.strictObject({
 
 // kit/lib/mission/retro.ts
 var RETRO_LINE = "omni retro: ";
-var STAMP6 = /^\d{2}:\d{2}:\d{2} /;
 var MissionRetroSchema = z113.strictObject({
   wentWell: CitedSentencesSchema,
   toChange: CitedSentencesSchema
@@ -27189,7 +27212,7 @@ var RetroRecordSchema = z113.strictObject({
   items: z113.array(MissionItemSchema)
 });
 function retroLine(log2) {
-  const last = log2.split("\n").map((raw) => raw.trim().replace(STAMP6, "")).findLast((line3) => line3.startsWith(RETRO_LINE));
+  const last = log2.split("\n").map(recordText2).findLast((line3) => line3.startsWith(RETRO_LINE));
   if (last === void 0) return { readable: false, reason: "missing" };
   let json3;
   try {
@@ -28450,8 +28473,8 @@ function missionBugIssues({ octokitFor }) {
 
 // apps/omni-app/src/missions/repair.github.ts
 import { z as z116 } from "zod";
-var STAMP7 = /define_OMNI_BUNDLE_default = \{[^}]*?\bversion: "([^"]+)"/;
-var stampOf = (text22) => parseVersion(STAMP7.exec(text22)?.[1]);
+var STAMP4 = /define_OMNI_BUNDLE_default = \{[^}]*?\bversion: "([^"]+)"/;
+var stampOf = (text22) => parseVersion(STAMP4.exec(text22)?.[1]);
 var BIN = ".omni-loop/bin/omni.mjs";
 var HEAD_BYTES = 65535;
 var CONTENTS2 = "GET /repos/{owner}/{repo}/contents/{path}";

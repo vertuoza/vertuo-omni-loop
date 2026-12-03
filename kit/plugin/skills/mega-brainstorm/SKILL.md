@@ -233,7 +233,8 @@ reviews it again. A PRD a person wrote never gets this run: its committee answer
 plan it pushed: after the push and the read-back,
 `node .omni-loop/bin/omni.mjs dossier get <key>-<n> plan` prints the latest plan version's sha256,
 the one pushed or, when nothing changed, the one already there. Then the record line, the run's
-last output, after the line above, one line exactly:
+last output, after the line above, one line exactly, plain text that starts its line and stands
+alone on it: no bullet, no quote, no bold, no code span (bug #3524):
 
 ```text
 omni plan: {"v":1,"prd":"<key>-<n>","plan":"<sha256>","outcome":"approved"}
