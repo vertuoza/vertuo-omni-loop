@@ -2,12 +2,12 @@
 // reads its skill: a scope entry may be a product PRD (`<key>-<n>`) or a product roadmap (`<key>-R<n>`); the first is
 // checked with `omni prd`, the second with `omni dossier get … roadmap`, an id that does not exist is asked again, and
 // the one-line form takes `--prd <key>-<n>` and `--roadmap <key>-R<n>`. The ids the skill writes are the ones the brief
-// schema reads.
+// schema reads, in a brief with no `mission:` line (PRD omni-loop-44).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { parseBrief } from '../lib/mission/brief.ts';
+import { parseNewBrief } from '../lib/mission/brief.ts';
 
 const TEXT = readFileSync(fileURLToPath(new URL('../plugin/skills/mission/SKILL.md', import.meta.url)), 'utf8');
 const FLAT = TEXT.replace(/\s+/g, ' ');
@@ -26,7 +26,6 @@ const description = (): string => {
 };
 
 const brief = (scope: string) => `---
-mission: 3200
 title: Dark mode
 fleet: crew-bots
 goal: Quotes get a dark mode
@@ -41,14 +40,14 @@ mandate:
 
 describe('the mission skill, product ids', () => {
   it('AC-1: the brief it writes reads with a product PRD and a product roadmap in its scope', () => {
-    expect(parseBrief(brief('  prds: [2896, "omni-loop-15"]\n  roadmaps: ["omni-loop-R3"]')).ok).toBe(true);
+    expect(parseNewBrief(brief('  prds: [2896, "omni-loop-15"]\n  roadmaps: ["omni-loop-R3"]')).ok).toBe(true);
     expect(FLAT).toContain('prds: [<PRD numbers or product PRD ids>]');
     expect(FLAT).toContain('roadmaps: [<roadmap numbers or product roadmap ids>]');
   });
 
   it('AC-1: the schema refuses the ids the skill tells the person to ask again', () => {
-    expect(parseBrief(brief('  prds: ["omni-loop"]')).ok).toBe(false);
-    expect(parseBrief(brief('  roadmaps: ["omni-loop-R"]')).ok).toBe(false);
+    expect(parseNewBrief(brief('  prds: ["omni-loop"]')).ok).toBe(false);
+    expect(parseNewBrief(brief('  roadmaps: ["omni-loop-R"]')).ok).toBe(false);
   });
 
   it('says in its description that a scope takes product ids', () => {
