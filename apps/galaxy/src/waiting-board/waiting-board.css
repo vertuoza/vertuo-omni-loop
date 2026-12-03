@@ -32,7 +32,7 @@
 .wait-group-col { inline-size: var(--wait-turn-col); font-weight: var(--weight-regular); }
 
 .wait-board { --wait-turn-col: calc(var(--space-8) * 3 + var(--space-5) + var(--space-4)); }
-.wait-r { grid-template-columns: calc(var(--space-6) + var(--radius-1) / 2) minmax(0, 1fr) var(--wait-turn-col) calc(var(--space-8) + var(--space-2)); }
+.wait-r { grid-template-columns: calc(var(--space-6) + var(--radius-1) / 2) minmax(0, 1fr) var(--wait-turn-col) max-content; }
 .wait-r a { color: inherit; overflow-wrap: anywhere; }
 .wait-turn-col { min-width: 0; align-self: center; }
 .wait-turn { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--type-3-size); line-height: var(--type-4-line); }

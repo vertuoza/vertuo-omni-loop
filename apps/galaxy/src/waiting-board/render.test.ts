@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -138,5 +139,13 @@ describe('the Waiting board, in its other states', () => {
     expect(text(render({ kind: 'closed' }))).toContain('The Waiting board is not open here');
     expect(text(render({ kind: 'sign-in' }))).toContain('The Waiting board is not open here');
     expect(text(render({ kind: 'no-workspace' }))).toContain('Your account is not in a workspace');
+  });
+});
+
+describe('the Waiting board row layout', () => {
+  it("sizes the end column to its content, so the longest 'outbox · N questions' chip never overflows the turn column", () => {
+    const css = readFileSync(new URL('./waiting-board.css', import.meta.url), 'utf8');
+    const wide = /\n\.wait-r \{ grid-template-columns: ([^;]*); \}/.exec(css);
+    expect(wide?.[1]).toMatch(/var\(--wait-turn-col\) max-content$/);
   });
 });
