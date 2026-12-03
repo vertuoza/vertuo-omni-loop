@@ -61,6 +61,42 @@ describe('answering in the Inbox', () => {
   });
 });
 
+describe('a row of the list (PRD omni-loop-39, s2)', () => {
+  const click = async (el: Element, mods: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', { button: 0, bubbles: true, cancelable: true, ...mods });
+    await act(async () => {
+      el.dispatchEvent(event);
+      await Promise.resolve();
+    });
+    return event;
+  };
+  const row = (key: string) => {
+    const el = document.querySelector(`a[data-key="${key}"]`);
+    if (!el) throw new Error(`no row ${key}`);
+    return el;
+  };
+
+  it('opens the item in place on a plain click, and leaves a modified click to the link', async () => {
+    await inbox([question(ROUND_ID, 26 * 60), question('today', 1)]);
+    for (const mod of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'] as const) {
+      const modified = await click(row('question:today'), { [mod]: true });
+      expect(modified.defaultPrevented).toBe(false);
+    }
+    expect(row('question:today').getAttribute('aria-current')).toBeNull();
+    expect(row('question:today').getAttribute('href')).toBe('/ask/q/today');
+    const plain = await click(row('question:today'));
+    expect(plain.defaultPrevented).toBe(true);
+    expect(row('question:today').getAttribute('aria-current')).toBe('true');
+  });
+
+  it('j moves the focus across the day groups, in the list’s order', async () => {
+    await inbox([question(ROUND_ID, 26 * 60), question('today', 1)]);
+    expect(document.querySelectorAll('[role="group"][data-day]')).toHaveLength(2);
+    await press('j');
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:today');
+  });
+});
+
 describe('e on the list', () => {
   it('AC-11: refuses to clear a question: it stays in the list, and the page says Answer it to clear it', async () => {
     await inbox([question(ROUND_ID, 2)]);
