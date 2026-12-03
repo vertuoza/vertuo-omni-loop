@@ -1305,7 +1305,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "each run's link) for omni bug film, printing that folder. It proves the red when a check failed " +
       'on the reproduction commit with a log naming the test, and the green when that same check passed ' +
       'on the fix commit. Otherwise it prints why on one line and exits 1: job <name> skipped, no ' +
-      'failed log names <test>, every check passed on <commit>, or the runs did not finish within ' +
+      'failed log names <test>, every check passed on <commit>, the reproduction run was cancelled ' +
+      '(a run a CI cancelled is rerun once with gh run rerun, then read), or the runs did not finish within ' +
       '<wait>.',
   },
   {
