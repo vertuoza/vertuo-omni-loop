@@ -1,4 +1,4 @@
-import { BUG_FIX_OUTCOMES } from 'omni-loop/kit/lib/runner/log.ts';
+import { BUG_FIX_OUTCOMES, WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
 import { describe, expect, it } from 'vitest';
 import { STORED_STAGES } from '../stages/stage';
 import { decodeCursor } from './cursor';
@@ -182,9 +182,9 @@ describe('a job a key follows, with what it did (PRD 2425 s3)', () => {
     expect(JobSchema.parse(JOB)).toEqual(JOB);
   });
 
-  it('names the seven words of a bug fix’s log, with an underscore for each hyphen', () => {
-    expect([...API_OUTCOMES]).toEqual(BUG_FIX_OUTCOMES.map((word) => word.replaceAll('-', '_')));
-    expect(API_OUTCOMES).toEqual(['pr_opened', 'already_fixed', 'need_human', 'needs_brainstorm', 'not_a_bug', 'stuck', 'blocked']);
+  it('names the seven words of a bug fix’s log and its park for CI, with an underscore for each hyphen', () => {
+    expect([...API_OUTCOMES]).toEqual([...BUG_FIX_OUTCOMES, WAITING_CI].map((word) => word.replaceAll('-', '_')));
+    expect(API_OUTCOMES).toEqual(['pr_opened', 'already_fixed', 'need_human', 'needs_brainstorm', 'not_a_bug', 'stuck', 'blocked', 'waiting_ci']);
   });
 
   it.each(API_OUTCOMES)('reads the outcome %s, and none as null', (outcome) => {

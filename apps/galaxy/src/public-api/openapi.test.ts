@@ -82,7 +82,7 @@ describe('the OpenAPI reference', () => {
     'documents the job’s field %s (PRD 2425 s3)', (field) => { expect(schemasText()).toContain(`"${field}"`); },
   );
 
-  it.each(['pr_opened', 'already_fixed', 'need_human', 'needs_brainstorm', 'not_a_bug', 'stuck', 'blocked'])(
+  it.each(['pr_opened', 'already_fixed', 'need_human', 'needs_brainstorm', 'not_a_bug', 'stuck', 'blocked', 'waiting_ci'])(
     'documents the outcome %s (PRD 2425 s3)', (word) => { expect(schemasText()).toContain(`"${word}"`); },
   );
 

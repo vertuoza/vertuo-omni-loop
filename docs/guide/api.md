@@ -333,10 +333,17 @@ ended, in one word:
 | `not_a_bug` | found tooling or a flaky check, not a behaviour bug |
 | `stuck` | ran out of attempts: its draft pull request, labelled `omni:needs-fix`, is in `prs` |
 | `blocked` | could not go on: the repository lacks what the fix needs (a smoke command), its answers could not be read, or a target could not be cloned or pushed to |
+| `waiting_ci` | parked until CI has run on its pull request, which is in `prs`: Omni continues it with a new job, which `continued_by` names |
 
 `outcome` is `null` while the job runs, when the job failed (`status` is `failed`), and when its
 runner reported none: a runner on a kit from before outcomes does not. Read a `null` as "unknown",
 never as an error.
+
+`waiting_ci` is not an end. Once every check of the pull request has run, or two hours after the
+job ended, Omni queues the job that continues it, and `continued_by` names it: keep following the
+[thread](#follow-the-thread) to the job's real outcome. A park Omni does not continue (its pull
+request was closed or merged, or its cancel was asked) keeps `waiting_ci`, with `continued_by`
+`null`.
 
 - `fixed_by` is the pull request's URL when `outcome` is `already_fixed`, and `null` otherwise.
 - `prs` lists every pull request the job opened, in order, across repositories, as

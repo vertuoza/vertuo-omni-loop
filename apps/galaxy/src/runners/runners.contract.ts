@@ -31,7 +31,7 @@
 // (or GitHub could not be reached for a token), 500 the database failed.
 import { z } from 'zod';
 import { IssueNumberSchema, PrdNumberSchema, PrNumberSchema, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, PRS_MAX, WAITING_CI, type BugFixOutcome, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
+import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, PRS_MAX, WAITING_CI, type BugFixEnding, type BugFixOutcome, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
 import { CheckpointManifestSchema } from 'omni-loop/kit/lib/runner/checkpoint.manifest.ts';
 import { ResumeClaimSchema } from 'omni-loop/kit/lib/runner/resume.claim.ts';
 import { checkRunnerLine, subSessionFault } from 'omni-loop/kit/lib/runner/line.ts';
@@ -570,8 +570,9 @@ export type Job = z.infer<typeof JobSchema>;
 export type KeyJob = {
   id: string; line: string; repo: string; status: Job['status']; runner: string | null; prUrl: string | null;
   exitCode: number | null; reason: string | null; queuedAt: string; claimedAt: string | null; runningAt: string | null; endedAt: string | null;
-  /** How a bug fix ended, in the words of its log (`need-human` for the stored `human`); null while it runs, when it failed and when its runner reported none. */
-  outcome: BugFixOutcome | null;
+  /** How a bug fix ended, in the words of its log (`need-human` for the stored `human`), `waiting-ci` when it parked for CI (PRD 3480);
+   * null while it runs, when it failed and when its runner reported none. */
+  outcome: BugFixEnding | null;
   /** The pull request a bug fix proved had already fixed the bug: with `already-fixed` only. */
   fixedBy: string | null;
   /** Every pull request the job opened, in order. */

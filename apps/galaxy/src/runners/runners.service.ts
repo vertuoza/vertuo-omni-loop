@@ -522,10 +522,11 @@ function reportPatch(job: JobRow, report: JobUpdate, now: string): JobPatch {
   return { ...given, status: report.status, ...(starts ? { running_at: now } : {}), ...(ENDED.includes(report.status) ? { ended_at: now } : {}) };
 }
 
-/** A bug fix's words in its log, by the outcome stored for them (PRD 2425): `human` is `need-human`. */
+/** A bug fix's words in its log, by the outcome stored for them (PRD 2425): `human` is `need-human`. A park for CI keeps its
+ * word (PRD 3480), so a key follows it to the job that continues it rather than reading a done job with no outcome. */
 const LOG_WORDS: Partial<Record<StoredOutcome, NonNullable<KeyJob['outcome']>>> = {
   human: 'need-human', 'pr-opened': 'pr-opened', 'already-fixed': 'already-fixed', 'needs-brainstorm': 'needs-brainstorm',
-  'not-a-bug': 'not-a-bug', stuck: 'stuck', blocked: 'blocked',
+  'not-a-bug': 'not-a-bug', stuck: 'stuck', blocked: 'blocked', [WAITING_CI]: WAITING_CI,
 };
 
 /** How a done bug fix ended, in the words of its log: none while it runs, when it failed, when its runner reported none

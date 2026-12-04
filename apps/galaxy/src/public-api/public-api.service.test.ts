@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrd } from 'omni-loop/kit/lib/ids.ts';
+import { parsePr, parsePrd } from 'omni-loop/kit/lib/ids.ts';
 import { checkRunnerLine, LINE_MAX } from 'omni-loop/kit/lib/runner/line.ts';
 import { API_KEY, EVE, jobRow, lineRows, OLGA, OTHER_KEY, questionsRow, SAM, SHARED, T0, WORKSPACE } from '../runners/fixtures/store.fake';
 import { encodeCursor, encodeLinesCursor } from './cursor';
@@ -339,7 +339,7 @@ describe('following a job and what it did (PRD 2425 s3)', () => {
   const PROVED = 'https://github.com/demo-org/app/pull/512';
   const PUBLIC_WORDS = [
     ['pr-opened', 'pr_opened'], ['already-fixed', 'already_fixed'], ['needs-brainstorm', 'needs_brainstorm'],
-    ['not-a-bug', 'not_a_bug'], ['stuck', 'stuck'], ['blocked', 'blocked'], ['human', 'need_human'],
+    ['not-a-bug', 'not_a_bug'], ['stuck', 'stuck'], ['blocked', 'blocked'], ['human', 'need_human'], ['waiting-ci', 'waiting_ci'],
   ] as const;
 
   /** A bug fix the first key of the workspace sent, ended `done` on the shared runner, in demo-org/app. */
@@ -383,6 +383,19 @@ describe('following a job and what it did (PRD 2425 s3)', () => {
       const api = fakePublicApi();
       const job = seed(api, { outcome: stored });
       expect(valueOf(await read(api, SECRETS.runners, job.id)).outcome).toBe(word);
+    });
+
+    // A bug fix parked for CI (PRD 3480) read as done with no outcome, which a program took for a stop: it lost the
+    // pull request and the job Omni continues it with.
+    it('reads a bug fix parked for CI as waiting_ci, with its draft, and the job that continues it once Omni queued one', async () => {
+      const api = fakePublicApi();
+      const ciWait = { repo: 'demo-org/app', pr: parsePr(549), wait: 'red' as const, reproduction: 'a'.repeat(40), fix: null, test: 'totals', attempt: 1 };
+      const parked = seed(api, { outcome: 'waiting-ci', ci_wait: ciWait, prs: [PR], pr_url: PR });
+      expect(valueOf(await read(api, SECRETS.runners, parked.id))).toMatchObject({
+        status: 'done', outcome: 'waiting_ci', fixed_by: null, prs: [{ url: PR, repo: 'demo-org/app', number: 549 }], continued_by: null,
+      });
+      const continuation = seed(api, { status: 'queued', exit_code: null, ended_at: null, outcome: null, continues: parked.id, line: `/omni:bug-fix #548 --ci ${parked.id}` });
+      expect(valueOf(await read(api, SECRETS.runners, parked.id))).toMatchObject({ outcome: 'waiting_ci', continued_by: continuation.id });
     });
 
     it('reads need_human with its questions open', async () => {
