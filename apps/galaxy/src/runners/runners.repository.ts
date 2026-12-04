@@ -282,6 +282,7 @@ const ProductLinkRows = z.array(z.object({ product_id: z.string(), repository: z
 const ListedRows = z.array(z.object({ full_name: z.string() }));
 
 const MemberRow = z.object({ role: z.string() }).nullable();
+const AccountRow = z.object({ github_org: z.string().nullable() }).nullable();
 const PlayerRow = z.object({ team: z.string().nullable(), github_login: z.string().nullable() }).nullable();
 const PlacementRow = z.object({ workspace_id: z.string().nullable(), refusal: z.string().nullable() });
 /** repo_workspace() has out parameters and no `setof`, so PostgREST answers its one row as an object;
@@ -305,6 +306,10 @@ export function runnersRepository(db: RunnersDb) {
     },
 
     /** Whether the workspace has this fleet, not retired. */
+    /** The workspace's GitHub account (`github_org`), the only one whose repositories the Omni App acts on for it; null when it has none. */
+    workspaceAccount: async (workspaceId: string): Promise<string | null> =>
+      (await parsed(db.from('workspaces').select('github_org').eq('id', workspaceId).maybeSingle(), AccountRow, 'workspaces'))?.github_org ?? null,
+
     fleetExists: async (workspaceId: string, fleet: string): Promise<boolean> =>
       (await parsed(db.from('teams').select('name').eq('workspace_id', workspaceId).eq('name', fleet).is('retired_at', null), z.array(z.unknown()), 'teams')).length > 0,
 

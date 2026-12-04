@@ -61,7 +61,7 @@ export function syncSnapshotStore(db: Db): SyncSnapshotStore {
         .not('stale_since', 'is', null).ilike('dossiers.home_repo', exactly(repository));
       settle('list the stale GitHub snapshots', error);
       return orThrow(parseRows(StaleSnapshotRow, data ?? [], 'stages/sync: dossier_github'))
-        .map(({ dossier_id, dossiers }) => ({ id: dossier_id, home_repo: dossiers.home_repo, prd: dossiers.prd }));
+        .map(({ dossier_id, dossiers }) => ({ id: dossier_id, workspace_id: workspaceId, home_repo: dossiers.home_repo, prd: dossiers.prd }));
     },
 
     async dropEtags(before) {

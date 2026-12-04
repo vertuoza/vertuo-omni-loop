@@ -261,6 +261,7 @@ export function fakeStore({ runners = RUNNERS, jobs = [], lines = [], samples = 
       if (owning && MEMBERS.some((m) => m.workspaceId === owning && m.userId === userId)) return Promise.resolve({ workspaceId: owning, refusal: null });
       return Promise.resolve({ workspaceId: null, refusal: owning ? `you are not a member of the workspace that owns ${repo}` : `no workspace owns ${repo}` });
     },
+    workspaceAccount: (workspaceId) => Promise.resolve(Object.entries(ORGS).find(([, owning]) => owning === workspaceId)?.[0] ?? null),
     fleetExists: (workspaceId, fleet) => Promise.resolve(FLEETS.some((f) => f.workspaceId === workspaceId && f.name === fleet)),
     logins: (workspaceId, userIds) => Promise.resolve(new Map(MEMBERS.flatMap((m) => (
       m.workspaceId === workspaceId && userIds.includes(m.userId) && m.login ? [[m.userId, m.login] as const] : []

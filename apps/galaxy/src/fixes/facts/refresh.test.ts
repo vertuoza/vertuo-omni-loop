@@ -14,7 +14,7 @@ const W = 'w-vertuoza';
 const REPO = 'vertuoza/vertuo-omni-loop';
 const NOW = '2026-09-29T10:00:00Z';
 
-const ref = (id: string, prd: number): FixRef => ({ id, home_repo: REPO, prd: parseIssue(prd) });
+const ref = (id: string, prd: number): FixRef => ({ id, workspace_id: 'w-acme', home_repo: REPO, prd: parseIssue(prd) });
 const issue = (n: number) => ({ number: parseIssue(n), url: `https://github.com/${REPO}/issues/${n}`, state: 'open' as const, author: 'ada', createdAt: '2026-09-28T09:00:00Z', risk: 'omni:risk-high', regression: false });
 const pull = (n: number) => ({ number: parsePr(n), url: `https://github.com/${REPO}/pull/${n}`, state: 'merged' as const, mergedAt: '2026-09-28T12:00:00Z', mergedBy: 'bob' });
 const release = { tag: 'v0.0.99', url: `https://github.com/${REPO}/releases/tag/v0.0.99`, at: '2026-09-28T13:00:00Z' };

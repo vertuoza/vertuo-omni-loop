@@ -45,8 +45,8 @@ describe('what the CI continuation reads of GitHub', () => {
   it('reads the pull request and the check runs of the commit, finding the installation and its token once', async () => {
     const gh = fakeGithub();
     const reader = read(gh);
-    expect(await reader.pull('acme/widgets', PR)).toEqual({ state: 'open', merged: false, head: 'fix/612-tenant-guard', body: 'Closes #612' });
-    expect(await reader.checks('acme/widgets', SHA)).toEqual({ total: 2, completed: 0 });
+    expect(await reader.pull('acme/widgets', PR, 'acme')).toEqual({ state: 'open', merged: false, head: 'fix/612-tenant-guard', body: 'Closes #612' });
+    expect(await reader.checks('acme/widgets', SHA, 'acme')).toEqual({ total: 2, completed: 0 });
     expect(gh.calls).toEqual([
       'GET /repos/acme/widgets/installation',
       'POST /app/installations/11/access_tokens',
@@ -57,21 +57,31 @@ describe('what the CI continuation reads of GitHub', () => {
 
   it('reads a merged pull request as merged, and a body of none as empty', async () => {
     const merged = { ...PULL, state: 'closed', merged: null, merged_at: '2026-10-15T11:00:00Z', body: null };
-    expect(await read(fakeGithub({ pull: merged })).pull('acme/widgets', PR)).toEqual({ state: 'closed', merged: true, head: 'fix/612-tenant-guard', body: '' });
+    expect(await read(fakeGithub({ pull: merged })).pull('acme/widgets', PR, 'acme')).toEqual({ state: 'closed', merged: true, head: 'fix/612-tenant-guard', body: '' });
+  });
+
+  it('is null, asking GitHub nothing, on a repository the workspace\'s account does not own: even once read for its own', async () => {
+    const gh = fakeGithub();
+    const reader = read(gh);
+    expect(await reader.pull('acme/widgets', PR, 'acme')).not.toBeNull();
+    const before = gh.calls.length;
+    expect(await reader.pull('acme/widgets', PR, 'other')).toBeNull();
+    expect(await reader.checks('acme/widgets', SHA, null)).toBeNull();
+    expect(gh.calls).toHaveLength(before);
   });
 
   it('is null for what GitHub does not find, or a repository without the App', async () => {
-    expect(await read(fakeGithub({ status: 404 })).pull('acme/widgets', PR)).toBeNull();
-    expect(await read(fakeGithub({ status: 404 })).checks('acme/widgets', SHA)).toBeNull();
+    expect(await read(fakeGithub({ status: 404 })).pull('acme/widgets', PR, 'acme')).toBeNull();
+    expect(await read(fakeGithub({ status: 404 })).checks('acme/widgets', SHA, 'acme')).toBeNull();
     const absent = fakeGithub({ installed: false });
-    expect(await read(absent).pull('acme/widgets', PR)).toBeNull();
+    expect(await read(absent).pull('acme/widgets', PR, 'acme')).toBeNull();
     expect(absent.calls).toEqual(['GET /repos/acme/widgets/installation']);
   });
 
   it('throws on any other answer, on a name that is no repository, and on a commit that is no commit', async () => {
-    await expect(read(fakeGithub({ status: 502 })).pull('acme/widgets', PR)).rejects.toThrow('GitHub answered 502 to /pulls/77');
-    await expect(read(fakeGithub()).pull('not a repo', PR)).rejects.toThrow('is not a repository name');
-    await expect(read(fakeGithub()).checks('acme/widgets', '../../x')).rejects.toThrow('is not a commit');
+    await expect(read(fakeGithub({ status: 502 })).pull('acme/widgets', PR, 'acme')).rejects.toThrow('GitHub answered 502 to /pulls/77');
+    await expect(read(fakeGithub()).pull('not a repo', PR, 'acme')).rejects.toThrow('is not a repository name');
+    await expect(read(fakeGithub()).checks('acme/widgets', '../../x', 'acme')).rejects.toThrow('is not a commit');
   });
 });
 

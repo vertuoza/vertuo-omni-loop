@@ -102,7 +102,7 @@ describe('the stages sync refreshes stale snapshots in turns, within its time (#
     const refreshed: string[] = [];
     let refreshing = 0;
     let most = 0;
-    const stale = Array.from({ length: count }, (_, i) => ({ id: `d${String(i + 1)}`, home_repo: 'acme/widgets', prd: parsePrd(i + 1) }));
+    const stale = Array.from({ length: count }, (_, i) => ({ id: `d${String(i + 1)}`, workspace_id: 'w-acme', home_repo: 'acme/widgets', prd: parsePrd(i + 1) }));
     const net: SnapshotSyncDeps = {
       markChanged: () => Promise.resolve(),
       markOld: () => Promise.resolve(),
@@ -232,7 +232,7 @@ describe('the stages sync starts no fix or concept facts late in its run (#2963)
     // past the route's 300 s.
     const { deps, lines } = run({ 'acme/slow': 250_000 });
     const asked: string[] = [];
-    const ref = (id: string) => ({ id, home_repo: 'acme/slow', prd: parsePrd(1) });
+    const ref = (id: string) => ({ id, workspace_id: 'w-acme', home_repo: 'acme/slow', prd: parsePrd(1) });
     deps.fixes = {
       dossiers: () => Promise.resolve([ref('f1')]),
       reader: { fix: (r) => { asked.push(r.id); return Promise.resolve(null); } },

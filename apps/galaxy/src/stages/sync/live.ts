@@ -112,7 +112,7 @@ async function numberedDossiers(workspace: SyncWorkspace, kinds: readonly string
     .eq('workspace_id', workspace.id).in('kind', kinds).not('prd', 'is', null);
   if (error) throw new Error(`Supabase refused to read the ${what} dossiers: ${error.message}`);
   // Each row is read as PostgREST sent it, its columns unparsed.
-  return listOf(data).map((row: { id: unknown; home_repo: unknown; prd: unknown }): FixRef => ({ id: String(row.id), home_repo: String(row.home_repo), prd: parseIssue(numberOf(row.prd)) }));
+  return listOf(data).map((row: { id: unknown; home_repo: unknown; prd: unknown }): FixRef => ({ id: String(row.id), workspace_id: workspace.id, home_repo: String(row.home_repo), prd: parseIssue(numberOf(row.prd)) }));
 }
 
 /** The fix deps on the service role's client and the server's reader, each made at its first call. */

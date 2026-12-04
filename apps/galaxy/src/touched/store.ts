@@ -83,5 +83,5 @@ export async function conceptOf(db: Db, workspace: string, repository: string, i
     .eq('kind', 'concept').eq('prd', issue).ilike('home_repo', literally(repository)).limit(1);
   if (error) throw new Error(`Supabase refused to read the workspace's concepts: ${error.message}`);
   const [row] = orEmpty(parseRows(ConceptRow, data, 'touched/store: dossiers', log));
-  return row ? { id: row.id, home_repo: row.home_repo, prd: row.prd } : null;
+  return row ? { id: row.id, workspace_id: workspace, home_repo: row.home_repo, prd: row.prd } : null;
 }

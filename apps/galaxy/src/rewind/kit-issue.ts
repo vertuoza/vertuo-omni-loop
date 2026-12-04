@@ -22,7 +22,8 @@ export function kitIssueOpener({ creds, fetch, store, clock = Date.now }: KitIss
   const app = githubApp(creds, fetch, clock);
   const github = githubClient({ store, fetch, clock });
   return async (title, body) => {
-    const installation = await app.repoInstallation(KIT_REPOSITORY);
+    // The kit's repository is this deployment's own, named here and never by a workspace: the App acts for its own account.
+    const installation = await app.repoInstallation(KIT_REPOSITORY, KIT_REPOSITORY.split('/')[0] ?? null);
     if (!installation) return { ok: false, error: 'The Omni app is not installed on the kit\'s repository.' };
     const { token } = await app.installationToken(installation.id);
     const opened = await github.fetch(`${GITHUB}/repos/${KIT_REPOSITORY}/issues`, {

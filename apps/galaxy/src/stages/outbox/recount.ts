@@ -48,7 +48,7 @@ export type RecountDeps = {
   store: PrdOutboxStore;
   /** The escalation record on a PRD's open feature PR (PRD 1794, s5); null when it carries none. Left
    * out, no record is read. */
-  escalation?: (ref: PrdRef & { pr: PrNumber }) => Promise<RecordLine[] | null>;
+  escalation?: (ref: PrdRef & { pr: PrNumber }, workspace: string) => Promise<RecordLine[] | null>;
   log?: (line: string) => void;
 };
 
@@ -70,9 +70,9 @@ export async function recountOutboxes(workspace: string, prds: readonly RecountR
     if (!stage || !COUNTED.has(stage)) return { ...base, ...NONE };
     let counts: OutboxCounts | null;
     try {
-      const summary = await deps.summary({ id: ref.id ?? `prd-outbox ${workspace} ${key}`, home_repo: repository, prd: ref.prd }, workspace);
+      const summary = await deps.summary({ id: ref.id ?? `prd-outbox ${workspace} ${key}`, workspace_id: workspace, home_repo: repository, prd: ref.prd }, workspace);
       const pr = openFeature(summary);
-      const record = pr !== null && deps.escalation ? await deps.escalation({ repository, prd: ref.prd, pr }) : null;
+      const record = pr !== null && deps.escalation ? await deps.escalation({ repository, prd: ref.prd, pr }, workspace) : null;
       counts = countsOf(summary, record);
     } catch (error) {
       log(`prd outbox: ${key} could not be counted — ${why(error)}`);

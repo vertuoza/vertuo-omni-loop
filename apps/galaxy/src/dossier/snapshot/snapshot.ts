@@ -43,7 +43,7 @@ export type SnapshotDeps = {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const why = (error: unknown) => (error instanceof Error ? error.message.split('\n')[0] : String(error));
-const refOf = ({ id, home_repo, prd }: SnapshotDossier): DossierRef => ({ id, home_repo, prd });
+const refOf = ({ id, workspace_id, home_repo, prd }: SnapshotDossier): DossierRef => ({ id, workspace_id, home_repo, prd });
 
 /** The fresh summary, each part it could not read kept from `stored`; `partial` when any part was unread. */
 export function mergeSummary(stored: GithubSummary | null, fresh: GithubSummary): { summary: GithubSummary; partial: boolean } {

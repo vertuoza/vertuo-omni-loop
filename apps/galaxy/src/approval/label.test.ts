@@ -35,9 +35,19 @@ function github({ installed = true, config = null as string | null, labels = 200
 }
 
 describe('the approved label', () => {
+  it('adds nor removes anything, asking GitHub nothing, on a repository the workspace\'s account does not own', async () => {
+    // A PRD filed for a repository no workspace owns lands in its pusher's own workspace (repo_workspace()): the App never
+    // labels such an account's issues for them.
+    const g = github();
+    await g.label('stranger/secret', 42 as never, 'acme');
+    await g.unlabel('stranger/secret', 42 as never, 'acme');
+    await g.label('acme/widgets', 1299 as never, null);
+    expect(g.calls).toEqual([]);
+  });
+
   it("adds omni:approved to the PRD's issue, as the App's installation", async () => {
     const g = github();
-    await g.label('acme/widgets', 1299 as never);
+    await g.label('acme/widgets', 1299 as never, 'acme');
     const add = g.calls.at(-1);
     expect(add).toEqual({ method: 'POST', url: 'https://api.github.com/repos/acme/widgets/issues/1299/labels', body: { labels: ['omni:approved'] } });
     expect(g.calls.map((c) => c.url)).toEqual([
@@ -50,24 +60,24 @@ describe('the approved label', () => {
 
   it("adds the label the repository's config names", async () => {
     const g = github({ config: 'kit: 1\nlabels:\n  approved: "phase0:approved"\n' });
-    await g.label('acme/widgets', 1299 as never);
+    await g.label('acme/widgets', 1299 as never, 'acme');
     expect(g.calls.at(-1)?.body).toEqual({ labels: ['phase0:approved'] });
   });
 
   it('falls back to omni:approved when the config cannot be read as one', async () => {
     const g = github({ config: 'labels: [not, a, section' });
-    await g.label('acme/widgets', 1299 as never);
+    await g.label('acme/widgets', 1299 as never, 'acme');
     expect(g.calls.at(-1)?.body).toEqual({ labels: ['omni:approved'] });
   });
 
   it('adds nothing where the App is not installed', async () => {
     const g = github({ installed: false });
-    await g.label('acme/widgets', 1299 as never);
+    await g.label('acme/widgets', 1299 as never, 'acme');
     expect(g.calls.map((c) => c.method)).toEqual(['GET']);
   });
 
   it('throws when GitHub refuses the label, naming its answer', async () => {
-    await expect(github({ labels: 422 }).label('acme/widgets', 1299 as never)).rejects.toThrow('GitHub answered 422');
+    await expect(github({ labels: 422 }).label('acme/widgets', 1299 as never, 'acme')).rejects.toThrow('GitHub answered 422');
   });
 });
 
@@ -76,7 +86,7 @@ describe('the approved label', () => {
 describe('the approved label, removed', () => {
   it("removes omni:approved from the PRD's issue, as the App's installation", async () => {
     const g = github();
-    await g.unlabel('acme/widgets', 1612 as never);
+    await g.unlabel('acme/widgets', 1612 as never, 'acme');
     expect(g.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'GET https://api.github.com/repos/acme/widgets/installation',
       'POST https://api.github.com/app/installations/7/access_tokens',
@@ -87,21 +97,21 @@ describe('the approved label, removed', () => {
 
   it("removes the label the repository's config names", async () => {
     const g = github({ config: 'kit: 1\nlabels:\n  approved: "phase0:approved"\n' });
-    await g.unlabel('acme/widgets', 1612 as never);
+    await g.unlabel('acme/widgets', 1612 as never, 'acme');
     expect(g.calls.at(-1)?.url).toBe('https://api.github.com/repos/acme/widgets/issues/1612/labels/phase0%3Aapproved');
   });
 
   it('is done when the issue no longer carries the label', async () => {
-    await expect(github({ removed: 404 }).unlabel('acme/widgets', 1612 as never)).resolves.toBeUndefined();
+    await expect(github({ removed: 404 }).unlabel('acme/widgets', 1612 as never, 'acme')).resolves.toBeUndefined();
   });
 
   it('removes nothing where the App is not installed', async () => {
     const g = github({ installed: false });
-    await g.unlabel('acme/widgets', 1612 as never);
+    await g.unlabel('acme/widgets', 1612 as never, 'acme');
     expect(g.calls.map((c) => c.method)).toEqual(['GET']);
   });
 
   it('throws when GitHub refuses the removal, naming its answer', async () => {
-    await expect(github({ removed: 403 }).unlabel('acme/widgets', 1612 as never)).rejects.toThrow('GitHub answered 403');
+    await expect(github({ removed: 403 }).unlabel('acme/widgets', 1612 as never, 'acme')).rejects.toThrow('GitHub answered 403');
   });
 });

@@ -1,7 +1,7 @@
 import 'server-only';
 import { serviceDb } from '../data/sign-in-live';
 import { approvedUnlabeler } from '../approval/label';
-import { githubStore } from '../dossier/github/server';
+import { dossierAccountOf, githubStore } from '../dossier/github/server';
 import { serverEnv } from '../env';
 import { appCredentials } from '../signup/github-app';
 import { liveChannels } from '../notify/notify-live';
@@ -29,6 +29,7 @@ export function liveTellVoids(db: Parameters<typeof voidRepository>[0], dossier:
     reach: service ? voidReachRepository(service) : null,
     channels: (contact) => liveChannels(contact, forget),
     log,
-    unlabel: (repo, prd) => approvedUnlabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd),
+    // Every void told here is of `dossier`'s push: the App unlabels only for its workspace's own account's repositories.
+    unlabel: async (repo, prd) => approvedUnlabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd, await dossierAccountOf(dossier)),
   }, dossier, origin);
 }

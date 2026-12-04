@@ -51,7 +51,7 @@ describe('the sync\'s snapshot store, on Supabase', () => {
 
   it('lists the repository\'s stale snapshots as dossiers', async () => {
     const { calls, db } = recording({ data: [{ dossier_id: 'd7', dossiers: { home_repo: 'acme/widgets', prd: 7 } }], error: null });
-    expect(await syncSnapshotStore(db).stale('w1', 'acme/widgets')).toEqual([{ id: 'd7', home_repo: 'acme/widgets', prd: parsePrd(7) }]);
+    expect(await syncSnapshotStore(db).stale('w1', 'acme/widgets')).toEqual([{ id: 'd7', workspace_id: 'w1', home_repo: 'acme/widgets', prd: parsePrd(7) }]);
     expect(calls).toEqual([
       ['dossier_github', ['select', 'dossier_id, dossiers!inner(home_repo, prd)'], ['eq', 'workspace_id', 'w1'], ['not', 'stale_since', 'is', null], ['ilike', 'dossiers.home_repo', 'acme/widgets']],
     ]);

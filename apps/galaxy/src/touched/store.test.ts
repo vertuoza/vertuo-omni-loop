@@ -91,7 +91,7 @@ describe('snapshotOf', () => {
 describe('conceptOf', () => {
   it('reads the workspace\'s concept dossier of the repository whose number is the issue\'s', async () => {
     const { calls, db } = recording({ data: [{ id: 'c1', home_repo: 'Acme/Widgets', prd: 12 }], error: null });
-    expect(await conceptOf(db, 'w1', 'Acme/Widgets', parseIssue(12))).toEqual({ id: 'c1', home_repo: 'Acme/Widgets', prd: 12 });
+    expect(await conceptOf(db, 'w1', 'Acme/Widgets', parseIssue(12))).toEqual({ id: 'c1', workspace_id: 'w1', home_repo: 'Acme/Widgets', prd: 12 });
     expect(calls).toEqual([['dossiers', ['select', 'id, home_repo, prd'], ['eq', 'workspace_id', 'w1'], ['eq', 'kind', 'concept'], ['eq', 'prd', 12],
       ['ilike', 'home_repo', 'Acme/Widgets'], ['limit', 1]]]);
   });

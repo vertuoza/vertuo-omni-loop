@@ -375,7 +375,7 @@ async function recordRepoWaits(
   try {
     await recordWaits(deps.waits, workspace.id, snapshot, syncedAt, {
       serverBorn,
-      ...(escalation ? { record: ({ pr, prd }: { pr: PrNumber; prd: PrdNumber }) => escalation({ repository, prd, pr }) } : {}),
+      ...(escalation ? { record: ({ pr, prd }: { pr: PrNumber; prd: PrdNumber }) => escalation({ repository, prd, pr }, workspace.id) } : {}),
     });
   } catch (error) {
     deps.log(`stages sync: the waits of ${repository} were not recorded — ${why(error)}`);

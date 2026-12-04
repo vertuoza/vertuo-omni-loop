@@ -143,8 +143,8 @@ describe('recountOutboxes', () => {
     await at(8, 'outbox');
     await recountOutboxes(W, [{ repository: REPO, prd: parsePrd(7), id: 'd-7' }, { repository: 'Vertuoza/Vertuo-Omni-Loop', prd: parsePrd(8) }], deps);
     expect(asked).toEqual([
-      { id: 'd-7', home_repo: REPO, prd: parsePrd(7) },
-      { id: `prd-outbox ${W} ${REPO}#8`, home_repo: REPO, prd: parsePrd(8) },
+      { id: 'd-7', workspace_id: W, home_repo: REPO, prd: parsePrd(7) },
+      { id: `prd-outbox ${W} ${REPO}#8`, workspace_id: W, home_repo: REPO, prd: parsePrd(8) },
     ]);
     expect(workspaces).toEqual([W, W]);
   });

@@ -107,6 +107,7 @@ import {
 } from './runners.contract';
 import type { OutboxStand } from '../dossier/page/stage';
 import type { AppCredentials, AppInstallation, MintedToken } from '../public-api/keys/github-app';
+import { notOwnedReason, ownsRepository } from '../signup/owns-repository';
 import { missionJobRole } from './mission-role';
 import { shouldContinue, unansweredWhy } from './continue';
 import { CI_PARK_LOOKBACK_MS, ciLine, commitToRead, issueOf, parkWhy, shouldContinueCi, type CiContinued, type CiGithub, type CiScope } from './continue-ci';
@@ -908,13 +909,15 @@ export function runnersService(
   async function tokenFor(job: Pick<JobRow, 'id' | 'repo' | 'line' | 'sent_by_key' | 'workspace_id'>): Promise<Token | FailedMint> {
     const reach = await reachOf(job);
     if (reach.kind === 'failed') return reach;
-    return reach.keyApp === null ? mintAsOmni(job.repo, reach.also) : mintAsKeyApp(job.repo, reach.also, reach.keyApp);
+    return reach.keyApp === null ? mintAsOmni(job.workspace_id, job.repo, reach.also) : mintAsKeyApp(job.repo, reach.also, reach.keyApp);
   }
 
-  /** A token of the Omni App, whose bot is read from GitHub (null here). */
-  async function mintAsOmni(repo: string, also: readonly string[]): Promise<Token | FailedMint> {
+  /** A token of the Omni App, whose bot is read from GitHub (null here), only on a repository of the job's workspace's own GitHub
+   * account (../signup/owns-repository.ts): GitHub is not even asked where the App is installed on another account's. */
+  async function mintAsOmni(workspaceId: string, repo: string, also: readonly string[]): Promise<Token | FailedMint> {
     const credentials = github?.credentials ?? null;
     if (github === null || credentials === null) return failedMint(NOT_CONFIGURED);
+    if (!ownsRepository(await store.workspaceAccount(workspaceId), repo)) return failedMint(notOwnedReason(repo));
     const minted = await mintOn(github, credentials, repo, also);
     return 'kind' in minted ? minted : { kind: 'token', deps: github, credentials, minted, bot: null };
   }
@@ -1646,10 +1649,13 @@ export function continuationsService(store: RunnersRepository, continuations: Co
     const continuedBy = await store.continuedBy(job.id);
     const held = parkWhy(job, continuedBy);
     if (held !== null || !job.ci_wait) return heldBack(held ?? `job ${job.id} is not parked for CI`);
+    // GitHub is read as the Omni App, and only on a repository of the job's workspace's own account (../signup/owns-repository.ts).
+    const account = await store.workspaceAccount(job.workspace_id);
+    if (!ownsRepository(account, job.repo)) return heldBack(notOwnedReason(job.repo));
     // BR-PRODUCT-63: the job's own repository is the one read, the park having been checked to name it.
-    const pull = await github.pull(job.repo, job.ci_wait.pr);
+    const pull = await github.pull(job.repo, job.ci_wait.pr, account);
     const commit = commitToRead(job, pull, now);
-    const checks = commit === null ? null : await github.checks(job.repo, commit);
+    const checks = commit === null ? null : await github.checks(job.repo, commit, account);
     const decision = shouldContinueCi({ job, continuedBy, pull, checks, now });
     if (!decision.continue) return heldBack(decision.why);
     const issue = pull === null ? null : issueOf(job.line, pull);

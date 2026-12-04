@@ -388,7 +388,7 @@ describe('a touch whose read finds every asked item answered (PRD 2270)', () => 
 });
 
 describe('an issues touch for a concept (PRD 2213, s2)', () => {
-  const concept: FixRef = { id: 'c1', home_repo: REPO, prd: parseIssue(1269) };
+  const concept: FixRef = { id: 'c1', workspace_id: 'w-acme', home_repo: REPO, prd: parseIssue(1269) };
   const withConcepts = () => {
     const t = setup();
     const refreshed: string[] = [];

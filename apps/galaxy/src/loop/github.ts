@@ -21,6 +21,7 @@ import { GithubDeferred, GithubPaused, githubClient, type GithubStore } from '@o
 import { z } from 'zod';
 import { CommentIdSchema, IssueNumberSchema, PrNumberSchema, type IssueNumber, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import { githubApp, type AppCredentials, type InstallationToken } from '../signup/github-app';
+import { ownsRepository } from '../signup/owns-repository';
 import { timedStore, untimed, type LoopTiming } from './timing';
 import type {
   Change, ChangeDetail, ChangesQuery, ChangeState, Check, CheckState, Comment, CommentsQuery, Issue, IssueDetail, IssuesQuery, Thread,
@@ -235,13 +236,20 @@ export function githubLoopHost({ creds, fetch: send = (url, init) => fetch(url, 
     /** `value` checked by `schema`, timed as `parse`. */
     const check = <T>(schema: z.ZodType<T>, value: unknown) => timing.timeSync('parse', () => schema.safeParse(value));
 
-    /** A token for `repo` and its installation, reused until a minute before it expires. */
+    /** Refuses, before any token or read, a repository the acting workspace's GitHub account does not own
+     * (../signup/owns-repository.ts): every method below checks it first. */
+    function owned(repo: string, account: string): void {
+      if (!ownsRepository(account, repo)) throw new HostUnreadable(repo, 'it is not a repository of this workspace\'s GitHub account');
+    }
+
+    /** A token for `repo` and its installation, reused until a minute before it expires. Only reached for a repository a method
+     * checked with `owned`, so the account acting is the repository's own owner. */
     async function tokenFor(repo: string): Promise<{ token: string; installation: number }> {
       const kept = tokens.get(repo);
       if (kept && clock() < kept.expiresAt - TOKEN_MARGIN_MS) return kept;
       const found = await timing.time('token', async () => {
         try {
-          const installation = await app.repoInstallation(repo);
+          const installation = await app.repoInstallation(repo, repo.split('/')[0] ?? null);
           if (!installation) throw new HostUnreadable(repo, 'the app is not installed there');
           return { ...(await app.installationToken(installation.id)), installation: installation.id };
         } catch (error) {
@@ -376,7 +384,8 @@ export function githubLoopHost({ creds, fetch: send = (url, init) => fetch(url, 
     }
 
     return {
-      async changes({ repo, base, head, label, state }: ChangesQuery, limit: number): Promise<Change[]> {
+      async changes({ repo, base, head, label, state }: ChangesQuery, limit: number, account: string): Promise<Change[]> {
+        owned(repo, account);
         const [owner] = repo.split('/');
         const filter = new URLSearchParams({ state, sort: 'created', direction: 'desc', per_page: String(PAGE) });
         if (base) filter.set('base', base);
@@ -386,7 +395,8 @@ export function githubLoopHost({ creds, fetch: send = (url, init) => fetch(url, 
         return pulls.filter(labelled).slice(0, limit).map(changeOf);
       },
 
-      async change(repo: string, number: PrNumber): Promise<ChangeDetail | null> {
+      async change(repo: string, number: PrNumber, account: string): Promise<ChangeDetail | null> {
+        owned(repo, account);
         const route = `/pulls/${number}`;
         const answer = await json(repo, route);
         if (answer === null) return null;
@@ -409,11 +419,13 @@ export function githubLoopHost({ creds, fetch: send = (url, init) => fetch(url, 
         };
       },
 
-      comments({ repo, on }: CommentsQuery): Promise<Comment[] | null> {
+      async comments({ repo, on }: CommentsQuery, account: string): Promise<Comment[] | null> {
+        owned(repo, account);
         return commentsOf(repo, on);
       },
 
-      async issues({ repo, label, state }: IssuesQuery, limit: number): Promise<Issue[]> {
+      async issues({ repo, label, state }: IssuesQuery, limit: number, account: string): Promise<Issue[]> {
+        owned(repo, account);
         const filter = new URLSearchParams({ state, sort: 'created', direction: 'desc', per_page: String(PAGE) });
         if (label) filter.set('labels', label);
         const onlyIssues = (issue: GithubIssue) => issue.pull_request === undefined;
@@ -422,7 +434,8 @@ export function githubLoopHost({ creds, fetch: send = (url, init) => fetch(url, 
         return found.filter(onlyIssues).slice(0, limit).map(issueOf);
       },
 
-      async issue(repo: string, number: IssueNumber): Promise<IssueDetail | null> {
+      async issue(repo: string, number: IssueNumber, account: string): Promise<IssueDetail | null> {
+        owned(repo, account);
         const route = `/issues/${number}`;
         const answer = await json(repo, route);
         if (answer === null) return null;
