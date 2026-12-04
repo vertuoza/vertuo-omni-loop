@@ -15,9 +15,10 @@ import { inboxOf, type InboxFilter, type InboxRow } from './inbox';
 import { InboxScreen } from './InboxScreen';
 import { InboxDone } from './InboxScreen.done';
 import { InboxFoldersView } from './InboxScreen.header';
-import { inputOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
-import { InboxOpenView } from './InboxScreen.open';
-import { ItemPanel, QuestionPanel } from './InboxScreen.panel';
+import { inputOf, placeOf, nextOpen, problemsOf, type InboxParts } from './InboxScreen.model';
+import { InboxOpenView, layoutFrom, type Layout } from './InboxScreen.open';
+import { QuestionPanel } from './InboxScreen.panel';
+import { ItemReader } from './InboxScreen.reader';
 
 // The Inbox (PRD omni-loop-22, s5) as the server renders it, to static markup: what a person sees before
 // any script runs. The waiting list is a fixture: no test reads GitHub or the database.
@@ -40,17 +41,17 @@ const parts = (part: Partial<InboxParts>): InboxParts => ({ list: { questions: [
 const ALL: InboxFilter = { kind: 'all', shared: false };
 
 /** The panel each row opens: a question in today's form, any other item with its link. */
-const panelOf = (row: InboxRow): ReactNode => (row.kind === 'question'
-  ? createElement(QuestionPanel, { roundId: row.item.id, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, initial: { ...ROUND, round: { ...ROUND.round, id: row.item.id } }, now: NOW })
-  : createElement(ItemPanel, { row, now: NOW }));
+const panelOf = (rows: readonly InboxRow[]) => (row: InboxRow): ReactNode => (row.kind === 'question'
+  ? createElement(QuestionPanel, { roundId: row.item.id, subject: row.item.question, context: row.item.sessionTitle, source: { kind: 'demo' }, me: DEMO_TEAMMATE, onSent: () => {}, place: placeOf(rows, row.key), onStep: () => {}, initial: { ...ROUND, round: { ...ROUND.round, id: row.item.id } }, now: NOW })
+  : createElement(ItemReader, { row, now: NOW, place: placeOf(rows, row.key), onStep: () => {} }));
 
 /** The Open tab drawn from the given parts, its open row the one a landing opens. */
-function openTab(part: Partial<InboxParts>, wide = true) {
+function openTab(part: Partial<InboxParts>, layout: Layout = 'split', listShown = true) {
   const p = parts(part);
   const inbox = inboxOf(inputOf(p, NOW), ALL);
   const open = nextOpen([], inbox, null, new Set());
   const counts = { questions: p.list.questions.length, approvals: p.approvals.length, outbox: p.list.outbox.length, reviews: p.reviews.length, shared: 0, total: inbox.count };
-  const html = renderToStaticMarkup(createElement(InboxOpenView, { inbox, problems: problemsOf(p.unread, p.unreadPrds), counts, filter: ALL, now: NOW, open, sent: new Set<string>(), wide, notice: null, panelOf }));
+  const html = renderToStaticMarkup(createElement(InboxOpenView, { inbox, problems: problemsOf(p.unread, p.unreadPrds), counts, filter: ALL, now: NOW, open, sent: new Set<string>(), layout, listShown, notice: null, panelOf: panelOf(inbox.rows) }));
   const head = renderToStaticMarkup(createElement(InboxFoldersView, { tab: 'open', count: inbox.count, words: inbox.count === 0 ? 'Nothing waits on you' : `${inbox.count} ${inbox.count === 1 ? 'waits' : 'wait'} on you` }));
   return { html, head, t: text(html) };
 }
@@ -97,23 +98,58 @@ describe('the Open tab, landing', () => {
   });
 });
 
-describe('the Open tab, below 1280 px', () => {
-  it('AC-10: a question opens in place in the list, under its row, not beside it', () => {
-    const { html } = openTab({ list: { questions: [question(ROUND_ID, 2)], outbox: [] } }, false);
-    expect(html).not.toContain('class="inbox-side"');
-    const item = html.slice(html.indexOf(`data-key="question:${ROUND_ID}"`));
-    expect(item.indexOf('class="inbox-inplace"')).toBeGreaterThan(0);
-    expect(item.slice(item.indexOf('class="inbox-inplace"'))).toContain(FIRST_OPTION);
-    expect(html).toMatch(/<div class="inbox-stack">/);
+describe('the Open tab, below 1024 px (PRD omni-loop-40, s3)', () => {
+  const one = { list: { questions: [question(ROUND_ID, 2)], outbox: [] } };
+
+  it('AC-4: the layout is the list beside the pane from 1024 px, the list over the pane below, the list alone on a phone', () => {
+    expect([layoutFrom(true, true), layoutFrom(false, true), layoutFrom(false, false)]).toEqual(['split', 'over', 'phone']);
   });
 
-  it('AC-10: each option and the Send button is at least 44 px tall there', () => {
-    const css = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\.inbox-inplace \.ask-opt,\s*\.inbox-inplace \.ask-button \{ min-height: calc\(var\(--space-7\) - var\(--space-1\)\); \}/);
+  it('AC-4: the list opens over the pane, which holds the open item, with a button that hides the list', () => {
+    const { html } = openTab(one, 'over');
+    expect(html).toContain('class="inbox-over"');
+    expect(html).toMatch(/aria-expanded="true"[^>]*>Hide the list</);
+    expect(html.indexOf('class="inbox-side"')).toBeGreaterThan(0);
+    expect(html.indexOf('class="inbox-over-list"')).toBeGreaterThan(html.indexOf('class="inbox-side"'));
+    expect(html.slice(html.indexOf('class="inbox-over-list"'))).toContain(`data-key="question:${ROUND_ID}"`);
+    expect(html).not.toContain('class="inbox-split"');
+  });
+
+  it('AC-4: with the list hidden the pane shows alone, and the button says Show the list', () => {
+    const { html } = openTab(one, 'over', false);
+    expect(html).not.toContain('class="inbox-over-list"');
+    expect(html).toMatch(/aria-expanded="false"[^>]*>Show the list</);
+    expect(html).toContain(FIRST_OPTION);
+  });
+
+  it('AC-4: on a phone the list shows alone, rows only, no item', () => {
+    const { html } = openTab(one, 'phone');
+    expect(html).toContain('class="inbox-phone"');
+    expect(html).toContain(`data-key="question:${ROUND_ID}"`);
+    expect(html).not.toContain('class="inbox-side"');
+    expect(html).not.toContain(FIRST_OPTION);
+    expect(html).not.toContain('Back');
+  });
+
+  it('AC-4: on a phone an item read opens full screen with Back, and the list is not drawn', () => {
+    const { html } = openTab(one, 'phone', false);
+    expect(html).toMatch(/<button[^>]*>← Back<\/button>/);
+    expect(html).toContain(FIRST_OPTION);
+    expect(html).not.toContain('class="inbox-list"');
+  });
+
+  it('AC-4: options and Send are at least 44 px tall there', () => {
+    const css = readFileSync(new URL('./inbox-open.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.inbox-over \.ask-opt,[\s\S]*\.inbox-phone \.ask-button \{ min-height: calc\(var\(--space-7\) - var\(--space-1\)\); \}/);
     const Step = z.object({ $value: z.object({ value: z.number() }) });
     const Scale = z.object({ space: z.object({ 1: Step, 7: Step }) });
     const { space } = Scale.parse(JSON.parse(readFileSync(new URL('../../../../packages/design/tokens/scale.tokens.json', import.meta.url), 'utf8')));
     expect(space[7].$value.value - space[1].$value.value).toBe(44);
+  });
+
+  it('AC-4: the old panel chrome and the in-place rules are gone with their last user', () => {
+    const sheets = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8') + readFileSync(new URL('./inbox-open.css', import.meta.url), 'utf8');
+    expect(sheets).not.toMatch(/\.inbox-panel|\.inbox-inplace|\.inbox-stack|\.inbox-context/);
   });
 });
 

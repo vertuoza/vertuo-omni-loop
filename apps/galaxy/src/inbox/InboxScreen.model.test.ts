@@ -3,7 +3,7 @@ import type { PrdNumber, PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import type { DocumentGroup } from '../waiting/documents';
 import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
 import { inboxOf } from './inbox';
-import { countWords, crumbOf, drawnSections, foldersOf, filterOf, hrefOf, inputOf, nextOpen, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
+import { countWords, crumbOf, drawnSections, foldersOf, filterOf, hrefOf, inputOf, nextOpen, placeOf, placeWords, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
 
 // The Inbox screen's model (PRD omni-loop-22, s5): what the app shell's waiting list becomes on the Open
 // tab, the filter a query asks, each row's words and link, the part that could not be read, and which
@@ -152,6 +152,26 @@ describe('the row open after a read or a send', () => {
     expect(nextOpen(inbox.rows.map((r) => r.key), inbox, 'question:a', new Set(['question:a']))).toBe('approval:p');
     const alone = inboxOf(inputOf(parts({ list: { questions: [question('a', 1)], outbox: [] } }), NOW));
     expect(nextOpen(['question:a'], alone, 'question:a', new Set(['question:a']))).toBeNull();
+  });
+});
+
+describe('the open item’s place', () => {
+  const rows = inboxOf(inputOf(parts({ list: { questions: [question('q1', 9), question('q2', 5)], outbox: [] }, approvals: [approval('a1')] }), NOW), { kind: 'all', shared: false }).rows;
+
+  it('AC-1: reads 2 of 3 in the middle, with both neighbours', () => {
+    const place = placeOf(rows, rows[1]?.key ?? null);
+    expect(place).toEqual({ n: 2, of: 3, previous: rows[0]?.key, next: rows[2]?.key });
+    expect(place && placeWords(place)).toBe('2 of 3');
+  });
+
+  it('AC-1: has no previous step at the first row and no next step at the last', () => {
+    expect(placeOf(rows, rows[0]?.key ?? null)).toMatchObject({ n: 1, previous: null, next: rows[1]?.key });
+    expect(placeOf(rows, rows[2]?.key ?? null)).toMatchObject({ n: 3, of: 3, previous: rows[1]?.key, next: null });
+  });
+
+  it('AC-1: has no place when nothing is open or the row is not listed', () => {
+    expect(placeOf(rows, null)).toBeNull();
+    expect(placeOf(rows, 'approval:gone')).toBeNull();
   });
 });
 

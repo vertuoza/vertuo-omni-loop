@@ -1,6 +1,6 @@
 /* The Inbox (PRD omni-loop-22, s5), as its before/after page draws it (2.A, 3.A, 4.A, 4.B, 5.A): the
-   header (title, count, Alerts), the tabs, the kind chips, then the list beside the panel from 1280 px,
-   or full width below with the open item in place. Every value is a token of @omni/design. */
+   header (title, count, Alerts), the tabs, the kind chips, then the list beside the reading pane from 1024 px,
+   the list over the pane below, and on a phone one or the other. Every value is a token of @omni/design. */
 
 .inbox { display: grid; gap: var(--space-5); min-width: 0; }
 
@@ -58,35 +58,17 @@
 .inbox-split { display: flex; align-items: flex-start; gap: var(--space-5); min-width: 0; }
 .inbox-split > .inbox-list { flex: 0 1 480px; }
 .inbox-side { flex: 1 1 420px; min-width: 0; position: sticky; top: var(--space-4); }
-.inbox-stack { display: grid; min-width: 0; }
 
 .inbox-list { display: grid; gap: var(--space-4); min-width: 0; }
 .inbox-item { display: grid; min-width: 0; }
 
-.inbox-context { margin: 0; font-size: var(--type-2-size); line-height: var(--type-2-line); color: var(--color-text-secondary); overflow-wrap: anywhere; }
-
-.inbox-panel {
-  display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5);
-  background: var(--color-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-2);
-}
-.inbox-panel-head { display: grid; gap: var(--space-2); min-width: 0; }
-.inbox-panel-title { margin: 0; font-size: var(--type-6-size); line-height: var(--type-6-line); overflow-wrap: anywhere; }
-.inbox-panel-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
 .inbox-closed { display: grid; gap: var(--space-2); }
 
 .inbox-muted { margin: 0; color: var(--color-text-secondary); }
 .inbox-strong { margin: 0; font-weight: var(--weight-bold); }
 .inbox-problem { margin: 0; padding: 0 var(--space-3); color: var(--color-danger); font-size: var(--type-3-size); }
-.inbox-panel .inbox-problem { padding: 0; }
+.inbox-answer .inbox-problem { padding: 0; }
 .inbox-notice { margin: 0; padding: 0 var(--space-3); color: var(--color-text-secondary); font-size: var(--type-3-size); }
-
-/* Below 1280 px the open item opens in place under its row, its options and Send at least 44 px tall
-   (spec 4, AC-10): 48 px less 4 px, both tokens. */
-.inbox-inplace { padding: var(--space-1) 0 var(--space-3); min-width: 0; }
-.inbox-inplace .inbox-panel { padding: var(--space-4); }
-.inbox-inplace .ask-opt,
-.inbox-inplace .ask-button { min-height: calc(var(--space-7) - var(--space-1)); }
-.inbox-inplace .ask-button { width: 100%; }
 
 /* The Workspace tab is the Waiting board unchanged: the Inbox's header names the page, so its own
    heading is not drawn twice. */
