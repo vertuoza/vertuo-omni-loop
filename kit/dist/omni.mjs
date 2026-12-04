@@ -63227,6 +63227,12 @@ var RunnerRefused = class extends Error {
     this.name = "RunnerRefused";
   }
 };
+var SaveHeld = class extends RunnerRefused {
+  constructor(message2) {
+    super(message2);
+    this.name = "SaveHeld";
+  }
+};
 var RegisteredSchema = external_exports.object({ id: external_exports.union([external_exports.string().min(1), external_exports.number()]).transform(String) });
 var GithubGrantSchema = external_exports.object({
   token: external_exports.string().min(1),
@@ -63291,6 +63297,9 @@ function refusalWords(status5, body) {
   const line3 = typeof words6 === "string" ? words6.replace(/\s+/g, " ").trim() : "";
   return line3 === "" ? `refused (${String(status5)})` : line3;
 }
+function inWords(response, { words: words6, allow = [] }) {
+  return words6 === true && response.status !== 401 && response.status < 500 && !response.ok && !allow.includes(response.status);
+}
 function checked3(response, what, allow = []) {
   if (response.status === 401 || response.status === 403 && !allow.includes(403)) throw new RunnerRefused(NO_SIGN_IN4);
   if (response.status >= 500) throw new RunnerUnreachable(`${what}: ${String(response.status)}`);
@@ -63340,7 +63349,7 @@ function transport({ askUrl: askUrl2, tokens: tokens2, fetch }) {
     const token2 = held3 ? held3 : await renewed2();
     let response = await send5(method, path, token2, { ...options, timeoutMs });
     if (response.status === 401) response = await send5(method, path, await renewed2(), { ...options, timeoutMs });
-    if (options.words === true && response.status !== 401 && response.status < 500 && !response.ok) {
+    if (inWords(response, options)) {
       throw new RunnerRefused(refusalWords(response.status, await json4(response)));
     }
     return checked3(response, `${method} ${path}`, options.allow);
@@ -63447,7 +63456,9 @@ function checkpointApi(wiring2) {
       await storage(link3.url, { method: "PUT", headers: { "content-type": "application/octet-stream", "x-upsert": "false" }, body: bundle });
     },
     async record(job2, save) {
-      const reply = RecordedSaveSchema.safeParse(await json4(await call("POST", route(job2), { body: { step: "record", ...save }, words: true })));
+      const response = await call("POST", route(job2), { body: { step: "record", ...save }, words: true, allow: [409] });
+      if (response.status === 409) throw new SaveHeld(refusalWords(409, await json4(response)));
+      const reply = RecordedSaveSchema.safeParse(await json4(response));
       if (!reply.success) throw new RunnerRefused("refused (the app answered no save)");
       return reply.data;
     }
@@ -70208,6 +70219,7 @@ function keep2(options, branches, bundle, failed5) {
   writeSave(save);
   return save;
 }
+var heldAlready = (error62) => error62 instanceof SaveHeld;
 function manifestOf(save, kind2, handoff2, failed5) {
   return {
     job: save.job,
@@ -70238,9 +70250,18 @@ async function sendSave({ save, api, handoff: handoff2, secrets, now: now2 }) {
   try {
     const link3 = await api.link(save.job, save.bundleBytes);
     await api.upload(link3, new Uint8Array(readFileSync122(save.bundle)));
-    const recorded = await api.record(save.job, { kind: "portable", path: link3.path, manifest: manifestOf(save, "portable", note, null) });
-    writeSave({ ...save, sent: { at: new Date(now2).toISOString(), path: link3.path } });
-    return { kind: "portable", why: null, recorded };
+    const sent2 = () => {
+      writeSave({ ...save, sent: { at: new Date(now2).toISOString(), path: link3.path } });
+    };
+    try {
+      const recorded = await api.record(save.job, { kind: "portable", path: link3.path, manifest: manifestOf(save, "portable", note, null) });
+      sent2();
+      return { kind: "portable", why: null, recorded };
+    } catch (error62) {
+      if (!heldAlready(error62)) throw error62;
+      sent2();
+      return { kind: "portable", why: null, recorded: null };
+    }
   } catch (error62) {
     return local(`the upload failed: ${whyOf7(error62)}`);
   }
@@ -74395,7 +74416,7 @@ function saved(loop2, ran) {
   return save;
 }
 function sentLine(job2, sent2) {
-  if (sent2.kind === "portable") return `job ${job2}: its save went to the app`;
+  if (sent2.kind === "portable") return `job ${job2}: ${sent2.recorded === null ? "its save was in the app already" : "its save went to the app"}`;
   return `job ${job2}: its save stays on this runner (${sent2.why})${sent2.recorded === null ? ", and the app heard nothing of it" : ""}`;
 }
 async function sent(loop2, save) {
