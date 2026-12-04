@@ -1,6 +1,6 @@
 'use client';
 
-import { Heading, Popover, Select, Tag } from '@omni/ui';
+import { Button, Heading, Input, Popover, Select, Tag } from '@omni/ui';
 import { useEffect, useRef, useState } from 'react';
 import { PersonChip } from '../../people/PersonChip';
 import { detailsKey, isTyping } from '../../inbox/keys';
@@ -49,10 +49,9 @@ function Bar({ choices, filters, shown, matched, total, categoryLabel }: {
   return (
     <form className="done-bar" method="get" action={DONE_PATH} role="search">
       {filters.category && <input type="hidden" name="category" value={filters.category} />}
-      <input
-        className="omni-input done-search" type="search" name="q" defaultValue={filters.search ?? ''}
-        aria-label="Search questions and answers" placeholder="Search questions and answers"
-      />
+      <span className="done-search">
+        <Input type="search" name="q" defaultValue={filters.search ?? ''} label="Search questions and answers" placeholder="Search questions and answers" />
+      </span>
       <details className="done-more" open={more}>
         <summary className="omni-button omni-button--sm">Filters</summary>
         <div className="done-more-panel">
@@ -61,7 +60,7 @@ function Bar({ choices, filters, shown, matched, total, categoryLabel }: {
           <Pick name="skill" label="Skill" all="All skills" value={filters.skill} options={plain(choices.skills)} />
           <Pick name="asked" label="Asked by" all="Anyone" value={filters.askedBy} options={choices.askedBy.map((c) => ({ value: c.id, label: c.label }))} />
           <Pick name="answered" label="Answered by" all="Anyone" value={filters.answeredBy} options={choices.answeredBy.map((c) => ({ value: c.id, label: c.label }))} />
-          <button type="submit" className="omni-button omni-button--sm omni-button--primary">Apply</button>
+          <Button type="submit" variant="primary" size="sm">Apply</Button>
         </div>
       </details>
       <span className="done-count">
@@ -301,7 +300,7 @@ export function WorkspaceHistory({ items, choices, filters, categories = [], all
         )}
         {(next !== null || filters.before !== undefined) && (
           <p className="done-paging">
-            {next !== null && <a className="omni-button omni-button--sm" href={historyHref(filters, { before: next })}>Show older</a>}
+            {next !== null && <Button size="sm" href={historyHref(filters, { before: next })}>Show older</Button>}
             {filters.before !== undefined && <a className="done-newest" href={historyHref(filters, {})}>Back to the newest</a>}
           </p>
         )}
