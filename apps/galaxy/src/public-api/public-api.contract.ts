@@ -1,5 +1,5 @@
 import { PrNumberSchema } from 'omni-loop/kit/lib/ids.ts';
-import type { BugFixOutcome } from 'omni-loop/kit/lib/runner/log.ts';
+import type { BugFixEnding } from 'omni-loop/kit/lib/runner/log.ts';
 import { z } from 'zod';
 import { AnswerRequestSchema } from '../runners/runners.contract';
 
@@ -172,8 +172,9 @@ const MaybeTimeSchema = z.string().nullable().meta({ description: 'When it happe
 
 type Underscored<S extends string> = S extends `${infer Head}-${infer Tail}` ? `${Head}_${Underscored<Tail>}` : S;
 
-/** How a bug fix or a mega bug fix ended, in the words of its log with an underscore for each hyphen (PRD 2425). */
-export const API_OUTCOMES = ['pr_opened', 'already_fixed', 'need_human', 'needs_brainstorm', 'not_a_bug', 'stuck', 'blocked'] as const satisfies readonly Underscored<BugFixOutcome>[];
+/** How a bug fix or a mega bug fix ended, in the words of its log with an underscore for each hyphen (PRD 2425), and
+ * `waiting_ci`, a bug fix parked for CI that Omni continues (PRD 3480). */
+export const API_OUTCOMES = ['pr_opened', 'already_fixed', 'need_human', 'needs_brainstorm', 'not_a_bug', 'stuck', 'blocked', 'waiting_ci'] as const satisfies readonly Underscored<BugFixEnding>[];
 
 /** A pull request a job opened: its link, the repository it is in and its number there. */
 const PullRequestSchema = z.object({
@@ -199,7 +200,7 @@ export const JobSchema = z.object({
   running_at: MaybeTimeSchema,
   ended_at: MaybeTimeSchema,
   outcome: z.enum(API_OUTCOMES).nullable().meta({
-    description: 'How a bug fix or a mega bug fix ended: `pr_opened`, `already_fixed`, `need_human`, `needs_brainstorm`, `not_a_bug`, `stuck` or `blocked`. null while it runs, when it failed, and when its runner reported none (a runner from before it did).',
+    description: 'How a bug fix or a mega bug fix ended: `pr_opened`, `already_fixed`, `need_human`, `needs_brainstorm`, `not_a_bug`, `stuck` or `blocked`; or `waiting_ci`, parked until CI has run, which Omni continues with a new job that `continued_by` names. null while it runs, when it failed, and when its runner reported none (a runner from before it did).',
     example: 'pr_opened',
   }),
   fixed_by: z.url().nullable().meta({ description: 'With `already_fixed` only: the pull request the bug fix proved had already fixed the bug. null otherwise.', example: 'https://github.com/acme/backend/pull/512' }),

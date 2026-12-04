@@ -104,7 +104,7 @@ const questionsOf = (asked: JobQuestions): ApiQuestions => ({
 /** A bug fix's words in its log, as the API says them (PRD 2425): an underscore for each hyphen. */
 const OUTCOME_WORDS: Record<NonNullable<KeyJob['outcome']>, NonNullable<ApiJob['outcome']>> = {
   'pr-opened': 'pr_opened', 'already-fixed': 'already_fixed', 'need-human': 'need_human', 'needs-brainstorm': 'needs_brainstorm',
-  'not-a-bug': 'not_a_bug', stuck: 'stuck', blocked: 'blocked',
+  'not-a-bug': 'not_a_bug', stuck: 'stuck', blocked: 'blocked', 'waiting-ci': 'waiting_ci',
 };
 
 /** What the runners stored for a pull request: `https://github.com/<owner>/<name>/pull/<number>`, as the report's check let it in. */
