@@ -115,14 +115,14 @@ function RoundBody({ state, view, form, onDraft, sending, send, now }: {
 }) {
   switch (view.kind) {
     case 'open':
-      if (!form) return <div className="inbox-closed"><p className="inbox-muted">The person who opened this session, or whoever they shared it with, answers it.</p><QuestionList questions={view.questions} /></div>;
+      if (!form) return <Stack gap="2"><Text tone="secondary">The person who opened this session, or whoever they shared it with, answers it.</Text><QuestionList questions={view.questions} /></Stack>;
       return <RoundForm roundId={state.round.id} questions={view.questions} draft={form.shown} onDraft={onDraft} canSend={form.answers !== null} sending={sending} onSend={send} minutesLeft={minutesLeft(view.movesAt, now)} />;
     case 'answered':
-      return <div className="inbox-closed" aria-live="polite"><p className="inbox-strong">{answeredTitle(view)}</p><AnswerList lines={view.lines} className="ask-answered" /></div>;
+      return <div aria-live="polite"><Stack gap="2"><Text strong>{answeredTitle(view)}</Text><AnswerList lines={view.lines} className="ask-answered" /></Stack></div>;
     case 'moved':
-      return <p className="inbox-muted" aria-live="polite">Nobody answered it on the page in time, so the agent asks it in the terminal instead.</p>;
+      return <div aria-live="polite"><Text tone="secondary">Nobody answered it on the page in time, so the agent asks it in the terminal instead.</Text></div>;
     case 'closed':
-      return <p className="inbox-muted" aria-live="polite">Ask mode was switched off before this question was answered.</p>;
+      return <div aria-live="polite"><Text tone="secondary">Ask mode was switched off before this question was answered.</Text></div>;
   }
 }
 
@@ -137,7 +137,7 @@ function readLine(read: Read): string | null {
 function StatusLine({ problem, read }: { problem: string | null; read: Read }) {
   const line = problem ?? readLine(read);
   if (!line) return null;
-  return <p className={read.state ? 'inbox-problem' : 'inbox-muted'} role="status">{line}</p>;
+  return <div role="status"><Text size="small" tone={read.state ? 'danger' : 'secondary'}>{line}</Text></div>;
 }
 
 type QuestionPanelProps = {
@@ -229,7 +229,7 @@ function QuestionFrame({ roundId, place, onStep, subject, context, children }: P
             <Heading level="2" size="section">{subject}</Heading>
             <Text as="p" size="caption" tone="secondary">{context}</Text>
           </Stack>
-          <div className="inbox-answer">{children}</div>
+          {children}
         </Stack>
       </Card>
     </section>
