@@ -6,9 +6,9 @@ import { tabOf } from '../../../../src/waiting-board/board';
 import { WaitingScreen } from '../../../../src/waiting-board/WaitingScreen';
 import { waitingViewOf } from '../../../../src/waiting-board/waiting-board.controller';
 
-// /app/inbox/workspace (PRD omni-loop-22, s5), the Inbox's Workspace tab: today's Waiting board
-// (/app/waiting, PRD 2377 s3), unchanged, its own tabs kept (`?tab=`): what waits on every member to ship,
-// since when and whose turn it is.
+// /app/inbox/workspace (PRD omni-loop-22, s5; PRD omni-loop-41 s4), the Inbox's Workspace folder: the
+// Waiting board's waits (PRD 2377 s3) in the Open list's shape, read-only, its own views kept (`?tab=`):
+// what waits on every member to ship, since when and whose turn it is.
 
 export const metadata: Metadata = {
   title: 'Workspace · Inbox · OMNI LOOP',
