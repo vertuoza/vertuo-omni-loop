@@ -160,6 +160,7 @@ describe('the Open tab, with nothing counted', () => {
     expect(t).toContain('New questions land here the moment an agent asks.');
     expect(t).toContain('Checked your questions, approvals, outbox items and reviews at ');
     expect(html).toContain('role="status" aria-live="polite"');
+    expect(html).toMatch(/<p aria-live="off">Checked /);
     expect(text(head)).toContain('Nothing waits on you');
     expect(head).not.toContain('omni-tab__count');
   });

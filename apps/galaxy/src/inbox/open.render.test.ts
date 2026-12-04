@@ -62,6 +62,7 @@ describe('the Open tab, restyled', () => {
     const none = openTab({ kind: 'outbox', shared: false });
     expect(none).toContain('No Outbox match this filter.');
     expect(none).toContain('Remove this filter');
+    expect(none).toMatch(/<a[^>]*href="\/app\/inbox"[^>]*>(<[^>]+>)*Remove this filter/);
     expect(none).toContain('role="status" aria-live="polite"');
     const whole = openTab();
     expect(whole).toMatch(/aria-haspopup="menu"[^>]*>Filter</);

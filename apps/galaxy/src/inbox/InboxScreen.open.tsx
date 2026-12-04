@@ -254,7 +254,7 @@ export function InboxOpenView({ layout, listShown = true, panelOf, onList = () =
       {zero && (
         <div role="status" aria-live="polite">
           <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
-            <p>{checkedWords(now)}</p>
+            <p aria-live="off">{checkedWords(now)}</p>
             <p>New questions land here the moment an agent asks.</p>
           </EmptyState>
         </div>
