@@ -52,7 +52,7 @@ var __toESM = (mod, isNodeMode, target4) => (target4 = mod != null ? __create(__
 var define_OMNI_BUNDLE_default;
 var init_define_OMNI_BUNDLE = __esm({
   "<define:__OMNI_BUNDLE__>"() {
-    define_OMNI_BUNDLE_default = { home: "vertuoza/vertuo-omni-loop", version: "0.0.782" };
+    define_OMNI_BUNDLE_default = { home: "vertuoza/vertuo-omni-loop", version: "0.0.783" };
   }
 });
 
@@ -63357,24 +63357,34 @@ function transport({ askUrl: askUrl2, tokens: tokens2, fetch }) {
     if (!fresh) throw new RunnerRefused(NO_SIGN_IN4);
     return fresh;
   }
+  const sent2 = /* @__PURE__ */ new WeakMap();
   async function send5(method, path, token2, { body, timeoutMs, signal }) {
     const headers = { accept: "application/json", authorization: `Bearer ${token2}` };
     if (body !== void 0) headers["content-type"] = "application/json";
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
-      return await fetch(`${root}${path}`, {
+      const response = await fetch(`${root}${path}`, {
         method,
         headers,
         ...body === void 0 ? {} : { body: JSON.stringify(body) },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout
       });
+      sent2.set(response, { what: `${method} ${path}`, signal });
+      return response;
     } catch (error62) {
       if (signal?.aborted) throw error62;
       throw new RunnerUnreachable(`${method} ${path}: ${timedOut4(error62) ? "timed out" : "unreachable"}`);
     }
   }
   async function json4(response) {
-    const text24 = await response.text().catch(() => "");
+    let text24;
+    try {
+      text24 = await response.text();
+    } catch (error62) {
+      const made = sent2.get(response);
+      if (made?.signal?.aborted) throw error62;
+      throw new RunnerUnreachable(`${made?.what ?? "the reply"}: ${timedOut4(error62) ? "timed out" : "unreachable"}`);
+    }
     try {
       return text24 ? JSON.parse(text24) : {};
     } catch {
