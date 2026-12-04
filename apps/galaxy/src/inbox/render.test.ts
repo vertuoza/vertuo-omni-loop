@@ -155,9 +155,12 @@ describe('the Open tab, below 1024 px (PRD omni-loop-40, s3)', () => {
 
 describe('the Open tab, with nothing counted', () => {
   it('AC-13: says Nothing waits on you., the header too, and the Open tab carries no count', () => {
-    const { t, head } = openTab({});
+    const { html, t, head } = openTab({});
     expect(t).toContain('Nothing waits on you.');
     expect(t).toContain('New questions land here the moment an agent asks.');
+    expect(t).toContain('Checked your questions, approvals, outbox items and reviews at ');
+    expect(html).toContain('role="status" aria-live="polite"');
+    expect(html).toMatch(/<p aria-live="off">Checked /);
     expect(text(head)).toContain('Nothing waits on you');
     expect(head).not.toContain('omni-tab__count');
   });
@@ -174,7 +177,11 @@ describe('a part that could not be read', () => {
   it('says so in its section, and never says nothing waits', () => {
     const { html, t } = openTab({ unread: { ...NONE, questions: true } });
     expect(sectionOrder(html)).toEqual(['questions']);
-    expect(html).toContain('<p class="inbox-problem" role="status">Questions couldn’t be read — retrying.</p>');
+    expect(html).toContain('Questions couldn’t be read');
+    expect(html).toContain('Nothing was lost');
+    expect(html).toContain('omni-empty-state');
+    expect(html).toMatch(/aria-live="polite"[^>]*>\s*<div class="omni-empty-state[^"]*"><p class="omni-empty-state__title">Questions couldn’t be read/);
+    expect(html).toContain('>Try again<');
     expect(t).not.toContain('Nothing waits on you.');
   });
 });
