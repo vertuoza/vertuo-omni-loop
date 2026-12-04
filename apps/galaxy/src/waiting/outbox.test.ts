@@ -35,6 +35,12 @@ describe('reading the outbox route', () => {
     expect(fetch).toHaveBeenCalledWith('/api/waiting/outbox', { cache: 'no-store' });
   });
 
+  it('keeps a product PRD\'s id (bug #3551), and refuses one that is not text', async () => {
+    const product: WaitingOutbox = { ...item('d40:s1-02'), prd: parsePrd(40), prdId: 'omni-loop-40' };
+    expect(await readOutbox(answer(200, { items: [{ ...wire(product), prdId: 'omni-loop-40' }], unread: 0 }))).toEqual({ ok: true, items: [product], unreadPrds: 0 });
+    expect(await readOutbox(answer(200, { items: [{ ...wire(product), prdId: 40 }], unread: 0 }))).toEqual({ ok: false, kind: 'shape' });
+  });
+
   it('fails on a status that is not 200, naming it', async () => {
     expect(await readOutbox(answer(401, { error: 'Sign in' }))).toEqual({ ok: false, kind: 'status 401' });
     expect(await readOutbox(answer(500, { error: 'x' }))).toEqual({ ok: false, kind: 'status 500' });

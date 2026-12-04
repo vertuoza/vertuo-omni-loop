@@ -459,6 +459,15 @@ Claim mode takes one slice of a PRD, given its plan id and title. It does not lo
    --title "<slice>: <title>" --body-file <file>`. Its body starts with `prLinks.sub` filled (the
    sub-PR shape above) and ends with the `omni sign footer` line.
    Its labels are `labels.sub` and `labels.inProgress`, subject to **Labels**.
+   **The body file is this claim's own** (bug 3541): `<file>` is the path `mktemp` prints, outside
+   the repository, never a fixed name such as `/tmp/s1.md`. Jobs on one machine share the temp
+   folder, and two PRDs both have a slice `s1`: a fixed name reads the body another job just wrote.
+   Write the file in the same command as the `gh pr create` that reads it, and on a retry (a hook
+   refused the claim commit, the create failed) write it again, never reusing a file an earlier
+   command wrote. Once the sub-PR `<n>` opens, read its body back with
+   `gh pr view <n> --json body --jq .body`: it must start with `prLinks.sub` filled for its own PRD.
+   When it does not, write the right body to a new `mktemp` file and put it on with
+   `gh pr edit <n> --body-file <file>` before anything else.
 4. Post the status comment with state `claimed`. When `OMNI_JOB` is set (a runner job's session), it
    carries the line `- job: <id> · runner <name>`, the values of `OMNI_JOB` and `OMNI_RUNNER`; a
    claim made outside a runner has no job line. Stop.

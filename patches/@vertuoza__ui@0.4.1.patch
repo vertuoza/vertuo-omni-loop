@@ -1,0 +1,125 @@
+diff --git a/src/shell/top-bar.tsx b/src/shell/top-bar.tsx
+index 41570fb5ce80cf531524a5fceec7e42a7b6eda65..53959733e25e5fbc0cb934e6824f6920c8de7816 100644
+--- a/src/shell/top-bar.tsx
++++ b/src/shell/top-bar.tsx
+@@ -75,7 +75,7 @@ const menuButton = (shell: ShellState, said: ShellWords) => {
+ }
+ 
+ interface MenuButtonProps {
+-  words?: Partial<TopBarWords>
++  words?: Partial<TopBarWords> | undefined
+ }
+ 
+ /** The menu's button: collapse, expand, show again after focus, open the drawer. Always in the same place. */
+@@ -131,7 +131,7 @@ interface CrumbItemProps {
+   crumb: Crumb
+   last: boolean
+   phone: boolean
+-  onCrumb?: (crumb: Crumb, event: MouseEvent<HTMLAnchorElement>) => void
++  onCrumb?: ((crumb: Crumb, event: MouseEvent<HTMLAnchorElement>) => void) | undefined
+ }
+ 
+ const CrumbItem = ({ crumb, last, phone, onCrumb }: CrumbItemProps) => {
+@@ -192,7 +192,7 @@ interface TopBarProps extends Omit<ComponentProps<"div">, "children"> {
+   /** Below 768px, where the menu is a drawer, first: the company's logo, so where you work stays in sight. */
+   company?: ReactNode
+   /** The bar's words in the app's language, all or some: English for the rest. */
+-  words?: Partial<TopBarWords>
++  words?: Partial<TopBarWords> | undefined
+ }
+ 
+ /** The bar above the page: the menu button and the breadcrumb, search in the middle, the person's things on the right. */
+@@ -292,7 +292,7 @@ interface TopBarButtonProps extends Omit<
+   /** True: hidden below 768px, where what it opens is reached from the account menu. */
+   wideOnly?: boolean
+   /** The button's words in the app's language, all or some: English for the rest. */
+-  words?: Partial<TopBarWords>
++  words?: Partial<TopBarWords> | undefined
+ }
+ 
+ /** An icon button of the top bar: its label as a tooltip and to screen readers, an optional count. */
+@@ -346,7 +346,7 @@ interface TopBarSearchProps extends Omit<
+   /** Opens the CommandPalette. */
+   onOpen: () => void
+   /** Its words in the app's language, all or some: English for the rest. */
+-  words?: Partial<TopBarWords>
++  words?: Partial<TopBarWords> | undefined
+ }
+ 
+ /** The search field of the top bar: a button that looks like one and opens the CommandPalette, its key on the right. */
+diff --git a/src/tool/tool-layout.tsx b/src/tool/tool-layout.tsx
+index fc671594a394dbfbb8a06fb192a3f812db6bb67a..7b49a114768b4ce25a416c24250b1df17737b190 100644
+--- a/src/tool/tool-layout.tsx
++++ b/src/tool/tool-layout.tsx
+@@ -86,7 +86,7 @@ const boundsOf = (side: ToolSide, pane: ToolPane) => {
+   }
+ }
+ 
+-const firstLayout = (panes: Partial<Record<ToolSide, ToolPane>>) => {
++const firstLayout = (panes: Partial<Record<ToolSide, ToolPane | undefined>>) => {
+   const layout: ToolLayoutState = {}
+ 
+   for (const side of ["start", "end", "bottom"] as const) {
+diff --git a/src/ui/choice-base.tsx b/src/ui/choice-base.tsx
+index 0699b03504e5de0579c2796ef8ba1fc9c9295064..6a5322fa29fdd6ffcf5d3447d403fa8790d8a0f5 100644
+--- a/src/ui/choice-base.tsx
++++ b/src/ui/choice-base.tsx
+@@ -19,7 +19,7 @@ import { ControlContext, edgeOf } from "./form-base"
+  */
+ 
+ export interface ChoiceFields extends ControlA11y {
+-  disabled?: boolean
++  disabled?: boolean | undefined
+   onBlur?: () => void
+ }
+ 
+diff --git a/src/ui/copy-button.tsx b/src/ui/copy-button.tsx
+index 8820ccfdb5a76c9a9f1a3d8323c1fcace2f8e16c..d1ae19df2bb3946010fcb66e582aabf71d992424 100644
+--- a/src/ui/copy-button.tsx
++++ b/src/ui/copy-button.tsx
+@@ -20,7 +20,7 @@ interface CopyButtonProps extends ComponentProps<"span"> {
+   value: string
+   label: string
+   /** «Copied» and «Copy {label}» in the app's language, all or some: English for the rest. */
+-  words?: Partial<CopyButtonWords>
++  words?: Partial<CopyButtonWords> | undefined
+ }
+ 
+ export const CopyButton = ({
+diff --git a/src/ui/form-base.ts b/src/ui/form-base.ts
+index f2cf81ba0ceff8ce11fdd017eb549e1ab2bb02ea..59768fc78247095b250141fe6a1c5a4aa6aa6757 100644
+--- a/src/ui/form-base.ts
++++ b/src/ui/form-base.ts
+@@ -134,8 +134,8 @@ export const FormKey = createContext("")
+ export interface FieldFacts {
+   name: string
+   required: boolean
+-  maxLength?: number
+-  check?: CheckView
++  maxLength?: number | undefined
++  check?: CheckView | undefined
+ }
+ 
+ export const FieldContext = createContext<FieldFacts | null>(null)
+@@ -316,7 +316,7 @@ export class SaveError extends Error {
+  * blur), apart from the rest, for the group's own fieldset.
+  */
+ export const splitChoice = <
+-  T extends ControlA11y & { disabled?: boolean; onBlur?: () => void },
++  T extends ControlA11y & { disabled?: boolean | undefined; onBlur?: () => void },
+ >({
+   id,
+   maxLength,
+diff --git a/src/ui/words.tsx b/src/ui/words.tsx
+index ddd3f19bb1a41a7ec766042286e0d027f7b5f0fe..4c13c3f017d8b1fae77a14d66386c288b592ca29 100644
+--- a/src/ui/words.tsx
++++ b/src/ui/words.tsx
+@@ -18,7 +18,7 @@ import { createContext, useContext } from "react"
+ 
+ /** What KitWords holds: the words given so far, and the locale. */
+ interface KitText {
+-  locale?: string
++  locale?: string | undefined
+   words: Partial<KitWordsMap>
+ }
+ 
