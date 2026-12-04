@@ -161,18 +161,6 @@ describe('the parks the service holds back', () => {
     expect([...w.reads, ...v.reads]).toEqual([]);
   });
 
-  it('reads no GitHub for a job on a repository its workspace\'s account does not own: the Omni App reads only its own account\'s', async () => {
-    // repo_workspace() places a repository no workspace owns in the sender's own workspace; a park there is never read as the App.
-    const stranger = parked({ repo: 'other-org/secret', ci_wait: waiting({ repo: 'other-org/secret' }) });
-    const w = world([stranger]);
-    expect(await w.continueCi('all')).toEqual([{
-      job: stranger.id, repo: 'other-org/secret', queued: null,
-      why: 'other-org/secret is not a repository of this workspace\'s GitHub account: the Omni App acts only on its own account\'s repositories',
-    }]);
-    expect(w.reads).toEqual([]);
-    expect(w.queued()).toEqual([]);
-  });
-
   it('reads no runs once two hours have passed, and continues', async () => {
     const w = world([parked()], fakeGithub(undefined, { total: 3, completed: 1 }), after(CI_PARK_MS));
     expect((await w.continueCi({ repository: 'demo-org/app', pr: PR }))[0]?.queued).toEqual(expect.any(String));

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { JobRow, RunnerRow } from './runners.repository';
-import { runnersService } from './runners.service';
+import { parsePr } from 'omni-loop/kit/lib/ids.ts';
+import type { CiGithub } from './continue-ci';
+import type { ContinuationsRepository, JobRow, RunnerRow } from './runners.repository';
+import { continuationsService, runnersService } from './runners.service';
 import { OTHER_INSTALLATION, stubGithub, type Installed } from './fixtures/github.fake';
 import { API_KEY, fakeStore, jobRow, KEY_APP, MO, OLGA, runnerRow, SHARED, T0, type KeyState } from './fixtures/store.fake';
 
@@ -59,5 +61,30 @@ describe('a job on its workspace\'s own repository', () => {
     await w.service.next(OLGA, SHARED);
     expect(w.asked.minted.map((minted) => minted.repositories)).toEqual([['demo-org/app']]);
     expect(w.state.jobs[0]).toMatchObject({ status: 'claimed' });
+  });
+});
+
+describe('a bug fix parked for CI on a repository its workspace\'s account does not own', () => {
+  it('is held back with the reason, GitHub never read as the App and nothing queued', async () => {
+    const parked = pageJob({
+      repo: STRANGER, line: '/omni:bug-fix #612', status: 'done', outcome: 'waiting-ci', ended_at: T0.toISOString(),
+      ci_wait: { repo: STRANGER, pr: parsePr(77), wait: 'red', reproduction: 'a'.repeat(40), fix: null, test: 'the fix', attempt: 1 },
+    });
+    const { store } = fakeStore({ jobs: [parked], now: () => T0 });
+    const unused = () => Promise.reject(new Error('not read by the CI continuation'));
+    const continuations: ContinuationsRepository = {
+      fixWhenAnswered: unused, prdJobs: unused, insertContinuation: unused, parkedJobs: () => Promise.resolve([{ ...parked }]),
+    };
+    const reads: string[] = [];
+    const github: CiGithub = {
+      pull: (repo) => { reads.push(`pull ${repo}`); return Promise.resolve(null); },
+      checks: (repo) => { reads.push(`checks ${repo}`); return Promise.resolve(null); },
+    };
+    const answered = await continuationsService(store, continuations).continueCi('all', github, T0);
+    expect(answered).toEqual([{
+      job: parked.id, repo: STRANGER, queued: null,
+      why: `${STRANGER} is not a repository of this workspace's GitHub account: the Omni App acts only on its own account's repositories`,
+    }]);
+    expect(reads).toEqual([]);
   });
 });
