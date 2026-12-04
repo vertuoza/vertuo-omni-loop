@@ -131,3 +131,78 @@ describe('e on the list', () => {
     expect(screen.queryByText('Answer it to clear it')).toBeNull();
   });
 });
+
+// PRD omni-loop-40, s3: the same keys at each width. happy-dom's viewport drives the layout's media queries.
+declare global { interface Window { happyDOM: { setViewport: (size: { width: number; height: number }) => void } } }
+
+describe('the keys at each width (PRD omni-loop-40, s3)', () => {
+  const at = (width: number) => { window.happyDOM.setViewport({ width, height: 800 }); };
+  const tap = async (el: Element) => {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+  };
+  const list = (questions: WaitingQuestion[]) => {
+    const children = createElement(InboxOpen, { source: { kind: 'demo' }, me: DEMO_TEAMMATE, filter: { kind: 'all', shared: false } });
+    render(createElement(WaitingProvider, { view: { questions, unread: false, source: { kind: 'demo' } }, children }));
+  };
+  afterEach(() => { at(1024); });
+
+  it('AC-4: from 1024 px J, K and o work with the list beside the pane', async () => {
+    at(1100);
+    await inbox([question(ROUND_ID, 2), question('next', 1)]);
+    expect(document.querySelector('.inbox-split')).not.toBeNull();
+    await press('j');
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:next');
+    await press('k');
+    expect(document.activeElement?.getAttribute('data-key')).toBe(`question:${ROUND_ID}`);
+  });
+
+  it('AC-4: below 1024 px the list opens over the pane, and a row chosen hides it behind the open item', async () => {
+    at(900);
+    list([question(ROUND_ID, 2), question('next', 1)]);
+    await screen.findAllByRole('radio');
+    expect(document.querySelector('.inbox-over-list')).not.toBeNull();
+    await press('j');
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:next');
+    await tap(document.querySelector('a[data-key="question:next"]') as Element);
+    expect(document.querySelector('.inbox-over-list')).toBeNull();
+    expect(openKey()).toBe('question:next');
+    // The list is out of sight: J and K step the open item.
+    await press('k');
+    expect(openKey()).toBe(`question:${ROUND_ID}`);
+    await tap(screen.getByText('Show the list'));
+    expect(document.querySelector('.inbox-over-list')).not.toBeNull();
+  });
+
+  it('AC-4: below 1024 px with the list hidden, K twice steps the open item twice over three rows', async () => {
+    at(900);
+    list([question(ROUND_ID, 3), question('mid', 2), question('last', 1)]);
+    await screen.findAllByRole('radio');
+    await tap(document.querySelector('a[data-key="question:last"]') as Element);
+    expect(openKey()).toBe('question:last');
+    await press('k');
+    expect(openKey()).toBe('question:mid');
+    await press('k');
+    expect(openKey()).toBe(`question:${ROUND_ID}`);
+  });
+
+  it('AC-4: on a phone the list is alone, a tap opens the item full screen, and Back returns to the same row', async () => {
+    at(400);
+    list([question(ROUND_ID, 2), question('next', 1)]);
+    await screen.findByText('Question next?');
+    expect(document.querySelector('[data-open]')).toBeNull();
+    await press('j');
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:next');
+    await tap(document.querySelector('a[data-key="question:next"]') as Element);
+    await screen.findAllByRole('radio');
+    expect(openKey()).toBe('question:next');
+    expect(document.querySelector('a[data-key]')).toBeNull();
+    await tap(screen.getByText('← Back'));
+    expect(document.querySelector('[data-open]')).toBeNull();
+    expect(document.activeElement?.getAttribute('data-key')).toBe('question:next');
+    await press('k');
+    expect(document.activeElement?.getAttribute('data-key')).toBe(`question:${ROUND_ID}`);
+  });
+});

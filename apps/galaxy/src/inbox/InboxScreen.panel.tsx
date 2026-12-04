@@ -1,6 +1,6 @@
 'use client';
-import { Button, Kbd } from '@omni/ui';
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { Card, Heading, Stack, Text } from '@omni/ui';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { emptyDraft, roundAnswers, type Draft } from '../ask/answer-model';
 import { askClient, AskSignedOut } from '../ask/ask.client';
 import type { QuestionSource } from '../ask/page/AskQuestion';
@@ -13,19 +13,20 @@ import { RoundForm } from '../ask/page/RoundForm';
 import type { QuestionPort } from '../ask/page/source';
 import { minutesLeft } from '../ask/page/view';
 import { questionWrites } from '../ask/page/writes';
-import type { InboxRow } from './inbox';
-import { hrefOf, rowWords } from './InboxScreen.model';
+import type { Place } from './InboxScreen.model';
+import { QuestionDecision, ReaderBar } from './InboxScreen.reader';
 import { isTyping, listKey } from './keys';
 
-// The Inbox's panel (PRD omni-loop-22, s5): the open item, beside the list from 1280 px, in place under
-// its row below. A question is answered here through today's answer form, RoundForm, as the round page
+// The Inbox's question in the reading pane (PRD omni-loop-22, s5; PRD omni-loop-40, s2): beside the list
+// from 1024 px, over the list below (full screen on a phone), drawn in the reader's frame (its bar, with QuestionDecision).
+// A question is answered here through today's answer form, RoundForm, as the round page
 // (/ask/q/<round>, src/ask/page/AskQuestion.tsx) draws it: the round is read from the same route, the
 // answer is sent through the same writes (src/ask/page/writes.ts), so the same sign-in and the same
 // open-round check (BR-PRODUCT-13) decide, and a given answer is never edited (BR-PRODUCT-12). The form
 // keeps its own keys (1 to 4 pick, ↵ sends) and the panel adds ⌘↵: no single key press sends. Once the
 // answer is recorded the panel hands the round back (`onSent`), and the Inbox opens the next item,
-// staying on the page where the round page would go back. Approvals, outbox items, reviews, runner jobs
-// and updates show what waits and a link to their own page: the Inbox approves, answers and merges nothing.
+// staying on the page where the round page would go back, and the focus goes back to the list. Every other
+// kind is read in the reader (InboxScreen.reader.tsx): the Inbox approves and merges nothing.
 
 /** A round's answers, by question, as the round page sends them. */
 type AskAnswers = Record<string, string>;
@@ -34,8 +35,9 @@ const NOT_SENT = 'Your answer did not go through. Check your connection and send
 const NOT_READ = 'This question could not be read. Open its page to answer it.';
 const SIGNED_OUT = 'Your sign-in ended. Open the question’s page to sign in and answer it.';
 
-/** The round's reads and writes: the round page's own, or the demo's. */
-function portOf(source: QuestionSource, roundId: string): QuestionPort {
+/** The round's reads and writes: the ones a test hands, else the round page's own, or the demo's. */
+function portOf(source: QuestionSource, roundId: string, given?: QuestionPort): QuestionPort {
+  if (given) return given;
   if (source.kind === 'demo') return demoQuestionPort(demoQuestion(Date.now()));
   const client = askClient();
   return { read: () => client.round(roundId), ...questionWrites(client) };
@@ -140,17 +142,22 @@ function StatusLine({ problem, read }: { problem: string | null; read: Read }) {
 
 type QuestionPanelProps = {
   roundId: string;
+  /** The question as the row reads it: the reader's heading. */
+  subject: string;
   context: string;
   source: QuestionSource;
   me: string | null;
   /** Called once this person's answer is recorded. */
   onSent: (roundId: string) => void;
+  /** Where the question sits among the rows, and the steps to its neighbours: the reader's bar. */
+  place: Place | null;
+  onStep: (key: string) => void;
   /** The round as already read: what the render tests hand; the panel reads it otherwise. */
   initial?: QuestionState | null;
   /** The clock to start from: the render tests' fixed time. */
   now?: number;
-  /** Which of the open questions this one is: "Question 1 of 3". */
-  place?: { n: number; of: number };
+  /** The round's reads and writes, when a test hands its own; else the round page's, from `source`. */
+  port?: QuestionPort;
 };
 
 /** Send, once the answers are whole and nothing is on its way: what came of it lands on the round read,
@@ -184,64 +191,47 @@ function ReadRound({ state, view, ...body }: Parameters<typeof RoundBody>[0]) {
   );
 }
 
-/** A question, open in the panel: its round read, then today's answer form. */
-export function QuestionPanel({ roundId, context, source, me, onSent, initial = null, now: start, place }: QuestionPanelProps) {
-  const port = useMemo(() => portOf(source, roundId), [source, roundId]);
+/** The round as this person reads it, once read. */
+const viewOf = (read: Read, me: string | null, now: number): QuestionView | null => (read.state ? questionView(read.state, me, [], now) : null);
+
+/** The answers a form would send: none until every question has one. */
+const answersOf = (form: Form | null): AskAnswers | null => form?.answers ?? null;
+
+/** A question, open in the reader (PRD omni-loop-40, s2): the bar with its place, QuestionDecision and
+ * the steps, then the question as heading, its round read and today's answer form. */
+export function QuestionPanel({ roundId, subject, context, source, me, onSent, place, onStep, initial = null, now: start, port: given }: QuestionPanelProps) {
+  const port = useMemo(() => portOf(source, roundId, given), [given, source, roundId]);
   const [read, setRead] = useRound(port, initial);
   const now = useClock(start);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const view = read.state ? questionView(read.state, me, [], now) : null;
+  const view = viewOf(read, me, now);
   const form = formOf(view, draft);
-  const { send, sending, problem, ready } = useSend(port, roundId, form?.answers ?? null, onSent, setRead);
+  const { send, sending, problem, ready } = useSend(port, roundId, answersOf(form), onSent, setRead);
   useSendChord(send, ready);
   return (
-    <section className="inbox-panel" aria-label="The open question" data-open={`question:${roundId}`}>
-      <div className="inbox-panel-top">
-        <span className="inbox-r-flag">Blocking</span>
-        {place && <span>Question {place.n} of {place.of}</span>}
-        <span className="inbox-panel-page">
-          <Button variant="quiet" size="sm" href={`/ask/q/${encodeURIComponent(roundId)}`}>Open its page ↗</Button>
-          <Kbd size="small">o</Kbd>
-        </span>
-      </div>
-      <p className="inbox-context">{context}</p>
+    <QuestionFrame roundId={roundId} place={place} onStep={onStep} subject={subject} context={context}>
       <StatusLine problem={problem} read={read} />
       {read.state && view && <ReadRound state={read.state} view={view} form={form} onDraft={setDraft} sending={sending} send={send} now={now} />}
-    </section>
+    </QuestionFrame>
   );
 }
 
-const OWN_PAGE: Readonly<Record<Exclude<InboxRow['kind'], 'question'>, string>> = {
-  approval: 'Open its review',
-  outbox: 'Answer it on its PRD',
-  review: 'Open the pull request',
-  runner: 'Open Runners',
-  update: 'Open it',
-};
-
-const WHAT_WAITS: Readonly<Record<Exclude<InboxRow['kind'], 'question'>, string>> = {
-  approval: 'You approve it on its PRD’s review, where you read what you approve.',
-  outbox: 'An agent decided this alone: answer it on its PRD’s Outbox tab.',
-  review: 'It waits on you on GitHub.',
-  runner: 'Anyone in the workspace can answer these: they are not counted as yours.',
-  update: 'News, not a wait: it is not counted.',
-};
-
-/** Any other item, open in the panel: what waits, and the link to its own page. */
-export function ItemPanel({ row, now }: { row: Exclude<InboxRow, { kind: 'question' }>; now: number }) {
-  const words = rowWords(row, now);
+/** The reader's frame around a question: the bar (its place, QuestionDecision, the steps), then the
+ * question as heading, where it is from, and the round. */
+function QuestionFrame({ roundId, place, onStep, subject, context, children }: Pick<QuestionPanelProps, 'roundId' | 'place' | 'onStep' | 'subject' | 'context'> & { children: ReactNode }) {
+  const decision = <QuestionDecision roundId={roundId} />;
   return (
-    <section className="inbox-panel" aria-label="The open item" data-open={row.key}>
-      <div className="inbox-panel-top">
-        {words.badges.map((b) => <span key={b} className="inbox-r-kind">{b}</span>)}
-        {words.age && <span>{words.age}</span>}
-      </div>
-      <div className="inbox-panel-head">
-        <h2 className="inbox-panel-title">{words.text}</h2>
-        <p className="inbox-context">{words.context}</p>
-      </div>
-      <p className="inbox-muted">{WHAT_WAITS[row.kind]}</p>
-      <div className="inbox-panel-foot"><Button variant="primary" href={hrefOf(row)} external={row.kind === 'review'}>{OWN_PAGE[row.kind]}</Button></div>
+    <section className="inbox-reader" aria-label="The open question" data-open={`question:${roundId}`}>
+      {place ? <ReaderBar place={place} onStep={onStep} decision={decision} /> : decision}
+      <Card padding="5">
+        <Stack gap="4">
+          <Stack gap="2">
+            <Heading level="2" size="section">{subject}</Heading>
+            <Text as="p" size="caption" tone="secondary">{context}</Text>
+          </Stack>
+          <div className="inbox-answer">{children}</div>
+        </Stack>
+      </Card>
     </section>
   );
 }
