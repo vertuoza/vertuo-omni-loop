@@ -343,9 +343,34 @@ describe('a conflict job that ended held on PRDs on the mission branch, at alone
 
   it('a conflict job that ended without a held line, the conflict still there, waits on a person', async () => {
     const { fake, run, cares } = await joinedThenConflicting();
-    fake.endCare(BUILD30, { status: 'done' }, `06:50:00 Done\n06:50:01 /omni:mega-pr-care ${P30}`);
+    fake.endCare(BUILD30, { status: 'done' }, `06:50:00 Done\n06:50:01 stopped before its pull request was ready`);
     await run();
     expect(cares()).toEqual([BUILD30]);
+    expect(fake.mission().waitingOn).toContain('resolve it by hand');
+  });
+
+  // Bug #3582: mission #3508's omni-loop-43 conflict job ended ok (its pull request ready and mergeable), the pull request then
+  // conflicted again with the mission branch, and the mission waited on a person, who merged the base by hand. A conflict that comes
+  // back after the job ended ready is a new one: the fleet resolves it again, within its tries.
+  const ready = (n: number) => `06:5${String(n)}:00 Done: ok\n06:5${String(n)}:01 /omni:mega-pr-care ${P30}`;
+
+  it('omni-loop-43: its conflict job ended ready and the pull request conflicts again: the fleet sends it again, and no person is asked', async () => {
+    const { fake, run, cares } = await joinedThenConflicting();
+    fake.endCare(BUILD30, { status: 'done' }, ready(0));
+    await run();
+    expect(cares()).toEqual([BUILD30, BUILD30]);
+    expect(fake.mission().waitingOn ?? '').not.toContain('resolve it by hand');
+    expect(fake.mission().status).toBe('running');
+  });
+
+  it('sends it three times in all, then waits on a person', async () => {
+    const { fake, run, cares } = await joinedThenConflicting();
+    for (const n of [0, 1, 2]) {
+      fake.endCare(BUILD30, { status: 'done' }, ready(n));
+      await run();
+    }
+    await run();
+    expect(cares()).toEqual([BUILD30, BUILD30, BUILD30]);
     expect(fake.mission().waitingOn).toContain('resolve it by hand');
   });
 });
