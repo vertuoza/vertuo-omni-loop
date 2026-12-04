@@ -14,7 +14,7 @@ const WORDS: ReadonlySet<string> = new Set(BUG_FIX_OUTCOMES);
 const RULES: Readonly<Record<number, readonly string[]>> = {
   1: ['not-a-bug'],
   2: ['need-human'],
-  3: ['already-fixed'],
+  3: ['already-fixed', 'need-human'],
   4: ['needs-brainstorm', 'need-human'],
   5: ['stuck'],
   6: ['blocked'],
