@@ -1,4 +1,5 @@
 import { poll, type VisibilityDoc } from '../ask/page/poll';
+import { readRoute, type Fetch } from './route-read';
 import type { WaitingOutbox } from './waiting';
 import { isOneOf, propertyOf } from 'omni-loop/kit/lib/narrow.ts';
 import { PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
@@ -23,36 +24,23 @@ export const EMPTY_OUTBOX_PART: OutboxPart = { items: [], unread: false, unreadP
 /** One read of the route: its items and unread PRDs, or the kind of failure (logged once per kind). */
 export type OutboxRead = { ok: true; items: WaitingOutbox[]; unreadPrds: number } | { ok: false; kind: string };
 
-type Fetch = (url: string, init: { cache: 'no-store' }) => Promise<Response>;
-
 const RANKS: readonly WaitingOutbox['rank'][] = ['human-action', 'high'];
 
 function itemOf(raw: unknown): WaitingOutbox | null {
   if (!raw || typeof raw !== 'object') return null;
-  const [id, prd, dossierId, title, question, rank] = ['id', 'prd', 'dossierId', 'title', 'question', 'rank'].map((key) => propertyOf(raw, key));
+  const [id, prd, prdId, dossierId, title, question, rank] = ['id', 'prd', 'prdId', 'dossierId', 'title', 'question', 'rank'].map((key) => propertyOf(raw, key));
   const number = PrdNumberSchema.safeParse(prd);
   if (typeof id !== 'string' || !number.success || typeof dossierId !== 'string' || typeof title !== 'string'
-    || typeof question !== 'string' || !isOneOf(RANKS, rank)) return null;
-  return { kind: 'outbox', id, prd: number.data, dossierId, title, rank, question };
+    || typeof question !== 'string' || !isOneOf(RANKS, rank) || (prdId !== undefined && typeof prdId !== 'string')) return null;
+  return { kind: 'outbox', id, prd: number.data, ...(prdId === undefined ? {} : { prdId }), dossierId, title, rank, question };
 }
 
 /** Reads the route once. Never throws. */
 export async function readOutbox(fetch: Fetch): Promise<OutboxRead> {
-  let response: Response;
-  try {
-    response = await fetch(OUTBOX_ROUTE, { cache: 'no-store' });
-  } catch {
-    return { ok: false, kind: 'network' };
-  }
-  if (response.status !== 200) return { ok: false, kind: `status ${response.status}` };
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false, kind: 'shape' };
-  }
-  const items = propertyOf(body, 'items');
-  const unread = propertyOf(body, 'unread');
+  const answer = await readRoute(fetch, OUTBOX_ROUTE);
+  if (!answer.ok) return answer;
+  const items = propertyOf(answer.body, 'items');
+  const unread = propertyOf(answer.body, 'unread');
   if (!Array.isArray(items) || typeof unread !== 'number') return { ok: false, kind: 'shape' };
   const read = items.map(itemOf);
   const kept = read.filter((i): i is WaitingOutbox => i !== null);
