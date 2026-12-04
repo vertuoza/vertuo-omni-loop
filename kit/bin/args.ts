@@ -82,6 +82,14 @@ export function issueArg(command: string, what: string, value: string | true | u
   return parseIssue(positiveInt(command, what, value));
 }
 
+const MISSION_LABEL = /^[Mm](\d+)$/;
+
+/** A mission argument, written `3508` or `M3508` (how a person reads a mission), read as `positiveInt` reads the number. */
+export function missionArg(command: string, what: string, value: string | true | undefined): IssueNumber {
+  const label = typeof value === 'string' ? MISSION_LABEL.exec(value)?.[1] : undefined;
+  return issueArg(command, what, label ?? value);
+}
+
 /** A slice argument (`s1`, a rework's `fix-s1-01-…`), or a `UsageError` naming what it is. */
 export function sliceArg(command: string, what: string, value: string): WorkSliceId {
   const slice = WorkSliceIdSchema.safeParse(value);

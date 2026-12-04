@@ -14,3 +14,11 @@ ignoredOptionalDependencies:
   - fallow-type-aware
 minimumReleaseAgeExclude:
   - '@vertuoza/ui-cli@0.4.1'
+  - '@vertuoza/ui@0.4.1'
+  - '@vertuoza/ui-tokens@0.4.1'
+# @vertuoza/ui ships its parts as TypeScript sources, which the arcade's typecheck reads under this
+# repository's exactOptionalPropertyTypes. Its 0.4.1 fails that flag in six files: the patch
+# adds `| undefined` to twelve optional types, a change to types only, nothing that runs. Drop it once a
+# release of @vertuoza/ui typechecks under the flag.
+patchedDependencies:
+  '@vertuoza/ui@0.4.1': patches/@vertuoza__ui@0.4.1.patch

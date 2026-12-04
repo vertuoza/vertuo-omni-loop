@@ -4,7 +4,7 @@
 // unreachable; a storage that refuses the bundle is a refusal naming its status.
 import { describe, expect, it } from 'vitest';
 import type { Tokens } from '../ask/schema.ts';
-import { checkpointApi, RunnerRefused, RunnerUnreachable } from './api.ts';
+import { checkpointApi, RunnerRefused, RunnerUnreachable, SaveHeld } from './api.ts';
 import type { CheckpointManifest } from './checkpoint.manifest.ts';
 
 const JOB = '00000000-0000-4000-8000-000000000a01';
@@ -86,8 +86,11 @@ describe('checkpointApi().record()', () => {
   });
 
   it('carries the app’s own words when it refuses, and refuses an answer it cannot read', async () => {
-    await expect(api(reply(409, { error: 'No bundle was uploaded at this path.' })).client.record(JOB, { kind: 'portable', path: LINK.path, manifest: MANIFEST }))
+    await expect(api(reply(400, { error: 'No bundle was uploaded at this path.' })).client.record(JOB, { kind: 'portable', path: LINK.path, manifest: MANIFEST }))
       .rejects.toThrow(new RunnerRefused('No bundle was uploaded at this path.'));
+    // A 409 is the job's save already in the bucket (#3550): its own refusal, so the sender marks the save sent.
+    await expect(api(reply(409, { error: "This job's save is already in the bucket." })).client.record(JOB, { kind: 'portable', path: LINK.path, manifest: MANIFEST }))
+      .rejects.toThrow(new SaveHeld("This job's save is already in the bucket."));
     await expect(api(reply(200, {})).client.record(JOB, { kind: 'local', manifest: { ...MANIFEST, kind: 'local' } })).rejects.toThrow(new RunnerRefused('refused (the app answered no save)'));
   });
 });

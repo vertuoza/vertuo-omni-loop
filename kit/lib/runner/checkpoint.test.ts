@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ExecText } from '../context.ts';
-import { RunnerRefused, RunnerUnreachable } from './api.ts';
+import { checkpointApi, RunnerRefused, RunnerUnreachable } from './api.ts';
 import type { CheckpointApi, SaveRecord } from './api.ts';
 import { KEEP_DAYS, readSave, saveJob, savePaths, sendSave, worktreesIn } from './checkpoint.ts';
 import { CHECKPOINT_BYTES_MAX, CheckpointManifestSchema } from './checkpoint.manifest.ts';
@@ -399,6 +399,24 @@ describe('sendSave', () => {
     expect(handoff).not.toContain(TOKEN);
     expect(handoff).not.toContain('acct-key-99');
     expect(new TextEncoder().encode(handoff).length).toBeLessThanOrEqual(8 * 1024);
+  });
+
+  // #3550: a first send the app recorded, whose answer timed out, left the save unsent on the runner; every sweep
+  // after it uploaded the bundle once more, and the app refused each record with a 409, its save already in the bucket.
+  it('marks a save the app already holds as sent, so no sweep sends it again (#3550)', async () => {
+    const { f, save } = savedWork();
+    const held = { error: "This job's save is already in the bucket." };
+    const api = checkpointApi({
+      askUrl: 'https://omni.test/',
+      tokens: { read: () => ({ access_token: 'access-1', refresh_token: 'refresh-1' }), write: () => undefined },
+      fetch: (url: string, init: RequestInit) => {
+        if (url === LINK.url) return Promise.resolve(new Response(JSON.stringify({ Key: 'x' }), { status: 200 }));
+        const step = typeof init.body === 'string' ? (JSON.parse(init.body) as { step: string }).step : '';
+        return Promise.resolve(step === 'link' ? new Response(JSON.stringify(LINK), { status: 200 }) : new Response(JSON.stringify(held), { status: 409 }));
+      },
+    });
+    expect(await sendSave({ save, api, handoff: null, secrets: [], now: NOW })).toMatchObject({ kind: 'portable', why: null });
+    expect(readSave(savePaths(f.folder).manifest)?.sent).toEqual({ at: new Date(NOW).toISOString(), path: LINK.path });
   });
 
   it('never throws: a save the app hears nothing of stays local, unrecorded', async () => {
