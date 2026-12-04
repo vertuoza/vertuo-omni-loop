@@ -22,7 +22,7 @@ The reproduction, run by `pnpm test`: it fails as soon as a product PRD's open q
 
 ## Mutation
 
-Mutation: not set here — the changed files are outside the delivery core `pnpm mutation:changed` mutates.
+mutation: no changed core file against origin/main (6c12839e): nothing to mutate
 
 ## Still open
 
