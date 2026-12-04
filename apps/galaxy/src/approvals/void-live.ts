@@ -29,6 +29,7 @@ export function liveTellVoids(db: Parameters<typeof voidRepository>[0], dossier:
     reach: service ? voidReachRepository(service) : null,
     channels: (contact) => liveChannels(contact, forget),
     log,
-    unlabel: async (repo, prd, dossier) => approvedUnlabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd, await dossierAccountOf(dossier)),
+    // Every void told here is of `dossier`'s push: the App unlabels only for its workspace's own account's repositories.
+    unlabel: async (repo, prd) => approvedUnlabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd, await dossierAccountOf(dossier)),
   }, dossier, origin);
 }
