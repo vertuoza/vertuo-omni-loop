@@ -4,7 +4,7 @@ import { supabaseEnv } from '../data/supabase-server';
 import type { InboxView } from './inbox.controller';
 import { InboxFolders, type InboxTab } from './InboxScreen.header';
 import { InboxSignIn } from './InboxScreen.signin';
-import './inbox.css';
+import './InboxScreen.css';
 
 // The Inbox (PRD omni-loop-22, s5; its folders, PRD omni-loop-41 s2), at /app/inbox (Open),
 // /app/inbox/done (Done) and /app/inbox/workspace (Workspace), inside the app shell: one place for

@@ -1,5 +1,5 @@
 'use client';
-import { Card, Heading, Stack, Text } from '@omni/ui';
+import { Card, Heading, Skeleton, Stack, Text } from '@omni/ui';
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { emptyDraft, roundAnswers, type Draft } from '../ask/answer-model';
 import { askClient, AskSignedOut } from '../ask/ask.client';
@@ -115,29 +115,33 @@ function RoundBody({ state, view, form, onDraft, sending, send, now }: {
 }) {
   switch (view.kind) {
     case 'open':
-      if (!form) return <div className="inbox-closed"><p className="inbox-muted">The person who opened this session, or whoever they shared it with, answers it.</p><QuestionList questions={view.questions} /></div>;
-      return <RoundForm roundId={state.round.id} questions={view.questions} draft={form.shown} onDraft={onDraft} canSend={form.answers !== null} sending={sending} onSend={send} minutesLeft={minutesLeft(view.movesAt, now)} />;
+      if (!form) return <Stack gap="2"><Text tone="secondary">The person who opened this session, or whoever they shared it with, answers it.</Text><QuestionList questions={view.questions} /></Stack>;
+      return <div className="inbox-answer"><RoundForm roundId={state.round.id} questions={view.questions} draft={form.shown} onDraft={onDraft} canSend={form.answers !== null} sending={sending} onSend={send} minutesLeft={minutesLeft(view.movesAt, now)} /></div>;
     case 'answered':
-      return <div className="inbox-closed" aria-live="polite"><p className="inbox-strong">{answeredTitle(view)}</p><AnswerList lines={view.lines} className="ask-answered" /></div>;
+      return <div aria-live="polite"><Stack gap="2"><Text strong>{answeredTitle(view)}</Text><AnswerList lines={view.lines} className="ask-answered" /></Stack></div>;
     case 'moved':
-      return <p className="inbox-muted" aria-live="polite">Nobody answered it on the page in time, so the agent asks it in the terminal instead.</p>;
+      return <div aria-live="polite"><Text tone="secondary">Nobody answered it on the page in time, so the agent asks it in the terminal instead.</Text></div>;
     case 'closed':
-      return <p className="inbox-muted" aria-live="polite">Ask mode was switched off before this question was answered.</p>;
+      return <div aria-live="polite"><Text tone="secondary">Ask mode was switched off before this question was answered.</Text></div>;
   }
 }
 
-/** What the panel says before the round is read, or when it cannot be. */
+/** What the panel says when the round cannot be read. */
 function readLine(read: Read): string | null {
   if (read.signedOut) return SIGNED_OUT;
   if (read.failed) return NOT_READ;
-  return read.state ? null : 'Reading the question…';
+  return null;
 }
 
-/** The panel's one status line: a send that did not go through, else where the read stands. */
+const READING = 'Reading the question…';
+
+/** The panel's one status line: a send that did not go through, else where the read stands; while the
+ * round is read, a skeleton in its place (UX-19, PRD omni-loop-43 s5). */
 function StatusLine({ problem, read }: { problem: string | null; read: Read }) {
   const line = problem ?? readLine(read);
+  if (!line && !read.state) return <Skeleton lines={3} label={READING} />;
   if (!line) return null;
-  return <p className={read.state ? 'inbox-problem' : 'inbox-muted'} role="status">{line}</p>;
+  return <div role="status"><Text size="small" tone={read.state ? 'danger' : 'secondary'}>{line}</Text></div>;
 }
 
 type QuestionPanelProps = {
@@ -229,7 +233,7 @@ function QuestionFrame({ roundId, place, onStep, subject, context, children }: P
             <Heading level="2" size="section">{subject}</Heading>
             <Text as="p" size="caption" tone="secondary">{context}</Text>
           </Stack>
-          <div className="inbox-answer">{children}</div>
+          {children}
         </Stack>
       </Card>
     </section>

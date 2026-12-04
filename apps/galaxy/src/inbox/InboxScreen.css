@@ -1,23 +1,20 @@
-/* The Inbox's Open tab (PRD omni-loop-23, s5), on the shared toolbar line and row anatomy of inbox.css: the rows' icon anchor and quiet line, and the answer form (numbered options, Recommended, Other, the time left, one
-   primary Send). The answer form is today's RoundForm, restyled here from the panel, so its own sheet is untouched.
-   The selected state is style C everywhere: the signal tint, no border, bar or rule. Every value is a token. */
+/* The Inbox's own ground (PRD omni-loop-43, s3): only what @omni/ui has no part for. Toolbars, group heads,
+   notes and stacks are parts now (Inline, Heading, Text, Stack). What stays: the page's frame, the visually
+   hidden title, the list beside or over the reading pane, and the row as a link that carries its own key, its
+   click and its focus (ListRow takes none of them). Every value is a token of @omni/design. */
 
-.inbox-open .inbox-list { gap: 0; }
+.inbox { display: grid; gap: var(--space-5); min-width: 0; }
+/* The Workspace folder is the Waiting board unchanged: the folder row names the page, so its heading is not drawn twice. */
+.inbox[data-tab='workspace'] .dash-name { display: none; }
 
+.inbox-vh { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 760px) {
+  /* On a phone the Alerts icon is a 44 px target (48 px less 4 px, both tokens). */
+  .inbox-alerts-button .omni-icon-button { min-inline-size: calc(var(--space-7) - var(--space-1)); min-block-size: calc(var(--space-7) - var(--space-1)); }
+}
 @media (max-width: 900px) {
-  .inbox-toolbar-end { display: none; }
+  .inbox-keys { display: none; }
 }
-
-/* A row's anchor: a kind icon on the sunken ground, as wide as the anchor column. */
-.inbox-open-icon {
-  display: grid; place-items: center; inline-size: var(--space-6); block-size: var(--space-6);
-  background: var(--color-sunken); border-radius: var(--radius-2); color: var(--color-text-secondary);
-}
-.inbox-r-part { display: inline-flex; align-items: baseline; gap: var(--space-2); }
-.inbox-r-sep { color: var(--color-text-tertiary); }
-.inbox-r-kind { font-weight: var(--weight-semibold); color: var(--color-text-secondary); }
-.inbox-r-flag { font-weight: var(--weight-semibold); color: var(--color-info); }
-
 /* The answer form inside the reader's Card (InboxScreen.panel.tsx): numbered options, Recommended, Other, the time left, one primary Send. */
 .inbox-answer { display: grid; gap: var(--space-5); }
 .inbox-answer .ask-question { font-size: var(--type-5-size); line-height: var(--type-5-line); font-weight: var(--weight-semibold); }
@@ -68,15 +65,50 @@
 }
 .inbox-answer .ask-button:disabled { color: var(--color-text-secondary); background: var(--color-sunken); }
 
-/* Below 1024 px the list opens over the reading pane (a button on the pane's bar shows and hides it); on a
-   phone the list is alone and an item is full screen, with Back. Options and Send are at least 44 px
-   tall there (48 px less 4 px, both tokens). */
+/* The list beside the reading pane from 1024 px, over it below, alone on a phone. */
+.inbox-split { display: flex; align-items: flex-start; gap: var(--space-5); min-width: 0; }
+.inbox-split > .inbox-list { flex: 0 1 30rem; }
+.inbox-side { flex: 1 1 26rem; min-width: 0; position: sticky; top: var(--space-4); }
 .inbox-over { position: relative; display: grid; gap: var(--space-3); min-width: 0; }
 .inbox-over-bar { display: flex; justify-content: flex-start; }
 .inbox-over-list { position: absolute; inset-block-start: calc(var(--space-6) + var(--space-3)); inset-inline: 0; max-block-size: 70vh; overflow-y: auto; }
 .inbox-phone { display: grid; gap: var(--space-3); min-width: 0; }
+/* Below 1024 px options and Send are at least 44 px tall (48 px less 4 px, both tokens). */
 .inbox-over .ask-opt,
 .inbox-over .ask-button,
 .inbox-phone .ask-opt,
 .inbox-phone .ask-button { min-height: calc(var(--space-7) - var(--space-1)); }
 .inbox-phone .ask-button { width: 100%; }
+
+.inbox-list { display: grid; min-width: 0; }
+.inbox-group { display: grid; min-width: 0; margin-top: var(--space-6); }
+.inbox-group:first-child { margin-top: 0; }
+
+/* The row: a link carrying its key, its click and its focus. The current one takes the signal tint. */
+.inbox-r {
+  display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr) auto; align-items: start; column-gap: var(--space-4);
+  padding: var(--space-4) var(--space-3); text-decoration: none; color: var(--color-text-primary);
+  border-bottom: 1px solid var(--color-border-subtle);
+  transition: background var(--motion-duration-fast) var(--motion-ease-out);
+}
+.inbox-r:hover { background: var(--color-sunken); }
+.inbox-r:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; border-radius: var(--radius-2); }
+.inbox-r-anchor { display: grid; place-items: center; inline-size: var(--space-6); block-size: var(--space-6); background: var(--color-sunken); border-radius: var(--radius-2); color: var(--color-text-secondary); }
+.inbox-r-main { display: grid; min-width: 0; }
+.inbox-r-title {
+  font-size: var(--type-4-size); line-height: var(--type-4-line); font-weight: var(--weight-medium); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.inbox-r-quiet {
+  display: flex; flex-wrap: wrap; align-items: baseline; margin: var(--space-2) 0 0; column-gap: var(--space-2);
+  font-size: var(--type-2-size); line-height: var(--type-2-line); color: var(--color-text-tertiary);
+}
+.inbox-r:hover .inbox-r-quiet { color: var(--color-text-secondary); }
+.inbox-r-part { display: inline-flex; align-items: baseline; gap: var(--space-2); }
+.inbox-r-sep { color: var(--color-text-tertiary); }
+.inbox-r-kind { font-weight: var(--weight-semibold); color: var(--color-text-secondary); }
+.inbox-r-flag { font-weight: var(--weight-semibold); color: var(--color-info); }
+.inbox-r-end { display: grid; justify-items: end; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--type-2-size); line-height: var(--type-4-line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inbox-r[aria-current='true'] { background: var(--color-signal-soft); border-radius: var(--radius-2); border-bottom-color: transparent; }
+.inbox-r[aria-current='true'] .inbox-r-title { font-weight: var(--weight-semibold); }
+.inbox-r[aria-current='true'] .inbox-r-quiet { color: var(--color-text-secondary); }
