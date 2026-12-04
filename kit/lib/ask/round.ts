@@ -4,6 +4,7 @@
 // waits for it in calls of at most `callMs` up to a deadline, abandons it, downloads the screenshots
 // an answer carries (PRD 620) and records an answer given outside the page (PRD 1180). Nothing here
 // reads stdin, a transcript or a TTY: each entry hands it what it read its own way.
+import { AskCallError } from './client.ts';
 import type { askClient } from './client.ts';
 import { clearOldShots, clearTerminal, isShotName, readTerminal, writeShot, writeTerminal } from './local-state.ts';
 import { field } from './schema.ts';
@@ -202,10 +203,13 @@ export async function openRound({ questions, readContext, readLead, ...terminal 
   return typeof roundId === 'string' && roundId !== '' ? roundId : null;
 }
 
+/** Whether `error` is a call that timed out before the page answered it, as `./client.ts` throws it. */
+const timedOut = (error: unknown): boolean => error instanceof AskCallError && error.status === null && error.message.endsWith('timed out');
+
 /** How a wait on a round ended. */
 export type RoundOutcome =
   | { kind: 'answered'; answers: Answers; attachments: unknown }
-  /** The deadline came with the round still open. */
+  /** The deadline came with the round still open, or the last call's own timeout, set to the time left, cut it. */
   | { kind: 'open' }
   /** The session closed on the page; the round stays, for an answer given outside it. */
   | { kind: 'closed' }
@@ -228,18 +232,27 @@ export async function awaitRound({ client, roundId, questions, deadline, callMs,
   for (;;) {
     const left = deadline - now();
     if (left <= 0) return { kind: 'open' };
+    const limit = Math.min(callMs, left);
     let result: unknown;
     try {
-      result = await client.wait(roundId, { timeoutMs: Math.min(callMs, left) });
-    } catch {
-      return { kind: 'failed' };
+      result = await client.wait(roundId, { timeoutMs: limit });
+    } catch (error) {
+      // A call cut by its own timeout, set to the time left, is the wait running out. Never read it off
+      // `now()` instead: the timer runs on another clock and may fire a millisecond early (#3567).
+      return limit === left && timedOut(error) ? { kind: 'open' } : { kind: 'failed' };
     }
-    const status = field(result, 'status');
-    if (status === 'open') continue;
-    if (status === 'closed' || status === 'abandoned') return { kind: status };
-    const answers = status === 'answered' ? toolAnswers(questions, field(result, 'answers')) : null;
-    return answers ? { kind: 'answered', answers, attachments: field(result, 'attachments') } : { kind: 'failed' };
+    const outcome = replyOutcome(result, questions);
+    if (outcome) return outcome;
   }
+}
+
+/** How a wait call's reply ends the wait, or `null` while the round is still open. */
+function replyOutcome(result: unknown, questions: unknown): RoundOutcome | null {
+  const status = field(result, 'status');
+  if (status === 'open') return null;
+  if (status === 'closed' || status === 'abandoned') return { kind: status };
+  const answers = status === 'answered' ? toolAnswers(questions, field(result, 'answers')) : null;
+  return answers ? { kind: 'answered', answers, attachments: field(result, 'attachments') } : { kind: 'failed' };
 }
 
 /** Abandons the round on the page when it can; never throws. */
