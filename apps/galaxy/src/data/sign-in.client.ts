@@ -7,7 +7,9 @@ import type { Database } from '../../../../supabase/database.types.ts';
 /** The Supabase public pair the browser signs in with. */
 type PublicPair = { url: string; key: string };
 
-/** Signs this browser out: its session cookies go, and the next page load is signed out. */
+/** Signs this browser out: its session cookies go, and the next page load is signed out. This browser
+ * only (#3563): the default scope, global, would also end every terminal sign-in and every kit token
+ * (omk_) of the account, which hold their own Supabase session, and stop the person's runners. */
 export async function signOutHere(supabase: PublicPair): Promise<void> {
-  await createBrowserClient<Database>(supabase.url, supabase.key).auth.signOut();
+  await createBrowserClient<Database>(supabase.url, supabase.key).auth.signOut({ scope: 'local' });
 }
