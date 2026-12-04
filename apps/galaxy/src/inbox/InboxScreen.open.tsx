@@ -6,7 +6,7 @@ import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
 import { useWaiting, type Waiting } from '../waiting/WaitingProvider';
 import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
-import { drawnSections, hrefOf, inputOf, nextOpen, placeOf, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
+import { checkedWords, drawnSections, hrefOf, inputOf, nextOpen, noMatchWords, placeOf, problemsOf, SAFE_WORDS, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
 import { QuestionPanel } from './InboxScreen.panel';
 import { ItemReader, ReaderSide } from './InboxScreen.reader';
 import './inbox-open.css';
@@ -168,12 +168,17 @@ export type InboxOpenViewProps = {
   onBack?: () => void;
   onChoose?: (key: string) => void;
   onFocus?: (key: string) => void;
+  /** Try again on a part that could not be read: reads the parts again. */
+  onRetry?: () => void;
 };
 
-type ListProps = Pick<InboxOpenViewProps, 'inbox' | 'problems' | 'now' | 'open' | 'sent' | 'notice' | 'onChoose' | 'onFocus'>;
+/** Reads every part again: the page's own reload, so the server reads what failed and the polls start over. */
+const reloadParts = () => { window.location.reload(); };
+
+type ListProps = Pick<InboxOpenViewProps, 'inbox' | 'problems' | 'now' | 'open' | 'sent' | 'notice' | 'onChoose' | 'onFocus' | 'onRetry'>;
 
 /** The list in its sections, each day grouped, then the notice. */
-function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {}, onFocus = () => {} }: ListProps) {
+function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {}, onFocus = () => {}, onRetry = reloadParts }: ListProps) {
   return (
     <div className="inbox-list">
       {drawnSections(inbox, problems).map((section) => (
@@ -181,7 +186,11 @@ function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {
           <h2 className="inbox-group-head">
             {section.title} <span className="inbox-section-count">{section.counted ? section.rows.length : `${section.rows.length} · not counted`}</span>
           </h2>
-          {section.problem && <p className="inbox-problem" role="status">{section.problem}</p>}
+          {section.problem && (
+            <div role="status" aria-live="polite">
+              <EmptyState size="inline" title={section.problem} action={<Button variant="quiet" onClick={onRetry}>Try again</Button>}>{SAFE_WORDS}</EmptyState>
+            </div>
+          )}
           {daysOf(section.rows).map((group, i) => (
             <div key={`${group.day ?? 'none'}-${String(i)}`} role="group" aria-label={dayLabel(group.day, now)} data-day={group.day ?? ''}>
               <Text as="h3" size="caption" tone="secondary">{dayLabel(group.day, now)}</Text>
@@ -234,17 +243,28 @@ function OpenToolbar({ counts, filter, inbox }: Pick<InboxOpenViewProps, 'counts
 
 /** The Open tab as it draws a given Inbox: what the render tests pin. */
 export function InboxOpenView({ layout, listShown = true, panelOf, onList = () => {}, onBack = () => {}, ...rest }: InboxOpenViewProps) {
-  const { inbox, problems, counts, filter, open } = rest;
+  const { inbox, problems, counts, filter, open, now } = rest;
   const zero = inbox.count === 0 && !unreadCounted(problems) && filter.kind === 'all' && !filter.shared;
+  const noMatch = inbox.rows.length === 0 && filterLabel(filter) !== null;
   const openRow = inbox.rows.find((r) => r.key === open) ?? null;
   return (
     <div className="inbox-open">
       <OpenToolbar counts={counts} filter={filter} inbox={inbox} />
       <InboxFilterChips filter={filter} />
       {zero && (
-        <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
-          New questions land here the moment an agent asks.
-        </EmptyState>
+        <div role="status" aria-live="polite">
+          <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
+            <p aria-live="off">{checkedWords(now)}</p>
+            <p>New questions land here the moment an agent asks.</p>
+          </EmptyState>
+        </div>
+      )}
+      {noMatch && (
+        <div role="status" aria-live="polite">
+          <EmptyState title={noMatchWords(filterLabel(filter) ?? '')} action={<Button variant="quiet" href="/app/inbox">Remove this filter</Button>}>
+            The full list is still there.
+          </EmptyState>
+        </div>
       )}
       <Arranged layout={layout} listShown={listShown} hasOpen={openRow !== null} list={<OpenList {...rest} />} pane={<ReaderSide open={openRow} listed={inbox.rows.length > 0} panelOf={panelOf} />} onList={onList} onBack={onBack} />
     </div>
