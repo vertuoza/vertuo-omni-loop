@@ -1,6 +1,6 @@
 ---
 name: bug-fix
-description: Takes a bug from one line, or an existing issue, to one pull request a person merges — opens (or reads) its issue, classifies it, posts a triage (domain, risk, regression), proves a reproduction red before any fix, fixes it test-first on a fix branch, adds the guard that would have caught it, runs mutation testing when the repository has it, records the fix, opens the PR into the default branch as a draft on the reproduction alone, takes its proof from the first level that works (a preview environment, CI, this machine), checks the open PR's body with omni bug before it is marked ready, and sends the record to the fix's page on the Omni page. No PRD, spec, plan, phase-0 PR, feature branch or wave, and an outbox only when the range changes a law — one high item per change, in the fix's folder, for a person to answer. Stops on a flaky check (tooling, not a bug), on a reproduction that passes before the fix (naming the merged pull request that fixed the bug, when one is proven), and hands over the /omni:brainstorm line when the fix needs a product decision, a stored shape, a shared contract or a new screen, route or API. On a runner (OMNI_UNATTENDED set) that stop first asks the person on its job, with omni runner ask, and ends on a Waiting for an answer on Omni line; --answers <job> resumes from what they answered on the Omni page, and Design it first hands over the same line. Never merges. Triggers on "fix this bug", "fix #612", "this is broken", "bug fix", "/omni:bug-fix".
+description: Takes a bug from one line, or an existing issue, to one pull request a person merges — opens (or reads) its issue, classifies it, posts a triage (domain, risk, regression), proves a reproduction red before any fix, fixes it test-first on a fix branch, adds the guard that would have caught it, runs mutation testing when the repository has it, records the fix, opens the PR into the default branch as a draft on the reproduction alone, takes its proof from the first level that works (a preview environment, CI, this machine), checks the open PR's body with omni bug before it is marked ready, and sends the record to the fix's page on the Omni page. No PRD, spec, plan, phase-0 PR, feature branch or wave, and an outbox only when the range changes a law — one high item per change, in the fix's folder, for a person to answer. Stops on a flaky check (tooling, not a bug), on a reproduction that passes before the fix (naming the merged pull request that fixed the bug, when one is proven, and asking for the exact steps when none is and they are missing), and hands over the /omni:brainstorm line when the fix needs a product decision, a stored shape, a shared contract or a new screen, route or API. On a runner (OMNI_UNATTENDED set) that stop first asks the person on its job, with omni runner ask, and ends on a Waiting for an answer on Omni line; --answers <job> resumes from what they answered on the Omni page, and Design it first hands over the same line. Never merges. Triggers on "fix this bug", "fix #612", "this is broken", "bug fix", "/omni:bug-fix".
 ---
 
 <!-- Ported from nimbus-brain@47a1a194a:.claude/skills/nimbus-fix-bug/SKILL.md — changes in kit/porting/plugin--bug-fix.md -->
@@ -436,7 +436,38 @@ merged pull request fixed it since it was first seen. Look before commenting.
   Maybe: #<n>
   ```
 
+- **No proven candidate, and the steps missing:** the pass proves nothing, so the run never reports
+  the bug fixed: it asks for the steps (**Missing steps**, below).
 - **The skill never closes the issue.** A person decides, and the skill stops there.
+
+**Missing steps.** With no proven candidate, a pass is read as the bug gone only when the reproduction
+followed the exact steps that show it. The steps are missing when the issue and its comments do not
+say where it shows (the screen, the element, the record), what triggers it (the input, the action,
+their order) or in what (the browser, the device, the data), and the run had to guess one of them; or
+when the reproduction ran at a level that lacks what the steps need (a component test for a bug the
+issue shows in a real browser, a fixture for data the issue names). Then the comment on the issue asks
+for them, in place of the `Maybe:` comment above, found by its first line and edited in place on a
+rerun, its `Maybe:` lines kept:
+
+```markdown
+<!-- omni-bug:steps -->
+
+The reproduction passes before any fix, but it may not follow the steps that show the bug: nothing is fixed, and nothing proves it gone.
+
+Tried: <the steps the reproduction followed, and the level it ran at>
+Missing: <what the issue does not say: where it shows, what triggers it, in what browser or data>
+
+Reply here with the exact steps, then run `/omni:bug-fix <n>` again.
+
+Maybe: #<n>
+```
+
+On a runner (`OMNI_UNATTENDED` set), ask on the job before this comment goes up (**Missing steps on a
+runner (stop rule 3)**, under **Asking on a runner**). In a terminal, post the comment, then ask in the
+chat for the steps: steps given there are added to the issue as one comment, and the run carries on
+from them as **After missing steps** (under **Resuming with answers**) says. Either way, a run that
+ends here ends on `Outcome: need-human`, never `Outcome: already-fixed`: a person gives the steps, or
+says the bug is gone.
 
 ## 8. Fix
 
@@ -871,10 +902,12 @@ saw any (**The follow-up line**).
 
 ## Asking on a runner
 
-At **The stop** of step 4 and at stop rule 8, and only there (PRD 2255, issue 3523): when `OMNI_UNATTENDED` is set (a runner job, with
-nobody to read a comment) and there is an issue, ask the person on the job before the stop comment goes
-up. Run by a person in a terminal, `OMNI_UNATTENDED` is not set, and **The stop** is exactly as step 4
-says. Stop rule 8 asks its own question: **A hook this machine cannot run**, below.
+At **The stop** of step 4, at stop rule 3 with missing steps and at stop rule 8, and only there (PRD 2255,
+issues 3558 and 3523): when `OMNI_UNATTENDED` is set (a runner job, with nobody to read a comment) and
+there is an issue, ask the person on the job before the stop comment goes up. Run by a person in a
+terminal, `OMNI_UNATTENDED` is not set, and **The stop** is exactly as step 4 says. Stop rule 3 asks
+its own question: **Missing steps on a runner (stop rule 3)**, below; stop rule 8 its own: **A hook
+this machine cannot run**, below.
 
 **The questions.** Write them to a scratch file, never in the repository: 1 to 4 questions in the shape
 `omni ask question --file` reads, each with a `header`, a `question`, a `multiSelect` and 2 to 4 options.
@@ -910,6 +943,21 @@ sign-in, a questions file it rejects), post today's stop comment, with the `/omn
 end as **The stop** says, with `Outcome: needs-brainstorm`. The hand-off says the one line
 `omni runner ask` printed.
 
+**Missing steps on a runner (stop rule 3).** The behaviour is settled here: only the steps that show
+the bug are missing (**Missing steps**, step 7), so the questions are not about a fix. Write one
+question per thing the issue does not say, 1 to 3 of them: the first with the `header` `Steps`, the
+others headed by what they ask (`Where`, `Browser`), each with its `question` naming what the reproduction
+tried and what it lacks, `multiSelect` false, and 2 to 4 options with no `Design it first`: the likely
+values the run found in the code (the elements, the inputs, the browsers it handles), each `label` one
+value and its `description` what the reproduction would then do, then the last option
+`It no longer happens`, described `The bug is gone for you too; a person closes the issue`. The Omni
+page adds the free answer, where the person writes the steps. The lead says, in the words of the
+comment, that the reproduction passed, what it tried and what is missing. Ask as above. On exit 0, the
+comment is step 7's missing-steps comment, its `Reply here` line replaced by the line `omni runner ask`
+printed, word for word. On any other exit, post that comment as written: it asks on the issue. Either
+way, push nothing more, end with exit 0, the hand-off carrying `Outcome: need-human` (stop rule 3 with
+missing steps); after a failed ask it says the one line `omni runner ask` printed.
+
 **A hook this machine cannot run (stop rule 8).** The behaviour is settled here: only the machine falls
 short, so the question is not about the fix. Write one question, its `header` `Check on the runner`, its
 `question` naming the hook, what it refused (the commit or the push) and why, from the hook's own output,
@@ -941,7 +989,7 @@ Waiting for an answer on Omni: <the Runners page link, with ?answer=<job>>
 
 ## Resuming with answers
 
-Only with `--answers <job>` (PRD 2255): the run resumes one that stopped at step 4 or at stop rule 8 and asked on its job
+Only with `--answers <job>` (PRD 2255): the run resumes one that stopped at step 4, at stop rule 3 with missing steps or at stop rule 8, and asked on its job
 `<job>`, and a person answered on the Omni page. Run step 0, then:
 
 **Read the answers.** Run `node .omni-loop/bin/omni.mjs runner answers <job>`. It prints the job's row as
@@ -970,6 +1018,15 @@ One `**<the question's header>**` block per question, in the order they were ask
 decision the stop named, and that one only, so step 4 does not stop on it again. A line crossed for any
 other reason, at step 4 or after, is a new stop. The reproduction, the fix, the guard and the pull
 request run as written, and a person merges the pull request.
+
+**After missing steps.** When the questions were stop rule 3's (`Steps`), the answers are the steps: go
+on from step 7 on the fix branch, which holds the reproduction the stop pushed, and write the
+reproduction again to follow them, at a level that has what they need. Red: steps 8 onward run as
+written. Still passing with the steps followed: stop rule 3 with **Who fixed it** again, its comment the
+`Maybe:` one, and the steps are never asked twice: `Outcome: already-fixed`. Every answer
+`It no longer happens`: comment on the issue that the person says the bug is gone, never close it, and
+end on `Outcome: already-fixed`. Answers that give no step and do not say it is gone post step 7's
+missing-steps comment again, asking nothing on the job: `Outcome: need-human`.
 
 **After stop rule 8.** When the question was `Check on the runner`, the behaviour is already settled: go
 on from the step that stopped, on what `<remote>` holds (the fix branch and its draft pull request,
@@ -1061,8 +1118,8 @@ never another.
 | The word | The run ended |
 |---|---|
 | `pr-opened` | at step 12 with the pull request open: step 13's hand-off |
-| `already-fixed` | at stop rule 3: the reproduction passes before the fix |
-| `need-human` | at stop rule 2, or at stop rule 4 or 8 on a runner whose `omni runner ask` exited 0 |
+| `already-fixed` | at stop rule 3: the reproduction passes before the fix, with a merged pull request proven to have fixed it or the exact steps followed |
+| `need-human` | at stop rule 2, at stop rule 3 when the steps are missing (**Missing steps**), or at stop rule 4 or 8 on a runner whose `omni runner ask` exited 0 |
 | `needs-brainstorm` | at stop rule 4 anywhere else, or on an answer `Design it first` |
 | `not-a-bug` | at stop rule 1 |
 | `stuck` | at stop rule 5 |
@@ -1101,7 +1158,7 @@ carries (**The outcome line**):
 
 1. Not a behaviour bug: triage comment `Kind: tooling`, stop: `Outcome: not-a-bug`.
 2. A term cannot be defined without inventing behaviour: stop and ask: `Outcome: need-human`.
-3. The reproduction passes before the fix (a unit-level pass alone never reaches this rule while the third reading applies): stop, comment on the issue, with `Fixed by #<n>` (or `Fixed by <PR URL>`) only for a pull request proven red at its merge's first parent and green at its merge (**Who fixed it**), else `Maybe:` lines. Never close the issue. The hand-off: `Outcome: already-fixed`, then `Fixed by: <PR URL>` for that proven pull request only.
+3. The reproduction passes before the fix (a unit-level pass alone never reaches this rule while the third reading applies): stop, comment on the issue, with `Fixed by #<n>` (or `Fixed by <PR URL>`) only for a pull request proven red at its merge's first parent and green at its merge (**Who fixed it**), else `Maybe:` lines. Never close the issue. With no proven pull request and the exact steps missing (**Missing steps**), the comment asks for them instead (on a runner, ask first: **Asking on a runner**): `Outcome: need-human`, never already-fixed. Otherwise the hand-off: `Outcome: already-fixed`, then `Fixed by: <PR URL>` for that proven pull request only.
 4. The boundary is crossed: stop, comment with the `/omni:brainstorm` line (on a runner, ask first: **Asking on a runner**): `Outcome: needs-brainstorm`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
 5. `limits.attempts` red attempts at the fix, or at CI on the fix commit (a check failing on the reproduction commit is never one): the PR stays draft, labelled
    `labels.needsFix`, with a comment saying what is stuck, and the issue gets a comment linking it:
@@ -1130,6 +1187,8 @@ comment on the issue with the PR's link.
   the build level is reached only through `commands.smoke`.
 - **Never mark the PR ready before `omni bug <n>` printed `ok` on its open body**, and never mark it ready to get a CI run: a proof that was not produced keeps it a draft.
 - **Never write a `Fixed by` line for a pull request that is not proven**, and never close the issue.
+- **Never report a bug already fixed on a pass that did not follow its exact steps**, with no merged
+  pull request proven to have fixed it: ask for the steps (**Missing steps**, step 7).
 - **Never write two `Outcome:` lines**, nor one for an end the run did not take, nor a hand-off
   `Fixed by` line for a pull request that is not proven.
 - **Never cross the boundary** to finish a fix: stop, and hand over the `/omni:brainstorm` line.
