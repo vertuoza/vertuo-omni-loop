@@ -147,7 +147,7 @@ import { overCap, runBudget } from './budget-run.ts';
 import { withVerdicts } from './qa.ts';
 import { isStuckRow, leftOf, MISSION_REPAIRS, ofRepository, repairEvents, repairingWords, repairNext, type RepairJob, type RepairView } from './repair.ts';
 import { readStuck, stuckStep } from './stuck-run.ts';
-import { heldBuildsOf, heldOnOf, withoutHeld } from './held.ts';
+import { endedOf, heldBuildsOf, heldOnOf, withoutHeld } from './held.ts';
 import { NO_STUCK, type StuckView } from './stuck.ts';
 import { milestoneStep } from './milestone-run.ts';
 import { bugTeamRun } from './bug-team-run.ts';
@@ -1811,12 +1811,25 @@ function conflictAgain(sent: readonly CareSent[], prd: ProductPrdId, joined: Rea
   const last = sent.at(-1);
   if (last === undefined) return { at: 'ended' };
   if (endOf(last.attempt) === null) return { at: 'work' };
-  const heldOn = last.attempt.status === 'done' && last.log !== null ? heldOnOf(last.log, prd) : [];
-  const off = heldOn.filter((one) => !joined.has(one));
-  if (heldOn.length === 0 || sent.length > 1) return { at: 'ended' };
-  if (off.length > 0) return { at: 'held', off };
-  return { since: new Date(Date.parse(last.queuedAt) + 1).toISOString() };
+  const log = last.attempt.status === 'done' ? last.log : null;
+  if (log === null) return { at: 'ended' };
+  const heldOn = heldOnOf(log, prd);
+  if (heldOn.length === 0) return readyAgain(sent, last, log, prd) ? sentAfter(last) : { at: 'ended' };
+  return heldAgain(sent.length, last, heldOn, joined);
 }
+
+/** A job that ended held on `heldOn` goes once more when they are all on the branch, and only the first time. */
+function heldAgain(count: number, last: CareSent, heldOn: readonly ProductPrdId[], joined: ReadonlySet<MissionPrd>): ConflictAgain {
+  const off = heldOn.filter((one) => !joined.has(one));
+  if (count > 1) return { at: 'ended' };
+  return off.length > 0 ? { at: 'held', off } : sentAfter(last);
+}
+
+/** Counted sent since just after `last` was queued. */
+const sentAfter = (last: CareSent): { since: string } => ({ since: new Date(Date.parse(last.queuedAt) + 1).toISOString() });
+
+/** Bug #3582: a job that ended ready resolved the conflict it was sent for, so one that is back is a new conflict, sent again within `RED_TRIES`. */
+const readyAgain = (sent: readonly CareSent[], last: CareSent, log: string, prd: ProductPrdId): boolean => sent.length < RED_TRIES && endedOf(last.attempt, log, prd).outcome === 'ready';
 
 /** What a product PRD whose conflict job was sent for this head of the mission branch waits on (bug #3427, #3441). */
 function conflictWaits(again: Exclude<ConflictAgain, { since: string }>, { pull, line, branch, lacks }: { pull: string; line: string; branch: string; lacks: string }): string {
