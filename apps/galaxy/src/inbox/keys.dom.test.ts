@@ -176,6 +176,18 @@ describe('the keys at each width (PRD omni-loop-40, s3)', () => {
     expect(document.querySelector('.inbox-over-list')).not.toBeNull();
   });
 
+  it('AC-4: below 1024 px with the list hidden, K twice steps the open item twice over three rows', async () => {
+    at(900);
+    list([question(ROUND_ID, 3), question('mid', 2), question('last', 1)]);
+    await screen.findAllByRole('radio');
+    await tap(document.querySelector('a[data-key="question:last"]') as Element);
+    expect(openKey()).toBe('question:last');
+    await press('k');
+    expect(openKey()).toBe('question:mid');
+    await press('k');
+    expect(openKey()).toBe(`question:${ROUND_ID}`);
+  });
+
   it('AC-4: on a phone the list is alone, a tap opens the item full screen, and Back returns to the same row', async () => {
     at(400);
     list([question(ROUND_ID, 2), question('next', 1)]);
