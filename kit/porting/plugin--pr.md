@@ -177,3 +177,9 @@ Not a re-port: kit-local prose. The feature PR's **Pixel perfect** line reads th
 the Pixel perfect tab of a version 3 page, or from the Pixel perfect section of a version 2 page, and
 gives `none` for `Pixel perfect: no screen changes` or when neither exists. Tested in
 `kit/test/design-skills.test.ts` and `kit/test/before-after-skills.test.ts`.
+
+## Bug 3519 — the proof ladder in the status comment
+
+Not a re-port: kit-local prose. The status comment gains a `proof:` line, a bug fix's PR only, that
+`/omni:bug-fix` rewrites after each level of the proof ladder (reached, or its reason), so the
+outcome survives a rewrite of the body. Its tests are `kit/test/bug-fix-proof.test.ts`.

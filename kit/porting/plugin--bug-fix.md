@@ -110,6 +110,18 @@ Bug section are PRD 556's spec, carried whole.
   **Verified** section says which command ran and why. Every preflight run writes its whole output once
   to `preflight-<k>.txt` in the run folder, read there, and runs again only after a change. Its tests
   are `kit/test/bug-fix-proof.test.ts`.
+- **The proof in the status comment** (#3519): step 7 opens the draft with `labels.inProgress` and the
+  status comment (`- proof: pending`) from the moment it is opened, and step 12 rewrites the status
+  comment's `- proof:` line after each level of the ladder, so a body rewrite never erases why a level
+  failed. Its tests are `kit/test/bug-fix-proof.test.ts`.
+- **A hook this machine cannot run** (#3523): stop rule 8. A git hook that refuses a commit or a push
+  because the machine cannot run its check (a tool missing or at another version, a registry that
+  refuses it) stops the fix. The skill never passes the hook's escape hatch on its own. On a runner it
+  asks the person on the job (`Check on the runner`: `Push without this check` or `Runner fixed, run
+  the check`, with no `Design it first`) and ends `Outcome: need-human`, or `Outcome: blocked` when no
+  one was asked. The `--answers` job goes on from the step that stopped, on what the remote holds, and
+  passes the escape hatch only once, on that answer, saying so in the PR body. Its tests are
+  `kit/test/bug-fix-hook-cannot-run.test.ts` and `kit/test/bug-fix-outcome-lines.test.ts`.
 - **Missing steps are asked, not read as fixed** (#3558): a reproduction that passes with no merged pull
   request proven to have fixed the bug, and without the exact steps that show it (where, what triggers
   it, in what browser or data, or at a level that lacks what they need), asks for the steps on the issue

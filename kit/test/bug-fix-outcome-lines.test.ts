@@ -19,6 +19,7 @@ const RULES: Readonly<Record<number, readonly string[]>> = {
   5: ['stuck'],
   6: ['blocked'],
   7: ['blocked'],
+  8: ['blocked', 'need-human'],
 };
 
 /** Where each skill names its words outside the stop rules: the heading each part starts with, and the words it names. */

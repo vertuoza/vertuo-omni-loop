@@ -6,13 +6,13 @@
 // and `green.txt` in `--out` — the log lines around the test, masked, and the run's link — which
 // `omni bug film` turns into the GIF, and prints the folder's path. Otherwise it prints why on one line
 // to stderr and exits 1: `job <name> skipped`, `no failed log names <test>`, `every check passed on
-// <commit>`, `the runs did not finish within <wait>`, or `gh failed: <its last line>`. With `--once` it reads the runs once and, when a side has not finished, prints `waiting: <short sha>…` to
+// <commit>`, `the reproduction run was cancelled`, `the runs did not finish within <wait>`, or `gh failed: <its last line>`. With `--once` it reads the runs once and, when a side has not finished, prints `waiting: <short sha>…` to
 // stdout and exits 3 without sleeping; `--fix none` reads the reproduction's side alone and writes `red.txt` only
 // (PRD 3480). Exit 2: a usage error.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { failedNames, proveCi, proveRed, waitingLine } from '../../lib/bug/ci.ts';
+import { failedNames, finished, needsRerun, proveCi, proveRed, waitingLine } from '../../lib/bug/ci.ts';
 import type { CiJob, CiSide } from '../../lib/bug/ci.ts';
 import { PrNumberSchema, type PrNumber } from '../../lib/ids.ts';
 import { errorMessage, issueArg, parseArgs, positiveInt, println, usageError } from '../args.ts';
@@ -23,7 +23,7 @@ const DEFAULT_WAIT = 30;
 const POLL_MS = 30_000;
 const GH_ERROR = 'GhError';
 
-const RunsSchema = z.array(z.object({ databaseId: z.number() }));
+const RunsSchema = z.array(z.object({ databaseId: z.number(), conclusion: z.string().nullish() }));
 const JobsSchema = z.object({
   jobs: z.array(z.object({ databaseId: z.number(), name: z.string(), status: z.string(), conclusion: z.string().nullable(), url: z.string() })),
 });
@@ -81,26 +81,29 @@ function fullSha(exec: Exec, cwd: string, sha: string): string {
   }
 }
 
-type IdJob = CiJob & { id: number };
+type IdJob = CiJob & { id: number; run: number };
 
-/** The jobs of every run of `sha`, without their logs. */
+/**
+ * The jobs of every run of `sha`, without their logs. A run cancelled before any job started has no job:
+ * it reads as one cancelled job named for the run, so it is never taken for a commit with no run yet.
+ */
 function jobsOf(exec: Exec, cwd: string, sha: string): IdJob[] {
-  const runs = RunsSchema.parse(JSON.parse(gh(exec, cwd, ['run', 'list', '--commit', sha, '--json', 'databaseId', '--limit', '50'])));
-  return runs.flatMap(({ databaseId }) =>
-    JobsSchema.parse(JSON.parse(gh(exec, cwd, ['run', 'view', String(databaseId), '--json', 'jobs']))).jobs.map((job) => ({
-      name: job.name,
-      status: job.status,
-      conclusion: job.conclusion ?? '',
-      url: job.url,
-      log: '',
-      id: job.databaseId,
-    })),
-  );
+  const runs = RunsSchema.parse(JSON.parse(gh(exec, cwd, ['run', 'list', '--commit', sha, '--json', 'databaseId,conclusion', '--limit', '50'])));
+  return runs.flatMap(({ databaseId, conclusion }) => {
+    const jobs = JobsSchema.parse(JSON.parse(gh(exec, cwd, ['run', 'view', String(databaseId), '--json', 'jobs']))).jobs;
+    if (jobs.length === 0 && conclusion === 'cancelled') {
+      return [{ name: `run ${databaseId}`, status: 'completed', conclusion: 'cancelled', url: '', log: '', id: databaseId, run: databaseId }];
+    }
+    return jobs.map((job) => ({ name: job.name, status: job.status, conclusion: job.conclusion ?? '', url: job.url, log: '', id: job.databaseId, run: databaseId }));
+  });
 }
 
 /** `jobs` with the log of every one whose name is in `names`. */
 function withLogs(exec: Exec, cwd: string, jobs: IdJob[], names: readonly string[]): CiJob[] {
-  return jobs.map(({ id, ...job }) => (names.includes(job.name) ? { ...job, log: gh(exec, cwd, ['run', 'view', '--job', String(id), '--log']) } : job));
+  return jobs.map((entry) => {
+    const job: CiJob = { name: entry.name, status: entry.status, conclusion: entry.conclusion, url: entry.url, log: '' };
+    return names.includes(job.name) ? { ...job, log: gh(exec, cwd, ['run', 'view', '--job', String(entry.id), '--log']) } : job;
+  });
 }
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -119,11 +122,53 @@ function waitingOf(ask: Ask, sides: Sides): string | null {
   return waitingLine(read);
 }
 
+/** Whether `gh run rerun <run>` started the run again; a refusal is false, never an error. */
+function rerun(exec: Exec, cwd: string, run: number): boolean {
+  try {
+    gh(exec, cwd, ['run', 'rerun', String(run)]);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.name === GH_ERROR) return false;
+    throw error;
+  }
+}
+
+/** Reruns each cancelled run of `jobs` not tried yet, marking it tried; whether one started. */
+function rerunRuns(exec: Exec, cwd: string, jobs: readonly IdJob[], tried: Set<number>): boolean {
+  const runs = [...new Set(jobs.filter((job) => job.conclusion === 'cancelled').map((job) => job.run))].filter((run) => !tried.has(run));
+  const started = runs.map((run) => {
+    tried.add(run);
+    return rerun(exec, cwd, run);
+  });
+  return started.includes(true);
+}
+
+/**
+ * Reruns the cancelled runs of a finished side, each once (`gh run rerun`, the same commit): a CI with
+ * `cancel-in-progress` cancels the reproduction's run when the fix is pushed, and a cancelled run is no red.
+ * The reproduction's runs go first, and the fix's only once the reproduction's have finished, since a rerun
+ * cancels the other commit's run in such a CI. A rerun gh refuses is not retried: the side keeps its
+ * cancelled conclusion, which `ci.ts` turns into a reason. The sha of the side rerun, or null when none was.
+ */
+function rerunCancelled(exec: Exec, cwd: string, ask: Ask, sides: Sides, tried: Set<number>): string | null {
+  const reproduction: CiSide = { sha: ask.reproduction, jobs: sides.reproduction };
+  if (needsRerun(reproduction) && rerunRuns(exec, cwd, sides.reproduction, tried)) return ask.reproduction;
+  if (ask.fix === null || sides.fix === null || !finished(reproduction)) return null;
+  return needsRerun({ sha: ask.fix, jobs: sides.fix }) && rerunRuns(exec, cwd, sides.fix, tried) ? ask.fix : null;
+}
+
 /** Every side `ask` names, once each has finished; else the line saying why not (`--once`: which side waits; else the wait ran out). */
 async function finishedSides(exec: Exec, cwd: string, ask: Ask, { sleep = wait, now = Date.now }: CiOptions): Promise<Sides | string> {
   const deadline = now() + ask.waitMinutes * 60_000;
+  const tried = new Set<number>();
   for (;;) {
     const sides = readSides(exec, cwd, ask);
+    const rerunSha = rerunCancelled(exec, cwd, ask, sides, tried);
+    if (rerunSha !== null) {
+      if (ask.once) return waitingLine([{ sha: rerunSha, jobs: [] }]) ?? '';
+      await sleep(POLL_MS);
+      continue;
+    }
     const waiting = waitingOf(ask, sides);
     if (waiting === null) return sides;
     if (ask.once) return waiting;

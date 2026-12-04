@@ -35,6 +35,11 @@ export function finished(side: CiSide): boolean {
 
 const failed = (job: CiJob): boolean => job.conclusion === 'failure';
 const skipped = (job: CiJob): boolean => job.conclusion === 'skipped';
+/** A job a CI's `cancel-in-progress` cancelled (or a person did): neither red nor green, so never read as either. */
+const cancelled = (job: CiJob): boolean => job.conclusion === 'cancelled';
+
+/** Whether the side holds a cancelled job and no failed one: a run worth rerunning (the fix's push cancelled it). */
+export const needsRerun = (side: CiSide): boolean => finished(side) && side.jobs.some(cancelled) && !side.jobs.some(failed);
 
 /** The lines of `log` without gh's prefix, the empty ones at the end dropped. */
 function logLines(log: string): string[] {
@@ -66,6 +71,7 @@ function redJob(side: CiSide, test: string): { job: CiJob } | { line: string } {
   if (named) return { job: named };
   const idle = side.jobs.find(skipped);
   if (idle) return { line: `job ${idle.name} skipped` };
+  if (side.jobs.some(cancelled)) return { line: 'the reproduction run was cancelled' };
   if (side.jobs.some(failed)) return { line: `no failed log names ${test}` };
   return { line: `every check passed on ${short(side.sha)}` };
 }

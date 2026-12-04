@@ -82,10 +82,10 @@ const CHECKS: readonly (readonly [string, (parts: Parts) => boolean])[] = [
   ['it ends on need-human and never already-fixed', (p) => has(p.missing, '`Outcome: need-human`', 'never `Outcome: already-fixed`')],
   ['on a runner it asks through omni runner ask', (p) => has(p.missing, '`OMNI_UNATTENDED`', '**Missing steps on a runner (stop rule 3)**')],
   ['in a terminal it asks in the chat and carries on from the steps given', (p) => has(p.missing, 'ask in the chat', '**After missing steps**')],
-  ['asking on a runner covers stop rule 3', (p) => p.asking.startsWith('At **The stop** of step 4 and at stop rule 3 with missing steps')],
+  ['asking on a runner covers stop rule 3', (p) => p.asking.startsWith('At **The stop** of step 4, at stop rule 3 with missing steps')],
   ['the runner question asks for the steps, with no Design it first', (p) => has(p.onRunner, '`header` `Steps`', '`It no longer happens`', 'no `Design it first`')],
   ['the runner ask ends on need-human, gone through or not', (p) => has(p.onRunner, '`Outcome: need-human`', 'On any other exit')],
-  ['a resume after missing steps goes on from step 7 with the steps given', (p) => has(p.resuming, 'stopped at step 4 or at stop rule 3 with missing steps') && has(p.afterSteps, 'go on from step 7')],
+  ['a resume after missing steps goes on from step 7 with the steps given', (p) => has(p.resuming, 'stopped at step 4, at stop rule 3 with missing steps') && has(p.afterSteps, 'go on from step 7')],
   ['a resume never asks for the steps twice', (p) => has(p.afterSteps, 'never asked twice', '`Outcome: already-fixed`')],
   ['the Never list forbids reporting a bug fixed on a pass with missing steps', (p) => has(p.never, 'Never report a bug already fixed on a pass that did not follow its exact steps')],
 ];
