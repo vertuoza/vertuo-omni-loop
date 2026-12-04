@@ -1,5 +1,5 @@
 'use client';
-import { Field, Popover, Switch, Tabs } from '@omni/ui';
+import { Field, Inline, Popover, Stack, Switch, Tabs, Text } from '@omni/ui';
 import Link from 'next/link';
 import { BLOCKED_BY_BROWSER } from '../waiting/alerts';
 import { useAlerts, useWaiting, type WaitingAlerts } from '../waiting/WaitingProvider';
@@ -21,15 +21,15 @@ function Alerts({ desktop, chime, onDesktop, onChime }: WaitingAlerts) {
   const blocked = desktop === 'blocked';
   return (
     <Popover trigger="Alerts" title="Alerts" openOn="hover" triggerIcon="settings">
-      <div className="inbox-alerts">
+      <Stack gap="3">
         <Field label="Desktop alerts" {...(blocked ? { hint: BLOCKED_BY_BROWSER } : {})}>
           <Switch checked={desktop === 'on'} disabled={blocked} onChange={(e) => { onDesktop(e.currentTarget.checked); }} />
         </Field>
         <Field label="Chime">
           <Switch checked={chime} onChange={(e) => { onChime(e.currentTarget.checked); }} />
         </Field>
-        <p className="inbox-muted">The tab title and its dot show the same count as the Inbox.</p>
-      </div>
+        <Text tone="secondary">The tab title and its dot show the same count as the Inbox.</Text>
+      </Stack>
     </Popover>
   );
 }
@@ -44,13 +44,13 @@ export function InboxFoldersView({ tab, count, words, alerts }: { tab: InboxTab;
     ...(folder.id === 'open' && folder.count !== null ? { attention: true, countLabel: folder.count === 1 ? 'waits on you' : 'wait on you' } : {}),
   }));
   return (
-    <div className="inbox-head">
+    <div>
       <h1 className="inbox-vh">Inbox</h1>
       {count === 0 && <p className="inbox-vh" role="status">{words}</p>}
-      <div className="inbox-toolbar" data-folders="">
+      <Inline gap="3" align="center" justify="between">
         <Tabs label="Inbox folders" items={items} current={tab} link={Link} filledCount />
-        {alerts && <span className="inbox-toolbar-end"><span className="inbox-alerts-button"><Alerts {...alerts} /></span></span>}
-      </div>
+        {alerts && <span className="inbox-alerts-button"><Alerts {...alerts} /></span>}
+      </Inline>
     </div>
   );
 }

@@ -84,7 +84,7 @@ describe('the Done tab\'s categories', () => {
   });
 
   it('offers "Show older" from the cursor, keeping the filters, and a way back to the newest', () => {
-    expect(page({}, { next: 'r50' })).toContain('<a class="omni-button omni-button--sm" href="/app/inbox/done?before=r50">Show older</a>');
+    expect(page({}, { next: 'r50' })).toContain('<a class="omni-button omni-button--secondary omni-button--sm" href="/app/inbox/done?before=r50">Show older</a>');
     expect(page({ category: 'product' }, { next: 'r50' })).toContain('href="/app/inbox/done?category=product&amp;before=r50">Show older');
     expect(page({})).not.toContain('Show older');
     const older = page({ before: 'r50' });
@@ -99,12 +99,23 @@ describe('the Done tab\'s categories', () => {
     expect(html).toContain('<summary');
     expect(html).toContain('>Filters<');
     expect(html).not.toContain('class="ask-button"');
-    expect(html).toMatch(/class="inbox-toolbar done-bar"/);
-    expect(html).toMatch(/class="inbox-toolbar-end done-count"/);
+    expect(html).toMatch(/class="done-bar"/);
+    expect(html).toMatch(/class="done-count"/);
+  });
+
+  // PRD omni-loop-43, s5: the review's UX-9 (reuse before you build). The Filters summary keeps the
+  // button's look: the kit has no disclosure part (report_gap `details-summary-button`).
+  it('UX-9: the search, Apply and Show older are the kit\'s Input and Button, not look-alikes wearing their classes', () => {
+    const html = page({}, { next: 'r50' });
+    expect(html).toMatch(/<input class="omni-input" type="search"[^>]*name="q"/);
+    expect(html).toContain('<button class="omni-button omni-button--primary omni-button--sm" type="submit" data-primary="">Apply</button>');
+    expect(html).toContain('<a class="omni-button omni-button--secondary omni-button--sm" href="/app/inbox/done?before=r50">Show older</a>');
+    const source = readFileSync(fileURLToPath(new URL('./WorkspaceHistory.tsx', import.meta.url)), 'utf8');
+    expect(source).not.toMatch(/<(input|button|a)\b[^>]*className="omni-(input|button)/);
   });
 
   it('groups the rows under day titles', () => {
     const html = page();
-    expect(html).toMatch(/<h2 class="inbox-group-head done-day">Today <span class="done-day-count">\d+<\/span><\/h2>/);
+    expect(html).toMatch(/<div class="done-day"><h2 class="omni-heading omni-heading--label">Today <span class="done-day-count">\d+<\/span><\/h2><\/div>/);
   });
 });

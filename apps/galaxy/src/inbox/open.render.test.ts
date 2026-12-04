@@ -45,17 +45,16 @@ function openTab(filter: InboxFilter = { kind: 'all', shared: false }) {
   }));
 }
 
-const css = readFileSync(join(import.meta.dirname, 'inbox-open.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const inboxCss = readFileSync(join(import.meta.dirname, 'inbox.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const inboxCss = readFileSync(join(import.meta.dirname, 'InboxScreen.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (sheet: string, selector: string) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? '';
 
 describe('the Open tab, restyled', () => {
   it('AC-2: the kind filter is a Filter menu on the toolbar line with FilterChips while filtered, the count as 3 of 7, and the keys on its right', () => {
     const html = openTab({ kind: 'question', shared: false });
-    const bar = html.slice(html.indexOf('class="inbox-toolbar"'), html.indexOf('class="inbox-split"'));
+    const bar = html.slice(html.indexOf('class="omni-inline'), html.indexOf('class="inbox-split"'));
     expect(bar).toMatch(/aria-haspopup="menu"[^>]*>Filter · 1 of 2/);
     expect(bar).not.toContain('omni-segmented');
-    expect(bar.indexOf('Filter · 1 of 2')).toBeLessThan(bar.indexOf('inbox-toolbar-end'));
+    expect(bar.indexOf('Filter · 1 of 2')).toBeLessThan(bar.indexOf('inbox-keys'));
     expect(bar).toContain('move');
     expect(html).toContain('aria-label="Active filters"');
     expect(html).toContain('Clear all');
@@ -88,12 +87,12 @@ describe('the Open tab, restyled', () => {
   });
 
   it('AC-2: the picked answer option takes the same tint, a signal key and a check, with no border', () => {
-    const picked = rule(css, '.inbox-answer .ask-opt:has(input:checked)');
+    const picked = rule(inboxCss, '.inbox-answer .ask-opt:has(input:checked)');
     expect(picked).toContain('var(--color-signal-soft)');
     expect(picked).toContain('border-color: transparent');
     expect(picked).not.toMatch(/box-shadow|border-left|border-inline/);
-    expect(css).toContain("content: '✓'");
-    expect(rule(css, '.inbox-answer .ask-opt:has(input:checked) .ask-key')).toContain('var(--color-signal)');
+    expect(inboxCss).toContain("content: '✓'");
+    expect(rule(inboxCss, '.inbox-answer .ask-opt:has(input:checked) .ask-key')).toContain('var(--color-signal)');
   });
 
   it('draws a kind icon, the title and one quiet line with the kind word, on the shared anatomy', () => {
@@ -124,17 +123,17 @@ describe('the Open tab, restyled', () => {
   });
 
   it('keeps no in-house kind pill, section title or bordered row rule the Open list no longer draws', () => {
-    expect(css + inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
+    expect(inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
     expect(inboxCss).toContain('.inbox-r {');
   });
 
   it('keeps no in-house kind pill, section title or bordered row rule the Open list no longer draws', () => {
-    expect(css + inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
+    expect(inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
     expect(inboxCss).toContain('.inbox-r {');
   });
 
   it('writes every value as a token', () => {
-    expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\b(?!1px\b|2px\b)\d+px/);
+    expect(inboxCss.replace(/@media[^{]*/g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\b(?!1px\b|2px\b)\d+px/);
   });
 });
 
@@ -231,7 +230,7 @@ describe('the reading pane for an item that is not a question', () => {
 describe('a question answered in the reading pane', () => {
   afterEach(cleanup);
 
-  const pane = (initial: typeof ROUND, me: string | null = DEMO_TEAMMATE) => renderToStaticMarkup(createElement(QuestionPanel, {
+  const pane = (initial: typeof ROUND | null, me: string | null = DEMO_TEAMMATE) => renderToStaticMarkup(createElement(QuestionPanel, {
     roundId: ROUND_ID, subject: 'Ship CSV only?', context: 'acme/web-app', source: { kind: 'demo' }, me, onSent: () => {}, initial, now: NOW,
     place: { n: 1, of: 2, previous: null, next: 'approval:ap1' }, onStep: () => {},
   }));
@@ -268,6 +267,14 @@ describe('a question answered in the reading pane', () => {
     const html = pane({ ...ROUND, round: { ...ROUND.round, status: 'abandoned' } });
     expect(html).toContain('asks it in the terminal instead');
     expect(html).not.toContain('ask-button');
+  });
+
+  // PRD omni-loop-43, s5: the review's UX-19 (loading keeps its shape).
+  it('UX-19: while the round is read, the pane holds a skeleton in its place, never a line of text alone', () => {
+    const html = pane(null);
+    expect(html).toContain('omni-skeleton');
+    expect(html).toContain('Reading the question…');
+    expect(html).not.toMatch(/<p[^>]*>Reading the question…/);
   });
 
   it('a person the round is not shared with reads it, and has no form to send', () => {
