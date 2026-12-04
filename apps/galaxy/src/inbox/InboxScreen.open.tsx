@@ -6,7 +6,7 @@ import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
 import { useWaiting, type Waiting } from '../waiting/WaitingProvider';
 import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
-import { checkedWords, drawnSections, hrefOf, inputOf, nextOpen, noMatchWords, placeOf, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
+import { checkedWords, drawnSections, hrefOf, inputOf, nextOpen, noMatchWords, placeOf, problemsOf, SAFE_WORDS, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
 import { QuestionPanel } from './InboxScreen.panel';
 import { ItemReader, ReaderSide } from './InboxScreen.reader';
 import './inbox-open.css';
@@ -168,12 +168,17 @@ export type InboxOpenViewProps = {
   onBack?: () => void;
   onChoose?: (key: string) => void;
   onFocus?: (key: string) => void;
+  /** Try again on a part that could not be read: reads the parts again. */
+  onRetry?: () => void;
 };
 
-type ListProps = Pick<InboxOpenViewProps, 'inbox' | 'problems' | 'now' | 'open' | 'sent' | 'notice' | 'onChoose' | 'onFocus'>;
+/** Reads every part again: the page's own reload, so the server reads what failed and the polls start over. */
+const reloadParts = () => { window.location.reload(); };
+
+type ListProps = Pick<InboxOpenViewProps, 'inbox' | 'problems' | 'now' | 'open' | 'sent' | 'notice' | 'onChoose' | 'onFocus' | 'onRetry'>;
 
 /** The list in its sections, each day grouped, then the notice. */
-function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {}, onFocus = () => {} }: ListProps) {
+function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {}, onFocus = () => {}, onRetry = reloadParts }: ListProps) {
   return (
     <div className="inbox-list">
       {drawnSections(inbox, problems).map((section) => (
@@ -181,7 +186,11 @@ function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {
           <h2 className="inbox-group-head">
             {section.title} <span className="inbox-section-count">{section.counted ? section.rows.length : `${section.rows.length} · not counted`}</span>
           </h2>
-          {section.problem && <p className="inbox-problem" role="status">{section.problem}</p>}
+          {section.problem && (
+            <div role="status" aria-live="polite">
+              <EmptyState size="inline" title={section.problem} action={<Button variant="quiet" onClick={onRetry}>Try again</Button>}>{SAFE_WORDS}</EmptyState>
+            </div>
+          )}
           {daysOf(section.rows).map((group, i) => (
             <div key={`${group.day ?? 'none'}-${String(i)}`} role="group" aria-label={dayLabel(group.day, now)} data-day={group.day ?? ''}>
               <Text as="h3" size="caption" tone="secondary">{dayLabel(group.day, now)}</Text>

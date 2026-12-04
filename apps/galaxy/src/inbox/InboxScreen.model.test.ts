@@ -115,16 +115,16 @@ describe('a row’s words and link', () => {
 
 describe('a part that could not be read', () => {
   it('says so in its own section', () => {
-    expect(problemsOf({ ...NONE, questions: true }, 0)).toEqual({ questions: 'Questions couldn’t be read — retrying.' });
-    expect(problemsOf({ ...NONE, approvals: true }, 0).decisions).toBe('Approvals couldn’t be read — retrying.');
-    expect(problemsOf(NONE, 2).decisions).toBe('2 PRDs’ outbox couldn’t be read — retrying.');
-    expect(problemsOf({ ...NONE, documents: true }, 0).updates).toBe('New documents couldn’t be read — retrying.');
+    expect(problemsOf({ ...NONE, questions: true }, 0)).toEqual({ questions: 'Questions couldn’t be read' });
+    expect(problemsOf({ ...NONE, approvals: true }, 0).decisions).toBe('Approvals couldn’t be read');
+    expect(problemsOf(NONE, 2).decisions).toBe('2 PRDs’ outbox couldn’t be read');
+    expect(problemsOf({ ...NONE, documents: true }, 0).updates).toBe('New documents couldn’t be read');
   });
 
   it('draws the section it failed in even when it holds no row, in its place', () => {
     const inbox = inboxOf(inputOf(parts({ approvals: [approval('p')] }), NOW));
-    const drawn = drawnSections(inbox, { questions: 'Questions couldn’t be read — retrying.' });
-    expect(drawn.map((s) => [s.id, s.rows.length, s.problem])).toEqual([['questions', 0, 'Questions couldn’t be read — retrying.'], ['decisions', 1, null]]);
+    const drawn = drawnSections(inbox, { questions: 'Questions couldn’t be read' });
+    expect(drawn.map((s) => [s.id, s.rows.length, s.problem])).toEqual([['questions', 0, 'Questions couldn’t be read'], ['decisions', 1, null]]);
   });
 });
 
