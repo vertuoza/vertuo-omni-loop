@@ -156,8 +156,10 @@ function fakeApp({ jobs = [], cancel = false, unreachable = 0, status, ended = f
 }
 
 /** The fake tmux: runs the session's command as a child process, its variables added to this one's.
- * `dies` starts each session's command as one that ends at once, writing no exit code. */
-function fakeTerminal({ dies = false, says = null }: { dies?: boolean; says?: string | null } = {}) {
+ * `dies` starts each session's command as one that ends at once, writing no exit code. `exits` starts it as a job's
+ * end, slowed (bug 3546): its exit file created empty, held so for `emptyMs`, then its code written in, the two steps a
+ * job's write of its exit code takes, as far apart as a loaded machine can leave them. */
+function fakeTerminal({ dies = false, says = null, exits = null }: { dies?: boolean; says?: string | null; exits?: { code: number; emptyMs: number } | null } = {}) {
   const sessions: JobSession[] = [];
   const stopped: string[] = [];
   const children = new Map<string, ChildProcess>();
@@ -165,7 +167,13 @@ function fakeTerminal({ dies = false, says = null }: { dies?: boolean; says?: st
     start(session) {
       sessions.push(session);
       const log = session.argv[session.argv.indexOf('--log') + 1] ?? '';
-      const [file = '', ...args] = says !== null ? [process.execPath, '-e', `require('node:fs').appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(says)})`] : dies ? ['false'] : session.argv;
+      const exit = session.argv[session.argv.indexOf('--exit') + 1] ?? '';
+      const ending = exits === null ? null : [
+        `const fs = require('node:fs'); const fd = fs.openSync(${JSON.stringify(exit)}, 'w');`,
+        `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${String(exits.emptyMs)});`,
+        `fs.writeSync(fd, ${JSON.stringify(`${String(exits.code)}\n`)}); fs.closeSync(fd);`,
+      ].join(' ');
+      const [file = '', ...args] = says !== null ? [process.execPath, '-e', `require('node:fs').appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(says)})`] : ending !== null ? [process.execPath, '-e', ending] : dies ? ['false'] : session.argv;
       children.set(session.name, spawn(file, args, { cwd: session.cwd, env: { ...process.env, ...session.env }, stdio: 'ignore' }));
     },
     stop(name) {
@@ -1010,6 +1018,44 @@ describe('omni runner: a job\'s work not on origin is saved before its folder go
     expect(git(f.checkout, 'branch', '--list', '--format=%(refname:short)', 'agent/job-5').trim()).toBe('agent/job-5');
     expect(run.stdout.text().match(/job 5: kept its work not on origin/g)).toHaveLength(1);
     expect(run.stdout.text()).not.toContain('swept:');
+  });
+});
+
+describe('omni runner: the code a job wrote (bug 3546)', () => {
+  it('reports the code a job wrote, never exit code 1, when it looks at the exit file before the code is in it', async () => {
+    for (const { id, code, status } of [{ id: 31, code: 3, status: 'failed' }, { id: 32, code: 0, status: 'done' }]) {
+      const f = fixture();
+      const app = fakeApp({ jobs: [{ id, line: '/omni:yolo 1717', repo: 'acme/widgets', sentBy: 'ada' }] });
+      const run = startRunner(f, app, { terminal: fakeTerminal({ exits: { code, emptyMs: 300 } }) });
+      await until(ended(app), `job ${String(id)} to end`);
+      run.stop.abort();
+      await run.done;
+      expect(app.updates().at(-1)).toMatchObject({ status, exitCode: code });
+    }
+  });
+
+  it('reports the code a job wrote when the job ends between the runner\'s look at its exit file and its look at its session', async () => {
+    const f = fixture();
+    const app = fakeApp({ jobs: [{ id: 33, line: '/omni:yolo 1717', repo: 'acme/widgets', sentBy: 'ada' }] });
+    let exit = '';
+    // The job's exit file is there, still empty, at the runner's first look; the job writes its code and ends before
+    // the runner asks whether its session is alive.
+    const terminal: Terminal = {
+      start(session) {
+        exit = session.argv[session.argv.indexOf('--exit') + 1] ?? '';
+        writeFileSync(exit, '');
+      },
+      stop() {},
+      alive() {
+        writeFileSync(exit, '3\n');
+        return false;
+      },
+    };
+    const run = startRunner(f, app, { terminal: { terminal, sessions: [], stopped: [] } });
+    await until(ended(app), 'the job to end');
+    run.stop.abort();
+    await run.done;
+    expect(app.updates().at(-1)).toMatchObject({ status: 'failed', exitCode: 3, reason: 'exit code 3' });
   });
 });
 

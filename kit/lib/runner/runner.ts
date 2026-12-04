@@ -299,6 +299,15 @@ const readText = (path: string): string => {
   }
 };
 
+/**
+ * The exit code a job wrote, as text, or `null` while its exit file is missing or still empty (bug 3546): writing it
+ * creates the file empty before the code goes in, and a look between the two must wait for the next one.
+ */
+const writtenExit = (path: string): string | null => {
+  const text = readText(path);
+  return text.trim() === '' ? null : text;
+};
+
 /** A job's log as the runner sends it (PRD 2433): every GitHub token the job had, past ones too, reads `***`, before any line is cut or counted. */
 const readLog = (loop: Loop, job: string, path: string): string => maskTokens(readText(path), maskedOf(loop, job));
 
@@ -855,6 +864,19 @@ async function appLacking(loop: Loop, job: RunnerJob): Promise<string | null> {
   return kept.token === null ? `github app: ${kept.failed}` : null;
 }
 
+const VANISHED = Symbol('vanished');
+
+/**
+ * How the job's session stands at this look: the exit code it wrote, as text; `VANISHED` when it ended without
+ * writing one; `null` while it runs. A session found ended may have written its code since the first look at its
+ * exit file (bug 3546), so the file is read once more before the job is called vanished.
+ */
+function endOf(loop: Loop, place: Place): string | typeof VANISHED | null {
+  const seen = writtenExit(place.exit);
+  if (seen !== null || loop.terminal.alive(place.session)) return seen;
+  return writtenExit(place.exit) ?? VANISHED;
+}
+
 /** Looks at the running job every tick, until it ends, is cancelled or runs past the timeout. */
 async function watch(loop: Loop, job: RunnerJob, place: Place, live: Live): Promise<JobUpdate> {
   const started = loop.now();
@@ -862,8 +884,9 @@ async function watch(loop: Loop, job: RunnerJob, place: Place, live: Live): Prom
   for (;;) {
     await loop.sleep(loop.tickMs);
     const log = readLog(loop, job.id, place.log);
-    if (existsSync(place.exit)) return withSlices(loop, job, place, ended(log, readText(place.exit), job, turnedOver(place)));
-    if (!loop.terminal.alive(place.session)) return vanished(readLog(loop, job.id, place.log), job);
+    const end = endOf(loop, place);
+    if (end === VANISHED) return vanished(readLog(loop, job.id, place.log), job);
+    if (end !== null) return withSlices(loop, job, place, ended(log, end, job, turnedOver(place)));
     if (loop.now() - started > loop.timeoutMs) return killed(loop, job.id, place, failedWithPrs({ status: 'failed', reason: 'timeout' }, log, job.line));
     const noApp = await appLacking(loop, job);
     if (noApp !== null) return killed(loop, job.id, place, { status: 'failed', reason: noApp });
