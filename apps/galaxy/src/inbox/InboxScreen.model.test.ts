@@ -3,7 +3,7 @@ import type { PrdNumber, PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import type { DocumentGroup } from '../waiting/documents';
 import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
 import { inboxOf } from './inbox';
-import { countWords, crumbOf, drawnSections, foldersOf, filterOf, hrefOf, inputOf, nextOpen, placeOf, placeWords, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
+import { countWords, crumbOf, drawnSections, foldersOf, filterOf, checkedWords, hrefOf, inputOf, noMatchWords, nextOpen, placeOf, placeWords, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
 
 // The Inbox screen's model (PRD omni-loop-22, s5): what the app shell's waiting list becomes on the Open
 // tab, the filter a query asks, each row's words and link, the part that could not be read, and which
@@ -198,5 +198,16 @@ describe('the inbox’s folders', () => {
     expect(crumbOf('open')).toBe('Open');
     expect(crumbOf('done')).toBe('Done');
     expect(crumbOf('workspace')).toBe('Workspace');
+  });
+});
+
+describe('the states of an empty Open tab', () => {
+  it('AC-1: All clear says what was checked and when', () => {
+    expect(checkedWords(Date.UTC(2026, 11, 4, 9, 5))).toBe('Checked your questions, approvals, outbox items and reviews at 09:05 UTC.');
+  });
+
+  it('AC-2: a filter with no match names the filter, and a whole list names none', () => {
+    expect(noMatchWords('Questions')).toBe('No Questions match this filter.');
+    expect(noMatchWords('Shared with me')).toBe('Nothing Shared with me matches this filter.');
   });
 });

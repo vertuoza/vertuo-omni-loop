@@ -155,9 +155,11 @@ describe('the Open tab, below 1024 px (PRD omni-loop-40, s3)', () => {
 
 describe('the Open tab, with nothing counted', () => {
   it('AC-13: says Nothing waits on you., the header too, and the Open tab carries no count', () => {
-    const { t, head } = openTab({});
+    const { html, t, head } = openTab({});
     expect(t).toContain('Nothing waits on you.');
     expect(t).toContain('New questions land here the moment an agent asks.');
+    expect(t).toContain('Checked your questions, approvals, outbox items and reviews at ');
+    expect(html).toContain('role="status" aria-live="polite"');
     expect(text(head)).toContain('Nothing waits on you');
     expect(head).not.toContain('omni-tab__count');
   });

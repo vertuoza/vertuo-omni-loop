@@ -59,6 +59,10 @@ describe('the Open tab, restyled', () => {
     expect(bar).toContain('move');
     expect(html).toContain('aria-label="Active filters"');
     expect(html).toContain('Clear all');
+    const none = openTab({ kind: 'outbox', shared: false });
+    expect(none).toContain('No Outbox match this filter.');
+    expect(none).toContain('Remove this filter');
+    expect(none).toContain('role="status" aria-live="polite"');
     const whole = openTab();
     expect(whole).toMatch(/aria-haspopup="menu"[^>]*>Filter</);
     expect(whole).not.toContain('Active filters');

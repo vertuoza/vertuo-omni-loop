@@ -6,7 +6,7 @@ import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
 import { useWaiting, type Waiting } from '../waiting/WaitingProvider';
 import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type InboxSectionId } from './inbox';
-import { drawnSections, hrefOf, inputOf, nextOpen, placeOf, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
+import { checkedWords, drawnSections, hrefOf, inputOf, nextOpen, noMatchWords, placeOf, problemsOf, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
 import { QuestionPanel } from './InboxScreen.panel';
 import { ItemReader, ReaderSide } from './InboxScreen.reader';
 import './inbox-open.css';
@@ -234,17 +234,28 @@ function OpenToolbar({ counts, filter, inbox }: Pick<InboxOpenViewProps, 'counts
 
 /** The Open tab as it draws a given Inbox: what the render tests pin. */
 export function InboxOpenView({ layout, listShown = true, panelOf, onList = () => {}, onBack = () => {}, ...rest }: InboxOpenViewProps) {
-  const { inbox, problems, counts, filter, open } = rest;
+  const { inbox, problems, counts, filter, open, now } = rest;
   const zero = inbox.count === 0 && !unreadCounted(problems) && filter.kind === 'all' && !filter.shared;
+  const noMatch = inbox.rows.length === 0 && filterLabel(filter) !== null;
   const openRow = inbox.rows.find((r) => r.key === open) ?? null;
   return (
     <div className="inbox-open">
       <OpenToolbar counts={counts} filter={filter} inbox={inbox} />
       <InboxFilterChips filter={filter} />
       {zero && (
-        <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
-          New questions land here the moment an agent asks.
-        </EmptyState>
+        <div role="status" aria-live="polite">
+          <EmptyState title="Nothing waits on you." action={<Button variant="quiet" href="/app/inbox/workspace">See what waits on others →</Button>}>
+            <p>{checkedWords(now)}</p>
+            <p>New questions land here the moment an agent asks.</p>
+          </EmptyState>
+        </div>
+      )}
+      {noMatch && (
+        <div role="status" aria-live="polite">
+          <EmptyState title={noMatchWords(filterLabel(filter) ?? '')} action={<Button variant="quiet" href="/app/inbox">Remove this filter</Button>}>
+            The full list is still there.
+          </EmptyState>
+        </div>
       )}
       <Arranged layout={layout} listShown={listShown} hasOpen={openRow !== null} list={<OpenList {...rest} />} pane={<ReaderSide open={openRow} listed={inbox.rows.length > 0} panelOf={panelOf} />} onList={onList} onBack={onBack} />
     </div>

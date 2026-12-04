@@ -205,3 +205,11 @@ export function foldersOf(counts: { open: number; done?: number; workspace?: num
 
 /** The breadcrumb's last crumb for a folder: its name. */
 export const crumbOf = (id: FolderId): string => FOLDERS.find((f) => f.id === id)?.label ?? 'Open';
+
+/** What All clear says it checked, and when (UTC, so the words do not depend on the reader's zone). */
+export const checkedWords = (now: number): string =>
+  `Checked your questions, approvals, outbox items and reviews at ${new Date(now).toISOString().slice(11, 16)} UTC.`;
+
+/** What a filter that matches nothing says, naming the filter. */
+export const noMatchWords = (label: string): string =>
+  label === 'Shared with me' ? `Nothing ${label} matches this filter.` : `No ${label} match this filter.`;
