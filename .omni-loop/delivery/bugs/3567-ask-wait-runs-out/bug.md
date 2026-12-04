@@ -26,4 +26,4 @@ The new `awaitRound` case in `kit/lib/ask/round.test.ts`: a last call cut by its
 
 ## Still open
 
-- The CLI cuts each wait call at `CALL_MS` (50 000 ms in `kit/lib/ask/question.ts`), the same as the server's own hold (`WAIT_MS`, 50 000 ms in `apps/galaxy/src/ask/api.ts`), with no margin, while the hook uses 60 000 ms: a call the server holds for its full 50 s can time out on the client first and be read as a failure.
+- The CLI cuts each wait call at `CALL_MS` (50 000 ms, `kit/lib/ask/question.ts`), the server's own hold `WAIT_MS` (50 000 ms, `apps/galaxy/src/ask/api.ts`), with no margin; the hook uses 60 000 ms. A call held its full 50 s can time out on the client first and read as a failure.
