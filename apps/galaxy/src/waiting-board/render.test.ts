@@ -30,7 +30,7 @@ describe('the Waiting board, with waits', () => {
   });
 
   it('lists every wait, oldest first', () => {
-    expect([...html.matchAll(/<li class="inbox-r wait-r"/g)]).toHaveLength(6);
+    expect([...html.matchAll(/<li class="wait-r"/g)]).toHaveLength(6);
     expect(t.indexOf('Reusable widget themes')).toBeLessThan(t.indexOf('Export a widget as an image'));
     expect(t.indexOf('Export a widget as an image')).toBeLessThan(t.indexOf('Faster gear ratios'));
   });
@@ -41,7 +41,7 @@ describe('the Waiting board, with waits', () => {
   });
 
   it('AC-3: draws each wait read-only in the Open list\'s shape, what it waits on as a chip', () => {
-    expect(html).toContain('<h2 class="inbox-group-head wait-group-head">');
+    expect(html).toContain('<div class="wait-group-head"><h2 class="omni-heading omni-heading--label">');
     expect(html).not.toContain('<button');
     expect(html).not.toContain('<form');
     expect([...html.matchAll(/class="omni-tag/g)].length).toBeGreaterThanOrEqual(6);
@@ -92,7 +92,7 @@ describe('the My PRDs and My reviews tabs', () => {
 
   it('lists only the viewer\'s PRDs on My PRDs, their own turn first', () => {
     const html = render(demo('mine'), 'mine');
-    expect([...html.matchAll(/<li class="inbox-r wait-r"/g)]).toHaveLength(2);
+    expect([...html.matchAll(/<li class="wait-r"/g)]).toHaveLength(2);
     expect(text(html)).toContain('Reusable widget themes');
     expect(text(html)).not.toContain('Faster gear ratios');
     expect(text(html)).not.toContain('Nothing waits on you.');
@@ -100,7 +100,7 @@ describe('the My PRDs and My reviews tabs', () => {
 
   it('lists only what waits on the viewer on My reviews, never by a team', () => {
     const html = render(demo('reviews'), 'reviews');
-    expect([...html.matchAll(/<li class="inbox-r wait-r"/g)]).toHaveLength(2);
+    expect([...html.matchAll(/<li class="wait-r"/g)]).toHaveLength(2);
     expect(text(html)).not.toContain('acme/maintainers');
   });
 
@@ -124,7 +124,7 @@ describe('the Waiting board, in its other states', () => {
     const filter = { options: [{ label: 'All', href: '/app/waiting', current: true }, { label: 'Mobile', href: '/app/waiting?product=p', current: false }] };
     const html = render({ kind: 'board', board: { rows: [], stale: [], reviews: 0 }, filter, productsUnreadable: false });
     expect(html).toContain('class="product-filter"');
-    expect(html.indexOf('inbox-toolbar')).toBeLessThan(html.indexOf('class="product-filter"'));
+    expect(html.indexOf('wait-toolbar')).toBeLessThan(html.indexOf('class="product-filter"'));
     expect(html.indexOf('class="product-filter"')).toBeLessThan(html.indexOf('wait-list'));
     expect(text(render({ kind: 'board', board: { rows: [], stale: [], reviews: 0 }, filter: null, productsUnreadable: true }))).toContain('could not be read');
   });
@@ -145,7 +145,7 @@ describe('the Waiting board, in its other states', () => {
 describe('the Waiting board row layout', () => {
   it("sizes the end column to its content, so the longest 'outbox · N questions' chip never overflows the turn column", () => {
     const css = readFileSync(new URL('./waiting-board.css', import.meta.url), 'utf8');
-    const wide = /\n\.wait-r \{ grid-template-columns: ([^;]*); \}/.exec(css);
+    const wide = /\n\.wait-r \{[^}]*?grid-template-columns: ([^;]*);/.exec(css);
     expect(wide?.[1]).toMatch(/var\(--wait-turn-col\) max-content$/);
   });
 });

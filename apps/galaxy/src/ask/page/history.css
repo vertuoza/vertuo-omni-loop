@@ -1,8 +1,7 @@
 /* The workspace's history (PRD 144) on the Inbox's Done tab (PRD omni-loop-22), as PRD omni-loop-23 (s6)
    draws it: the categories in a sidebar in style C (the signal tint, the label and its count semibold, no
-   border, bar or rule; a category with none dimmed), the shared toolbar line (.inbox-toolbar), then the
-   rows on the shared anatomy (.inbox-r, .inbox-group) grouped by day. The shared classes are inbox.css's;
-   only what is the Done tab's own is here. Every value is a token of @omni/design. */
+   border, bar or rule; a category with none dimmed), its toolbar line, then the
+   rows grouped by day, the group heads drawn by @omni/ui's Heading. Every rule is the Done tab's own. Every value is a token of @omni/design. */
 
 .done {
   display: grid;
@@ -36,7 +35,10 @@
 
 /* ── The toolbar line: search, Filters, the count ────────────────────────── */
 
-.done-bar { flex-wrap: wrap; position: relative; }
+.done-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); position: relative;
+  min-height: calc(var(--space-5) + var(--space-4)); min-width: 0;
+}
 .done-search { width: min(100%, 320px); }
 .done-more { position: relative; }
 .done-more > summary { list-style: none; cursor: pointer; }
@@ -51,20 +53,43 @@
 .done-field { display: grid; gap: var(--space-1); min-width: 0; }
 .done-field-label { font-size: var(--type-2-size); color: var(--color-text-secondary); }
 .done-more-panel .omni-button--primary { justify-self: end; }
-.done-count { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.done-count { margin-inline-start: auto; color: var(--color-text-secondary); font-size: var(--type-2-size); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ask .done-count a.ask-history-clear { color: var(--color-info); }
 
 /* ── The rows, grouped by day ────────────────────────────────────────────── */
 
-.done-days { display: grid; min-width: 0; }
+.done-days { display: grid; gap: var(--space-4); min-width: 0; }
+.done-day-group { display: grid; min-width: 0; margin-top: var(--space-6); }
+.done-day-group:first-child { margin-top: 0; }
+.done-day { padding: 0 var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-secondary); }
+.done-day .omni-heading { margin: 0; color: inherit; }
 .done-day-count { font-weight: var(--weight-regular); color: var(--color-text-tertiary); }
 .done-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .done-item { position: relative; min-width: 0; }
-.ask a.done-row { color: var(--color-text-primary); text-decoration: none; }
+.ask a.done-row {
+  display: grid; grid-template-columns: calc(var(--space-6) + var(--radius-1) / 2) minmax(0, 1fr) auto; align-items: start;
+  column-gap: var(--space-4); padding: var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-primary); text-decoration: none;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out);
+}
+.ask a.done-row:hover { background: var(--color-sunken); }
+.ask a.done-row:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; border-radius: var(--radius-2); }
+.done-anchor { display: flex; align-items: center; justify-content: center; inline-size: calc(var(--space-6) + var(--radius-1) / 2); min-width: 0; }
+.done-main-col { display: grid; min-width: 0; }
+.done-title {
+  margin: 0; font-size: var(--type-4-size); line-height: var(--type-4-line); font-weight: var(--weight-medium); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.done-quiet {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: var(--space-2) 0 0;
+  color: var(--color-text-tertiary); font-size: var(--type-2-size); line-height: var(--type-2-line);
+}
+.ask a.done-row:hover .done-quiet { color: var(--color-text-secondary); }
+.done-end { display: grid; justify-items: end; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--type-2-size); line-height: var(--type-4-line); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* The anchor is the face alone: its name is in the quiet line, so the chip's text is cut to nothing. */
 .done-anchor .person-chip { --chip-size: calc(var(--space-6) + var(--radius-1) / 2); gap: 0; font-size: 0; }
 .done-more-count { color: var(--color-text-tertiary); font-weight: var(--weight-regular); }
-.done-answer { color: var(--color-text-secondary); }
+.done-answer { margin: var(--space-1) 0 0; font-size: var(--type-3-size); line-height: var(--type-3-line); overflow-wrap: anywhere; color: var(--color-text-secondary); }
 .done-answer .ask-history-answer { color: var(--color-text-primary); font-weight: var(--weight-medium); white-space: pre-wrap; }
 .done-answer .ask-shots-count { margin-inline-start: var(--space-2); font-size: var(--type-2-size); }
 .done-age { white-space: nowrap; }
@@ -90,7 +115,7 @@
   .ask a.done-cat { border: 1px solid var(--color-border-subtle); }
   .ask a.done-cat[aria-current='page'] { border-color: transparent; }
   .done-search { width: 100%; min-height: 44px; }
-  .inbox-toolbar-end.done-count { margin-inline-start: 0; }
+  .done-count { margin-inline-start: 0; }
   .done-more-panel { left: auto; right: 0; width: min(280px, calc(100vw - var(--space-6))); }
   .done-info { inset-block-end: var(--space-2); }
 }

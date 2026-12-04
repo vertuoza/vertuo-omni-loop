@@ -99,12 +99,12 @@ describe('the Done tab\'s categories', () => {
     expect(html).toContain('<summary');
     expect(html).toContain('>Filters<');
     expect(html).not.toContain('class="ask-button"');
-    expect(html).toMatch(/class="inbox-toolbar done-bar"/);
-    expect(html).toMatch(/class="inbox-toolbar-end done-count"/);
+    expect(html).toMatch(/class="done-bar"/);
+    expect(html).toMatch(/class="done-count"/);
   });
 
   it('groups the rows under day titles', () => {
     const html = page();
-    expect(html).toMatch(/<h2 class="inbox-group-head done-day">Today <span class="done-day-count">\d+<\/span><\/h2>/);
+    expect(html).toMatch(/<div class="done-day"><h2 class="omni-heading omni-heading--label">Today <span class="done-day-count">\d+<\/span><\/h2><\/div>/);
   });
 });
