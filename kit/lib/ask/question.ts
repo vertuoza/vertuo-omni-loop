@@ -99,9 +99,6 @@ export function failureReason(error: unknown, host: string): string {
   return error instanceof Error ? error.message.replace(/\s+/g, ' ').trim() : String(error);
 }
 
-/** Whether `error` is a call that timed out before the page answered it. */
-const timedOut = (error: unknown): boolean => error instanceof AskCallError && error.status === null && error.message.endsWith('timed out');
-
 /** What asking and waiting need. */
 type Wait = { waitMs: number; callMs?: number; now?: () => number };
 
@@ -129,8 +126,6 @@ async function settle({ root, client, asked, waitMs, callMs = CALL_MS, now = Dat
       return elsewhere('the question was abandoned on the page');
     case 'failed': {
       const error = recorder.last();
-      // The last call outlived the wait the server holds it for: the wait ran out, the round open.
-      if (timedOut(error) && now() >= deadline) return { kind: 'open', round: roundId };
       await abandonRound(client, roundId);
       return elsewhere(error === null ? "the page's answer did not fit the questions" : failureReason(error, asked.host));
     }
