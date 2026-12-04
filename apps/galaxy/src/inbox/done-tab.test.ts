@@ -43,3 +43,14 @@ describe('the Inbox\'s Done tab (bug #3167)', () => {
     expect(html).not.toContain('/ask/history');
   });
 });
+
+describe('the Done tab when the history could not be read', () => {
+  it('says nothing was lost, offers Try again on its own page, and announces it', () => {
+    const html = renderToStaticMarkup(createElement(InboxDone, { view: { kind: 'unreachable' }, signinError: null }));
+    expect(html).toContain('The history couldn’t be read');
+    expect(html).toContain('Nothing was lost');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toMatch(/href="\/app\/inbox\/done"[^>]*>Try again</);
+    expect(html).not.toContain('ask-notice');
+  });
+});
