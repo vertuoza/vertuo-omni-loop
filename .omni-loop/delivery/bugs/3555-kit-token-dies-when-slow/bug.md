@@ -22,7 +22,7 @@ The exchange cases in `apps/galaxy/src/ask/kit-token.test.ts` (the write-back dr
 
 ## Mutation
 
-pending
+mutation: no changed core file against origin/main (588088af): nothing to mutate
 
 ## Still open
 
