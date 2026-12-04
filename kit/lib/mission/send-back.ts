@@ -33,6 +33,6 @@ export const sentBackSentence = (login: string, prd: ProductPrdId): string =>
 
 /** What `omni mission send-back` prints once the send-back is recorded. */
 export const sentBackWords = (prd: ProductPrdId, mission: number): string[] => [
-  `PRD ${prd} goes back to the PM of mission ${String(mission)}: its rounds start again with the Architect's latest open points.`,
+  `PRD ${prd} goes back to the PM of mission M${String(mission)}: its rounds start again with the Architect's latest open points.`,
   'The PM answers them, rewording its spec or re-planning when it must, and approves a version the Architect then reviews.',
 ];

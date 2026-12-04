@@ -18,12 +18,15 @@ wherever one is needed: an approval, an answer, a merge.
 | **Scope** | PRDs and roadmaps of this repository, in any mix: one PRD, four PRDs, a roadmap, two roadmaps |
 | **Mandate** | how many PRDs may run at once, 1 to 4, 2 by default; and its level, below |
 
-A mission is numbered by its GitHub issue, like a concept. Its record is its page on the Omni app,
-with every version of its brief and every retro kept: no pull request holds a copy. To keep it as
-plain files, run `omni mission get <n>`: it writes `mission.md` (the front matter the kit reads),
-`mission.html` (the brief, a page anyone can open), each retro and each retro item, under
-`.omni-loop/delivery/missions/<nnnn>-<slug>/` or the folder you give with `--out`, and commits nothing.
-When the page cannot be read it says `mission <n> not read: <why>` and stops.
+A mission gets its number from Omni when its brief is first pushed: the next one in the
+repository, never given twice, even after a mission is deleted. You read it as `M<n>` (`M3509`), so
+it is never taken for issue #3509; no GitHub issue is opened for it. Its record is its page on the
+Omni app, with every version of its brief and every retro kept: no pull request holds a copy. To
+keep it as plain files, run `omni mission get <n>` (`M<n>` works too): it writes `mission.md` (the
+front matter the kit reads), `mission.html` (the brief, a page anyone can open), each retro and each
+retro item, under `.omni-loop/delivery/missions/<nnnn>-<slug>/` or the folder you give with `--out`,
+and commits nothing.
+When the page cannot be read it says `mission M<n> not read: <why>` and stops.
 
 ## Three levels
 
@@ -335,11 +338,12 @@ You need an AI Fleet first: a member creates it from the Fleet section of the Om
 ```
 
 It asks one question at a time: the fleet, the goal, the measures, the scope and the mandate. Then it
-shows the brief whole and writes nothing before your yes. It opens the mission's issue, writes
-`mission.md` and `mission.html` in a folder outside the repository, and sends both to the mission's
-page with `omni mission push --from`. It opens no branch, commit or pull request. If the push fails,
-the folder is kept and the skill prints the line to run again,
-`omni mission push <n> --from <folder>`.
+shows the brief whole and writes nothing before your yes. It writes `mission.md` and
+`mission.html` in a folder outside the repository and sends both to Omni with
+`omni mission push --new --from <folder>`, which gives the mission its number and prints its page
+and `mission M<n>`. It opens no issue, branch, commit or pull request. If the push fails, the folder
+is kept and the skill prints the line to run again, `omni mission push --new --from <folder>`: the
+folder keeps a one-time key, so a retry never makes a second mission.
 
 For one PRD and no conversation, give the PRD and the goal:
 

@@ -42,11 +42,16 @@ export type WaitingOutbox = {
   kind: 'outbox';
   id: string;
   prd: PrdNumber;
+  /** A product PRD's id (`omni-loop-40`), named in its place of `PRD <prd>` (bug #3551). */
+  prdId?: string;
   dossierId: string;
   title: string;
   rank: 'human-action' | 'high';
   question: string;
 };
+
+/** How an outbox item names its PRD: a product PRD by its id (`omni-loop-40`), any other as `PRD <n>`. */
+export const outboxPrdName = (item: Pick<WaitingOutbox, 'prd' | 'prdId'>): string => item.prdId ?? `PRD ${String(item.prd)}`;
 
 /** One approval request waiting on the person asked (PRD 1322): a ◆ PRD to approve, by the request's id. */
 export type WaitingApproval = {

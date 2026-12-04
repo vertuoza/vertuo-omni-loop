@@ -123,6 +123,11 @@ describe('the Open tab, restyled', () => {
     expect(inboxCss).toContain('.inbox-r {');
   });
 
+  it('keeps no in-house kind pill, section title or bordered row rule the Open list no longer draws', () => {
+    expect(css + inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
+    expect(inboxCss).toContain('.inbox-r {');
+  });
+
   it('writes every value as a token', () => {
     expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\b(?!1px\b|2px\b)\d+px/);
   });

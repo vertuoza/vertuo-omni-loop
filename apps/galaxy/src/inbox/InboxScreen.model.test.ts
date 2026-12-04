@@ -98,6 +98,12 @@ describe('a row’s words and link', () => {
     expect(hrefOf(row)).toBe('/prd/dossier-o?tab=outbox');
   });
 
+  it('an outbox item of a product PRD: its id in its product (bug #3551)', () => {
+    const [row] = rowsOf({ list: { questions: [], outbox: [{ ...outbox('o2'), prd: 40 as PrdNumber, prdId: 'omni-loop-40' }] } });
+    if (!row) throw new Error('no row');
+    expect(rowWords(row, NOW).context).toBe('omni-loop-40 · Export a widget · outbox item');
+  });
+
   it('a review, merge or law: its pull request on GitHub', () => {
     const rows = rowsOf({ reviews: [review('a-review'), review('b-merge', 'merge')] });
     expect(rows.map((r) => rowWords(r, NOW).badges)).toEqual([['Review'], ['Merge']]);

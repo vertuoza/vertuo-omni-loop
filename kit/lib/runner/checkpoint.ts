@@ -32,6 +32,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { ExecText } from '../context.ts';
 import { processEnv } from '../env/read.ts';
+import { SaveHeld } from './api.ts';
 import type { CheckpointApi, RecordedSave } from './api.ts';
 import { CHECKPOINT_BYTES_MAX, manifestHandoff } from './checkpoint.manifest.ts';
 import type { CheckpointManifest } from './checkpoint.manifest.ts';
@@ -363,8 +364,12 @@ export type SendOptions = {
   now: number;
 };
 
-/** Where a save ended up: in the bucket (`portable`), or on its runner (`local`, and why), as the app recorded it, or `null` when the app heard nothing of it. */
-export type Sent = { kind: 'portable'; why: null; recorded: RecordedSave } | { kind: 'local'; why: string; recorded: RecordedSave | null };
+/** Where a save ended up: in the bucket (`portable`), or on its runner (`local`, and why), as the app recorded it, or `null` when the app heard nothing of it.
+ * A portable save with no record was in the bucket already: an earlier send the app recorded, whose answer the runner missed (#3550). */
+export type Sent = { kind: 'portable'; why: null; recorded: RecordedSave | null } | { kind: 'local'; why: string; recorded: RecordedSave | null };
+
+/** The app refused the portable record because the job's save is already in the bucket (409, `55000` in `runner_checkpoint_record()`). */
+const heldAlready = (error: unknown): boolean => error instanceof SaveHeld;
 
 /** The manifest of `save` as the app reads it: no folder of the runner, the handoff masked and cut. */
 function manifestOf(save: LocalSave, kind: CheckpointManifest['kind'], handoff: string | null, failed: string | null): CheckpointManifest {
@@ -397,9 +402,17 @@ export async function sendSave({ save, api, handoff, secrets, now }: SendOptions
   try {
     const link = await api.link(save.job, save.bundleBytes);
     await api.upload(link, new Uint8Array(readFileSync(save.bundle)));
-    const recorded = await api.record(save.job, { kind: 'portable', path: link.path, manifest: manifestOf(save, 'portable', note, null) });
-    writeSave({ ...save, sent: { at: new Date(now).toISOString(), path: link.path } });
-    return { kind: 'portable', why: null, recorded };
+    const sent = (): void => { writeSave({ ...save, sent: { at: new Date(now).toISOString(), path: link.path } }); };
+    try {
+      const recorded = await api.record(save.job, { kind: 'portable', path: link.path, manifest: manifestOf(save, 'portable', note, null) });
+      sent();
+      return { kind: 'portable', why: null, recorded };
+    } catch (error) {
+      // The app holds this save already (#3550): it is sent, and no sweep sends it again.
+      if (!heldAlready(error)) throw error;
+      sent();
+      return { kind: 'portable', why: null, recorded: null };
+    }
   } catch (error) {
     return local(`the upload failed: ${whyOf(error)}`);
   }

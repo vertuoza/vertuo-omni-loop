@@ -1,5 +1,5 @@
 import type { DocumentGroup, DocumentKind } from './documents';
-import type { WaitingItem } from './waiting';
+import { outboxPrdName, type WaitingItem } from './waiting';
 import { propertyOf } from 'omni-loop/kit/lib/narrow.ts';
 
 // Alerts for what is new (PRD 499, s5), as pure functions over the browser's parts, each passed in so
@@ -139,7 +139,7 @@ export function alertOf(item: WaitingItem): Alert {
     case 'question':
       return { title: `Your agent is asking: ${item.question}`, body: item.sessionTitle, tag: item.id, href: `/ask/q/${encodeURIComponent(item.id)}` };
     case 'outbox':
-      return { title: `PRD ${item.prd} outbox: ${item.question}`, body: item.title, tag: item.id, href: `/prd/${encodeURIComponent(item.dossierId)}?tab=outbox` };
+      return { title: `${outboxPrdName(item)} outbox: ${item.question}`, body: item.title, tag: item.id, href: `/prd/${encodeURIComponent(item.dossierId)}?tab=outbox` };
     case 'approval':
       return { title: item.approvalKind === 'tech' ? `Tech approval · PRD #${item.prd} waits for you` : `PRD ${item.prd} waits for your approval`, body: item.title, tag: item.id, href: `/prd/${encodeURIComponent(item.dossierId)}` };
   }

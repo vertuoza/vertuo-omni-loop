@@ -2,7 +2,7 @@ import { isOneOf } from 'omni-loop/kit/lib/narrow.ts';
 import { kindWords, waitedFor } from '../nav/bell';
 import { BUSINESS_HREF } from '../waiting/business';
 import type { DocumentGroup } from '../waiting/documents';
-import type { WaitingApproval, WaitingList, WaitingReview } from '../waiting/waiting';
+import { outboxPrdName, type WaitingApproval, type WaitingList, type WaitingReview } from '../waiting/waiting';
 import { openAfter, type Inbox, type InboxFilter, type InboxInput, type InboxKind, type InboxRow, type InboxSection, type InboxSectionId, type InboxUpdate } from './inbox';
 
 // The Inbox screen's model (PRD omni-loop-22, s5), as pure functions over what the app shell's waiting
@@ -92,7 +92,7 @@ export function rowWords(row: InboxRow, now: number): RowWords {
       return { context: `${a.repo} · PRD ${a.prd}`, text: tech ? `Tech approval · ${a.title}` : `${a.title} waits for your approval`, age: waitedFor(now - a.askedAt), badges: [tech ? 'Tech approval' : 'Approval'] };
     }
     case 'outbox':
-      return { context: `PRD ${row.item.prd} · ${row.item.title} · outbox item`, text: row.item.question, age: '', badges: [row.item.rank] };
+      return { context: `${outboxPrdName(row.item)} · ${row.item.title} · outbox item`, text: row.item.question, age: '', badges: [row.item.rank] };
     case 'review': {
       const r = row.item;
       const words = REVIEW_WORDS[r.kind];

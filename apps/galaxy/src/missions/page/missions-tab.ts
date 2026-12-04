@@ -23,13 +23,15 @@ export const WORDS = {
   empty: 'No mission yet.',
   // The New mission box (PRD omni-loop-24 s6, `mission-start` 1.A to 1.D)
   newMission: 'New mission',
-  boxHint: 'Back as one pull request.',
+  boxHint: 'Back as one PR.',
   worksAloneOnly: 'Works alone only. Ask an owner.',
   writingMission: 'Writing the mission',
   writingRoadmap: 'Writing the roadmap',
   noPrdWritten: 'No PRD written',
   why: 'Why',
   brief: 'Brief',
+  // PRD omni-loop-44: Brief opens the brief on Omni, no longer the mission's GitHub issue.
+  briefTitle: 'Opens the brief on Omni',
   notStarted: 'Not started',
   noPrd: 'No PRD sent yet',
   level: 'Level',
@@ -234,6 +236,9 @@ export interface MissionView {
   repairs: RepairLine[];
   /** Why a stopped mission stopped, and how to carry on. */
   stopped: string | null;
+  /** `M3509`: the mission as a person reads it, its number with an M (PRD omni-loop-44), never `#3509`. */
+  label: string;
+  /** The mission's brief on Omni, `/app/missions/<id>/brief` (PRD omni-loop-44), for every mission, old ones included. */
   briefHref: string;
   action: MissionAction | null;
   level: MissionLevel;
@@ -301,6 +306,12 @@ export interface MissionsView {
 }
 
 const issueHref = (repo: string, number: number) => `https://github.com/${repo}/issues/${String(number)}`;
+
+/** A mission as a person reads it (PRD omni-loop-44): `M3509`, so it is never taken for issue #3509. */
+const missionLabel = (number: number): string => `M${String(number)}`;
+
+/** Where the mission's latest brief is served, sandboxed, to its workspace's members (PRD omni-loop-44). */
+const briefHrefOf = (id: string): string => `/app/missions/${encodeURIComponent(id)}/brief`;
 
 /** `2 of 4 merged · 1 ready`: the PRDs of the scope and those the mission has met, merged and ready counted once each. */
 export function progressOf(status: MissionStatus, prds: readonly DecisionPrd[], events: readonly TabEvent[], level: MissionLevel = 'with-you', goalOnly = false): string {
@@ -478,7 +489,8 @@ export function missionOf(row: MissionRow, events: readonly TabEvent[], limitWai
     limitWaits: waiting ? limitWaits.filter((wait) => wait.mission === row.id) : [],
     repairs: own,
     stopped: row.status === 'stopped' && !own.some((line) => line.kind === 'stopped') ? row.waitingOn : null,
-    briefHref: issueHref(row.repo, row.number),
+    label: missionLabel(row.number),
+    briefHref: briefHrefOf(row.id),
     level: row.level,
     levelWords: LEVEL_WORDS[row.level],
     levels: row.inPlan ? LEVELS.filter((each) => each !== 'own-branch') : LEVELS,

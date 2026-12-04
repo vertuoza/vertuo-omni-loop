@@ -90,8 +90,11 @@ describe('missionOf', () => {
     expect(stopped.stopped).toContain('carries on');
   });
 
-  it('links the brief to its issue', () => {
-    expect(missionOf(row(), []).briefHref).toBe('https://github.com/acme/shop/issues/40');
+  it('PRD omni-loop-44: links the brief to its page on Omni, the mission\'s own route, and names the mission M<n>', () => {
+    const mission = missionOf(row(), []);
+    expect(mission.briefHref).toBe(`/app/missions/${row().id}/brief`);
+    expect(mission.label).toBe('M40');
+    expect(missionOf(row({ number: 3509 }), []).label).toBe('M3509');
   });
 });
 

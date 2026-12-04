@@ -7,7 +7,9 @@
 // (their cookie session), never with a service key (ADR-0032). PRD 1794 (s5): it adds, from every PRD of
 // the person's workspaces, the waiting items whose escalation record asks their GitHub login (`asked`,
 // ../stages/outbox/escalation.ts), each under its PRD's dossier, so a delegate or a leader sees a PRD
-// they did not open; a PRD with no dossier gets the GitHub mention only.
+// they did not open; a PRD with no dossier gets the GitHub mention only. Bug #3551: it adds, after them, the
+// open human-action and high items of every product PRD of the person's workspaces (outbox_items), a
+// mission's fleet's questions among them, which /ask/outbox listed before it became the Inbox's Outbox chip.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { parseRows } from '../data/parse-rows';
@@ -15,15 +17,18 @@ import type { AskingRecord, OutboxCounts, PrdOutboxStore } from '../stages/outbo
 import { prdKey } from '../stages/store';
 import { type PrdNumber, PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
 import { log } from 'omni-loop/kit/lib/log/log.ts';
+import { parseOutboxItem } from 'omni-loop/kit/lib/outbox/outbox.ts';
 
 /** The most dossiers one call reads. */
 export const MAX_DOSSIERS = 30;
 
 /** An outbox item waiting on the person. `id` is the dossier's id and the item's own, joined by `:`, so
- * two PRDs' items never share one; `title` is the PRD's. */
+ * two PRDs' items never share one; `title` is the PRD's. A product PRD's item (bug #3551) carries its number
+ * in its product as `prd` and its id (`omni-loop-40`) as `prdId`, when its product has a key. */
 export type WaitingOutboxItem = {
   id: string;
   prd: PrdNumber;
+  prdId?: string;
   dossierId: string;
   title: string;
   rank: 'human-action' | 'high';
@@ -132,6 +137,65 @@ async function askedItems(db: WaitingDb, asking: PrdOutboxStore['asking'], login
   }
 }
 
+const RANKS = ['human-action', 'high'] as const;
+
+/** The product PRDs' items the route reads (bug #3551): open while they have no settlement. */
+const PRODUCT_ITEM_COLUMNS = 'dossier_id, item, rank, body, outbox_settlements(id)';
+export const ProductItemRow = z.object({
+  dossier_id: z.string(), item: z.string(), rank: z.enum(RANKS), body: z.string(), outbox_settlements: z.array(z.object({ id: z.string() })),
+});
+export const PRODUCT_PRD_COLUMNS = 'id, title, product_id, product_seq';
+export const ProductPrdRow = z.object({ id: z.string(), title: z.string(), product_id: z.string().nullable(), product_seq: PrdNumberSchema });
+export const PRODUCT_KEY_COLUMNS = 'id, key';
+export const ProductKeyRow = z.object({ id: z.string(), key: z.string().nullable() });
+
+/** The open human-action and high items of the product PRDs of the person's workspaces, read as the person. */
+export const productItemsOf = (db: Pick<WaitingDb, 'from'>) =>
+  db.from('outbox_items').select(PRODUCT_ITEM_COLUMNS).in('rank', [...RANKS]).order('raised_at', { ascending: true }).order('item', { ascending: true });
+
+/** A read that failed or came back out of shape. */
+async function rowsOf<T>(schema: z.ZodType<T>, read: PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string): Promise<T[]> {
+  const { data, error } = await read;
+  if (error) throw new Error(`${what} could not be read: ${error.message}`);
+  const rows = parseRows(schema, data, `outbox-waiting: ${what}`);
+  if (!rows.ok) throw new Error(`${what} could not be read`);
+  return rows.value;
+}
+
+/**
+ * The open human-action and high items of every product PRD of the person's workspaces (bug #3551), in the
+ * order they were raised: a product PRD keeps its outbox on the server (outbox_items), has no repository PRD
+ * number, and in a mission is opened by the fleet's agent, so neither the person's own dossiers nor the
+ * escalation records reach it. They are what /ask/outbox listed before it became the Inbox's Outbox chip
+ * (PRD omni-loop-22). Row-level security keeps the reads to the person's workspaces. A failed read is logged
+ * and gives none: the repository PRDs' items still answer.
+ */
+async function productItems(db: WaitingDb): Promise<WaitingOutboxItem[]> {
+  try {
+    const open = (await rowsOf(ProductItemRow, productItemsOf(db), 'the product PRDs\' items')).filter((i) => i.outbox_settlements.length === 0);
+    if (open.length === 0) return [];
+    const prds = await rowsOf(ProductPrdRow, db.from('dossiers').select(PRODUCT_PRD_COLUMNS).not('product_seq', 'is', null)
+      .in('id', [...new Set(open.map((i) => i.dossier_id))]), 'the product PRDs');
+    const productIds = [...new Set(prds.flatMap((p) => (p.product_id === null ? [] : [p.product_id])))];
+    const keys = productIds.length === 0 ? [] : await rowsOf(ProductKeyRow, db.from('products').select(PRODUCT_KEY_COLUMNS).in('id', productIds), 'the products');
+    const keyOf = new Map(keys.map((k) => [k.id, k.key]));
+    const prdOf = new Map(prds.map((p) => [p.id, p]));
+    return open.flatMap((item): WaitingOutboxItem[] => {
+      const prd = prdOf.get(item.dossier_id);
+      if (prd === undefined) return [];
+      const key = prd.product_id === null ? null : keyOf.get(prd.product_id) ?? null;
+      const parsed = parseOutboxItem(item.body);
+      return [{
+        id: `${prd.id}:${item.item}`, prd: prd.product_seq, ...(key === null ? {} : { prdId: `${key}-${String(prd.product_seq)}` }),
+        dossierId: prd.id, title: prd.title, rank: item.rank, question: (parsed.ok ? parsed.item.sections.questionPlain : undefined) ?? item.item,
+      }];
+    });
+  } catch (error) {
+    log.error({ event: 'waiting-outbox', outcome: 'failed', message: 'the product PRDs\' items could not be read', error });
+    return [];
+  }
+}
+
 /** GET /api/waiting/outbox → 200 WaitingOutbox, or 401 { error } signed out. */
 export async function waitingOutbox(deps: WaitingDeps): Promise<Response> {
   const who = await signedIn(deps);
@@ -148,8 +212,9 @@ export async function waitingOutbox(deps: WaitingDeps): Promise<Response> {
   if (!rows.ok) return json(500, { error: 'The dossiers could not be read.' });
   const dossiers = rows.value.flatMap(({ prd, ...dossier }): WaitingDossier[] => (prd === null ? [] : [{ ...dossier, prd }]));
 
+  const products = await productItems(who.db);
   const store = deps.outbox(who.db);
-  if (!store) return json(200, { items: [], unread: dossiers.length } satisfies WaitingOutbox);
+  if (!store) return json(200, { items: products, unread: dossiers.length } satisfies WaitingOutbox);
 
   const byWorkspace = new Map<string, WaitingDossier[]>();
   for (const dossier of dossiers) byWorkspace.set(dossier.workspace_id, [...(byWorkspace.get(dossier.workspace_id) ?? []), dossier]);
@@ -166,7 +231,7 @@ export async function waitingOutbox(deps: WaitingDeps): Promise<Response> {
 
   const byPrd = [...read, ...asked].sort((a, b) => a.dossier.prd - b.dossier.prd || a.dossier.home_repo.localeCompare(b.dossier.home_repo));
   const answer: WaitingOutbox = {
-    items: byPrd.flatMap((r) => r.items),
+    items: [...byPrd.flatMap((r) => r.items), ...products],
     unread: read.filter((r) => r.unread).length,
   };
   return json(200, answer);

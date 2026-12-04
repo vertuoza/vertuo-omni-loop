@@ -9,7 +9,8 @@
  *
  * The front matter, YAML between `---` fences, holds exactly:
  *
- * - `mission`: the mission's issue number;
+ * - `mission`: the mission's number, which is its issue's for an older mission; Omni gives a new one's (PRD omni-loop-44),
+ *   and `parseNewBrief` reads a `mission.md` with the line absent, refused when it is there;
  * - `title`: 1 to 200 characters;
  * - `fleet`: the key of an AI Fleet of the workspace (the app checks it is one);
  * - `goal`: one sentence, 1 to 500 characters: what changes, and for whom;
@@ -234,8 +235,17 @@ function faultsOf(raw: unknown, error: z.ZodError): string[] {
   return [...new Set(lines)];
 }
 
-/** Parses one mission.md (`text`, the file's text) into its brief, or every fault it has. */
-export function parseBrief(source: string): BriefParse {
+/** A new mission's brief: a brief with no number yet, the server gives it (`omni mission push --new`). */
+export type NewBrief = Omit<Brief, 'mission'>;
+export type NewBriefParse = { ok: true; brief: NewBrief } | { ok: false; errors: string[] };
+
+/** Why a new mission's mission.md is refused when it names a number. */
+const NEW_MISSION_NUMBERED = 'a new mission has no number yet: Omni gives it, so leave this line out.';
+
+type Front = { ok: true; raw: Record<string, unknown> } | { ok: false; errors: string[] };
+
+/** The front matter of `source` as the YAML object it holds, or the one fault that refuses it. */
+function readFront(source: string): Front {
   const block = FRONT_MATTER.exec(source)?.[1];
   if (block === undefined) return { ok: false, errors: ['no front matter: a mission.md opens with a "---" fenced header.'] };
   let raw: unknown;
@@ -245,6 +255,35 @@ export function parseBrief(source: string): BriefParse {
     return { ok: false, errors: [`front matter is not YAML: ${messageOf(error).split('\n')[0] ?? ''}`] };
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, errors: ['front matter is not YAML key: value lines.'] };
+  return { ok: true, raw: { ...raw } };
+}
+
+/** `raw`, a front matter's object, read through the brief's schema. */
+function readRaw(raw: Record<string, unknown>): BriefParse {
   const read = BriefSchema.safeParse(raw);
   return read.success ? { ok: true, brief: read.data } : { ok: false, errors: faultsOf(raw, read.error) };
+}
+
+/** Parses one mission.md (`text`, the file's text) into its brief, or every fault it has. */
+export function parseBrief(source: string): BriefParse {
+  const front = readFront(source);
+  return front.ok ? readRaw(front.raw) : front;
+}
+
+/** Parses a new mission's mission.md: the same schema, with `mission` absent and refused when present. */
+export function parseNewBrief(source: string): NewBriefParse {
+  const front = readFront(source);
+  if (!front.ok) return front;
+  if ('mission' in front.raw) return { ok: false, errors: [`mission: ${NEW_MISSION_NUMBERED}`] };
+  // The schema's number is the one thing a new mission lacks: a stand-in satisfies it, then goes.
+  const read = readRaw({ ...front.raw, mission: 1 });
+  if (!read.ok) return read;
+  return { ok: true, brief: withoutNumber(read.brief) };
+}
+
+/** `brief` with its stand-in number gone. */
+function withoutNumber(read: Brief): NewBrief {
+  const brief: NewBrief & Partial<Pick<Brief, 'mission'>> = { ...read };
+  delete brief.mission;
+  return brief;
 }

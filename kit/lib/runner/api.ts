@@ -70,6 +70,14 @@ export class RunnerRefused extends Error {
   }
 }
 
+/** The app refused to record a job's portable save because the job's save is already in the bucket (409, #3550). */
+export class SaveHeld extends RunnerRefused {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SaveHeld';
+  }
+}
+
 /** What `register` answers: the runner's id. */
 const RegisteredSchema = z.object({ id: z.union([z.string().min(1), z.number()]).transform(String) });
 
@@ -285,6 +293,11 @@ function refusalWords(status: number, body: unknown): string {
   return line === '' ? `refused (${String(status)})` : line;
 }
 
+/** Whether a call with `words` throws the app's own words: a refusal below 500 but a 401, and none of `allow`. */
+function inWords(response: Response, { words, allow = [] }: { words?: true; allow?: readonly number[] }): boolean {
+  return words === true && response.status !== 401 && response.status < 500 && !response.ok && !allow.includes(response.status);
+}
+
 /** `response` when it may be read: a refused sign-in, a 5xx and any other refusal but `allow` throw. */
 function checked(response: Response, what: string, allow: readonly number[] = []): Response {
   if (response.status === 401 || (response.status === 403 && !allow.includes(403))) throw new RunnerRefused(NO_SIGN_IN);
@@ -347,7 +360,7 @@ function transport({ askUrl, tokens, fetch }: Wiring) {
     const token = held ? held : await renewed();
     let response = await send(method, path, token, { ...options, timeoutMs });
     if (response.status === 401) response = await send(method, path, await renewed(), { ...options, timeoutMs });
-    if (options.words === true && response.status !== 401 && response.status < 500 && !response.ok) {
+    if (inWords(response, options)) {
       throw new RunnerRefused(refusalWords(response.status, await json(response)));
     }
     return checked(response, `${method} ${path}`, options.allow);
@@ -447,7 +460,7 @@ export type CheckpointApi = {
   link(job: string, bytes: number): Promise<CheckpointLink>;
   /** Sends the bundle to the link, with no sign-in: the link is the permission. A storage that refuses throws `RunnerRefused`; one out of reach, `RunnerUnreachable`. */
   upload(link: CheckpointLink, bundle: Uint8Array<ArrayBuffer>): Promise<void>;
-  /** Records the save's manifest: throws as `link` does. */
+  /** Records the save's manifest: throws as `link` does, `SaveHeld` when the app holds the job's save already (409). */
   record(job: string, save: SaveRecord): Promise<RecordedSave>;
 };
 
@@ -493,7 +506,9 @@ export function checkpointApi(wiring: Wiring): CheckpointApi & CheckpointDownloa
       await storage(link.url, { method: 'PUT', headers: { 'content-type': 'application/octet-stream', 'x-upsert': 'false' }, body: bundle });
     },
     async record(job, save) {
-      const reply = RecordedSaveSchema.safeParse(await json(await call('POST', route(job), { body: { step: 'record', ...save }, words: true })));
+      const response = await call('POST', route(job), { body: { step: 'record', ...save }, words: true, allow: [409] });
+      if (response.status === 409) throw new SaveHeld(refusalWords(409, await json(response)));
+      const reply = RecordedSaveSchema.safeParse(await json(response));
       if (!reply.success) throw new RunnerRefused('refused (the app answered no save)');
       return reply.data;
     },
