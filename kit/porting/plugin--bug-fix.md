@@ -110,3 +110,11 @@ Bug section are PRD 556's spec, carried whole.
   **Verified** section says which command ran and why. Every preflight run writes its whole output once
   to `preflight-<k>.txt` in the run folder, read there, and runs again only after a change. Its tests
   are `kit/test/bug-fix-proof.test.ts`.
+- **A hook this machine cannot run** (#3523): stop rule 8. A git hook that refuses a commit or a push
+  because the machine cannot run its check (a tool missing or at another version, a registry that
+  refuses it) stops the fix. The skill never passes the hook's escape hatch on its own. On a runner it
+  asks the person on the job (`Check on the runner`: `Push without this check` or `Runner fixed, run
+  the check`, with no `Design it first`) and ends `Outcome: need-human`, or `Outcome: blocked` when no
+  one was asked. The `--answers` job goes on from the step that stopped, on what the remote holds, and
+  passes the escape hatch only once, on that answer, saying so in the PR body. Its tests are
+  `kit/test/bug-fix-hook-cannot-run.test.ts` and `kit/test/bug-fix-outcome-lines.test.ts`.

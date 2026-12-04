@@ -31,10 +31,9 @@ import { z } from 'zod';
 import { messageOf } from 'omni-loop/kit/lib/narrow.ts';
 import { openSecret, sealSecret } from '../jev/secret-box';
 import {
-  AUTH_DOWN, devicePagePath, freshSession, hashCode, isText, loginOf, newCode, placement, readCliSignIn, refuse, renewSession, reply,
+  AUTH_DOWN, freshSession, hashCode, isText, loginOf, newCode, openDeviceCallback, placement, readCliSignIn, refuse, renewSession, reply,
   type CliCallbackDeps, type CliSession, type CliSignIn, type KitExchange, type TokenClient,
 } from './cli-code';
-import { USER_CODE_ALPHABET, USER_CODE_LENGTH } from './device.contract';
 import type { DeviceService } from './device.service';
 
 /** A kit token: `omk_` and 32 random bytes, base64url, stored as its SHA-256 as a code is. */
@@ -226,14 +225,7 @@ export type DeviceTokenDeps = KitMakeDeps & {
   device: DeviceTokenPort | null;
 };
 
-const DEVICE_CODE = new RegExp(`^[${USER_CODE_ALPHABET}]{${USER_CODE_LENGTH}}$`);
 const NOT_HANDED = 'The token could not be handed to the terminal. Run omni setup-token again.';
-
-/** The user code a device link carries, as shown (XXXX-XXXX), read without case or dash; or null. */
-function deviceCodeOf(raw: string | null): string | null {
-  const code = (raw ?? '').replace(/[\s-]/g, '').toUpperCase();
-  return DEVICE_CODE.test(code) ? `${code.slice(0, 4)}-${code.slice(4)}` : null;
-}
 
 /** The callback's device=…&purpose=token branch: the fresh sign-in becomes the kit token the pending
  * request asked for, attached to it sealed for the terminal's next poll, then the device page's done
@@ -241,14 +233,9 @@ function deviceCodeOf(raw: string | null): string | null {
  * its state; a refusal comes back to the device page's sign-in card with its reason. The token is never
  * in a URL, a log line or a cookie, and whatever fails, the fresh session is ended. */
 export async function deviceTokenReturn(url: URL, origin: string, deps: DeviceTokenDeps): Promise<string> {
-  const page = (params: Record<string, string> = {}) => new URL(devicePagePath(params), origin).toString();
-  const userCode = deviceCodeOf(url.searchParams.get('device'));
-  if (!userCode) return page();
-  const back = (error: string) => page({ user_code: userCode, yes: '1', signin_error: error });
-
-  const fresh = await freshSession(url, deps.exchange, 'kit token device sign-in');
-  if ('failed' in fresh) return back(fresh.failed);
-  const { session } = fresh;
+  const opened = await openDeviceCallback(url, origin, deps.exchange, 'kit token device sign-in');
+  if (typeof opened === 'string') return opened;
+  const { userCode, session, page, back } = opened;
   const ended = async (location: string) => {
     await deps.revoke(session).catch(() => {});
     return location;
@@ -420,16 +407,58 @@ async function renew(kit: KitExchangeDeps, held: Held, client: TokenClient): Pro
   return renewed;
 }
 
-/** Writes the renewed session back under the lease, or the answer that ends the exchange: 401 when the
- * token was revoked meanwhile, 500 when the store fails. */
-async function writeBack(kit: KitExchangeDeps, held: Held, session: CliSession): Promise<Response | null> {
-  if (session.user.id !== held.owner) return refusal({ state: 'unknown' });
+/** How many times a renewed session is written before the exchange gives up: Auth has spent the stored
+ * refresh token already, so a write-back lost is a token lost (#3555). */
+const WRITES = 3;
+
+/** The renewed session written under `lease`: true once it lands, false when the lease is not this
+ * exchange's any more or the token was revoked; throws when the store fails every time. */
+async function write(kit: KitExchangeDeps, id: string, lease: string, sealed: string): Promise<boolean> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await kit.store.renewed(id, lease, sealed);
+    } catch (error) {
+      if (attempt >= WRITES) throw error;
+      console.error(`ask token: kit token renewed, writing again: ${messageOf(error)}`);
+    }
+  }
+}
+
+/** Why a write-back did not land: the answer, and whether the renewed session is ended with it. */
+type NotWritten = { answer: Response; end: boolean };
+
+/** Writes the renewed session back under the lease, or says why it did not. The session is the token's
+ * own, so it is ended only when the token no longer works (revoked, expired, its maker gone) or is not
+ * its maker's: a store that fails (500) or another exchange holding the token (503) ends nothing. A
+ * lease that ran out while Auth renewed is claimed again, once, and the session written under the new
+ * one. Whatever fails, the lease taken last is let go. */
+async function writeBack(kit: KitExchangeDeps, held: Held, hash: string, session: CliSession): Promise<NotWritten | null> {
+  if (session.user.id !== held.owner) return { answer: refusal({ state: 'unknown' }), end: true };
+  const sealed = kit.box.seal(session.refresh_token);
+  let lease = held.lease;
+  const letGo = () => kit.store.release(held.id, lease).catch((error: unknown) => {
+    console.error(`ask token: kit token release: ${messageOf(error)}`);
+  });
+  const failed = async (answer: Response, end: boolean): Promise<NotWritten> => {
+    await letGo();
+    return { answer, end };
+  };
   try {
-    const written = await kit.store.renewed(held.id, held.lease, kit.box.seal(session.refresh_token));
-    return written ? null : refusal({ state: 'revoked' });
+    if (await write(kit, held.id, lease, sealed)) return null;
+    const again = Claim.parse(await kit.store.claim(hash));
+    if (again.state === 'busy') return await failed(refuse(503, BUSY), false);
+    if (again.state !== 'ok') return await failed(refusal(again), true);
+    lease = again.lease;
+    // Another exchange stored a later session meanwhile: that one is the token's now, and this one works.
+    if (again.session !== held.session) {
+      await letGo();
+      return null;
+    }
+    if (await write(kit, again.id, lease, sealed)) return null;
+    return await failed(refuse(503, BUSY), false);
   } catch (error) {
     console.error(`ask token: kit token renewed: ${messageOf(error)}`);
-    return refuse(500, STORE_DOWN);
+    return failed(refuse(500, STORE_DOWN), false);
   }
 }
 
@@ -444,11 +473,12 @@ function expiryOf(session: CliSession, held: Held, nowMs: number): number {
 /** `/api/ask/token {omni_token}`: claims the token, renews its stored session as the server, writes the
  * new one back and answers a short session of its maker's with no refresh token. 401 with the reason
  * for a token that does not work, 503 when Auth is down or another exchange holds the token too long,
- * 500 when the token store fails. */
+ * 500 when the token store fails. Only a 401 ends the renewed session, the token's own. */
 export function kitExchange(kit: KitExchangeDeps): KitExchange {
   return async (given, client, deps) => {
     if (!KIT_TOKEN.test(given.omni_token)) return refusal({ state: 'unknown' });
-    const held = await claim(kit, hashCode(given.omni_token));
+    const hash = hashCode(given.omni_token);
+    const held = await claim(kit, hash);
     if (held instanceof Response) return held;
 
     const session = await renew(kit, held, client);
@@ -458,11 +488,10 @@ export function kitExchange(kit: KitExchangeDeps): KitExchange {
       });
       return session;
     }
-    const refused = await writeBack(kit, held, session);
-    if (refused) {
-      await deps.revoke?.(session.access_token).catch(() => {});
-      await kit.store.release(held.id, held.lease).catch(() => {});
-      return refused;
+    const notWritten = await writeBack(kit, held, hash, session);
+    if (notWritten) {
+      if (notWritten.end) await deps.revoke?.(session.access_token).catch(() => {});
+      return notWritten.answer;
     }
 
     const { workspace, reason } = await placement(deps, session.user.id, given.repo);
