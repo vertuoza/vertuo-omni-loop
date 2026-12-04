@@ -82,6 +82,9 @@ function world() {
     renewedFails: 0,
     /** Another exchange took the lease once it ran out, failed, and let it go, while Auth was renewing. */
     leaseLostWhileRenewing: false,
+    /** Another exchange took the lease once it ran out, while Auth was renewing, and still holds it
+     * (`held`), or stored a later session and let it go (`rewritten`). */
+    leaseTakenWhileRenewing: null as 'held' | 'rewritten' | null,
   };
   let issued = 0;
   let leases = 0;
@@ -123,6 +126,20 @@ function world() {
     return checks.find(([refused]) => refused)?.[1]() ?? null;
   }
 
+  /** What happened to `row` while Auth was renewing its session, as the state asks, once. */
+  function meanwhile(row: Row) {
+    if (state.leaseLostWhileRenewing) {
+      state.leaseLostWhileRenewing = false;
+      Object.assign(row, { lease: null, leaseUntil: 0 });
+    }
+    const taken = state.leaseTakenWhileRenewing;
+    state.leaseTakenWhileRenewing = null;
+    if (taken === 'held') Object.assign(row, { lease: 'another exchange', leaseUntil: clock.now + 30_000 });
+    if (taken === 'rewritten') Object.assign(row, { lease: null, leaseUntil: 0, session: box.seal('refresh-later') });
+    // Revoked on the profile page while Auth was renewing the session.
+    if (state.revokeWhileRenewing) Object.assign(row, { revoked: true, session: null });
+  }
+
   // As kit_token_claim(), kit_token_renewed() and kit_token_release().
   const store: KitStore = {
     claim(hash) {
@@ -146,12 +163,7 @@ function world() {
         return Promise.reject(new Error('kit_token_renewed: canceling statement due to statement timeout'));
       }
       const row = [...rows.values()].find((r) => r.id === id);
-      if (row && state.leaseLostWhileRenewing) {
-        state.leaseLostWhileRenewing = false;
-        Object.assign(row, { lease: null, leaseUntil: 0 });
-      }
-      // Revoked on the profile page while Auth was renewing the session.
-      if (row && state.revokeWhileRenewing) Object.assign(row, { revoked: true, session: null });
+      if (row) meanwhile(row);
       if (!row || row.lease !== lease || row.revoked) return Promise.resolve(false);
       Object.assign(row, { session: sealed, lease: null, leaseUntil: 0, lastUsed: clock.now });
       return Promise.resolve(true);
@@ -709,6 +721,27 @@ describe('POST /api/ask/token {omni_token}', () => {
     expect(w.revoked).toEqual([]);
     expect(present(w.rows.get(sha256(token)), 'row')).toMatchObject({ session: box.seal('refresh-2'), lease: null });
     expect(await w.trade({ omni_token: token })).toMatchObject({ status: 200, body: { access_token: 'access-3' } });
+  });
+
+  it('answers 503, ending nothing, when another exchange took the run-out lease and still holds it', async () => {
+    const w = world();
+    const token = await w.tokenFor(ADA);
+    w.state.leaseTakenWhileRenewing = 'held';
+    const reply = await w.trade({ omni_token: token });
+    expect(reply.status).toBe(503);
+    expect(reply.body.error).toMatch(/another session/);
+    expect(w.revoked).toEqual([]);
+    expect(present(w.rows.get(sha256(token)), 'row')).toMatchObject({ session: box.seal('refresh-1'), lease: 'another exchange' });
+  });
+
+  it('keeps a later session another exchange stored meanwhile, answering its own, and lets the new lease go', async () => {
+    const w = world();
+    const token = await w.tokenFor(ADA);
+    w.state.leaseTakenWhileRenewing = 'rewritten';
+    const reply = await w.trade({ omni_token: token });
+    expect(reply).toMatchObject({ status: 200, body: { access_token: 'access-2' } });
+    expect(w.revoked).toEqual([]);
+    expect(present(w.rows.get(sha256(token)), 'row')).toMatchObject({ session: box.seal('refresh-later'), lease: null });
   });
 
   it('says revoked when the stored session cannot be opened with this key', async () => {

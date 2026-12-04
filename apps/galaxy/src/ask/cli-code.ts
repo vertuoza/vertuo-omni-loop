@@ -168,6 +168,27 @@ async function issueFor(session: CliSession, deps: CliCallbackDeps): Promise<str
   return null;
 }
 
+/** A device callback under way: the user code it carries, its fresh sign-in, the device page with a
+ * query, and the page's sign-in card again with the reason. */
+export type DeviceCallback = {
+  userCode: string;
+  session: CliSession;
+  page: (params?: Record<string, string>) => string;
+  back: (error: string) => string;
+};
+
+/** The first steps of the auth callback's device branches, a sign-in's and a kit token's: the user code
+ * the link carries and GitHub's code turned into a fresh sign-in; or where the browser goes instead (the
+ * device page for a malformed user code, its sign-in card with the reason when the code fails). */
+export async function openDeviceCallback(url: URL, origin: string, exchange: CliCallbackDeps['exchange'], what: string): Promise<DeviceCallback | string> {
+  const page = (params: Record<string, string> = {}) => new URL(devicePagePath(params), origin).toString();
+  const userCode = readDeviceCode(url.searchParams.get('device'));
+  if (!userCode) return page();
+  const back = (error: string) => page({ user_code: userCode, yes: '1', signin_error: error });
+  const fresh = await freshSession(url, exchange, what);
+  return 'failed' in fresh ? back(fresh.failed) : { userCode, session: fresh.session, page, back };
+}
+
 export type DeviceCallbackDeps = CliCallbackDeps & {
   /** Attaches the one-time code to the pending signin request under this user code, once; whether it
    * did. Throws when the store fails. Null when this deployment has no device sign-in. */
@@ -179,14 +200,9 @@ export type DeviceCallbackDeps = CliCallbackDeps & {
  * the device page's done state. A request no longer pending attaches nothing and shows its expired
  * state; a refusal comes back to the device page's sign-in card with its reason. Never 127.0.0.1. */
 export async function deviceSignInReturn(url: URL, origin: string, deps: DeviceCallbackDeps): Promise<string> {
-  const page = (params: Record<string, string> = {}) => new URL(devicePagePath(params), origin).toString();
-  const userCode = readDeviceCode(url.searchParams.get('device'));
-  if (!userCode) return page();
-  const back = (error: string) => page({ user_code: userCode, yes: '1', signin_error: error });
-
-  const fresh = await freshSession(url, deps.exchange, 'ask device sign-in');
-  if ('failed' in fresh) return back(fresh.failed);
-  const { session } = fresh;
+  const opened = await openDeviceCallback(url, origin, deps.exchange, 'ask device sign-in');
+  if (typeof opened === 'string') return opened;
+  const { userCode, session, page, back } = opened;
   const end = () => deps.revoke(session).catch(() => {});
   if (!deps.approve) {
     await end();
