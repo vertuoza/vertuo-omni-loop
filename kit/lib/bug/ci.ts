@@ -65,13 +65,17 @@ function excerpt(pr: PrNumber, side: CiSide, job: CiJob, test: string): string {
   return `${[`#${pr} · ${short(side.sha)} · job ${job.name}`, ...around(job.log, test), `Run: ${job.url}`].join('\n')}\n`;
 }
 
-/** The job that proves the red: failed on the reproduction commit with a log naming the test; else why not. */
+/**
+ * The job that proves the red: failed on the reproduction commit with a log naming the test; else why not.
+ * A cancelled run comes before a skipped job: it hides whether the test fails, and a CI may skip a job on
+ * every pull request (a deploy job), which would send the person to a condition that is not the cause (#3579).
+ */
 function redJob(side: CiSide, test: string): { job: CiJob } | { line: string } {
   const named = side.jobs.find((job) => failed(job) && job.log.includes(test));
   if (named) return { job: named };
+  if (side.jobs.some(cancelled)) return { line: 'the reproduction run was cancelled' };
   const idle = side.jobs.find(skipped);
   if (idle) return { line: `job ${idle.name} skipped` };
-  if (side.jobs.some(cancelled)) return { line: 'the reproduction run was cancelled' };
   if (side.jobs.some(failed)) return { line: `no failed log names ${test}` };
   return { line: `every check passed on ${short(side.sha)}` };
 }

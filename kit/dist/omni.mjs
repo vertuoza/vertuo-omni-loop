@@ -44905,9 +44905,9 @@ function excerpt(pr2, side, job2, test) {
 function redJob(side, test) {
   const named6 = side.jobs.find((job2) => failed2(job2) && job2.log.includes(test));
   if (named6) return { job: named6 };
+  if (side.jobs.some(cancelled)) return { line: "the reproduction run was cancelled" };
   const idle = side.jobs.find(skipped2);
   if (idle) return { line: `job ${idle.name} skipped` };
-  if (side.jobs.some(cancelled)) return { line: "the reproduction run was cancelled" };
   if (side.jobs.some(failed2)) return { line: `no failed log names ${test}` };
   return { line: `every check passed on ${short2(side.sha)}` };
 }
