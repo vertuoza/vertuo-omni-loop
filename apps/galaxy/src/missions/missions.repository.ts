@@ -223,6 +223,30 @@ export function missionsReader(db: MissionsDb) {
 }
 export type MissionsReader = ReturnType<typeof missionsReader>;
 
+const BriefRow = z.object({ content: z.string() });
+
+/**
+ * The Brief link's read (PRD omni-loop-44): mission `id`'s latest mission.html as the signed-in person reads it, so row-level
+ * security decides: null when the mission is none or not of their workspace, when its page is none, or when the page holds no brief.
+ */
+export function missionBriefReader(db: MissionsDb) {
+  return {
+    async latest(id: string): Promise<string | null> {
+      const mission = await readOne(db, id);
+      if (mission === null) return null;
+      const pages = await db.from('dossiers').select('id').eq('workspace_id', mission.workspace).eq('home_repo', mission.repo).eq('kind', 'mission').eq('prd', mission.number).maybeSingle();
+      if (pages.error) throw new Error(`Supabase: could not read the mission's page (${pages.error.message})`);
+      if (pages.data === null) return null;
+      const page = orThrow(parseRow(PageIdRow, pages.data, `${WHERE}: dossiers`));
+      const versions = await db.from('dossier_versions').select('content').eq('dossier_id', page.id).eq('kind', 'brief').order('created_at', { ascending: false }).limit(1);
+      if (versions.error) throw new Error(`Supabase: could not read the mission's brief (${versions.error.message})`);
+      const [brief] = orThrow(parseRows(BriefRow, versions.data, `${WHERE}: dossier_versions`));
+      return brief?.content ?? null;
+    },
+  };
+}
+export type MissionBriefReader = ReturnType<typeof missionBriefReader>;
+
 /** What the service role reads and writes for a move and the supervisor's wakes. */
 export function missionsWriter(db: MissionsDb) {
   return {

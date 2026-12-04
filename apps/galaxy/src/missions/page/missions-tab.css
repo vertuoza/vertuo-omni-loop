@@ -12,6 +12,8 @@
 .mission-body { min-width: 0; display: grid; gap: 6px; }
 .mission-body p { margin: 0; overflow-wrap: anywhere; }
 .mission-goal { margin: 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+/* The mission's number, `M3509`, before its goal (PRD omni-loop-44). */
+.mission-id { margin-right: 4px; font: 400 12px/1 var(--ask-mono); color: var(--ask-muted); font-variant-numeric: tabular-nums; }
 .mission-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .mission-state {
   display: inline-block; padding: 1px 9px; border: 1.5px solid var(--ask-line-strong); border-radius: 999px;

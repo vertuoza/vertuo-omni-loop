@@ -1,6 +1,6 @@
 ---
 name: mission
-description: Settles a mission with a person — the AI Fleet that takes it, its goal, its measures, its scope of PRDs and roadmaps and its mandate, one question at a time — then writes its brief, mission.md (the front matter the kit's schema reads) and mission.html (self-contained, under the before/after page rules, marks and word pass included), in a scratch folder outside the repository, opens the mission's issue, and sends the brief to the mission's page with omni mission push --from. It opens no branch, commit or pull request, since the page is the mission's record. With --prd and a goal it asks nothing and writes the minimal mission, that PRD as its scope; --roadmap does the same for a roadmap. With --goal and a goal it asks only the fleet and writes a goal-only brief at alone, no scope, for the fleet's PM to turn into PRDs; --request reads that goal from the Omni page's New mission box and asks nothing. A scope takes repository numbers and product ids, --prd <key>-<n> for a product PRD, --roadmap <key>-R<n> for a product roadmap. Writes no code, never merges, and presses no Start. Triggers on "start a mission", "give this goal to a fleet", "a mission for PRD 2803", "/omni:mission".
+description: Settles a mission with a person — the AI Fleet that takes it, its goal, its measures, its scope of PRDs and roadmaps and its mandate, one question at a time — then writes its brief, mission.md (the front matter the kit's schema reads) and mission.html (self-contained, under the before/after page rules, marks and word pass included), in a scratch folder outside the repository, and sends the brief to the mission's page with omni mission push --new --from, which gives the mission its number. It opens no issue, branch, commit or pull request, since the page is the mission's record. With --prd and a goal it asks nothing and writes the minimal mission, that PRD as its scope; --roadmap does the same for a roadmap. With --goal and a goal it asks only the fleet and writes a goal-only brief at alone, no scope, for the fleet's PM to turn into PRDs; --request reads that goal from the Omni page's New mission box and asks nothing. A scope takes repository numbers and product ids, --prd <key>-<n> for a product PRD, --roadmap <key>-R<n> for a product roadmap. Writes no code, never merges, and presses no Start. Triggers on "start a mission", "give this goal to a fleet", "a mission for PRD 2803", "/omni:mission".
 ---
 
 # Mission: a goal an AI Fleet delivers
@@ -15,13 +15,10 @@ person's; the fleet does the rest.
 `omni` below is `node .omni-loop/bin/omni.mjs`. Never import the kit, and never name a path, label,
 branch shape or command you can read with `omni config <key>`.
 
-**Signing.** The issue this skill opens ends its body with the line `omni sign footer` prints, as a
-paragraph of its own just above your session's own attribution lines. Comments are never signed. A
-command that prints nothing means signing is off here: add nothing. The skill makes no commit.
-
 **The page is the record.** A mission lives on its page, in every repository, whatever the phase-0
-flag (PRD 3194): the skill cuts no branch, makes no worktree, commits nothing and opens no pull
-request. The brief is written to a folder outside the repository and pushed from there.
+flag (PRD 3194): the skill opens no issue, cuts no branch, makes no worktree, commits nothing and
+opens no pull request. The brief is written to a folder outside the repository and pushed from
+there, and the push gives the mission its number (PRD omni-loop-44).
 
 ## Inputs
 
@@ -36,7 +33,8 @@ request. The brief is written to a folder outside the repository and pushed from
 | `--omni-bugs` | `/omni:mission --omni-bugs` | the Omni Loop bug team: a standing mission of kind `omni-bugs`, written in one line (see below). Only on the Omni Loop repository |
 | `--level <key>` | `--level own-branch` | the level the mission runs at, `with-you`, `own-branch` or `alone`; overrides the fleet's. A member who is not an owner can take it only up to the fleet's own level |
 
-`<n>` below is the mission's number, its issue's number. With `--prd` or `--roadmap` and no goal, say that the
+`<n>` below is the mission's number, the one Omni gives when the brief is first pushed, read as
+`M<n>`. With `--prd` or `--roadmap` and no goal, say that the
 one-line form takes the goal, and stop.
 
 ## `--omni-bugs`: the Omni Loop bug team
@@ -56,7 +54,7 @@ one-line form takes the goal, and stop.
   Omni Loop repository runs the Omni Loop bug team`; the kit's brief schema and the app refuse it too.
   At most one `omni-bugs` mission runs at a time.
 
-Then run steps 0, 2, 3, 4 and 5 as for any mission (step 1 is this section), showing the brief for
+Then run steps 0, 2, 3 and 4 as for any mission (step 1 is this section), showing the brief for
 a yes first.
 
 ## Goal-only: `--goal` and `--request`
@@ -79,21 +77,21 @@ Before anything is written, both forms stop, saying the line and nothing more, w
   shows it, is below `alone`: `a goal-only mission works alone: an owner starts it, or raises the
   fleet to Works alone`. (From the New mission box the page has already refused this before saving.)
 
-Then write the brief as step 3 says, with `level: alone`, `measures: []`, **no `scope` key**, no
+Then write the brief as step 2 says, with `level: alone`, `measures: []`, **no `scope` key**, no
 `mandate` bounds beyond `parallel: 2` and the level, and, with `--request`, the line `request: <id>`
 in the front matter (the page starts a pushed brief that names its request as the person who made it).
 `--goal` shows the brief for a yes first, as step 1 does; `--request` shows nothing and asks nothing.
-Run steps 2 to 4 as for any mission, then:
+Push it as step 3 says, as for any mission, then:
 
-- With `--goal`, hand off as step 5 does: the mission's page, where **Start** is pressed as today.
+- With `--goal`, hand off as step 4 does: the mission's page, where **Start** is pressed as today.
 - With `--request`, the push starts the mission: say the page's link and that the mission is running,
   not that it waits for **Start**. Never press Start yourself.
 
 ## Step 0
 
 Run `node .omni-loop/bin/omni.mjs config`. If it fails, stop and say so in one line: the Omni Loop
-kit is not installed in this repository. Keep the JSON; later steps read `repo.*`,
-`labels.autoCreate` and `limits.beforeAfterMaxBytes` from it.
+kit is not installed in this repository. Keep the JSON; later steps read `repo.*` and
+`limits.beforeAfterMaxBytes` from it.
 
 Then, before any other step, print the briefing: `node .omni-loop/bin/omni.mjs session start`. Its
 rules bind every step below. A form adds to the steps below; it never overrides this skill's rules.
@@ -101,7 +99,7 @@ A sync status other than green in the output's `sync` block is said to the perso
 its fix, and the run carries on.
 
 Then read the design flag: `node .omni-loop/bin/omni.mjs config design.enabled`. Anything but `true`
-(or a failure) means design craft is off here: step 3 marks nothing and runs no word pass.
+(or a failure) means design craft is off here: step 2 marks nothing and runs no word pass.
 
 ## 1. Settle the brief
 
@@ -151,25 +149,18 @@ briefing's Any agent section for the rest), each with its recommended answer fir
 Then show the brief whole (fleet, goal, measures, scope, mandate) and ask Yes / Change. Write
 nothing before the yes.
 
-## 2. Open the issue
+## 2. Write the brief
 
-A mission is numbered by its GitHub issue, as a concept is. `gh issue create --title "Mission:
-<title>" --body-file <file>`, the body a pointer (the goal, the fleet, the scope, and the folder
-the brief will live in) ending with the `omni sign footer` line. `<title>` is the goal cut to a
-short title of at most 200 characters. Add no label: the repository has none for a mission. Then make
-the scratch folder outside the repository, `<folder>` below: `mktemp -d` (never a path under the
-repository). The issue's body names the page as the brief's home, not a repository folder.
-
-## 3. Write the brief
-
-Write both files in `<folder>`, the scratch folder outside the repository. No worktree, no branch.
+Make the scratch folder outside the repository, `<folder>` below: `mktemp -d` (never a path under
+the repository). Write both files in it. No issue, no worktree, no branch.
 
 **`<folder>/mission.md`**, YAML front matter between `---` fences holding exactly these fields,
-then a short body saying the goal in the person's words:
+then a short body saying the goal in the person's words. It has no `mission:` line: the mission
+has no number until the push gives it one. `<title>` is the goal cut to a short title of at most
+200 characters.
 
 ```markdown
 ---
-mission: <n>
 title: <title>
 fleet: <fleet key>
 goal: <the goal, one sentence>
@@ -203,30 +194,34 @@ page's own title and captions sit outside it. Then run
 `node .omni-loop/bin/omni.mjs design words <folder>/mission.html` before anyone sees the page, fix
 each finding in the page (never silence it by dropping a mark), and run it again.
 
-## 4. Push
+## 3. Push
 
-Run `node .omni-loop/bin/omni.mjs mission push <n> --from <folder>`. It refuses the folder whole,
+Run `node .omni-loop/bin/omni.mjs mission push --new --from <folder>`. It refuses the folder whole,
 every fault one line (`invalid mission: …`), and sends nothing: fix the file it names, run it again.
-Exit 0 prints the mission's page and the versions added: say the link. Another failure (not signed
-in, the app unreachable, a refusal) is said in one line with its fix, and the folder is kept: the
-hand-off prints `omni mission push <n> --from <folder>` to run again, and a second push of unchanged
-files adds nothing. No branch, commit or pull request is made, and none stands in for a failed push.
+Exit 0 prints the mission's page, `mission M<n>` and the versions added, then writes `mission: <n>`
+into `<folder>/mission.md`: `<n>` is the number Omni gave, and the steps below take it from there.
+Say the link and `M<n>`. Another failure (not signed in, the app unreachable, a refusal) is said in
+one line with its fix, and the folder is kept: the hand-off prints
+`omni mission push --new --from <folder>` to run again. A retry pushes the same folder: its
+`.mission-key`, written before the first send, makes it the same mission, even when the first reply
+was lost. No issue, branch, commit or pull request is made, and none stands in for a failed push.
 
 **Starting is the person's.** The mission starts from its page, on the server, the moment a person
 presses Start. Never merge anything, never press Start for a person, and never answer a question
 that is theirs.
 
-## 5. Hand off
+## 4. Hand off
 
-Say, in plain words and in this order: the mission's page link, its fleet's Missions tab (or, when
-the push failed, why, its fix and the `omni mission push <n> --from <folder>` line to run again), and
+Say, in plain words and in this order: the mission's page link and `M<n>`, its fleet's Missions tab
+(or, when the push failed, why, its fix and the `omni mission push --new --from <folder>` line to run
+again), and
 that **Start** on that page sends its fleet to work. Name what the mission will wait for a person on
 (an approval, an answer, a merge), since it never does those itself. To keep the brief as plain files
 in the repository, `omni mission get <n>` writes them, uncommitted.
 
 ## Never
 
-- Never write code, cut a branch, make a commit, open a pull request, merge, or press Start.
+- Never write code, cut a branch, make a commit, merge, or press Start: the skill opens no issue and no pull request.
 - Never write a field the schema does not take, or a measure the person did not give.
 - Never write a level above the fleet's for a person who is not an owner of the workspace: the app refuses it.
 - Never invent an AI Fleet's key, a PRD or a roadmap, a product id included: each is read from the person or checked.

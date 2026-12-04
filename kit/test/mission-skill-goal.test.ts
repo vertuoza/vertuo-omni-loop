@@ -1,10 +1,11 @@
 // The contract of `/omni:mission` for a goal alone (PRD omni-loop-24, slice s5), read as text, as mission-skill-product.test.ts
 // reads it: `--goal` writes a goal-only brief at alone asking only the fleet, `--request` reads the goal with
-// `omni mission request <id>` and asks nothing, and both stop on phase 0 pr. The brief the skill describes reads through the schema.
+// `omni mission request <id>` and asks nothing, and both stop on phase 0 pr. The brief the skill describes, with no `mission:`
+// line (PRD omni-loop-44), reads through the schema as a new push.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parseBrief } from '../lib/mission/brief.ts';
+import { parseNewBrief } from '../lib/mission/brief.ts';
 
 const TEXT = readFileSync(fileURLToPath(new URL('../plugin/skills/mission/SKILL.md', import.meta.url)), 'utf8');
 const FLAT = TEXT.replace(/\s+/g, ' ');
@@ -18,7 +19,7 @@ function section(start: string): string {
 }
 
 const REQUEST = '3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f';
-const brief = (extra: string) => `---\nmission: 3200\ntitle: Dark mode\nfleet: crew-bots\ngoal: Quotes get a dark mode\nmeasures: []\n${extra}mandate:\n  parallel: 2\n  level: alone\n---\n`;
+const brief = (extra: string) => `---\ntitle: Dark mode\nfleet: crew-bots\ngoal: Quotes get a dark mode\nmeasures: []\n${extra}mandate:\n  parallel: 2\n  level: alone\n---\n`;
 
 describe('the mission skill, a goal alone', () => {
   const goal = section('Goal-only');
@@ -48,8 +49,8 @@ describe('the mission skill, a goal alone', () => {
   });
 
   it('writes a brief the schema reads: no scope at alone, with and without the request', () => {
-    expect(parseBrief(brief('')).ok).toBe(true);
-    const named = parseBrief(brief(`request: ${REQUEST}\n`));
+    expect(parseNewBrief(brief('')).ok).toBe(true);
+    const named = parseNewBrief(brief(`request: ${REQUEST}\n`));
     expect(named.ok && named.brief.request).toBe(REQUEST);
     expect(named.ok && named.brief.mandate.ownPrds).toBe(10);
   });
