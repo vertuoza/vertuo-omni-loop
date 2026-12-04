@@ -324,25 +324,41 @@ function transport({ askUrl, tokens, fetch }: Wiring) {
     return fresh;
   }
 
+  /** The call each response answers, and its caller's signal: a body cut while it is read is that call's fault (#3575). */
+  const sent = new WeakMap<Response, { what: string; signal: AbortSignal | undefined }>();
+
   async function send(method: string, path: string, token: string, { body, timeoutMs, signal }: { body?: unknown; timeoutMs: number; signal?: AbortSignal | undefined }): Promise<Response> {
     const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}` };
     if (body !== undefined) headers['content-type'] = 'application/json';
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
-      return await fetch(`${root}${path}`, {
+      const response = await fetch(`${root}${path}`, {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
+      sent.set(response, { what: `${method} ${path}`, signal });
+      return response;
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new RunnerUnreachable(`${method} ${path}: ${timedOut(error) ? 'timed out' : 'unreachable'}`);
     }
   }
 
+  /**
+   * The reply's JSON, `{}` when it is empty or not JSON. The call's timeout also bounds reading the body: a body
+   * cut while it is read is the call timed out (or unreachable), never an app that answered nothing (#3575).
+   */
   async function json(response: Response): Promise<unknown> {
-    const text = await response.text().catch(() => '');
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      const made = sent.get(response);
+      if (made?.signal?.aborted) throw error;
+      throw new RunnerUnreachable(`${made?.what ?? 'the reply'}: ${timedOut(error) ? 'timed out' : 'unreachable'}`);
+    }
     try {
       return text ? JSON.parse(text) : {};
     } catch {

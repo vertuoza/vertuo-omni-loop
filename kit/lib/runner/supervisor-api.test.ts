@@ -50,6 +50,19 @@ describe('runnerApi().supervisor', () => {
     await expect(read).rejects.toThrow(`GET /api/supervisor/messages?runner=${RUNNER}: timed out`);
   });
 
+  it('says a reply whose connection drops while it is read is unreachable, and still reads an empty reply as none', async () => {
+    const dropped = (): Response => new Response(new ReadableStream({ pull(controller) { controller.error(new TypeError('terminated')); } }), { status: 200 });
+    await expect(client(dropped).api.snapshot(RUNNER)).rejects.toThrow(new RunnerUnreachable(`GET /api/supervisor/snapshot?runner=${RUNNER}: unreachable`));
+    await expect(client(() => new Response('', { status: 200 })).api.memory(RUNNER, null)).rejects.toThrow('refused (the app answered no notes)');
+  });
+
+  it('lets the seat\'s own stop through as it is when it cuts a held look while it is read', async () => {
+    const halt = new AbortController();
+    const stopped = new DOMException('stopped', 'AbortError');
+    const cut = (): Response => new Response(new ReadableStream({ pull(controller) { halt.abort(); controller.error(stopped); } }), { status: 200 });
+    await expect(client(cut).api.next(RUNNER, null, halt.signal)).rejects.toBe(stopped);
+  });
+
   it('checks in with its tokens on the seat route', async () => {
     const { api, calls } = client(() => Response.json({ seat: { ...SEAT, tokensToday: 1200 } }));
     expect((await api.checkIn(RUNNER, 1200)).tokensToday).toBe(1200);
