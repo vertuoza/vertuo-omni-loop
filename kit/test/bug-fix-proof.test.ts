@@ -454,3 +454,40 @@ describe('the preflight sees the reproduction before its commit, and its output 
     expect(gaps(skillSection(text, '9.'), ['`commands.preflightFull`', '**The preflight\'s output**'])).toEqual([]);
   });
 });
+
+// #3519: the reason a proof level failed was written only as a line of the pull request body, which a
+// later rewrite drops, and the draft opened without `omni:in-progress` or a status comment. Each level's
+// outcome (reached, or its reason) is also a `- proof:` line of the status comment `/omni:pr` keeps, and
+// the draft carries the label and the comment from the moment it is opened.
+describe('a bug fix\'s proof outcome and its ownership marks outlive a rewrite of the body (#3519)', () => {
+  it('step 7 opens the draft with labels.inProgress and the status comment, from the moment it is opened', () => {
+    expect(gaps(skillSection(read('bug-fix'), '7.'), [
+      '`gh pr create --draft --body-file <file>`',
+      '`labels.inProgress`',
+      'status comment',
+      'from the moment it is opened',
+      '`- proof: pending`',
+    ])).toEqual([]);
+  });
+
+  it('step 12 records each level\'s outcome, reached or its reason, in the status comment, which a body rewrite never drops', () => {
+    expect(gaps(skillSection(read('bug-fix'), '12.'), [
+      '**The proof in the status comment.**',
+      '`- proof:` line',
+      'each level',
+      'reached',
+      'its reason',
+      'status comment',
+      'a body rewritten later',
+      'never the only place',
+    ])).toEqual([]);
+  });
+
+  it('the status comment of /omni:pr has a proof line, a bug fix\'s alone, kept on every rewrite', () => {
+    expect(gaps(skillSection(read('pr'), 'The status comment'), [
+      '- proof: <',
+      'a bug fix\'s PR only',
+      'every rewrite keeps it',
+    ])).toEqual([]);
+  });
+});
