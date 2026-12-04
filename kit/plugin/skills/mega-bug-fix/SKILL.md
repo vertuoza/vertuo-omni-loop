@@ -68,10 +68,10 @@ stop rule is `/omni:bug-fix`'s, said once for the whole fix.
 **The outcome line** (PRD 2425). Every end writes `/omni:bug-fix`'s `Outcome: <word>` line to the
 hand-off, the same seven words written the same way (its **The outcome line**), at the same stop rules:
 `Outcome: pr-opened` at step 10's hand-off, `Outcome: already-fixed` at stop rule 3, `Outcome: need-human`
-at stop rule 2 or at step 6's stop on a runner whose `omni runner ask` exited 0, `Outcome: needs-brainstorm`
-at step 6's stop anywhere else or on an answer `Design it first`, `Outcome: not-a-bug` at stop rule 1,
-`Outcome: stuck` at stop rule 5, and `Outcome: blocked` at stop rule 6 or 7 and wherever **All or nothing
-across targets** stops the fix. A `--product <key>` run writes them the same.
+at stop rule 2 or at step 6's stop or stop rule 8 on a runner whose `omni runner ask` exited 0,
+`Outcome: needs-brainstorm` at step 6's stop anywhere else or on an answer `Design it first`,
+`Outcome: not-a-bug` at stop rule 1, `Outcome: stuck` at stop rule 5, and `Outcome: blocked` at stop rule
+6 or 7, at stop rule 8 when no one was asked, and wherever **All or nothing across targets** stops the fix. A `--product <key>` run writes them the same.
 
 **The follow-up line** (PRD 2508). At any end, a run that saw a problem and did not fix it writes one
 `Follow-up:` line for it, written as `/omni:bug-fix`'s **The follow-up line** says, after the `Outcome:`
@@ -340,6 +340,18 @@ differs:
   run the same way. A target without a committed config has no flow. A failed hook is one line in that
   target PR's **Reproduction** or **Guard** section, and the fix goes on. A red preflight after a
   `bug-fix.review` hook counts as an attempt.
+- **A hook a target's machine cannot run (stop rule 8).** As `/omni:bug-fix`'s stop rule 8 (issue 3569),
+  per target repository: a git hook of the target (or of the plan repository, for the record commit in the
+  plan repository at step 9) refuses a commit or a push because this machine cannot run its check (a tool
+  it lacks or has at another version, a registry that refuses it), not because of the change: never pass
+  its escape hatch on your own. A hook that refuses the change itself (a finding, a red test) is no stop:
+  fix the cause (the briefing's **Hooks**). Hold that target where it stopped, its work kept on its fix
+  branch as far as it was pushed, and push nothing to any target after it in the plan (**All or nothing
+  across targets**); what earlier targets pushed stays, their pull requests drafts. Comment on the plan
+  repository's issue, and on that target's draft pull request when it is open, naming the target, the
+  hook, why it refused and the escape hatch it names (on a runner, ask first: **Asking on a runner**; in a
+  terminal, ask in the chat, and carry on from the answer as **Resuming with answers** does after stop rule
+  8): `Outcome: blocked`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
 - **Mutation:** the line is `Mutation: not run in a target`.
 - **The PR,** through `/omni:pr --repo <slug> --issue <n>`, a standalone PR into the target's default
   branch, draft until its red and its fix are pushed. `--issue <n>` is the plan repository's issue: its
@@ -494,7 +506,7 @@ Every other stop keeps its own last line: a person decides first.
 
 ## Asking on a runner
 
-As `/omni:bug-fix`'s **Asking on a runner**, at step 6's stop, with these differences. It runs in the plan
+As `/omni:bug-fix`'s **Asking on a runner**, at step 6's stop and at stop rule 8, with these differences. It runs in the plan
 repository, when `OMNI_UNATTENDED` is set (a runner job, with nobody to read a comment) and the bug has
 its issue there. Run by a person in a terminal, `OMNI_UNATTENDED` is not set, and step 6's stop is as it
 is. A `--product <key>` run has no issue to ask on, so its stop is as it is too.
@@ -511,6 +523,19 @@ line `omni runner ask` printed, `Waiting for an answer on Omni: <the Runners pag
 any target, the hand-off carrying `Outcome: need-human`. On any other exit, post step 6's stop comment as
 it is, with the `/omni:mega-brainstorm` line, and end as step 6 says, with `Outcome: needs-brainstorm`.
 
+**A hook a target's machine cannot run (stop rule 8).** The question is `/omni:bug-fix`'s own, from its
+**A hook this machine cannot run**: one question, its `header` `Check on the runner`, `multiSelect`
+false, and its two options, `Push without this check` and `Runner fixed, run the check`, with no
+`Design it first`. Its `question` names the target (its `owner/name`), the hook, what it refused (the
+commit or the push) and why, from the hook's own output; the lead names the same and the escape hatch the
+hook names, in its own words. Ask on the plan repository's issue as above. On exit 0, post
+`/omni:bug-fix`'s stop comment for it, starting `<!-- omni-bug:need-human -->`, on the plan repository's
+issue and, when that target's draft pull request is open, on it too, naming the target beside the hook,
+and ending on the `Waiting for an answer on Omni` line. Push nothing more to any target, and end with
+exit 0, the hand-off carrying `Outcome: need-human`. On any other exit, post the same comment with no
+waiting line, its last line `/omni:bug-fix`'s `A person decides` line, and end with `Outcome: blocked`.
+The hand-off says the one line `omni runner ask` printed.
+
 ## Resuming with answers
 
 Only with `--answers <job>` (PRD 2255), as `/omni:bug-fix`'s **Resuming with answers**, with these
@@ -520,10 +545,30 @@ with the line it printed and touch nothing, pushing nothing to any target: `Outc
 
 Post the decision on the plan repository's issue, starting `<!-- omni-bug:decision -->`, with
 `Decided in Omni by @<login>`, the line `Job <job>` and each question with its answer, found by its first
-line and that job line and edited in place on a rerun. Then go on from step 3, the triage, to locate the
+line and that job line and edited in place on a rerun. After step 6's stop, go on from step 3, the triage, to locate the
 cause (4) and post the fix plan (5), with the answers as the behaviour wanted across the targets: they
 settle the decision step 6 stopped on, and that one only, so a line crossed for any other reason is a new
 stop. Every pull request opens as written, and a person merges each one, the record PR last.
+
+**After stop rule 8.** When the question was `Check on the runner`, the behaviour is already settled: the
+triage, the fix plan and the boundary stand, and the fix resumes as **Resuming a stopped fix** does, each
+row in the plan's order, the target that stopped on what its remote holds (its fix branch and its draft
+pull request, fetched into a worktree). What the stopped job had not pushed stayed on its runner and is
+not restored: step 7 writes it again, test-first, on the reproduction already on the branch. Then, at the
+commit or push the hook refused:
+
+- `Push without this check`: it passes the escape hatch the hook names, once, for that commit or push
+  only, in the target that stopped only, and every other hook runs as written, in that target and in
+  every other: that target's pull request body says so, one line under **Verified**:
+  `Skipped on the runner: <the hook> — <why this machine could not run it>; decided in <the decision
+  comment's link>; CI runs it`.
+- `Runner fixed, run the check`: it runs as written, with no escape hatch. When the hook still cannot run
+  its check, stop as stop rule 8 says without asking again, since it is never asked twice, and end with
+  `Outcome: blocked`.
+- The person's own words are read for which of the two they mean. Words that mean neither stop as the line
+  above does.
+
+A later target whose own hook cannot run its check is a new stop rule 8, asked on its own.
 
 When an answer is `Design it first`, stop with the `/omni:mega-brainstorm` line, pushing nothing to any
 target, and end with exit 0, the hand-off carrying `Outcome: needs-brainstorm`. When the fix meets another
@@ -578,7 +623,7 @@ them. A rerun is a job of its own, so `limits.attempts` starts again. **Green:**
 hand-off ends on the line that resumes it again (step 10).
 
 A `--product <key>` run has no issue, and `--answers <job>` follows **Resuming with answers**: neither
-reads this section.
+reads this section, save an `--answers` job after stop rule 8, which resumes through it.
 
 ## Never
 
@@ -591,6 +636,9 @@ reads this section.
   `/omni:mega-brainstorm` line.
 - **Never write a `Fixed by` line for a pull request that is not proven,** in the comment or in the
   hand-off, nor two `Outcome:` lines.
+- **Never pass a hook's escape hatch on your own,** in any repository: only a person's answer
+  `Push without this check` passes it, once, for the commit or push the hook refused, in the target that
+  stopped (stop rule 8).
 - **Never ask on a job unless `OMNI_UNATTENDED` is set,** and never carry on from answers that could not
   be read: stop with the line `omni runner answers` printed.
 - **Never create a label in a target,** and never run a command from an imported copy's playbook.

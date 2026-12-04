@@ -31,9 +31,9 @@ const PLACES: Readonly<Record<string, readonly (readonly [string, readonly strin
   ],
   'mega-bug-fix': [
     ['6. The boundary', ['needs-brainstorm', 'need-human']],
-    ['7. Each target', ['already-fixed', 'blocked']],
+    ['7. Each target', ['already-fixed', 'blocked', 'need-human']],
     ['10. Hand off', ['pr-opened']],
-    ['Asking on a runner', ['need-human', 'needs-brainstorm']],
+    ['Asking on a runner', ['need-human', 'needs-brainstorm', 'blocked']],
     ['Resuming with answers', ['blocked', 'needs-brainstorm']],
   ],
 };
