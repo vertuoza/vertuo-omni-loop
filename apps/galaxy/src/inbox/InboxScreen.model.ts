@@ -3,7 +3,7 @@ import { kindWords, waitedFor } from '../nav/bell';
 import { BUSINESS_HREF } from '../waiting/business';
 import type { DocumentGroup } from '../waiting/documents';
 import { outboxPrdName, type WaitingApproval, type WaitingList, type WaitingReview } from '../waiting/waiting';
-import type { Inbox, InboxFilter, InboxInput, InboxKind, InboxRow, InboxSection, InboxSectionId, InboxUpdate } from './inbox';
+import { openAfter, type Inbox, type InboxFilter, type InboxInput, type InboxKind, type InboxRow, type InboxSection, type InboxSectionId, type InboxUpdate } from './inbox';
 
 // The Inbox screen's model (PRD omni-loop-22, s5), as pure functions over what the app shell's waiting
 // provider already keeps (src/waiting/WaitingProvider.tsx): the page adds no read. Every question it holds
@@ -155,20 +155,27 @@ export function drawnSections(inbox: Inbox, problems: Partial<Record<InboxSectio
 
 const isDecision = (row: InboxRow) => row.kind === 'approval' || row.kind === 'outbox';
 
-/** The row open after a read or a send: the open one while it is listed and not sent; else the next of
- * those that followed it in `before` still listed and not sent; else the first question, else the first
- * decision, not sent; else none. */
+/** The row open after a read or a send: `openAfter` (inbox.ts) over the rows not sent, its opening the
+ * first question, else the first decision, not sent. So the open one stays while it is listed and not
+ * sent; else the next of those that followed it in `before` still listed and not sent opens; else the
+ * opening; else none. */
 export function nextOpen(before: readonly string[], inbox: Inbox, open: string | null, sent: ReadonlySet<string>): string | null {
   const live = inbox.rows.filter((r) => !sent.has(r.key));
-  const listed = new Set(live.map((r) => r.key));
-  if (open !== null && listed.has(open)) return open;
-  if (open !== null) {
-    const at = before.indexOf(open);
-    const next = at < 0 ? undefined : before.slice(at + 1).find((key) => listed.has(key));
-    if (next !== undefined) return next;
-  }
-  return (live.find((r) => r.kind === 'question') ?? live.find(isDecision))?.key ?? null;
+  return openAfter(before, live, open, live.find((r) => r.kind === 'question') ?? live.find(isDecision) ?? null);
 }
+
+/** An open item's place among the rows (PRD omni-loop-40, s1): `n` of `of`, and the keys of its neighbours, null at the first and the last row. */
+export type Place = { n: number; of: number; previous: string | null; next: string | null };
+
+/** Where the open row sits among the rows as listed; null when it is not one of them. */
+export function placeOf(rows: readonly InboxRow[], key: string | null): Place | null {
+  const at = rows.findIndex((r) => r.key === key);
+  if (at < 0) return null;
+  return { n: at + 1, of: rows.length, previous: rows[at - 1]?.key ?? null, next: rows[at + 1]?.key ?? null };
+}
+
+/** The bar's words for a place, as the pattern reads it: `2 of 7`. */
+export const placeWords = (place: Place): string => `${place.n} of ${place.of}`;
 
 /** The inbox's folders, in the order the slice's done-when gives: Open, Done, Workspace. */
 export type FolderId = 'open' | 'done' | 'workspace';
