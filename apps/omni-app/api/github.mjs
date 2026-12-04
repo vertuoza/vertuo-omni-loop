@@ -23444,9 +23444,9 @@ function reportEvent(row, report, who = `PRD ${String(row.prd)}`) {
 }
 var ofRepository = (event) => event.prd === null || !isProductPrdId(event.prd);
 var asMissionEvent = (event) => ({ ...event, prd: ofRepository(event) ? event.prd : null });
-function repairEvents(view, where2, sentAfter2 = () => null) {
+function repairEvents(view, where2, sentAfter3 = () => null) {
   const own = view.rows.filter((row) => !isStuckRow(row));
-  return [...view.jobs.map((job) => startedEvent(job, where2)), ...own.flatMap((row) => [...rowEvents(row), ...reportEvent(row, view.reports.get(row.job ?? ""))]), ...bugFixedEvents(view, sentAfter2)];
+  return [...view.jobs.map((job) => startedEvent(job, where2)), ...own.flatMap((row) => [...rowEvents(row), ...reportEvent(row, view.reports.get(row.job ?? ""))]), ...bugFixedEvents(view, sentAfter3)];
 }
 function toldWords(view, issue, fix) {
   if (fix.state === "wont-fix") return `${wontFixWords(issue)}.`;
@@ -23459,12 +23459,12 @@ function movedOf(view, row) {
   const filed = filedOf(view, row);
   return filed === null || filed.fix.state === "open" ? null : { ...filed, row: { ...row, job }, fix: filed.fix };
 }
-function resumedEvent(view, moved, sentAfter2, said5) {
+function resumedEvent(view, moved, sentAfter3, said5) {
   if (moved.fix.state !== "fixed" || view.held === true || !runsFix(view.kit, moved.fix.version)) return [];
-  const job = sentAfter2(moved.row);
+  const job = sentAfter3(moved.row);
   return job === null ? [] : [said5(job, `PRD ${String(moved.row.prd)} resumed: the kit is at v${moved.fix.version}.`)];
 }
-function bugFixedEvents(view, sentAfter2) {
+function bugFixedEvents(view, sentAfter3) {
   const told = /* @__PURE__ */ new Set();
   return view.rows.flatMap((row) => {
     const moved = movedOf(view, row);
@@ -23473,7 +23473,7 @@ function bugFixedEvents(view, sentAfter2) {
     const said5 = (job, sentence2) => ({ kind: "bug-fixed", role: "supervisor", prd: row.prd, job, link, sentence: sentence2 });
     const first = told.has(row.fingerprint) ? [] : [said5(moved.row.job, toldWords(view, moved.issue, moved.fix))];
     told.add(row.fingerprint);
-    return [...first, ...resumedEvent(view, moved, sentAfter2, said5)];
+    return [...first, ...resumedEvent(view, moved, sentAfter3, said5)];
   });
 }
 function untold(rows, told) {
@@ -27453,12 +27453,19 @@ function conflictAgain(sent, prd, joined2) {
   const last = sent.at(-1);
   if (last === void 0) return { at: "ended" };
   if (endOf(last.attempt) === null) return { at: "work" };
-  const heldOn = last.attempt.status === "done" && last.log !== null ? heldOnOf(last.log, prd) : [];
-  const off = heldOn.filter((one) => !joined2.has(one));
-  if (heldOn.length === 0 || sent.length > 1) return { at: "ended" };
-  if (off.length > 0) return { at: "held", off };
-  return { since: new Date(Date.parse(last.queuedAt) + 1).toISOString() };
+  const log2 = last.attempt.status === "done" ? last.log : null;
+  if (log2 === null) return { at: "ended" };
+  const heldOn = heldOnOf(log2, prd);
+  if (heldOn.length === 0) return readyAgain(sent, last, log2, prd) ? sentAfter2(last) : { at: "ended" };
+  return heldAgain(sent.length, last, heldOn, joined2);
 }
+function heldAgain(count4, last, heldOn, joined2) {
+  const off = heldOn.filter((one) => !joined2.has(one));
+  if (count4 > 1) return { at: "ended" };
+  return off.length > 0 ? { at: "held", off } : sentAfter2(last);
+}
+var sentAfter2 = (last) => ({ since: new Date(Date.parse(last.queuedAt) + 1).toISOString() });
+var readyAgain = (sent, last, log2, prd) => sent.length < RED_TRIES && endedOf(last.attempt, log2, prd).outcome === "ready";
 function conflictWaits(again3, { pull, line: line3, branch, lacks }) {
   if (again3.at === "work") return `${lacks}; the fleet sent ${line3} to merge ${branch} into it: if it still conflicts once that job ended, resolve it by hand`;
   if (again3.at === "held") return `${pull} conflicts with ${branch}: the fleet's ${line3} was held on ${again3.off.map((one) => `PRD ${one}`).join(", ")}, and goes again once they joined`;
