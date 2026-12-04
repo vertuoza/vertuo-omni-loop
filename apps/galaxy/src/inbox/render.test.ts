@@ -176,7 +176,11 @@ describe('a part that could not be read', () => {
   it('says so in its section, and never says nothing waits', () => {
     const { html, t } = openTab({ unread: { ...NONE, questions: true } });
     expect(sectionOrder(html)).toEqual(['questions']);
-    expect(html).toContain('<p class="inbox-problem" role="status">Questions couldn’t be read — retrying.</p>');
+    expect(html).toContain('Questions couldn’t be read');
+    expect(html).toContain('Nothing was lost');
+    expect(html).toContain('omni-empty-state');
+    expect(html).toMatch(/aria-live="polite"[^>]*>\s*<div class="omni-empty-state[^"]*"><p class="omni-empty-state__title">Questions couldn’t be read/);
+    expect(html).toContain('>Try again<');
     expect(t).not.toContain('Nothing waits on you.');
   });
 });

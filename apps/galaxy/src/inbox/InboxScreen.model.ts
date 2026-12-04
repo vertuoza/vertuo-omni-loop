@@ -117,7 +117,10 @@ export function hrefOf(row: InboxRow): string {
   }
 }
 
-const retrying = (what: string) => `${what} couldn’t be read — retrying.`;
+const retrying = (what: string) => `${what} couldn’t be read`;
+
+/** What a failed read says under its title (UX-11): the data is safe, and what to do. */
+export const SAFE_WORDS = 'Nothing was lost. Try again to read it.';
 
 /** What each section says when a part it draws from could not be read. */
 export function problemsOf(unread: InboxParts['unread'], unreadPrds: number): Partial<Record<InboxSectionId, string>> {
