@@ -346,15 +346,18 @@ export type JobPart = z.infer<typeof JobPartSchema>;
 export const JOB_OUTCOMES = ['answers', 'held', 'ready', 'human', 'stopped', 'review', 'changes', 'expired'] as const;
 
 /** What `runner_jobs.outcome` holds (PRD 2425): the words above and a bug fix's own, `need-human` excepted, which is
- * stored as the `human` the server already sets for questions left open. The page and the terminal read only the
- * words above: a bug fix's end reads Done there, as it did before. `waiting-ci` (PRD 3480) is a bug fix parked for CI, what it
- * waits on in `runner_jobs.ci_wait`. */
+ * stored as the `human` the server already sets for questions left open. The terminal reads only the words above; the page
+ * also reads `waiting-ci` and a bug fix stopped for a person (`blocked`, `stuck`), every other bug fix end reading Done there.
+ * `waiting-ci` (PRD 3480) is a bug fix parked for CI, what it waits on in `runner_jobs.ci_wait`. */
 export const STORED_OUTCOMES = [...JOB_OUTCOMES, 'pr-opened', 'already-fixed', 'needs-brainstorm', 'not-a-bug', 'stuck', 'blocked', WAITING_CI] as const satisfies readonly (Exclude<BugFixOutcome, 'need-human'> | (typeof JOB_OUTCOMES)[number] | typeof WAITING_CI)[];
 export type StoredOutcome = (typeof STORED_OUTCOMES)[number];
 
-/** What the board's jobs carry as an outcome (PRD 3480 s4): the words above and `waiting-ci`, a bug fix parked for CI, which the
- * page draws as Waiting for CI; every other bug fix end reads as none there. */
-const BOARD_OUTCOMES = [...JOB_OUTCOMES, WAITING_CI] as const;
+/** The bug fix ends that stop for a person (bug #3559): the page draws them under Needs you, never Done. */
+export const BUG_FIX_STOPS = ['blocked', 'stuck'] as const satisfies readonly StoredOutcome[];
+
+/** What the board's jobs carry as an outcome (PRD 3480 s4): the words above, `waiting-ci`, a bug fix parked for CI, which the
+ * page draws as Waiting for CI, and a bug fix's stops (bug #3559); every other bug fix end reads as none there. */
+const BOARD_OUTCOMES = [...JOB_OUTCOMES, WAITING_CI, ...BUG_FIX_STOPS] as const;
 
 /** What a runner's report may say: the yolo words, the Reviewer's two (PRD 2871), and the seven a bug fix's hand-off ends on
  * (PRD 2425, `BUG_FIX_OUTCOMES`). The server alone sets `human`, from the questions a job stored: a bug fix's `need-human` is

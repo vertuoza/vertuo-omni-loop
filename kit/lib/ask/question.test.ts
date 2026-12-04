@@ -41,6 +41,36 @@ describe('askQuestion', () => {
     expect(timeouts).toEqual([CALL_MS, CALL_MS, 10_000]);
   });
 
+  it('leaves the round open when the last call\'s own timeout fires a moment before the clock reaches the end of the wait (#3567)', async () => {
+    const { root } = makeRepo({ files: { '.omni-loop/config.yml': 'kit: 1\n' } });
+    const clock = { now: 1_000_000 };
+    const abandoned: string[] = [];
+    const client = {
+      ...stubClient(clock, []),
+      // The call's timer runs on another clock than Date.now: it may fire a millisecond before the wait's end.
+      wait: (_roundId: string, { timeoutMs = 0 }: { timeoutMs?: number } = {}) => {
+        clock.now += timeoutMs - 1;
+        return Promise.reject(new AskCallError('GET /api/ask/rounds/round-1/wait: timed out'));
+      },
+      abandon: (roundId: string) => {
+        abandoned.push(roundId);
+        return Promise.resolve({});
+      },
+    };
+    const outcome = await askQuestion({
+      root,
+      host: 'omni.example.com',
+      client,
+      terminalId: 'term-a',
+      title: () => 'acme/widgets · main',
+      file: { questions: [QUESTION] },
+      waitMs: WAIT_MIN_S * 1000,
+      now: () => clock.now,
+    });
+    expect(outcome).toEqual({ kind: 'open', round: 'round-1' });
+    expect(abandoned).toEqual([]);
+  });
+
   it('takes 110 s by default, from 10 to 540', () => {
     expect([WAIT_DEFAULT_S, WAIT_MIN_S, WAIT_MAX_S, CALL_MS]).toEqual([110, 10, 540, 50_000]);
   });

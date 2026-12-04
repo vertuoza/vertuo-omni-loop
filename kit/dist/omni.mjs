@@ -52,7 +52,7 @@ var __toESM = (mod, isNodeMode, target4) => (target4 = mod != null ? __create(__
 var define_OMNI_BUNDLE_default;
 var init_define_OMNI_BUNDLE = __esm({
   "<define:__OMNI_BUNDLE__>"() {
-    define_OMNI_BUNDLE_default = { home: "vertuoza/vertuo-omni-loop", version: "0.0.780" };
+    define_OMNI_BUNDLE_default = { home: "vertuoza/vertuo-omni-loop", version: "0.0.781" };
   }
 });
 
@@ -37139,22 +37139,28 @@ async function openRound({ questions: questions2, readContext, readLead: readLea
   }
   return typeof roundId === "string" && roundId !== "" ? roundId : null;
 }
+var timedOut3 = (error62) => error62 instanceof AskCallError && error62.status === null && error62.message.endsWith("timed out");
 async function awaitRound({ client, roundId, questions: questions2, deadline: deadline2, callMs, now: now2 }) {
   for (; ; ) {
     const left = deadline2 - now2();
     if (left <= 0) return { kind: "open" };
+    const limit = Math.min(callMs, left);
     let result3;
     try {
-      result3 = await client.wait(roundId, { timeoutMs: Math.min(callMs, left) });
-    } catch {
-      return { kind: "failed" };
+      result3 = await client.wait(roundId, { timeoutMs: limit });
+    } catch (error62) {
+      return limit === left && timedOut3(error62) ? { kind: "open" } : { kind: "failed" };
     }
-    const status5 = field(result3, "status");
-    if (status5 === "open") continue;
-    if (status5 === "closed" || status5 === "abandoned") return { kind: status5 };
-    const answers2 = status5 === "answered" ? toolAnswers(questions2, field(result3, "answers")) : null;
-    return answers2 ? { kind: "answered", answers: answers2, attachments: field(result3, "attachments") } : { kind: "failed" };
+    const outcome2 = replyOutcome(result3, questions2);
+    if (outcome2) return outcome2;
   }
+}
+function replyOutcome(result3, questions2) {
+  const status5 = field(result3, "status");
+  if (status5 === "open") return null;
+  if (status5 === "closed" || status5 === "abandoned") return { kind: status5 };
+  const answers2 = status5 === "answered" ? toolAnswers(questions2, field(result3, "answers")) : null;
+  return answers2 ? { kind: "answered", answers: answers2, attachments: field(result3, "attachments") } : { kind: "failed" };
 }
 async function abandonRound(client, roundId) {
   await client.abandon(roundId).catch(() => {
@@ -37466,7 +37472,6 @@ function failureReason(error62, host) {
   }
   return error62 instanceof Error ? error62.message.replace(/\s+/g, " ").trim() : String(error62);
 }
-var timedOut3 = (error62) => error62 instanceof AskCallError && error62.status === null && error62.message.endsWith("timed out");
 async function settle2({ root, client, asked, waitMs, callMs = CALL_MS, now: now2 = Date.now }) {
   const { roundId, questions: questions2, terminalId } = asked;
   const recorder = recording(client);
@@ -37489,7 +37494,6 @@ async function settle2({ root, client, asked, waitMs, callMs = CALL_MS, now: now
       return elsewhere("the question was abandoned on the page");
     case "failed": {
       const error62 = recorder.last();
-      if (timedOut3(error62) && now2() >= deadline2) return { kind: "open", round: roundId };
       await abandonRound(client, roundId);
       return elsewhere(error62 === null ? "the page's answer did not fit the questions" : failureReason(error62, asked.host));
     }

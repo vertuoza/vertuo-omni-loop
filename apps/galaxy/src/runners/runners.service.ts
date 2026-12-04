@@ -101,7 +101,7 @@ import type { IssueNumber, PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { missionRefusal } from 'omni-loop/kit/lib/runner/line.ts';
 import { WAITING_CI } from 'omni-loop/kit/lib/runner/log.ts';
 import {
-  CHECKPOINT_BYTES_MAX, type FleetMessageClaim, MAX_FLEET_MESSAGES, type CheckpointLinkReply, type CheckpointManifest, type CheckpointRecordReply, type CheckpointRequest, type ResumeClaim, type ResumeSave, checkLine, checkLineShape, ENDED_JOBS_SHOWN, isAppLine, JOB_LINES_KEPT, JOB_LINES_PAGE, JOB_OUTCOMES, linePrd, LOG_TAIL_BYTES, LOG_TAIL_LINES, LOST_AFTER_MS, NEXT_HOLD_MS, SAMPLES_KEPT_MS, STARTING_LOST_AFTER_MS,
+  BUG_FIX_STOPS, CHECKPOINT_BYTES_MAX, type FleetMessageClaim, MAX_FLEET_MESSAGES, type CheckpointLinkReply, type CheckpointManifest, type CheckpointRecordReply, type CheckpointRequest, type ResumeClaim, type ResumeSave, checkLine, checkLineShape, ENDED_JOBS_SHOWN, isAppLine, JOB_LINES_KEPT, JOB_LINES_PAGE, JOB_OUTCOMES, linePrd, LOG_TAIL_BYTES, LOG_TAIL_LINES, LOST_AFTER_MS, NEXT_HOLD_MS, SAMPLES_KEPT_MS, STARTING_LOST_AFTER_MS,
   type StoredOutcome, type AnswerRequest, type AskRequest, type Board, type BoardSave, type GithubGrant, type GithubTokenReply, type HealthReport, type Job, type JobCiWait, type JobLines, type JobQuestions, type JobUpdate, type LineCheck, type RegisterReply, type RegisterRequest,
   type Runner, type RunnerJob, RunnerJobSchema, type RunnerRefusal, type RunnerSample, type KeyCloser, type KeyJob, type KeySend, type KitRunner, type Notifier, type PingEvent, type PrdJob, type RunnerState, type Target,
 } from './runners.contract';
@@ -379,8 +379,11 @@ function senderFields(row: JobRow, logins: Map<string, string>, keys: Map<string
  * reads as none, which the page shows as Done, as it did before PRD 2425. */
 const isPageOutcome = (outcome: StoredOutcome): outcome is (typeof JOB_OUTCOMES)[number] => JOB_OUTCOMES.some((word) => word === outcome);
 const pageOutcome = (outcome: StoredOutcome | null | undefined): (typeof JOB_OUTCOMES)[number] | null => (outcome && isPageOutcome(outcome) ? outcome : null);
-/** The outcome the board's job carries (PRD 3480 s4): the page's, and `waiting-ci` for a bug fix parked for CI. */
-const boardOutcome = (outcome: StoredOutcome | null | undefined): Job['outcome'] => (outcome === WAITING_CI ? WAITING_CI : pageOutcome(outcome));
+/** The outcome the board's job carries (PRD 3480 s4): the page's, `waiting-ci` for a bug fix parked for CI, and a bug fix's stop
+ * for a person, `blocked` or `stuck` (bug #3559), so the page draws it under Needs you, not Done. */
+const isBugFixStop = (outcome: StoredOutcome): outcome is (typeof BUG_FIX_STOPS)[number] => BUG_FIX_STOPS.some((word) => word === outcome);
+const boardOutcome = (outcome: StoredOutcome | null | undefined): Job['outcome'] =>
+  outcome === WAITING_CI || (outcome && isBugFixStop(outcome)) ? outcome : pageOutcome(outcome);
 
 /** What the page reads of a key's part in a job (PRD 2425): whom the key said it acted for, and the key that cancelled it, by its name. */
 function keyActionFields(row: JobRow, keys: Map<string, string>): Pick<Job, 'actingFor' | 'cancelledByKey'> {

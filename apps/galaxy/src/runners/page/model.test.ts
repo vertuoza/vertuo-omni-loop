@@ -117,13 +117,21 @@ describe('a key\'s job, for whom the app acted (PRD 2425)', () => {
   });
 });
 
-describe('a bug fix\'s own end reads Done on the page (PRD 2425)', () => {
+describe('a bug fix\'s own end reads Done on the page (PRD 2425), but a stop for a person (bug #3559)', () => {
   const ended = { status: 'done' as const, reason: null, exitCode: 0, runningAt: null, claimedAt: null };
   const line = { line: '/omni:bug-fix 1790', repo: 'acme/widgets' };
 
-  it.each(['pr-opened', 'already-fixed', 'needs-brainstorm', 'not-a-bug', 'stuck', 'blocked'] as const)('%s reads Done, in the green, with no button, no Resume and no PRD page', (outcome) => {
+  it.each(['pr-opened', 'already-fixed', 'needs-brainstorm', 'not-a-bug'] as const)('%s reads Done, in the green, with no button, no Resume and no PRD page', (outcome) => {
     expect(statusWords({ ...ended, outcome }, NOW)).toBe('Done');
     expect(statusTone('done', outcome)).toBe('done');
+    expect(canAnswer({ status: 'done', outcome })).toBe(false);
+    expect(canResume({ status: 'done', outcome })).toBe(false);
+    expect(prdPageLink({ ...line, status: 'done', outcome })).toBeNull();
+  });
+
+  it.each([['blocked', 'Blocked'], ['stuck', 'Stuck']] as const)('%s reads %s, in the waiting tone, with no button, no Resume and no PRD page', (outcome, words) => {
+    expect(statusWords({ ...ended, outcome }, NOW)).toBe(words);
+    expect(statusTone('done', outcome)).toBe('wait');
     expect(canAnswer({ status: 'done', outcome })).toBe(false);
     expect(canResume({ status: 'done', outcome })).toBe(false);
     expect(prdPageLink({ ...line, status: 'done', outcome })).toBeNull();

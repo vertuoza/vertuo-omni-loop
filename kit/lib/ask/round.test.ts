@@ -5,6 +5,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepo } from '../../test/fixture.ts';
+import { AskCallError } from './client.ts';
 import { LOCAL_DIR, readTerminal, writeTerminal } from './local-state.ts';
 import type { Client, Terminal } from './round.ts';
 import { awaitRound, closeTerminal, openRound, withScreenshots } from './round.ts';
@@ -67,6 +68,18 @@ describe('awaitRound', () => {
   ])('reads %s', async (_, reply, expected) => {
     const { client } = stub([reply]);
     expect(await awaitRound({ client, roundId: ROUND, questions: [QUESTION], deadline: 10_000, callMs: 50, now: () => 0 })).toEqual(expected);
+  });
+
+  it('reads its last call cut by its own timeout as the wait running out, on no clock, and any other failure as one (#3567)', async () => {
+    const timedOut = new AskCallError('GET /api/ask/rounds/round-1/wait: timed out');
+    const run = (reply: Error, deadline: number) =>
+      awaitRound({ client: stub([reply]).client, roundId: ROUND, questions: [QUESTION], deadline, callMs: 50, now: () => 0 });
+    // The call was given the 40 ms left: its timeout is the wait's end, whatever the clock reads.
+    expect(await run(timedOut, 40)).toEqual({ kind: 'open' });
+    // The call was given callMs with more time left: the page did not answer within it.
+    expect(await run(timedOut, 10_000)).toEqual({ kind: 'failed' });
+    expect(await run(new AskCallError('GET /api/ask/rounds/round-1/wait: unreachable'), 40)).toEqual({ kind: 'failed' });
+    expect(await run(new AskCallError('GET /api/ask/rounds/round-1/wait: timed out', { status: 504 }), 40)).toEqual({ kind: 'failed' });
   });
 });
 
