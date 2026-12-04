@@ -69,6 +69,7 @@ const LEVEL_B = [
   /^job .+ (skipped|did not run on \S+|did not pass on \S+)$/,
   /^no failed log names \S/,
   /^every check passed on \S/,
+  /^the reproduction run was cancelled$/,
   /^the runs did not finish within \d/,
   /^gh failed: \S/,
 ];

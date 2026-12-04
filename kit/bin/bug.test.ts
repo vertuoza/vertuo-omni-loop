@@ -1033,22 +1033,26 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     return JSON.stringify({ jobs: owner?.jobs[Number(args[2])] ?? [] });
   }
 
-  /** A fake runner: git is real; `gh` answers reads of runs only, and every call is recorded. */
-  function fake(commits: Record<string, Answer>) {
+  /** A fake runner: git is real; `gh` answers reads of runs and `run rerun` only, and every call is recorded. */
+  function fake(commits: Record<string, Answer>, rerun: (id: number) => void = () => undefined) {
     const calls: string[][] = [];
     const exec = ((file: string, args: readonly string[], options?: unknown) => {
       if (file !== 'gh') return execFileSync(file, args, options as never);
       calls.push([...args]);
       if (args[0] !== 'run') throw new Error(`gh ${args.join(' ')} is not a read of runs`);
+      if (args[1] === 'rerun') {
+        rerun(Number(args[2]));
+        return '';
+      }
       return runAnswer(commits, args);
     }) as never;
     return { exec, calls };
   }
 
-  async function ci(commits: Record<string, Answer>, extra: string[] = [], options: Record<string, unknown> = {}) {
+  async function ci(commits: Record<string, Answer>, extra: string[] = [], options: Record<string, unknown> = {}, rerun?: (id: number) => void) {
     const { root } = setup(SLUG);
     const s = io();
-    const { exec, calls } = fake(commits);
+    const { exec, calls } = fake(commits, rerun);
     const out = join(root, 'ci-out');
     const code = await main(
       ['bug', 'ci', '12', '--pr', '34', '--reproduction', RED_SHA, '--fix', FIX_SHA, '--test', TEST_NAME, '--out', out, ...extra],
@@ -1205,6 +1209,92 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
       const { code } = await ci({ [RED_SHA]: RED_COMMIT, [FIX_SHA]: later }, [], { sleep, now: () => clock });
       expect(code).toBe(0);
       expect(slept).toEqual([30000, 30000]);
+    });
+  });
+
+  // A CI with `cancel-in-progress` cancels the reproduction commit's run when the fix is pushed.
+  describe('a cancelled reproduction run', () => {
+    const CANCELLED: Commit = { runs: [1], jobs: { 1: [done(10, 'stories', 'cancelled'), done(11, 'lint', 'success')] } };
+    const noSleep = (): Promise<void> => Promise.resolve();
+
+    it('is rerun with gh run rerun, then read as the red', async () => {
+      let rerun = false;
+      const answer = (): Commit => (rerun ? RED_COMMIT : CANCELLED);
+      const { code, out, calls, stderr } = await ci({ [RED_SHA]: answer, [FIX_SHA]: FIX_COMMIT }, [], { sleep: noSleep }, () => {
+        rerun = true;
+      });
+      expect(stderr).toBe('');
+      expect(code).toBe(0);
+      expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
+      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+    });
+
+    it('waits for the rerun within the wait budget, and is rerun only once', async () => {
+      let reruns = 0;
+      let reads = 0;
+      const answer = (): Commit => {
+        reads += 1;
+        if (reruns === 0) return CANCELLED;
+        return reads < 5 ? { runs: [1], jobs: { 1: [{ ...done(10, 'stories', ''), status: 'in_progress', conclusion: null }] } } : RED_COMMIT;
+      };
+      let clock = 0;
+      const sleep = (ms: number) => {
+        clock += ms;
+        return Promise.resolve();
+      };
+      const { code } = await ci({ [RED_SHA]: answer, [FIX_SHA]: FIX_COMMIT }, ['--wait', '5'], { sleep, now: () => clock }, () => {
+        reruns += 1;
+      });
+      expect(code).toBe(0);
+      expect(reruns).toBe(1);
+    });
+
+    it('says the reproduction run was cancelled, and exits 1, when the rerun is refused', async () => {
+      const { root } = setup(SLUG);
+      const s = io();
+      const { exec } = fake({ [RED_SHA]: CANCELLED, [FIX_SHA]: FIX_COMMIT }, () => {
+        throw Object.assign(new Error('x'), { stderr: 'HTTP 403: Resource not accessible\n' });
+      });
+      const code = await main(['bug', 'ci', '12', '--pr', '34', '--reproduction', RED_SHA, '--fix', FIX_SHA, '--test', TEST_NAME, '--out', join(root, 'o')], { cwd: root, exec, ...s, sleep: noSleep });
+      expect(code).toBe(1);
+      expect(s.err.join('').trim()).toBe('the reproduction run was cancelled');
+      expect(existsSync(join(root, 'o'))).toBe(false);
+    });
+
+    it('says the reproduction run was cancelled when the rerun is cancelled again', async () => {
+      const { code, stderr } = await ci({ [RED_SHA]: CANCELLED, [FIX_SHA]: FIX_COMMIT }, [], { sleep: noSleep });
+      expect(code).toBe(1);
+      expect(stderr).toBe('the reproduction run was cancelled');
+    });
+
+    it('--once parks on the reproduction after rerunning it, without sleeping', async () => {
+      const { code, stdout, calls } = await ci({ [RED_SHA]: CANCELLED, [FIX_SHA]: FIX_COMMIT }, ['--once'], {
+        sleep: () => {
+          throw new Error('--once never sleeps');
+        },
+      });
+      expect(code).toBe(3);
+      expect(stdout).toBe('waiting: aaaaaaa');
+      expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
+    });
+
+    it('is not rerun when a failed check already names the test', async () => {
+      const both: Commit = { runs: [1], jobs: { 1: [done(10, 'stories', 'failure'), done(11, 'lint', 'cancelled')] } };
+      const { code, calls } = await ci({ [RED_SHA]: both, [FIX_SHA]: FIX_COMMIT }, [], { sleep: noSleep });
+      expect(code).toBe(0);
+      expect(calls.some((args) => args[1] === 'rerun')).toBe(false);
+    });
+
+    it('reruns a cancelled fix run too, once the reproduction run has finished', async () => {
+      const order: string[] = [];
+      let fixRerun = false;
+      const fixAnswer = (): Commit => (fixRerun ? FIX_COMMIT : { runs: [2], jobs: { 2: [done(20, 'stories', 'cancelled')] } });
+      const { code } = await ci({ [RED_SHA]: RED_COMMIT, [FIX_SHA]: fixAnswer }, [], { sleep: noSleep }, (id) => {
+        order.push(`rerun ${id}`);
+        if (id === 2) fixRerun = true;
+      });
+      expect(code).toBe(0);
+      expect(order).toEqual(['rerun 2']);
     });
   });
 

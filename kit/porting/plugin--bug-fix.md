@@ -122,3 +122,9 @@ Bug section are PRD 556's spec, carried whole.
   one was asked. The `--answers` job goes on from the step that stopped, on what the remote holds, and
   passes the escape hatch only once, on that answer, saying so in the PR body. Its tests are
   `kit/test/bug-fix-hook-cannot-run.test.ts` and `kit/test/bug-fix-outcome-lines.test.ts`.
+- **Missing steps are asked, not read as fixed** (#3558): a reproduction that passes with no merged pull
+  request proven to have fixed the bug, and without the exact steps that show it (where, what triggers
+  it, in what browser or data, or at a level that lacks what they need), asks for the steps on the issue
+  (`<!-- omni-bug:steps -->`) and, on a runner, through `omni runner ask` with its own `Steps` question;
+  it ends on `Outcome: need-human`, never `already-fixed`. A resume goes on from step 7 with the steps
+  and never asks twice. Its test is `kit/test/bug-fix-missing-steps.test.ts`.

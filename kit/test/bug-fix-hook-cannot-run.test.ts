@@ -47,12 +47,12 @@ describe('/omni:bug-fix stops and asks when a hook cannot run its check on this 
   });
 
   it('names stop rule 8 in the outcome table, for both of its words', () => {
-    expect(outcomes).toContain('| `need-human` | at stop rule 2, or at stop rule 4 or 8 on a runner whose `omni runner ask` exited 0 |');
+    expect(outcomes).toContain('| `need-human` | at stop rule 2, at stop rule 3 when the steps are missing (**Missing steps**), or at stop rule 4 or 8 on a runner whose `omni runner ask` exited 0 |');
     expect(outcomes).toContain('| `blocked` | at stop rule 6 or 7, or at stop rule 8 when no one was asked |');
   });
 
   it('asks on a runner at stop rule 8 too, with its own question and no Design it first', () => {
-    expect(asking).toContain('At **The stop** of step 4 and at stop rule 8, and only there');
+    expect(asking).toContain('At **The stop** of step 4, at stop rule 3 with missing steps and at stop rule 8, and only there');
     expect(asking).toContain('**A hook this machine cannot run (stop rule 8).**');
     expect(asking).toContain('`Check on the runner`');
     expect(asking).toContain('`Push without this check`');
@@ -62,7 +62,7 @@ describe('/omni:bug-fix stops and asks when a hook cannot run its check on this 
   });
 
   it('resumes from the step that stopped, on what the remote holds, and passes the escape hatch only when told', () => {
-    expect(resuming).toContain('stopped at step 4 or at stop rule 8');
+    expect(resuming).toContain('stopped at step 4, at stop rule 3 with missing steps or at stop rule 8');
     expect(resuming).toContain('**After stop rule 8.**');
     expect(resuming).toContain('go on from the step that stopped, on what `<remote>` holds');
     expect(resuming).toContain('stayed on the stopped job\'s runner');
