@@ -408,11 +408,15 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
      * PRD 627 a fix's push names its kind (visual or bug), and since PRD 1272 a concept's (concept); a
      * PRD's names none, as before. Since PRD 1364 a PRD's push names its product when one was chosen.
      * @returns {Promise<{ id: string, url: string, added: Array<{ kind: string, version: number }>, unchanged: string[], product?: string | null }>} */
-    pushDossier: ({ repo, prd, kind = 'prd', title, draftId = null, product = null, artifacts }: {
-      repo: unknown; prd: unknown; kind?: string | null; title: unknown; draftId?: unknown; product?: string | null; artifacts: unknown;
+    pushDossier: ({ repo, prd, kind = 'prd', title, draftId = null, product = null, artifacts, newKey = null }: {
+      repo: unknown; prd?: unknown; kind?: string | null; title: unknown; draftId?: unknown; product?: string | null; artifacts: unknown; newKey?: string | null;
     }) =>
       call('POST', '/api/dossiers/push', {
-        body: { repo, prd, ...(kind && kind !== 'prd' ? { kind } : {}), title, ...(draftId ? { draftId } : {}), ...(product ? { product } : {}), artifacts },
+        body: {
+          repo, ...(prd === undefined ? {} : { prd }), ...(kind && kind !== 'prd' ? { kind } : {}), title, ...(draftId ? { draftId } : {}), ...(product ? { product } : {}),
+          // PRD omni-loop-44: a new mission names no number: `new` and its one-time key (`omni mission push --new`), and the reply carries `mission`, the number Omni gave.
+          ...(newKey ? { new: true, newKey } : {}), artifacts,
+        },
       }),
     /** PRD 1548: sends a product PRD's files — to the product keyed `key`'s next PRD, created, when `seq`
      * is null, else to PRD `<key>-<seq>`. `repo`, the repository the kit runs from, only chooses between

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PrdNumberSchema } from 'omni-loop/kit/lib/ids.ts';
+import { readRoute, type Fetch } from './route-read';
 import type { WaitingApproval } from './waiting';
 
 // The waiting list's Approvals part (PRD 1322 s2): the approval requests that wait on the person looking,
@@ -22,8 +23,6 @@ export const EMPTY_APPROVALS_PART: ApprovalsPart = { items: [], unread: false };
 /** One read of the route: its requests, or the kind of failure (logged once per kind). */
 type ApprovalsRead = { ok: true; items: WaitingApproval[] } | { ok: false; kind: string };
 
-type Fetch = (url: string, init: { cache: 'no-store' }) => Promise<Response>;
-
 /** What the route answers. */
 const Answer = z.object({
   items: z.array(z.object({
@@ -39,20 +38,9 @@ const Answer = z.object({
 
 /** Reads the route once. Never throws. */
 export async function readApprovals(fetch: Fetch): Promise<ApprovalsRead> {
-  let response: Response;
-  try {
-    response = await fetch(APPROVALS_ROUTE, { cache: 'no-store' });
-  } catch {
-    return { ok: false, kind: 'network' };
-  }
-  if (response.status !== 200) return { ok: false, kind: `status ${response.status}` };
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false, kind: 'shape' };
-  }
-  const parsed = Answer.safeParse(body);
+  const answer = await readRoute(fetch, APPROVALS_ROUTE);
+  if (!answer.ok) return answer;
+  const parsed = Answer.safeParse(answer.body);
   if (!parsed.success) return { ok: false, kind: 'shape' };
   return { ok: true, items: parsed.data.items.map((item) => ({ kind: 'approval' as const, ...item })) };
 }

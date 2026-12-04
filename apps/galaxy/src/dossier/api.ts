@@ -4,8 +4,8 @@
 //
 //   POST /api/dossiers       {title, repo, claudeSessionId?}                         → 201 {id, url}
 //   GET  /api/dossiers?repo=<owner/name>&prd=<n>[&kind=prd|visual|bug|concept]        → 200 {id, url, product}
-//   POST /api/dossiers/push  {repo, prd, kind?, title, draftId?, product?, artifacts: [{kind, content}]}
-//                                             → 200 {id, url, added: [{kind, version}], unchanged: [kind], product}
+//   POST /api/dossiers/push  {repo, prd | new: true + newKey, kind?, title, draftId?, product?, artifacts: [{kind, content}]}
+//                                             → 200 {id, url, added: [{kind, version}], unchanged: [kind], product, mission?}
 //
 // Since PRD 627 a dossier has a kind: a PRD's (`prd`, the kind of every call that sends none, so an older
 // kit pushes and finds as before), a visual fix's (`visual`) or a bug fix's (`bug`), numbered by its issue.
@@ -27,7 +27,8 @@
 // Refusals follow ADR-0029, each `{error}` in plain words: 400 a malformed body or query (or a draft of
 // another repository, or one already another PRD), 401 no valid bearer token, 403 the database's refusal
 // by workspace membership (PRD 459: its reason as it wrote it, and the App's install link after its install
-// hint; any signed-in account is let through to it, whatever its address), 404 a draft the caller cannot read (or no dossier for a lookup), 413 a body over its cap or an artifact over
+// hint; any signed-in account is let through to it, whatever its address), 404 a draft the caller cannot read (or no dossier for a lookup), 409 a
+// state the push cannot change (55000: a mission number with no mission), 413 a body over its cap or an artifact over
 // 512 KiB, 503 no database here or the sign-in service down; 500 the database failed.
 //
 // Since PRD 1322 a PRD push that changed a file an approval in force pinned voids that approval, in the
@@ -39,6 +40,12 @@
 // product, and the database applies the rest of the birth rule (one product: that one; none: none;
 // supabase/migrations/20261129100000_prd_product.sql). A fix's or a concept's push naming one is refused
 // 400. A push and a lookup each answer the dossier's product by its name, or null when it has none.
+//
+// Since PRD omni-loop-44 Omni numbers a new mission: its push sends `new: true` and `newKey` (a uuid, the
+// folder's one-time key) instead of `prd`, and mission_push() gives it the repository's next number; the same
+// key again answers the mission it made. A mission's push answers its number, `mission`, beside `url`. Only a
+// mission is pushed new; `newKey` goes with `new` alone. A number with no mission is refused 409, in the
+// database's words (`a new mission takes --new`, 55000), which the kit prints as `refused (409): …`.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { authenticate, callerOrigin as origin, withInstallLink, type TokenCheck } from '../ask/auth';
 import {
@@ -109,6 +116,7 @@ function refusal(error: DossierStoreError, deps: DossierDeps): Response {
   if (error.code === 'P0002') return refuse(404, 'No such draft dossier.');
   if (error.code === '54000') return refuse(413, `An artifact holds ${ARTIFACT_MAX_BYTES / 1024} KiB at most.`);
   if (error.code === '22023' || error.code === '23514') return refuse(400, error.reason);
+  if (error.code === '55000') return refuse(409, error.reason);
   console.error(`dossier: ${error.message}`);
   return refuse(500, 'The dossier database could not answer. Try again.');
 }
@@ -251,6 +259,39 @@ function namedBy(sent: Record<string, unknown>): { kind: PushKind; draftId: stri
   return 'problem' in named ? named : { ...which, product: named.product };
 }
 
+const NEW_KEY_PROBLEM = '`newKey` is a new mission\'s one-time key, a uuid.';
+
+/** A push's number, or a new mission's one-time key (PRD omni-loop-44). */
+type Numbered = { prd: PrdNumber; newKey: null } | { prd: null; newKey: string };
+
+/** What a push is numbered by: its number, or a new mission's one-time key (PRD omni-loop-44); or why it is refused. */
+function numberedBy(sent: Record<string, unknown>): Numbered | { problem: string } {
+  if (sent.new === undefined) {
+    if (sent.newKey !== undefined) return { problem: '`newKey` goes with `new: true`: only a new mission carries one.' };
+    return isPrdNumber(sent.prd) ? { prd: sent.prd, newKey: null } : { problem: '`prd` is the PRD\'s number.' };
+  }
+  if (sent.new !== true) return { problem: '`new`, when sent, is true.' };
+  if (sent.prd !== undefined) return { problem: 'A new mission names no number: send `new: true` with its `newKey`, or `prd`, not both.' };
+  return typeof sent.newKey === 'string' && UUID.test(sent.newKey) ? { prd: null, newKey: sent.newKey } : { problem: NEW_KEY_PROBLEM };
+}
+
+/** Where a push goes — its repository, its number or new mission's key, its title, its kind, the draft and the
+ * product it names — or why it is refused. */
+function pushOf(sent: Record<string, unknown>): {
+  repo: string; numbered: Numbered; title: string; kind: PushKind; draftId: string | null; product: string | null;
+} | { problem: string } {
+  const repo = repoOf(sent.repo);
+  if (!repo) return { problem: 'A push names its repository as owner/name.' };
+  const numbered = numberedBy(sent);
+  if ('problem' in numbered) return numbered;
+  const title = titleOf(sent.title);
+  if (!title) return { problem: `A push carries a title of 1 to ${TITLE_MAX} characters.` };
+  const which = namedBy(sent);
+  if ('problem' in which) return which;
+  if (numbered.newKey !== null && which.kind !== 'mission') return { problem: `Only a mission is pushed new: a ${which.kind} dossier names its number.` };
+  return { repo, numbered, title, ...which };
+}
+
 /** Hands a PRD push that added a version to `tellVoids`: only such a push can void an approval. */
 async function tellVoidsOf(deps: DossierDeps, client: DossierClient, request: Request, kind: PushKind, pushed: { id: string; added: unknown[] }) {
   if (kind !== 'prd' || pushed.added.length === 0 || !deps.tellVoids) return;
@@ -263,21 +304,18 @@ export function pushDossier(request: Request, deps: DossierDeps): Promise<Respon
     const sent = await body(request, MAX_PUSH_BYTES);
     if (sent instanceof Response) return sent;
     if (sent.productKey !== undefined) return pushProduct(request, deps, client, sent);
-    const repo = repoOf(sent.repo);
-    if (!repo) return refuse(400, 'A push names its repository as owner/name.');
-    const prd = sent.prd;
-    if (!isPrdNumber(prd)) return refuse(400, '`prd` is the PRD\'s number.');
-    const title = titleOf(sent.title);
-    if (!title) return refuse(400, `A push carries a title of 1 to ${TITLE_MAX} characters.`);
-    const which = namedBy(sent);
-    if ('problem' in which) return refuse(400, which.problem);
-    const { kind, draftId, product } = which;
+    const to = pushOf(sent);
+    if ('problem' in to) return refuse(400, to.problem);
+    const { repo, numbered, title, kind, draftId, product } = to;
     const read = artifactsOf(sent.artifacts, kind);
     if ('problem' in read) return refuse(read.status, read.problem);
-    const pushed = await store.push({ repo, prd, kind, title, draftId, artifacts: read.artifacts, product });
+    const pushed = numbered.prd === null
+      ? await store.pushNewMission({ repo, newKey: numbered.newKey, title, artifacts: read.artifacts })
+      : await store.push({ repo, prd: numbered.prd, kind, title, draftId, artifacts: read.artifacts, product });
     await tellVoidsOf(deps, client, request, kind, pushed);
     return reply(200, {
       id: pushed.id, url: pushedLink(request, pushed, kind), added: pushed.added, unchanged: pushed.unchanged, product: nameOf(pushed.product),
+      ...(pushed.mission === undefined ? {} : { mission: pushed.mission }),
     });
   });
 }

@@ -1328,7 +1328,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     name: 'mission',
     kind: 'command',
     who: 'skills',
-    usage: ['omni mission push <n> [--from <dir>]', 'omni mission get <n> [--out <dir>]', 'omni mission drop <mission> <prd> [--keep]', 'omni mission overturn <mission> <decision>', 'omni mission send-back <mission> <prd>', 'omni mission request <id>'],
+    usage: ['omni mission push <n> [--from <dir>]', 'omni mission push --new --from <dir>', 'omni mission get <n> [--out <dir>]', 'omni mission drop <mission> <prd> [--keep]', 'omni mission overturn <mission> <decision>', 'omni mission send-back <mission> <prd>', 'omni mission request <id>'],
     summary: "send a mission's brief to its page, read it back as files, drop a PRD from its branch, overturn a decision of the fleet, send a PM product PRD back to the PM, or read a mission request",
     detail:
       "Sends mission <n>'s mission.md and mission.html, from its folder under {delivery}/missions/, " +
@@ -1338,8 +1338,12 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'network or is over the size cap. The page keeps every version and adds one only of a file that ' +
       'changed; the mission waits in draft until a person starts it. Prints the page\'s link and the ' +
       'versions added. With --from <dir> it reads the folder from there, outside the repository, with the same checks. ' +
+      "push --new --from <dir> makes a new mission: the folder's mission.md has no mission: line (it is refused with one, and push <n> is refused without one), " +
+      "Omni gives the number, and the folder's one-time key, kept in .mission-key, makes a second push of the same folder the same mission. " +
+      "It prints the link, 'mission M<n>' and the versions added, then writes mission: <n> into mission.md, so push <n> --from <dir> updates the mission later. " +
+      "Every verb takes a mission as 3508 or M3508, and its lines say M3508. " +
       "get <n> reads the mission from its page and writes mission.md, mission.html, each retro as retros/<k>-<milestone>.md and each retro item under outbox/, into --out or the mission's folder under {delivery}/missions/, uncommitted, and prints the folder; " +
-      "when the page cannot be read it prints 'mission <n> not read: <why>' and exits 1, and 'no mission #<n> on the page' when it holds none. " +
+      "when the page cannot be read it prints 'mission M<n> not read: <why>' and exits 1, and 'no mission M<n> on the page' when it holds none. " +
       'drop <mission> <prd>, run by a person, asks the Omni app to take that PRD off ' +
       "the mission's branch: its commit leaves by rebase on the mission's next run, its feature pull " +
       'request is reopened, and the default branch is never changed. The later PRDs on the branch that ' +
@@ -2000,8 +2004,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     detail:
       'Settles a mission with you, one question at a time: the AI Fleet that takes it, its goal, ' +
       '1 to 5 measures, its scope of PRDs and roadmaps and how many may run at once. It writes the ' +
-      'brief, mission.md and mission.html, in a scratch folder outside the repository, opens the mission\'s ' +
-      'issue, and sends the brief to its page with omni mission push --from. The page is the mission\'s ' +
+      'brief, mission.md and mission.html, in a scratch folder outside the repository, and sends it to its page with ' +
+      'omni mission push --new --from, which gives the mission its number: no GitHub issue is opened. The page is the mission\'s ' +
       'record: no branch, commit or pull request is made, and omni mission get <n> writes the brief back ' +
       'as plain files. Starting the mission is the button on its page. With --prd <n> and a goal it ' +
       'asks nothing and writes the minimal mission, that PRD as its scope. With --goal <goal> it asks ' +

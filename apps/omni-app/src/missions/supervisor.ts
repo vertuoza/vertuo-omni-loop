@@ -55,12 +55,13 @@
 // `/omni:bug-fix #<issue> --base <feature branch>` per bug of its round 1 under `…:qa-fix:1:<k>`, one at a time, then QA's round 2
 // under `…:qa:2`. A pass sends the Reviewer's round 1; a bug still there after round 2 waits for a person to decide the bugs. A PRD
 // of a plan repository skips the pair, as it skips the Reviewer.
-import { isProductPrdId, PrdNumberSchema, PrNumberSchema, type PrdNumber, type PrNumber, type ProductPrdId } from 'omni-loop/kit/lib/ids.ts';
+import { isProductPrdId, PrdNumberSchema, ProductPrdIdSchema, PrNumberSchema, type PrdNumber, type PrNumber, type ProductPrdId } from 'omni-loop/kit/lib/ids.ts';
 import { baseOfFlag, type BaseOfEntry } from 'omni-loop/kit/lib/ultra/base-of.ts';
 import { prdKeyPart, type MissionPrd } from './store.prd.ts';
 import type { OpenItems } from './gate.ts';
 import type { MissionLevel } from 'omni-loop/kit/lib/mission/brief.ts';
 import { sharedGround } from 'omni-loop/kit/lib/inbox/territory.ts';
+import { architectLeftWords, pmLeftWords, roundsSpentWords } from 'omni-loop/kit/lib/mission/send-back.ts';
 import { territoryOf } from 'omni-loop/kit/lib/mission/drop.ts';
 import { endedHalfway, halfwayEvent, resumeOf, resumeStep, resumeWords } from './resume.ts';
 import { approvalNext, approveLine, verdictWords, type Committee } from './committee.ts';
@@ -849,8 +850,35 @@ function limitWords(wait: Wait): string {
 /** How a stopped mission carries on. */
 const CARRY_ON = 'Take it to ready by hand and the mission carries on.';
 
-/** `parts` joined by `glue`, as many as fit in `max` characters, an ellipsis when some were left out. */
+/**
+ * The head of a PM product PRD's part that waits on a person after its review (kit/lib/mission/send-back.ts): the words a send-back
+ * reads (`PRD acme-12: the PM's plan approval went to you`), an ellipsis for the reasons left out; any other part as it is, so a wait
+ * keeps the action it names.
+ */
+function headOf(part: string): string {
+  const prd = ProductPrdIdSchema.safeParse(/^PRD ([^:]+): /.exec(part)?.[1]);
+  if (!prd.success) return part;
+  const words = [architectLeftWords(prd.data), pmLeftWords(prd.data), roundsSpentWords(prd.data)].find((one) => part.startsWith(one) && part.length > one.length + 1);
+  return words === undefined ? part : `${words}…`;
+}
+
+/**
+ * `parts` joined by `glue` in `max` characters: whole while they fit; else the longest PM product PRD waiting after its review cut to
+ * its head, one at a time, until they fit, so each stays named (bug #3517: a send-back is offered only on a PRD the line names); then
+ * as many as fit, an ellipsis when some were left out.
+ */
 function fitted(parts: readonly string[], glue: string, max = WORDS_MAX): string {
+  const kept = [...parts];
+  const longest = parts.map((part, at) => ({ part, at })).sort((a, b) => b.part.length - a.part.length);
+  for (const { part, at } of longest) {
+    if (kept.join(glue).length <= max) break;
+    kept[at] = headOf(part);
+  }
+  return firstFitting(kept, glue, max);
+}
+
+/** `parts` joined by `glue`, as many as fit in `max` characters, an ellipsis when some were left out. */
+function firstFitting(parts: readonly string[], glue: string, max: number): string {
   let text = '';
   for (const [n, part] of parts.entries()) {
     const longer = text === '' ? part : `${text}${glue}${part}`;

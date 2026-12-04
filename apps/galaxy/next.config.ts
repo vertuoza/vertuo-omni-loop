@@ -22,8 +22,10 @@ const KNOWLEDGE_FILES = [
 // and teaches the bundler to load them; the pages are built statically, so nothing is traced.
 const withMDX = createMDX();
 
+// @vertuoza/ui, Vertuoza's design system (never#11), ships its parts as TypeScript sources: the app
+// compiles them as it does the workspace's own packages.
 const config: NextConfig = {
-  transpilePackages: ['@omni/galaxy', '@omni/design', '@omni/github', '@omni/ui', 'omni-loop'],
+  transpilePackages: ['@omni/galaxy', '@omni/design', '@omni/github', '@omni/ui', '@vertuoza/ui', 'omni-loop'],
   turbopack: { root },
   outputFileTracingRoot: root,
   outputFileTracingIncludes: { '/': KNOWLEDGE_FILES },

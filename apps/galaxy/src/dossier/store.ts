@@ -10,14 +10,16 @@
 // numbered by its issue, with its record, its vision tour, a board per round and its debate.
 // Since PRD 2842 a mission is a kind too (supabase/migrations/20270122093000_missions.sql), numbered by its
 // issue, with its mission.md and its mission.html: its push goes to mission_push(), which also keeps the
-// mission's row, its brief read from mission.md with the kit's schema.
+// mission's row, its brief read from mission.md with the kit's schema. Since PRD omni-loop-44 a new mission
+// has no number yet: its push carries a one-time key instead, mission_push() gives it the repository's next
+// number, and the push answers that number.
 // Since PRD 1548 a product PRD (`mobile-12`) is a dossier keyed by its product and its number, with no
 // home repository (supabase/migrations/20261203100000_product_prd_ids.sql): dossier_push() creates or
 // pushes to one by its product's key, and dossier_approval() finds one by it, as every RPC does.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isOneOf, propertyOf } from 'omni-loop/kit/lib/narrow.ts';
-import type { IssueNumber, PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { parseBrief } from 'omni-loop/kit/lib/mission/brief.ts';
+import { type IssueNumber, parseIssue, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
+import { parseBrief, parseNewBrief } from 'omni-loop/kit/lib/mission/brief.ts';
 import type { Brief } from 'omni-loop/kit/lib/mission/brief.ts';
 import { type Outcome, StoreError } from '../data/store-error';
 
@@ -109,7 +111,12 @@ export type DossierPushed = {
   id: string; added: Array<{ kind: PushedArtifactKind; version: number }>; unchanged: PushedArtifactKind[]; product: DossierProduct;
   /** A mission's fleet, read from its mission.md (bug #3190): its page is that fleet's Missions tab. */
   fleet?: string;
+  /** A mission's number, as mission_push() answered it (PRD omni-loop-44): a new mission's is the one Omni gave. */
+  mission?: IssueNumber;
 };
+
+/** A new mission's push (PRD omni-loop-44): no number, the one-time key that makes a retry the same mission. */
+type NewMissionPush = { repo: string; newKey: string; title: string; artifacts: DossierArtifact[] };
 
 /** A product as an answer carries it, `{id, name}`, or null when it is not one. */
 function productOf(value: unknown): DossierProduct {
@@ -143,7 +150,7 @@ export function dossierStore(db: Pick<SupabaseClient, 'rpc'>) {
     /** Sends a PRD folder's artifacts; the dossier they went to and which versions were added. A mission's
      * goes to mission_push() (PRD 2842), its brief read from its mission.md. */
     async push({ repo, prd, kind = 'prd', title, draftId, artifacts, product = null }: DossierPush): Promise<DossierPushed> {
-      if (kind === 'mission') return pushMission(db, { repo, mission: prd, title, artifacts });
+      if (kind === 'mission') return pushMission(db, { repo, mission: prd, newKey: null, title, artifacts });
       // A PRD's push names no kind, as before PRD 627: the function reads a missing one as prd. It names
       // a product only when one was sent (PRD 1364): the function reads a missing one as none.
       const pushed = settle<Partial<Omit<DossierPushed, 'product'>> & { product?: unknown }>('push the dossier', await db.rpc('dossier_push', {
@@ -152,6 +159,12 @@ export function dossierStore(db: Pick<SupabaseClient, 'rpc'>) {
       }));
       if (!pushed || typeof pushed.id !== 'string') throw new DossierStoreError('push the dossier', undefined, 'no dossier came back');
       return { id: pushed.id, added: pushed.added ?? [], unchanged: pushed.unchanged ?? [], product: productOf(pushed.product) };
+    },
+
+    /** PRD omni-loop-44: a new mission, numbered by mission_push(), whose mission.md names no number; a second
+     * push with the same key answers the mission the first made. */
+    pushNewMission({ repo, newKey, title, artifacts }: NewMissionPush): Promise<DossierPushed> {
+      return pushMission(db, { repo, mission: null, newKey, title, artifacts });
     },
 
     /** PRD 1548: sends a product PRD's artifacts — to the product's next PRD, created, when `seq` is null,
@@ -170,14 +183,16 @@ export function dossierStore(db: Pick<SupabaseClient, 'rpc'>) {
 }
 
 /** The brief's fields as mission_push() takes them, from the push's mission.md, or the refusal that names
- * what is wrong: no mission.md, one the kit's schema refuses, or one naming another mission. */
-function briefOf(mission: IssueNumber, artifacts: readonly DossierArtifact[]): Omit<Brief, 'mission' | 'title'> {
+ * what is wrong: no mission.md, one the kit's schema refuses, or one naming another mission. A new mission's
+ * (`mission` null, PRD omni-loop-44) names no number, and is refused when it names one; any other names its own. */
+function briefOf(mission: IssueNumber | null, artifacts: readonly DossierArtifact[]): Omit<Brief, 'mission' | 'title'> {
   const record = artifacts.find((artifact) => artifact.kind === 'mission-record');
   const refuse = (reason: string) => new DossierStoreError('push the mission', '22023', reason);
   if (!record) throw refuse('A mission push carries its mission.md, as mission-record.');
-  const parsed = parseBrief(record.content);
+  const parsed = mission === null ? parseNewBrief(record.content) : parseBrief(record.content);
   if (!parsed.ok) throw refuse(`mission.md does not read: ${parsed.errors.join(' ')}`);
-  if (parsed.brief.mission !== mission) throw refuse(`mission.md is mission #${parsed.brief.mission}, not #${mission}.`);
+  const named = 'mission' in parsed.brief ? Number(parsed.brief.mission) : null;
+  if (named !== mission) throw refuse(`mission.md is mission #${String(named)}, not #${String(mission)}.`);
   // The brief's kind travels too (bug #3104): an Omni Loop bug team (`omni-bugs`, PRD 3088) takes no scope,
   // and mission_push() reads the kind to allow it; a brief with none is read as `prds`.
   // A brief from the New mission box names its request (PRD omni-loop-24): mission_push() starts that mission as the request's
@@ -186,16 +201,28 @@ function briefOf(mission: IssueNumber, artifacts: readonly DossierArtifact[]): O
   return { kind, fleet, goal, measures, scope, mandate, ...(request === undefined ? {} : { request }) };
 }
 
-/** PRD 2842: a mission's page and its row, through mission_push(); the page's id and which versions were added. */
+/** The mission's number as mission_push() answers it (`mission.number`), or null when it carries none. */
+function numberOf(mission: unknown): IssueNumber | null {
+  const number = propertyOf(mission, 'number');
+  return typeof number === 'number' && Number.isInteger(number) && number > 0 ? parseIssue(number) : null;
+}
+
+/** PRD 2842: a mission's page and its row, through mission_push(); the page's id, which versions were added and
+ * the mission's number. A new mission (`mission` null) sends its one-time key instead of a number (PRD omni-loop-44);
+ * a numbered one sends no key, as before. */
 async function pushMission(
-  db: Pick<SupabaseClient, 'rpc'>, { repo, mission, title, artifacts }: { repo: string; mission: IssueNumber; title: string; artifacts: DossierArtifact[] },
+  db: Pick<SupabaseClient, 'rpc'>,
+  { repo, mission, newKey, title, artifacts }: { repo: string; mission: IssueNumber | null; newKey: string | null; title: string; artifacts: DossierArtifact[] },
 ): Promise<DossierPushed> {
   const brief = briefOf(mission, artifacts);
-  const pushed = settle<Partial<Omit<DossierPushed, 'product'>>>('push the mission', await db.rpc('mission_push', {
-    p_repo: repo, p_mission: mission, p_title: title, p_brief: brief, p_artifacts: artifacts,
+  const pushed = settle<Partial<Omit<DossierPushed, 'product' | 'mission'>> & { mission?: unknown }>('push the mission', await db.rpc('mission_push', {
+    p_repo: repo, p_mission: mission, p_title: title, p_brief: brief, p_artifacts: artifacts, ...(newKey === null ? {} : { p_new_key: newKey }),
   }));
   if (!pushed || typeof pushed.id !== 'string') throw new DossierStoreError('push the mission', undefined, 'no mission came back');
-  return { id: pushed.id, added: pushed.added ?? [], unchanged: pushed.unchanged ?? [], product: null, fleet: brief.fleet };
+  const number = numberOf(pushed.mission);
+  return {
+    id: pushed.id, added: pushed.added ?? [], unchanged: pushed.unchanged ?? [], product: null, fleet: brief.fleet, ...(number === null ? {} : { mission: number }),
+  };
 }
 
 /** A push to a product PRD (PRD 1548): its product's key, its number (null: the next, created), the
