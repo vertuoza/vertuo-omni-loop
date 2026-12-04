@@ -1,5 +1,5 @@
 'use client';
-import { Card, Heading, Stack, Text } from '@omni/ui';
+import { Card, Heading, Skeleton, Stack, Text } from '@omni/ui';
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { emptyDraft, roundAnswers, type Draft } from '../ask/answer-model';
 import { askClient, AskSignedOut } from '../ask/ask.client';
@@ -126,16 +126,20 @@ function RoundBody({ state, view, form, onDraft, sending, send, now }: {
   }
 }
 
-/** What the panel says before the round is read, or when it cannot be. */
+/** What the panel says when the round cannot be read. */
 function readLine(read: Read): string | null {
   if (read.signedOut) return SIGNED_OUT;
   if (read.failed) return NOT_READ;
-  return read.state ? null : 'Reading the question…';
+  return null;
 }
 
-/** The panel's one status line: a send that did not go through, else where the read stands. */
+const READING = 'Reading the question…';
+
+/** The panel's one status line: a send that did not go through, else where the read stands; while the
+ * round is read, a skeleton in its place (UX-19, PRD omni-loop-43 s5). */
 function StatusLine({ problem, read }: { problem: string | null; read: Read }) {
   const line = problem ?? readLine(read);
+  if (!line && !read.state) return <Skeleton lines={3} label={READING} />;
   if (!line) return null;
   return <div role="status"><Text size="small" tone={read.state ? 'danger' : 'secondary'}>{line}</Text></div>;
 }
