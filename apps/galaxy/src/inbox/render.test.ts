@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -139,7 +139,7 @@ describe('the Open tab, below 1024 px (PRD omni-loop-40, s3)', () => {
   });
 
   it('AC-4: options and Send are at least 44 px tall there', () => {
-    const css = readFileSync(new URL('./inbox-open.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('./InboxScreen.css', import.meta.url), 'utf8');
     expect(css).toMatch(/\.inbox-over \.ask-opt,[\s\S]*\.inbox-phone \.ask-button \{ min-height: calc\(var\(--space-7\) - var\(--space-1\)\); \}/);
     const Step = z.object({ $value: z.object({ value: z.number() }) });
     const Scale = z.object({ space: z.object({ 1: Step, 7: Step }) });
@@ -147,8 +147,9 @@ describe('the Open tab, below 1024 px (PRD omni-loop-40, s3)', () => {
     expect(space[7].$value.value - space[1].$value.value).toBe(44);
   });
 
-  it('AC-4: the old panel chrome and the in-place rules are gone with their last user', () => {
-    const sheets = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8') + readFileSync(new URL('./inbox-open.css', import.meta.url), 'utf8');
+  it('AC-4: the old panel chrome and the in-place rules are gone with their last user, and so are the old sheets', () => {
+    for (const old of ['inbox', 'inbox-open']) expect(existsSync(new URL(`./${old}.css`, import.meta.url))).toBe(false);
+    const sheets = readFileSync(new URL('./InboxScreen.css', import.meta.url), 'utf8');
     expect(sheets).not.toMatch(/\.inbox-panel|\.inbox-inplace|\.inbox-stack|\.inbox-context/);
   });
 });
@@ -251,9 +252,9 @@ describe('the folder row (PRD omni-loop-41)', () => {
     const html = row('workspace');
     expect(nav(html)).not.toContain('Alerts');
     expect(nav(html)).not.toContain('omni-tabs__end');
-    const toolbar = html.slice(html.indexOf('<div class="inbox-toolbar" data-folders="">'));
-    expect(toolbar.indexOf('</nav>')).toBeGreaterThan(0);
-    expect(toolbar.slice(toolbar.indexOf('</nav>'))).toMatch(/^<\/nav><span class="inbox-toolbar-end"><span class="inbox-alerts-button"><button[^>]*aria-label="Alerts"/);
+    expect(html.indexOf('</nav>')).toBeGreaterThan(0);
+    expect(html.slice(html.indexOf('</nav>'))).toMatch(/^<\/nav><span class="inbox-alerts-button"><button[^>]*aria-label="Alerts"/);
+    expect(html).toContain('omni-inline');
   });
 
   it('draws no Alerts while the switches are not kept (signed out)', () => {
@@ -270,7 +271,7 @@ describe('the folder row (PRD omni-loop-41)', () => {
 describe('the header (PRD omni-loop-23)', () => {
   const alerts = { desktop: 'off' as const, chime: false, onDesktop: () => {}, onChime: () => {} };
   const head = (count: number, tab: 'open' | 'done' | 'workspace' = 'open') => renderToStaticMarkup(createElement(InboxFoldersView, { tab, count, words: `${count} wait on you`, alerts }));
-  const css = readFileSync(new URL('./inbox.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = readFileSync(new URL('./InboxScreen.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
   it('AC-1: draws no visible title, names the Open count "12 wait on you" and ends the folder row with Alerts as an icon button', () => {
     const html = head(12);
@@ -291,8 +292,8 @@ describe('the header (PRD omni-loop-23)', () => {
     expect(css).not.toMatch(/background:\s*var\(--color-signal\)/);
   });
 
-  it('shares one toolbar line and one row anatomy, with no raw colour', () => {
-    for (const name of ['inbox-toolbar', 'inbox-toolbar-end', 'inbox-r', 'inbox-r-anchor', 'inbox-r-main', 'inbox-r-title', 'inbox-r-line', 'inbox-r-quiet', 'inbox-r-end', 'inbox-group', 'inbox-group-head']) {
+  it('keeps one row anatomy in its own sheet, the toolbar and group heads on the design system, with no raw colour', () => {
+    for (const name of ['inbox-r', 'inbox-r-anchor', 'inbox-r-main', 'inbox-r-title', 'inbox-r-quiet', 'inbox-r-end', 'inbox-group']) {
       expect(css).toContain(`.${name}`);
     }
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
