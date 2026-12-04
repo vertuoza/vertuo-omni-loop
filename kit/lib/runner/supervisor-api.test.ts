@@ -3,7 +3,7 @@
 // refused sign-in.
 import { describe, expect, it } from 'vitest';
 import type { Tokens } from '../ask/schema.ts';
-import { runnerApi } from './api.ts';
+import { RunnerUnreachable, runnerApi } from './api.ts';
 import type { SupervisorApi } from './api.ts';
 
 const RUNNER = '00000000-0000-4000-8000-000000000900';
@@ -39,6 +39,28 @@ describe('runnerApi().supervisor', () => {
     expect(woke.calls[0]?.url).toBe(`https://omni.test/api/supervisor/next?runner=${RUNNER}&since=2026-11-25T08%3A00%3A00Z`);
     expect(await client(() => new Response(null, { status: 204 })).api.next(RUNNER, null)).toBeNull();
     expect(await client(() => Response.json({ error: 'no seat' }, { status: 403 })).api.next(RUNNER, null)).toBe('moved');
+  });
+
+  it('says a reply cut by the call\'s timeout while it is read timed out, never that the app answered nothing (#3575)', async () => {
+    const cut = (): Response => new Response(new ReadableStream({
+      pull(controller) { controller.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError')); },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const read = client(cut).api.messages(RUNNER, null, null);
+    await expect(read).rejects.toBeInstanceOf(RunnerUnreachable);
+    await expect(read).rejects.toThrow(`GET /api/supervisor/messages?runner=${RUNNER}: timed out`);
+  });
+
+  it('says a reply whose connection drops while it is read is unreachable, and still reads an empty reply as none', async () => {
+    const dropped = (): Response => new Response(new ReadableStream({ pull(controller) { controller.error(new TypeError('terminated')); } }), { status: 200 });
+    await expect(client(dropped).api.snapshot(RUNNER)).rejects.toThrow(new RunnerUnreachable(`GET /api/supervisor/snapshot?runner=${RUNNER}: unreachable`));
+    await expect(client(() => new Response('', { status: 200 })).api.memory(RUNNER, null)).rejects.toThrow('refused (the app answered no notes)');
+  });
+
+  it('lets the seat\'s own stop through as it is when it cuts a held look while it is read', async () => {
+    const halt = new AbortController();
+    const stopped = new DOMException('stopped', 'AbortError');
+    const cut = (): Response => new Response(new ReadableStream({ pull(controller) { halt.abort(); controller.error(stopped); } }), { status: 200 });
+    await expect(client(cut).api.next(RUNNER, null, halt.signal)).rejects.toBe(stopped);
   });
 
   it('checks in with its tokens on the seat route', async () => {
