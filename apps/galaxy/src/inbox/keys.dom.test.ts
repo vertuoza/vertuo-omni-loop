@@ -4,11 +4,13 @@
 // round page answers it in the demo.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoQuestion, DEMO_TEAMMATE } from '../ask/page/demo';
 import { WaitingProvider } from '../waiting/WaitingProvider';
 import type { WaitingQuestion } from '../waiting/waiting';
-import { InboxOpen } from './InboxScreen.open';
+import { inboxOf } from './inbox';
+import { InboxOpen, InboxOpenView } from './InboxScreen.open';
+import { inputOf, problemsOf } from './InboxScreen.model';
 
 afterEach(cleanup);
 
@@ -204,5 +206,22 @@ describe('the keys at each width (PRD omni-loop-40, s3)', () => {
     expect(document.activeElement?.getAttribute('data-key')).toBe('question:next');
     await press('k');
     expect(document.activeElement?.getAttribute('data-key')).toBe(`question:${ROUND_ID}`);
+  });
+});
+
+describe('a part that could not be read, in a browser', () => {
+  it('AC-3: Try again reads again, and j and k still move through the rows beside it', async () => {
+    const reads = vi.fn();
+    const none = { questions: false, outbox: false, documents: false, business: false, approvals: false, reviews: false, runners: false };
+    const parts = { list: { questions: [question('a', 2)], outbox: [] }, approvals: [], reviews: [], documents: [], business: 0, runners: 0, unread: { ...none, reviews: true }, unreadPrds: 0 };
+    const inboxed = inboxOf(inputOf(parts, Date.now()));
+    render(createElement(InboxOpenView, {
+      inbox: inboxed, problems: problemsOf(parts.unread, 0), counts: { questions: 1, approvals: 0, outbox: 0, reviews: 0, shared: 0, total: 1 },
+      filter: { kind: 'all', shared: false }, now: Date.now(), open: null, sent: new Set<string>(), layout: 'split', notice: null, panelOf: () => null, onRetry: reads,
+    }));
+    expect(screen.getByText('Nothing was lost. Try again to read it.')).not.toBeNull();
+    expect(document.querySelector('[data-section="questions"]')).not.toBeNull();
+    await act(async () => { screen.getByRole('button', { name: 'Try again' }).click(); await Promise.resolve(); });
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 });

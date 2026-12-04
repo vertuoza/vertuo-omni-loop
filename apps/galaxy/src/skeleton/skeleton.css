@@ -31,6 +31,17 @@
 .skel-charts { display: grid; gap: 16px; }
 @media (min-width: 900px) { .skel-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* The Inbox's list beside its reading pane (PRD omni-loop-42 s3): one column on a phone, the list and
+   the pane side by side from 1024 px, as the Inbox lays them out (InboxScreen.open.tsx). */
+.skel-inbox { display: grid; gap: 16px; min-width: 0; }
+@media (min-width: 1024px) { .skel-inbox { grid-template-columns: minmax(0, 480px) minmax(0, 1fr); align-items: start; } }
+.skel-inbox-item { display: grid; gap: 8px; }
+.skel-inbox-bone { display: block; height: 14px; border-radius: 6px; background: var(--ask-line); }
+.skel-inbox-title { height: 18px; width: 70%; }
+.skel-inbox-line { width: 90%; }
+.skel-inbox-facts { width: 45%; }
+.skel-inbox-pane { min-height: 240px; }
+
 @keyframes skel-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) {
   .skel-bone { animation: none; }
