@@ -62,9 +62,13 @@ export function stateWords(runner: Pick<Runner, 'state' | 'lastSeenAt'> & { heal
   return ago === 'now' ? 'Offline' : `Offline, ${ago} ago`;
 }
 
-/** A done job's outcome in words (PRD 2223; `human`, PRD 2255: it ended with questions for a person). A bug fix's own end
- * (`already-fixed`, `pr-opened`…, PRD 2425) has none: it reads Done, as a bug fix's stop does, and showing it is a later change. */
-const OUTCOME_WORDS: Readonly<Partial<Record<StoredOutcome, string>>> = { answers: 'Waiting on answers', held: 'Held', ready: 'Ready', human: 'Need human', stopped: 'Stopped mid-way', expired: 'Expired', 'waiting-ci': 'Waiting for CI' };
+/** A done job's outcome in words (PRD 2223; `human`, PRD 2255: it ended with questions for a person). A bug fix that stopped
+ * for a person reads why, Blocked or Stuck (bug #3559); its other ends (`already-fixed`, `pr-opened`…, PRD 2425) have none:
+ * they read Done. */
+const OUTCOME_WORDS: Readonly<Partial<Record<StoredOutcome, string>>> = {
+  answers: 'Waiting on answers', held: 'Held', ready: 'Ready', human: 'Need human', stopped: 'Stopped mid-way', expired: 'Expired', 'waiting-ci': 'Waiting for CI',
+  blocked: 'Blocked', stuck: 'Stuck',
+};
 
 /** What a job that waited on answers reads once they are in (PRD 2270): Answered · fixing while its
  * continuation is queued, starting or running, Answered · fixed once that ended, linking it; Answered with a
@@ -156,7 +160,7 @@ export function statusTone(status: Job['status'], outcome?: Ended, cannotRun = f
   if (status === 'queued' && cannotRun) return 'fail';
   if (status === 'done' && outcome === 'expired') return 'off';
   if (status === 'done' && outcome === 'stopped') return 'fail';
-  if (status === 'done' && (outcome === 'answers' || outcome === 'held' || outcome === 'human' || outcome === 'waiting-ci')) return 'wait';
+  if (status === 'done' && (outcome === 'answers' || outcome === 'held' || outcome === 'human' || outcome === 'waiting-ci' || outcome === 'blocked' || outcome === 'stuck')) return 'wait';
   if (status === 'queued') return 'queue';
   if (status === 'claimed' || status === 'running') return 'run';
   if (status === 'done') return 'done';
@@ -388,7 +392,7 @@ export function jobBucket(job: Job, board: Pick<Board, 'jobs' | 'runners'>, flee
 
 const STATUS_BUCKETS: Readonly<Partial<Record<Job['status'], JobBucket>>> = { claimed: 'running', running: 'running', failed: 'failed', cancelled: 'done' };
 const REPLY_BUCKETS = { run: 'running', done: 'done', wait: 'needs' } as const;
-const NEEDS_OUTCOMES: readonly Ended[] = ['answers', 'held', 'human', 'stopped'];
+const NEEDS_OUTCOMES: readonly Ended[] = ['answers', 'held', 'human', 'stopped', 'blocked', 'stuck'];
 
 /** A job that ended done: where its answers stand, else its outcome decides. */
 function doneBucket(job: Job, jobs: readonly Job[], answered: readonly string[], now: Date): JobBucket {

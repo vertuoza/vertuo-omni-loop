@@ -1853,12 +1853,12 @@ describe('what a bug fix reports and what a key reads of its job (PRD 2425 s3)',
   });
 
   describe('the page and the terminal', () => {
-    it('read the new words as none, as a bug fix\'s end reads Done today, and Need human only while its questions are open', async () => {
+    it('read the new words as none, a bug fix\'s stop for a person (blocked, stuck) aside on the page (bug #3559), and Need human only while its questions are open', async () => {
       const done = STORED.map((outcome) => ended({ outcome }));
       const asked = ended({ outcome: 'human' });
       const w = world({ jobs: [...done, asked], questions: [questionsRow({ job_id: asked.id })] });
       const outcomes = new Map(value(await w.service.board(PIA, WORKSPACE)).jobs.map((job) => [job.id, job.outcome]));
-      expect(done.map((job) => outcomes.get(job.id))).toEqual(STORED.map(() => null));
+      expect(done.map((job) => outcomes.get(job.id))).toEqual([null, null, null, null, 'stuck', 'blocked']);
       expect(outcomes.get(asked.id)).toBe('human');
       const terminal = value(await w.service.prdJobs(MO, 'demo-org/app', parsePrd(548)));
       expect(terminal.filter((job) => job.outcome === null)).toHaveLength(STORED.length);

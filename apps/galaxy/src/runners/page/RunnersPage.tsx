@@ -44,7 +44,8 @@ import './runners.css';
 // linking back; with every asked item answered and no fix queued it reads Answered with Fix with answers,
 // the row's one primary action (PRD 2270 s2). A job an API key sent names the key as its sender, with `made by
 // @<login>` under it and ` · for <acting_for>` when the app said whom it acted for; a job a key cancelled reads
-// Cancelled with `by API key <name>` under it (PRD 2425 s5). A bug fix's own end reads Done, as it did. The runner that
+// Cancelled with `by API key <name>` under it (PRD 2425 s5). A bug fix that stopped for a person reads Blocked or
+// Stuck under Needs you (bug #3559); its other ends read Done. The runner that
 // holds the Supervisor's seat keeps one slot for it, its last pip in cyan with `+1 Supervisor`, and a seat strip with
 // Move for an owner; while the workspace has no seat an owner's cards each offer `Place the Supervisor`, and the
 // subtitle counts the kept slot out (PRD omni-loop-34 s8, ./seat.ts).
