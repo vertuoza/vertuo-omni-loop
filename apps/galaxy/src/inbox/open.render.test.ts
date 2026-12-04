@@ -86,10 +86,13 @@ describe('the Open tab, restyled', () => {
     expect(current).not.toMatch(/border-(left|inline|top)|box-shadow|outline/);
   });
 
-  it('AC-2: the picked answer option is styled by the answer form’s own sheet, the Inbox restyling it no more', () => {
-    const ask = readFileSync(join(import.meta.dirname, '../ask/ask.css'), 'utf8');
-    expect(ask).toContain('.ask-opt:has(input:checked)');
-    expect(inboxCss).not.toMatch(/\.ask-opt:has|\.inbox-answer/);
+  it('AC-2: the picked answer option takes the same tint, a signal key and a check, with no border', () => {
+    const picked = rule(inboxCss, '.inbox-answer .ask-opt:has(input:checked)');
+    expect(picked).toContain('var(--color-signal-soft)');
+    expect(picked).toContain('border-color: transparent');
+    expect(picked).not.toMatch(/box-shadow|border-left|border-inline/);
+    expect(inboxCss).toContain("content: '✓'");
+    expect(rule(inboxCss, '.inbox-answer .ask-opt:has(input:checked) .ask-key')).toContain('var(--color-signal)');
   });
 
   it('draws a kind icon, the title and one quiet line with the kind word, on the shared anatomy', () => {

@@ -15,6 +15,55 @@
 @media (max-width: 900px) {
   .inbox-keys { display: none; }
 }
+/* The answer form inside the reader's Card (InboxScreen.panel.tsx): numbered options, Recommended, Other, the time left, one primary Send. */
+.inbox-answer { display: grid; gap: var(--space-5); }
+.inbox-answer .ask-question { font-size: var(--type-5-size); line-height: var(--type-5-line); font-weight: var(--weight-semibold); }
+
+.inbox-answer .ask-round { display: grid; gap: var(--space-5); }
+.inbox-answer .ask-q + .ask-q { border-top: 1px solid var(--color-border-subtle); padding-top: var(--space-5); }
+.inbox-answer .ask-chip { color: var(--color-text-secondary); background: var(--color-sunken); font-size: var(--type-1-size); border-radius: var(--radius-1); }
+.inbox-answer .ask-pick-hint { color: var(--color-text-secondary); font-size: var(--type-2-size); }
+
+/* An option: a numbered key, its label and description, and a check once picked. The picked one takes the signal tint. */
+.inbox-answer .ask-opts { gap: var(--space-2); }
+.inbox-answer .ask-opt {
+  grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4);
+  background: transparent; color: var(--color-text-primary); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-2);
+}
+.inbox-answer .ask-opt:hover { background: var(--color-sunken); border-color: var(--color-border-subtle); }
+.inbox-answer .ask-opt:has(input:checked) { background: var(--color-signal-soft); border-color: transparent; }
+.inbox-answer .ask-opt:has(input:focus-visible) { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.inbox-answer .ask-opt:not(.ask-other):has(input:checked)::after { content: '✓'; color: var(--color-signal); font-weight: var(--weight-bold); }
+.inbox-answer .ask-opts[data-multi] .ask-key {
+  min-inline-size: var(--space-5); block-size: var(--space-5); padding: 0 var(--space-1);
+  font-family: var(--font-mono); font-size: var(--type-1-size); font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary); background: var(--color-sunken); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-1);
+}
+.inbox-answer .ask-opt:has(input:checked) .ask-key { background: transparent; border-color: var(--color-signal); color: var(--color-signal); }
+.inbox-answer .ask-opt-label { font-weight: var(--weight-medium); font-size: var(--type-3-size); }
+.inbox-answer .ask-opt:has(input:checked) .ask-opt-label { font-weight: var(--weight-semibold); }
+.inbox-answer .ask-opt-desc { font-size: var(--type-2-size); line-height: var(--type-2-line); color: var(--color-text-secondary); }
+.inbox-answer .ask-rec {
+  font-size: var(--type-1-size); font-weight: var(--weight-semibold); letter-spacing: 0;
+  color: var(--color-text-on-highlight); background: var(--color-highlight); border-radius: var(--radius-1);
+}
+
+/* Other: a text field for words, and screenshots. */
+.inbox-answer .ask-other { border-style: solid; }
+.inbox-answer .ask-other:has(input:checked) .ask-opt-label { color: var(--color-text-primary); }
+.inbox-answer .ask-other-text {
+  font: inherit; font-size: var(--type-3-size); color: var(--color-text-primary);
+  background: var(--color-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-2);
+}
+
+/* The foot, over a rule: the time left on the left, the one primary Send on the right. */
+.inbox-answer .ask-foot { padding-top: var(--space-4); border-top: 1px solid var(--color-border-subtle); }
+.inbox-answer .ask-hint { font-size: var(--type-2-size); color: var(--color-text-secondary); }
+.inbox-answer .ask-button {
+  font-family: inherit; font-size: var(--type-3-size); font-weight: var(--weight-semibold);
+  color: var(--color-text-on-accent); background: var(--color-accent); border-radius: var(--radius-2); padding: var(--space-3) var(--space-5);
+}
+.inbox-answer .ask-button:disabled { color: var(--color-text-secondary); background: var(--color-sunken); }
 
 /* The list beside the reading pane from 1024 px, over it below, alone on a phone. */
 .inbox-split { display: flex; align-items: flex-start; gap: var(--space-5); min-width: 0; }

@@ -116,7 +116,7 @@ function RoundBody({ state, view, form, onDraft, sending, send, now }: {
   switch (view.kind) {
     case 'open':
       if (!form) return <Stack gap="2"><Text tone="secondary">The person who opened this session, or whoever they shared it with, answers it.</Text><QuestionList questions={view.questions} /></Stack>;
-      return <RoundForm roundId={state.round.id} questions={view.questions} draft={form.shown} onDraft={onDraft} canSend={form.answers !== null} sending={sending} onSend={send} minutesLeft={minutesLeft(view.movesAt, now)} />;
+      return <div className="inbox-answer"><RoundForm roundId={state.round.id} questions={view.questions} draft={form.shown} onDraft={onDraft} canSend={form.answers !== null} sending={sending} onSend={send} minutesLeft={minutesLeft(view.movesAt, now)} /></div>;
     case 'answered':
       return <div aria-live="polite"><Stack gap="2"><Text strong>{answeredTitle(view)}</Text><AnswerList lines={view.lines} className="ask-answered" /></Stack></div>;
     case 'moved':
