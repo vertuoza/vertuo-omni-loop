@@ -72,6 +72,19 @@ describe('proveCi — level B (PRD 2578)', () => {
     expect(prove(side(RED_SHA, lint, job({ conclusion: 'skipped' })), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'job stories skipped' });
   });
 
+  it('says the reproduction run was cancelled, never that every check passed', () => {
+    expect(prove(side(RED_SHA, job({ conclusion: 'cancelled' }), green({ name: 'lint' })), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
+  });
+
+  it('says the reproduction run was cancelled when the checks that finished failed without naming the test', () => {
+    const lint = red({ name: 'lint', log: 'eslint: 3 problems' });
+    expect(prove(side(RED_SHA, lint, job({ conclusion: 'cancelled' })), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
+  });
+
+  it('still proves the red when a failed check names the test beside a cancelled one', () => {
+    expect(prove(side(RED_SHA, red(), job({ name: 'lint', conclusion: 'cancelled' })), side(GREEN_SHA, green())).ok).toBe(true);
+  });
+
   it('says no failed log names the test', () => {
     expect(prove(side(RED_SHA, red({ log: 'something else failed' })), side(GREEN_SHA, green()))).toEqual({ ok: false, line: `no failed log names ${TEST}` });
   });
@@ -122,5 +135,6 @@ describe('waitingLine and proveRed — the park (PRD 3480)', () => {
     });
     expect(proveRed({ ...asked, reproduction: side(RED_SHA, job({ conclusion: 'skipped' })) })).toEqual({ ok: false, line: 'job stories skipped' });
     expect(proveRed({ ...asked, reproduction: side(RED_SHA, green()) })).toEqual({ ok: false, line: 'every check passed on 1111111' });
+    expect(proveRed({ ...asked, reproduction: side(RED_SHA, job({ conclusion: 'cancelled' })) })).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
   });
 });

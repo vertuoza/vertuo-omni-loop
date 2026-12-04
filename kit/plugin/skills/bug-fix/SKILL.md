@@ -695,12 +695,16 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    **Level B, CI.** Run
    `node .omni-loop/bin/omni.mjs bug ci <n> --pr <pr> --reproduction <reproduction sha> --fix <head> --test <the reproduction's test name> --out <run folder>/ci/`.
-   It waits for both commits' runs (`--wait`, 30 minutes by default) and, on exit 0, prints the
+   It waits for both commits' runs (`--wait`, 30 minutes by default); a run a CI cancelled (a
+   `cancel-in-progress` CI cancels the reproduction's run when the fix is pushed) is rerun once with
+   `gh run rerun`, the same commit, and waited for within that budget. On exit 0 it prints the
    folder holding `red.txt` and `green.txt`, the log lines around the test and each run's link: film
    them with `omni.mjs bug film`, push them. Exit 1 prints level B's reason on one line:
    `job <name> skipped` (a CI condition skipped the reproduction's job on the draft: the reason names
    the job, so a person can change that condition), `no failed log names <test>`,
-   `every check passed on <commit>`,
+   `every check passed on <commit>`, `the reproduction run was cancelled` (a CI with `cancel-in-progress`
+   cancelled it when the fix was pushed, and `gh run rerun` could not bring it back, or its rerun was
+   cancelled again),
    `the runs did not finish within <wait> minutes` or `gh failed: <its last line>`. The skill never
    edits CI and never marks the pull request ready to get a run.
 
@@ -1031,7 +1035,7 @@ from the park:
 - **After `wait red`.** Read the reproduction again:
   `omni bug ci <n> --once --pr <pr> --reproduction <reproduction> --fix none --test <test> --out <run folder>/ci/`.
   Exit 0, red proven: go on to step 8, as written. Any other reason (`job <name> skipped`,
-  `every check passed on <commit>`, `no failed log names <test>`, or `exit 3` after the two hours, whose
+  `every check passed on <commit>`, `no failed log names <test>`, `the reproduction run was cancelled`, or `exit 3` after the two hours, whose
   reason is `the runs did not finish within 120 minutes`): keep it as level B's reason, write the fix
   (steps 8 to 11), and at step 12 go **straight to level C**. **Never park a second time on a red CI
   cannot see**: level B is not read again and the job ends at level C or D, never on a second
