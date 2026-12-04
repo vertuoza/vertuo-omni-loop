@@ -227,7 +227,7 @@ describe('the reading pane for an item that is not a question', () => {
 describe('a question answered in the reading pane', () => {
   afterEach(cleanup);
 
-  const pane = (initial: typeof ROUND, me: string | null = DEMO_TEAMMATE) => renderToStaticMarkup(createElement(QuestionPanel, {
+  const pane = (initial: typeof ROUND | null, me: string | null = DEMO_TEAMMATE) => renderToStaticMarkup(createElement(QuestionPanel, {
     roundId: ROUND_ID, subject: 'Ship CSV only?', context: 'acme/web-app', source: { kind: 'demo' }, me, onSent: () => {}, initial, now: NOW,
     place: { n: 1, of: 2, previous: null, next: 'approval:ap1' }, onStep: () => {},
   }));
@@ -264,6 +264,14 @@ describe('a question answered in the reading pane', () => {
     const html = pane({ ...ROUND, round: { ...ROUND.round, status: 'abandoned' } });
     expect(html).toContain('asks it in the terminal instead');
     expect(html).not.toContain('ask-button');
+  });
+
+  // PRD omni-loop-43, s5: the review's UX-19 (loading keeps its shape).
+  it('UX-19: while the round is read, the pane holds a skeleton in its place, never a line of text alone', () => {
+    const html = pane(null);
+    expect(html).toContain('omni-skeleton');
+    expect(html).toContain('Reading the question…');
+    expect(html).not.toMatch(/<p[^>]*>Reading the question…/);
   });
 
   it('a person the round is not shared with reads it, and has no form to send', () => {
