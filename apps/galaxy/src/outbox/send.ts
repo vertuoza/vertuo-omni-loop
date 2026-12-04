@@ -57,7 +57,7 @@ const API = 'https://api.github.com';
 // ── The ports ──────────────────────────────────────────────────────────────────
 
 /** A dossier as the signed-in person reads it: its home repository and its PRD (null on a draft). */
-export type SendTarget = { dossierId: string; homeRepo: string; prd: PrdNumber | null };
+export type SendTarget = { dossierId: string; workspaceId: string; homeRepo: string; prd: PrdNumber | null };
 
 export type SendOutcome = { commentUrl: string; login: string; counted: boolean } | { error: string };
 
@@ -255,7 +255,7 @@ export async function startSend(request: Request, deps: SendDeps): Promise<Respo
 
   const target = await store.target(dossier);
   if (!target || target.prd === null) return refuse(404, 'This PRD has no outbox you can answer.');
-  const read = questionsOf(await deps.outbox.fresh({ id: target.dossierId, home_repo: target.homeRepo, prd: target.prd }));
+  const read = questionsOf(await deps.outbox.fresh({ id: target.dossierId, workspace_id: target.workspaceId, home_repo: target.homeRepo, prd: target.prd }));
   if (!read.ok) return refuse(read.status, read.error);
 
   const built = buildReply(read.questions, read.prd, picks);

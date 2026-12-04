@@ -30,9 +30,11 @@ export type CiPull = { state: 'open' | 'closed'; merged: boolean; head: string; 
 export type CiChecks = { total: number; completed: number };
 
 /** What the service reads of GitHub for a park, each null when GitHub does not find it. */
+/** GitHub as the Omni App reads it for the workspace whose GitHub account is `account`: null, asking GitHub nothing, on a
+ * repository that account does not own (../signup/owns-repository.ts). */
 export type CiGithub = {
-  pull: (repo: string, pr: PrNumber) => Promise<CiPull | null>;
-  checks: (repo: string, sha: string) => Promise<CiChecks | null>;
+  pull: (repo: string, pr: PrNumber, account: string | null) => Promise<CiPull | null>;
+  checks: (repo: string, sha: string, account: string | null) => Promise<CiChecks | null>;
 };
 
 /** Which parks a trigger asks about: those of one pull request (a touch), or every recent one (the sync). */

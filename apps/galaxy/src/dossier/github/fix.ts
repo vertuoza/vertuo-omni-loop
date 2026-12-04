@@ -34,12 +34,15 @@ export type FixSummary = {
   release: Read<FixRelease | null>;
 };
 
-const Issue = z.object({
+/** An issue as GitHub answers it, its labels aside: also what it answers to an issue's update (../../concepts/done-github.ts). */
+export const IssueAnswer = z.object({
   number: IssueNumberSchema,
   html_url: z.url(),
   state: z.enum(['open', 'closed']),
   created_at: z.string(),
   user: z.object({ login: z.string() }).nullable().optional(),
+});
+const Issue = IssueAnswer.extend({
   labels: z.array(z.union([z.string(), z.object({ name: z.string().optional() })])).optional().default([]),
 });
 const Pulls = z.array(z.object({

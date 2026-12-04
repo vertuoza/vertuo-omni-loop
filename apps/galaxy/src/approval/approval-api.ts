@@ -67,7 +67,8 @@ export type ApprovalDeps = {
   /** The signed-in person's own session (the page), or null when nobody is signed in. */
   session: () => Promise<ApprovalDb | null>;
   /** Adds the approved label to PRD `prd`'s issue in `repo`; may throw. */
-  label: (repo: string, prd: PrdNumber) => Promise<void>;
+  /** Adds the approved label to the PRD's issue as the App, for the workspace of `dossier` (only on its own account's repositories). */
+  label: (repo: string, prd: PrdNumber, dossier: string) => Promise<void>;
   /** The App's install link, put after the database's install hint; null or missing: the hint alone. */
   installLink?: string | null;
   /** Tells the GitHub App a product PRD was approved (PRD 1548 s4); never throws. Missing: the App is not told. */
@@ -302,7 +303,7 @@ async function afterApproved(deps: ApprovalDeps, { db, dossier, kind, key, origi
   const { repo, prd } = key;
   const act = kind === 'tech'
     ? { run: () => deps.askProduct?.(db, repo, prd, origin), failed: `PRD #${prd} of ${repo}'s tech approval is given, but its approvers are not asked` }
-    : { run: () => deps.label(repo, prd), failed: `PRD #${prd} of ${repo} is approved, but its label was not added` };
+    : { run: () => deps.label(repo, prd, dossier), failed: `PRD #${prd} of ${repo} is approved, but its label was not added` };
   try {
     await act.run();
   } catch (error) {

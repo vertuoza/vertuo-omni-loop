@@ -18,6 +18,7 @@ import { isDossierId, type Db } from '../dossier/page/source';
 import { rowKind } from '../dossier/page/work';
 import { dossierReader } from '../dossier/store';
 import { mergeConceptFacts } from '../fixes/facts/refresh';
+import { notOwnedReason, ownsRepository, type AccountOf } from '../signup/owns-repository';
 import type { ConceptFactsStore } from '../fixes/facts/store';
 
 /** The signed-in caller: a client acting as them, and their GitHub login (null when they have none). */
@@ -26,8 +27,11 @@ export type Caller = { db: Pick<Db, 'from'>; login: string | null };
 export type DoneDeps = {
   /** The caller's own session; null when nobody is signed in. Missing: this deployment has no database. */
   session: (() => Promise<Caller | null>) | null;
-  /** Closes (`done`) or reopens the issue as the App, commenting as `login`; the issue as it stands; may throw. */
-  setIssue: (repo: string, issue: IssueNumber, done: boolean, login: string) => Promise<FixIssue>;
+  /** Closes (`done`) or reopens the issue as the App, commenting as `login`, for the workspace whose GitHub account is `account`;
+   * the issue as it stands; may throw. */
+  setIssue: (repo: string, issue: IssueNumber, done: boolean, login: string, account: string | null) => Promise<FixIssue>;
+  /** A workspace's GitHub account: the App acts for it only on that account's repositories (../signup/owns-repository.ts). */
+  accountOf: AccountOf;
   /** Stores what GitHub answered into the concept's facts (the service role); may throw. */
   keep: (concept: { id: string; workspace_id: string }, issue: FixIssue) => Promise<void>;
 };
@@ -56,13 +60,17 @@ async function bodyOf(request: Request): Promise<z.infer<typeof Body> | Response
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** The concept the caller may mark done, with the login the comment names; or the Response that refuses. */
-async function markable(caller: Caller, id: string) {
+/** The concept the caller may mark done, with the login the comment names and its workspace's GitHub account; or the Response
+ * that refuses. dossier_push() files a concept for a repository no workspace owns in the pusher's own workspace, so the App acts
+ * only where that workspace's account owns the concept's repository. */
+async function markable(caller: Caller, id: string, accountOf: AccountOf) {
   const row = await dossierReader(caller.db).dossier(id);
   if (!row || rowKind(row) !== 'concept') return refuse(403, NOT_MEMBER);
   if (row.prd === null) return refuse(409, NOT_ISSUED);
   if (caller.login === null) return refuse(403, NO_LOGIN);
-  return { row, prd: parseIssue(row.prd), login: caller.login };
+  const account = await accountOf(row.workspace_id);
+  if (!ownsRepository(account, row.home_repo)) return refuse(403, notOwnedReason(row.home_repo));
+  return { row, prd: parseIssue(row.prd), login: caller.login, account };
 }
 
 /** POST: the caller marks a concept done, or reopens it; the concept's issue as it stands answers. */
@@ -74,16 +82,16 @@ export async function markDone(request: Request, deps: DoneDeps): Promise<Respon
   if (body instanceof Response) return body;
   let found: Awaited<ReturnType<typeof markable>>;
   try {
-    found = await markable(caller, body.concept);
+    found = await markable(caller, body.concept, deps.accountOf);
   } catch (error) {
     console.error(`concept done: ${said(error)}`);
     return refuse(500, 'The concept could not be read. Try again.');
   }
   if (found instanceof Response) return found;
-  const { row, prd, login } = found;
+  const { row, prd, login, account } = found;
   let issue: FixIssue;
   try {
-    issue = await deps.setIssue(row.home_repo, prd, body.done, login);
+    issue = await deps.setIssue(row.home_repo, prd, body.done, login, account);
   } catch (error) {
     console.error(`concept done: ${said(error)}`);
     return refuse(502, `GitHub did not ${body.done ? 'close' : 'reopen'} the concept's issue. Nothing changed: try again.`);

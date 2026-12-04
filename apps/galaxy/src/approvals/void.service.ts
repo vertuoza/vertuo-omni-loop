@@ -24,7 +24,8 @@ export type TellDeps = {
   log: (line: string) => void;
   /** Removes the approved label from PRD `prd`'s issue in `repo`, as the App's installation (PRD 1612
    * s2); may throw. */
-  unlabel: (repo: string, prd: PrdNumber) => Promise<void>;
+  /** Removes the approved label as the App, for the workspace of `dossier` (only on its own account's repositories). */
+  unlabel: (repo: string, prd: PrdNumber, dossier: string) => Promise<void>;
 };
 
 const short = (sha256: string) => sha256.slice(0, 7);
@@ -58,7 +59,7 @@ function voidMessage(voids: readonly [PushVoid, ...PushVoid[]], origin: string):
  * omni/approved check; a label that cannot be removed is a log line, never a failed push. */
 async function unlabel(deps: TellDeps, voided: PushVoid): Promise<void> {
   try {
-    await deps.unlabel(voided.repo, voided.prd);
+    await deps.unlabel(voided.repo, voided.prd, voided.dossier);
   } catch (error) {
     deps.log(`approvals: PRD #${voided.prd} of ${voided.repo} is voided, but its approved label was not removed: ${error instanceof Error ? error.message : String(error)}`);
   }

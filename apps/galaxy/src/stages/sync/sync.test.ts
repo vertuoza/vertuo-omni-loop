@@ -353,7 +353,7 @@ describe('the open outbox questions (PRD 657, s5)', () => {
 
 describe('the fix facts (PRD 691, s2)', () => {
   const REPO = 'acme/widgets';
-  const fixRef = (id: string, prd: number): FixRef => ({ id, home_repo: REPO, prd: parseIssue(prd) });
+  const fixRef = (id: string, prd: number): FixRef => ({ id, workspace_id: ACME.id, home_repo: REPO, prd: parseIssue(prd) });
   const issue = (n: number) => ({ number: parseIssue(n), url: `https://github.com/${REPO}/issues/${n}`, state: 'open' as const, author: 'ada', createdAt: '2026-09-28T09:00:00Z', risk: null, regression: false });
   const release = { tag: 'v0.0.9', url: `https://github.com/${REPO}/releases/tag/v0.0.9`, at: '2026-09-28T13:00:00Z' };
   const summary = (n: number, more: Partial<FixSummary> = {}): FixSummary => ({ issue: issue(n), pull: null, approvals: [], release: null, ...more });
@@ -365,7 +365,7 @@ describe('the fix facts (PRD 691, s2)', () => {
     const asked: string[] = [];
     const listed: Record<string, FixRef[]> = {
       acme: [fixRef('f1', 1), fixRef('f2', 2), fixRef('f3', 3)],
-      globex: [{ id: 'g1', home_repo: 'globex/core', prd: parseIssue(4) }],
+      globex: [{ id: 'g1', workspace_id: GLOBEX.id, home_repo: 'globex/core', prd: parseIssue(4) }],
     };
     const fix = more.fix ?? ((r: FixRef) => Promise.resolve(summary(r.prd)));
     const reader: FixReader = { fix: async (r) => { asked.push(r.id); return fix(r); } };
@@ -407,7 +407,7 @@ describe('the fix facts (PRD 691, s2)', () => {
     const { d, asked, lines } = withFixes({
       dossiers: (w) => settled(() => {
         if (w.slug === 'acme') throw new Error('Supabase refused: nope');
-        return [{ id: 'g1', home_repo: 'globex/core', prd: parsePrd(4) }];
+        return [{ id: 'g1', workspace_id: GLOBEX.id, home_repo: 'globex/core', prd: parsePrd(4) }];
       }),
     });
     expect((await syncStages(post(`Bearer ${SECRET}`), d)).status).toBe(200);
@@ -426,7 +426,7 @@ describe('the fix facts (PRD 691, s2)', () => {
 
 describe('the concept facts (PRD 1272, s4)', () => {
   const REPO = 'acme/widgets';
-  const conceptRef = (id: string, n: number): FixRef => ({ id, home_repo: REPO, prd: parseIssue(n) });
+  const conceptRef = (id: string, n: number): FixRef => ({ id, workspace_id: ACME.id, home_repo: REPO, prd: parseIssue(n) });
   const pull = (state: 'open' | 'merged') => ({
     number: parsePr(1270), url: `https://github.com/${REPO}/pull/1270`, state, mergedAt: state === 'merged' ? '2026-10-07T09:00:00Z' : null, mergedBy: null,
   });
@@ -482,7 +482,7 @@ describe('the sync is the safety net (PRD 902, s4)', () => {
         for (const row of rows) if (row.workspace === w.id && row.readAt < before && row.staleSince === null) row.staleSince = at;
       }),
       stale: (w, repo) => settled(() => rows.filter((r) => r.workspace === w.id && r.repo === repo && r.staleSince !== null)
-        .map((r) => ({ id: r.id, home_repo: r.repo, prd: parsePrd(r.prd) }))),
+        .map((r) => ({ id: r.id, workspace_id: w.id, home_repo: r.repo, prd: parsePrd(r.prd) }))),
       refresh: (_w, dossier) => settled(() => {
         refreshed.push(dossier.id);
         events.push(`refresh ${dossier.id}`);

@@ -9,6 +9,7 @@ import { githubClient, type GithubStore } from '@omni/github';
 import { z } from 'zod';
 import { githubApp, REPO, type AppCredentials } from '../signup/github-app';
 import { keptInstallationTokens } from '../signup/installation-tokens';
+import { ownsRepository } from '../signup/owns-repository';
 import type { CiChecks, CiGithub, CiPull } from './continue-ci';
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -48,16 +49,18 @@ export function ciReader(creds: AppCredentials, fetchImpl: Fetch = fetch, clock:
   });
 
   /** The App's installation on the repository, kept once found; null while it is not installed there. */
-  async function installationOf(repository: string): Promise<number | null> {
-    const id = installations.get(repository) ?? (await app.repoInstallation(repository))?.id ?? null;
+  async function installationOf(repository: string, account: string | null): Promise<number | null> {
+    const id = installations.get(repository) ?? (await app.repoInstallation(repository, account))?.id ?? null;
     if (id !== null) installations.set(repository, id);
     return id;
   }
 
   /** The route's JSON on the repository; null when the App is not installed there or GitHub finds nothing. */
-  async function read(repository: string, route: string): Promise<unknown> {
+  async function read(repository: string, route: string, account: string | null): Promise<unknown> {
     if (!REPO.test(repository)) throw new Error(`${repository} is not a repository name`);
-    const installation = await installationOf(repository);
+    // Checked before the kept installations: one kept for the repository's own workspace never serves another.
+    if (!ownsRepository(account, repository)) return null;
+    const installation = await installationOf(repository, account);
     if (installation === null) return null;
     const answer = await github.fetch(`${GITHUB}/repos/${repository}${route}`, { installation, priority: 'background', cache: 'no-store', headers: await headersFor(installation) });
     if (answer.ok) return answer.json();
@@ -66,15 +69,15 @@ export function ciReader(creds: AppCredentials, fetchImpl: Fetch = fetch, clock:
   }
 
   return {
-    async pull(repository, pr): Promise<CiPull | null> {
-      const json = await read(repository, `/pulls/${String(pr)}`);
+    async pull(repository, pr, account): Promise<CiPull | null> {
+      const json = await read(repository, `/pulls/${String(pr)}`, account);
       if (json === null) return null;
       const pull = Pull.parse(json);
       return { state: pull.state, merged: pull.merged === true || Boolean(pull.merged_at), head: pull.head.ref, body: pull.body ?? '' };
     },
-    async checks(repository, sha): Promise<CiChecks | null> {
+    async checks(repository, sha, account): Promise<CiChecks | null> {
       if (!SHA.test(sha)) throw new Error(`${sha} is not a commit`);
-      const json = await read(repository, `/commits/${sha}/check-runs?per_page=100`);
+      const json = await read(repository, `/commits/${sha}/check-runs?per_page=100`, account);
       return json === null ? null : countChecks(CheckRuns.parse(json).check_runs);
     },
   };

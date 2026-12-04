@@ -33,16 +33,17 @@ type LabelDeps = { creds: AppCredentials; fetch: Fetch; store: GithubStore | nul
 /** A GitHub call on the repository, as the App's installation. */
 type Call = (route: string, init?: RequestInit & { accept?: string }) => Promise<Response>;
 
-/** Runs `act` as the App's installation on the repository, with the approved label its config names;
- * does nothing where the App is not installed. */
+/** Runs `act` as the App's installation on the repository, with the approved label its config names, for the workspace whose
+ * GitHub account is `account`; does nothing where the App is not installed, nor, asking GitHub nothing, on a repository that
+ * account does not own (../signup/owns-repository.ts). */
 function onApprovedLabel(
   { creds, fetch, store, clock = Date.now }: LabelDeps,
   act: (call: Call, label: string, issue: { route: string; name: string }) => Promise<void>,
-): (repo: string, prd: PrdNumber) => Promise<void> {
+): (repo: string, prd: PrdNumber, account: string | null) => Promise<void> {
   const app = githubApp(creds, fetch, clock);
   const github = githubClient({ store, fetch, clock });
-  return async (repo, prd) => {
-    const installation = await app.repoInstallation(repo);
+  return async (repo, prd, account) => {
+    const installation = await app.repoInstallation(repo, account);
     if (!installation) return;
     const { token } = await app.installationToken(installation.id);
     const call: Call = (route, init = {}) => github.fetch(`${GITHUB}/repos/${repo}${route}`, {
@@ -59,7 +60,7 @@ function onApprovedLabel(
 
 /** Adds the approved label to PRD `prd`'s issue in `repo`; adds nothing where the App is not installed.
  * Throws when GitHub refuses. */
-export function approvedLabeler(deps: LabelDeps): (repo: string, prd: PrdNumber) => Promise<void> {
+export function approvedLabeler(deps: LabelDeps): (repo: string, prd: PrdNumber, account: string | null) => Promise<void> {
   return onApprovedLabel(deps, async (call, label, issue) => {
     const added = await call(`${issue.route}/labels`, { method: 'POST', body: JSON.stringify({ labels: [label] }) });
     if (!added.ok) throw new Error(`GitHub answered ${added.status} to the ${label} label of ${issue.name}`);
@@ -69,7 +70,7 @@ export function approvedLabeler(deps: LabelDeps): (repo: string, prd: PrdNumber)
 /** Removes the approved label from PRD `prd`'s issue in `repo`, once its approval is voided (PRD 1612
  * s2); removes nothing where the App is not installed, and an issue without the label is done already
  * (GitHub's 404). Throws when GitHub refuses otherwise. */
-export function approvedUnlabeler(deps: LabelDeps): (repo: string, prd: PrdNumber) => Promise<void> {
+export function approvedUnlabeler(deps: LabelDeps): (repo: string, prd: PrdNumber, account: string | null) => Promise<void> {
   return onApprovedLabel(deps, async (call, label, issue) => {
     const removed = await call(`${issue.route}/labels/${encodeURIComponent(label)}`, { method: 'DELETE' });
     if (!removed.ok && removed.status !== 404) throw new Error(`GitHub answered ${removed.status} to removing the ${label} label of ${issue.name}`);

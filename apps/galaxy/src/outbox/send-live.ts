@@ -42,9 +42,9 @@ export class SendStoreError extends Error {
 type DossierRow = Pick<Database['public']['Tables']['dossiers']['Row'], 'id' | 'home_repo' | 'prd'>;
 
 /** The send's target in a dossier of a repository, or null in a product PRD. */
-function sendTargetOf(row: DossierRow): SendTarget | null {
+function sendTargetOf(row: DossierRow & Pick<Database['public']['Tables']['dossiers']['Row'], 'workspace_id'>): SendTarget | null {
   if (row.home_repo === null) return null;
-  return { dossierId: row.id, homeRepo: row.home_repo, prd: row.prd === null ? null : parsePrd(row.prd) };
+  return { dossierId: row.id, workspaceId: row.workspace_id, homeRepo: row.home_repo, prd: row.prd === null ? null : parsePrd(row.prd) };
 }
 
 /** A numbered PRD's repository and number; null for a draft or a product PRD. */
@@ -55,7 +55,7 @@ function repositoryPrd(row: Omit<DossierRow, 'id'>): { repository: string; prd: 
 export function sendStore(db: Db): SendStore {
   return {
     async target(dossierId) {
-      const { data, error } = await db.from('dossiers').select('id, home_repo, prd').eq('id', dossierId).maybeSingle();
+      const { data, error } = await db.from('dossiers').select('id, workspace_id, home_repo, prd').eq('id', dossierId).maybeSingle();
       if (error) throw new SendStoreError('read the dossier', error.code, error.message);
       return data ? sendTargetOf(data) : null;
     },

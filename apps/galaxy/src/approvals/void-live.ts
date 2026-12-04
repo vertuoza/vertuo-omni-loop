@@ -1,7 +1,7 @@
 import 'server-only';
 import { serviceDb } from '../data/sign-in-live';
 import { approvedUnlabeler } from '../approval/label';
-import { githubStore } from '../dossier/github/server';
+import { dossierAccountOf, githubStore } from '../dossier/github/server';
 import { serverEnv } from '../env';
 import { appCredentials } from '../signup/github-app';
 import { liveChannels } from '../notify/notify-live';
@@ -29,6 +29,6 @@ export function liveTellVoids(db: Parameters<typeof voidRepository>[0], dossier:
     reach: service ? voidReachRepository(service) : null,
     channels: (contact) => liveChannels(contact, forget),
     log,
-    unlabel: (repo, prd) => approvedUnlabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd),
+    unlabel: async (repo, prd, dossier) => approvedUnlabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd, await dossierAccountOf(dossier)),
   }, dossier, origin);
 }

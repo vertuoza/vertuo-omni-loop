@@ -10,6 +10,7 @@ import { createSign } from 'node:crypto';
 import { z } from 'zod';
 import { serverEnv, type GithubAppEnv } from '../env';
 import type { Installation } from './installation';
+import { ownsRepository } from './owns-repository';
 
 export interface AppCredentials { appId: string; privateKey: string }
 
@@ -127,9 +128,12 @@ export function githubApp(creds: AppCredentials, fetchImpl: Fetch = fetch, clock
       if (!LOGIN.test(login)) return Promise.reject(new Error(`${JSON.stringify(login)} is not a GitHub login`));
       return read(`/users/${login}/installation`);
     },
-    /** The App's installation on the repository `owner/name`; null when it is not installed there. */
-    repoInstallation(repo: string) {
+    /** The App's installation on the repository `owner/name`, acting for the workspace whose GitHub account is `account`; null
+     * when it is not installed there, and, without asking GitHub, when `account` does not own the repository: the App acts for
+     * a workspace only on its own account's repositories (./owns-repository.ts). */
+    repoInstallation(repo: string, account: string | null) {
       if (!REPO.test(repo)) return Promise.reject(new Error(`${JSON.stringify(repo)} is not a GitHub repository`));
+      if (!ownsRepository(account, repo)) return Promise.resolve(null);
       return read(`/repos/${repo}/installation`);
     },
     installationToken,

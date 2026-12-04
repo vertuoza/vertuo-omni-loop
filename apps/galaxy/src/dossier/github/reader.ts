@@ -33,6 +33,7 @@ import { readConceptFacts, readFix, type ConceptFacts, type FixSummary } from '.
 import { outboxReplies, type KitAdopted, type KitItem, type PrComment } from './replies';
 import { readRetro } from './retro';
 import { githubApp, REPO, type AppCredentials, type InstallationToken } from '../../signup/github-app';
+import { ownsRepository, type AccountOf } from '../../signup/owns-repository';
 import { isBudgetRefusal, readPart, UNREAD, type GithubSummary, type IssueRef, type Outbox, type OutboxDetails, type OutboxItem, type OutboxReplies, type PullRef, type Read, type SettledItem } from './summary';
 import { CommentIdSchema, type IssueNumber, IssueNumberSchema, type PrdNumber, type PrNumber, PrNumberSchema } from 'omni-loop/kit/lib/ids.ts';
 
@@ -46,11 +47,12 @@ export const TOKEN_MARGIN_MS = 60_000;
 const CONFIG_PATH = '.omni-loop/config.yml';
 const TOPIC = '([a-z0-9]+(?:-[a-z0-9]+)*)';
 
-/** What the reader needs of a dossier: its id (the cache key), its home repository and its PRD. */
-export type DossierRef = { id: string; home_repo: string; prd: PrdNumber };
+/** What the reader needs of a dossier: its id (the cache key), its workspace (whose GitHub account must own the home repository
+ * for the App to read it: ../../signup/owns-repository.ts), its home repository and its PRD. */
+export type DossierRef = { id: string; workspace_id: string; home_repo: string; prd: PrdNumber };
 
 /** A fix (PRD 627, s5): its issue's number is its `prd`. */
-export type FixRef = { id: string; home_repo: string; prd: IssueNumber };
+export type FixRef = { id: string; workspace_id: string; home_repo: string; prd: IssueNumber };
 
 /** What the reader takes from the repository's config. */
 type RepoConfig = {
@@ -208,10 +210,11 @@ export type ConceptReader = {
   concept(ref: FixRef, options?: ReadOptions): Promise<ConceptFacts | null>;
 };
 
-/** `store` is the budget's store (github_etags, github_budget); without one, the client still reads the
- * pause and floor of nothing, and every call goes out plain. */
+/** `accountOf` names each workspace's GitHub account: the App reads a dossier's repository only when its workspace's account owns
+ * it. `store` is the budget's store (github_etags, github_budget); without one, the client still reads the pause and floor of
+ * nothing, and every call goes out plain. */
 export function githubReader(
-  creds: AppCredentials, fetchImpl: Fetch = fetch, clock: () => number = Date.now, store: GithubStore | null = null,
+  creds: AppCredentials, accountOf: AccountOf, fetchImpl: Fetch = fetch, clock: () => number = Date.now, store: GithubStore | null = null,
 ): GithubReader & FixReader & ConceptReader {
   const app = githubApp(creds, fetchImpl, clock);
   const github = githubClient({ store, fetch: fetchImpl, clock });
@@ -221,11 +224,15 @@ export function githubReader(
   const concepts = keptFor<ConceptFacts | null>(clock);
   const configs = keptFor<RepoConfig>(clock);
 
-  /** A token for `repo` and its installation, reused until a minute before it expires; null when the App is not installed there. */
-  async function tokenFor(repo: string): Promise<{ token: string; installation: number } | null> {
+  /** A token for the dossier's repository and its installation, reused until a minute before it expires; null when the App is
+   * not installed there, and, asking GitHub nothing, when the dossier's workspace's account does not own it. Ownership is checked
+   * before the kept tokens, so a token kept for the repository's own workspace never serves another's dossier. */
+  async function tokenFor({ workspace_id: workspace, home_repo: repo }: Pick<DossierRef, 'workspace_id' | 'home_repo'>): Promise<{ token: string; installation: number } | null> {
+    const account = await accountOf(workspace);
+    if (!ownsRepository(account, repo)) return null;
     const kept = tokens.get(repo);
     if (kept && clock() < kept.expiresAt - TOKEN_MARGIN_MS) return kept;
-    const installation = await app.repoInstallation(repo);
+    const installation = await app.repoInstallation(repo, account);
     if (!installation) return null;
     const token = { ...(await app.installationToken(installation.id)), installation: installation.id };
     tokens.set(repo, token);
@@ -340,7 +347,8 @@ export function githubReader(
   }
 
   /** A summary read fresh, and whether the budget refused any of its reads (then it is not kept). */
-  async function fresh({ home_repo: repo, prd }: DossierRef, priority: Priority): Promise<{ summary: GithubSummary | null; refused: boolean }> {
+  async function fresh(dossier: DossierRef, priority: Priority): Promise<{ summary: GithubSummary | null; refused: boolean }> {
+    const { home_repo: repo, prd } = dossier;
     let refused = false;
     /** One read on its own: its answer, or UNREAD when it failed. */
     const part = <T,>(what: string, run: () => Promise<T>) => readPart('PRD page', what, async () => {
@@ -352,7 +360,7 @@ export function githubReader(
       }
     });
     if (!REPO.test(repo)) return { summary: null, refused };
-    const token = await tokenFor(repo);
+    const token = await tokenFor(dossier);
     if (!token) return { summary: null, refused };
     const gh = read(repo, token, priority);
     const config = await gh.config();
@@ -415,7 +423,7 @@ export function githubReader(
     return cache.get(ref.id, async () => {
       let refused = false;
       try {
-        const token = REPO.test(ref.home_repo) ? await tokenFor(ref.home_repo) : null;
+        const token = REPO.test(ref.home_repo) ? await tokenFor(ref) : null;
         if (!token) return null;
         const gh = read(ref.home_repo, token, priority);
         const config = await gh.config();

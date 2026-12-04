@@ -43,6 +43,7 @@ function world(answers: Record<string, Raw | Error>, { reach = true, unlabel = (
   const contacts: string[] = [];
   const lines: string[] = [];
   const unlabelled: string[] = [];
+  const unlabelledFor: string[] = [];
   const channels = (contact: string): Channels => {
     contacts.push(contact);
     return {
@@ -56,9 +57,9 @@ function world(answers: Record<string, Raw | Error>, { reach = true, unlabel = (
     reach: reach ? voidReachRepository(service.db) : null,
     channels,
     log: (line) => { lines.push(line); },
-    unlabel: (repo, prd) => { unlabelled.push(`${repo}#${Number(prd)}`); return unlabel(repo, prd); },
+    unlabel: (repo, prd, dossier) => { unlabelled.push(`${repo}#${Number(prd)}`); unlabelledFor.push(dossier); return unlabel(repo, prd, dossier); },
   };
-  return { deps, caller, service, pushed, emailed, contacts, lines, unlabelled, tell: () => tellVoids(deps, DOSSIER, 'https://omni.example') };
+  return { deps, caller, service, pushed, emailed, contacts, lines, unlabelled, unlabelledFor, tell: () => tellVoids(deps, DOSSIER, 'https://omni.example') };
 }
 
 describe('tellVoids', () => {
@@ -127,6 +128,8 @@ describe('tellVoids', () => {
     });
     await w.tell();
     expect(w.unlabelled).toEqual(['acme/mobile#7']);
+    // For the voided dossier's workspace: the App unlabels only its own account's repositories.
+    expect(w.unlabelledFor).toEqual([DOSSIER]);
   });
 
   it('removes the label even when nobody can be told', async () => {

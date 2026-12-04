@@ -4,9 +4,8 @@
 // (packages/github) at `interactive` priority. The token stays on the server (N-PRODUCT-17). Throws when
 // the App is not installed there or GitHub refuses; the comment, once the state changed, is best-effort.
 import { githubClient, type GithubStore } from '@omni/github';
-import { z } from 'zod';
-import { IssueNumberSchema, type IssueNumber } from 'omni-loop/kit/lib/ids.ts';
-import type { FixIssue } from '../dossier/github/fix';
+import type { IssueNumber } from 'omni-loop/kit/lib/ids.ts';
+import { IssueAnswer, type FixIssue } from '../dossier/github/fix';
 import { githubApp, type AppCredentials } from '../signup/github-app';
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -16,26 +15,20 @@ const GITHUB = 'https://api.github.com';
 export type DoneGithubDeps = { creds: AppCredentials; fetch: Fetch; store: GithubStore | null; clock?: () => number };
 
 /** What GitHub answers to the issue's update. */
-const Updated = z.object({
-  number: IssueNumberSchema,
-  html_url: z.url(),
-  state: z.enum(['open', 'closed']),
-  created_at: z.string(),
-  user: z.object({ login: z.string() }).nullable().optional(),
-});
+const Updated = IssueAnswer;
 
 /** The comment that says who marked it, or reopened it, on the Omni page. */
 export const doneComment = (done: boolean, login: string) =>
   done ? `Marked done on the Omni page by @${login}.` : `Reopened on the Omni page by @${login}.`;
 
-/** Closes (`done`, as completed) or reopens issue `issue` of `repo`, with the comment naming `login`; the
- * issue as it stands after. */
-export function issueSetter(deps: DoneGithubDeps): (repo: string, issue: IssueNumber, done: boolean, login: string) => Promise<FixIssue> {
+/** Closes (`done`, as completed) or reopens issue `issue` of `repo`, with the comment naming `login`, for the workspace whose
+ * GitHub account is `account`; the issue as it stands after. Throws, asking GitHub nothing, when `account` does not own `repo`. */
+export function issueSetter(deps: DoneGithubDeps): (repo: string, issue: IssueNumber, done: boolean, login: string, account: string | null) => Promise<FixIssue> {
   const { creds, fetch, store, clock = Date.now } = deps;
   const app = githubApp(creds, fetch, clock);
   const github = githubClient({ store, fetch, clock });
-  return async (repo, issue, done, login) => {
-    const installation = await app.repoInstallation(repo);
+  return async (repo, issue, done, login, account) => {
+    const installation = await app.repoInstallation(repo, account);
     if (!installation) throw new Error(`The Omni app is not installed on ${repo}.`);
     const { token } = await app.installationToken(installation.id);
     const call = (route: string, body: unknown) => github.fetch(`${GITHUB}/repos/${repo}/issues/${Number(issue)}${route}`, {

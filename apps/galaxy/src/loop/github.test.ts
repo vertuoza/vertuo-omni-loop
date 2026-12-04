@@ -2,11 +2,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { memoryGithubStore } from '@omni/github';
 import { careState } from 'omni-loop/kit/lib/care/state.ts';
-import { parseIssue, parsePr } from 'omni-loop/kit/lib/ids.ts';
+import { parseIssue, parsePr, type IssueNumber, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import { LoopChangeDetailSchema } from 'omni-loop/kit/lib/loop-reads/contract.ts';
 import { changeOf, checkRunState, commitStatusState, githubLoopHost, issueOf, MAX_LIST_PAGES, MAX_PAGES, stateOf } from './github';
-import { ChangeDetailSchema, ChangeSchema, ChangesQuerySchema, CommentsQuerySchema, IssueDetailSchema, IssueSchema, IssuesQuerySchema } from './loop.contract';
-import { HostSpent, HostUnreadable } from './loop.service';
+import { ChangeDetailSchema, ChangeSchema, ChangesQuerySchema, CommentsQuerySchema, IssueDetailSchema, IssueSchema, IssuesQuerySchema, type ChangesQuery, type CommentsQuery, type IssuesQuery } from './loop.contract';
+import { HostSpent, HostUnreadable, type LoopHost } from './loop.service';
 import { loopTiming } from './timing';
 
 vi.mock('server-only', () => ({}));
@@ -205,15 +205,26 @@ function fakeGithub(world: World = {}) {
     }
     return Promise.reject(new Error(`no route for ${raw}`));
   };
-  const host = githubLoopHost({ creds: CREDS, fetch, clock: () => NOW, store: memoryGithubStore() });
+  const raw = githubLoopHost({ creds: CREDS, fetch, clock: () => NOW, store: memoryGithubStore() });
   return {
-    host, sent, tokens: () => tokens,
+    host: forAccount(raw, 'acme'), raw, sent, tokens: () => tokens,
     reads: () => sent.filter((s) => s.url.pathname.startsWith('/repos/acme/widgets/') && !s.url.pathname.endsWith('/installation')),
     graphql: () => sent.filter((s) => s.url.pathname === '/graphql'),
   };
 }
 
 const query = (q: Record<string, string> = {}) => ChangesQuerySchema.parse({ repo: 'acme/widgets', ...q });
+
+/** The host's reads as the workspace whose GitHub account is `account` makes them: acme owns acme/widgets. */
+function forAccount(host: LoopHost, account: string) {
+  return {
+    changes: (q: ChangesQuery, limit: number) => host.changes(q, limit, account),
+    change: (repo: string, number: PrNumber) => host.change(repo, number, account),
+    comments: (q: CommentsQuery) => host.comments(q, account),
+    issues: (q: IssuesQuery, limit: number) => host.issues(q, limit, account),
+    issue: (repo: string, number: IssueNumber) => host.issue(repo, number, account),
+  };
+}
 
 describe('the loop facts of a pull request', () => {
   it('names its state in the loop\'s words: draft, open, merged, closed', () => {
@@ -533,9 +544,9 @@ describe('githubLoopHost: where a read\'s time goes (Server-Timing)', () => {
   const callsOf = (header: string, step: string) => Number(new RegExp(`${step};dur=[\\d.]+;desc="(\\d+) calls"`).exec(header)?.[1]);
 
   it('counts the token minted, each store round-trip, each GitHub call and each answer read, for its own request only', async () => {
-    const { host } = fakeGithub({ pulls: [pull(1)], etag: true });
+    const { raw } = fakeGithub({ pulls: [pull(1)], etag: true });
     const first = loopTiming();
-    await host.timed(first).changes(query(), 200);
+    await raw.timed(first).changes(query(), 200, 'acme');
     const header = first.header();
     expect(callsOf(header, 'token')).toBe(1);
     expect(callsOf(header, 'github')).toBe(1);
@@ -545,17 +556,32 @@ describe('githubLoopHost: where a read\'s time goes (Server-Timing)', () => {
     expect(header).not.toContain('acme');
 
     const second = loopTiming();
-    await host.timed(second).changes(query(), 200);
+    await raw.timed(second).changes(query(), 200, 'acme');
     expect(callsOf(second.header(), 'token')).toBe(0);
     expect(callsOf(second.header(), 'github')).toBe(1);
     expect(callsOf(first.header(), 'github')).toBe(1);
   });
 
   it('times a token refused as the token step, and throws as before', async () => {
-    const { host } = fakeGithub({ installed: false });
+    const { raw } = fakeGithub({ installed: false });
     const timing = loopTiming();
-    await expect(host.timed(timing).changes(query(), 200)).rejects.toBeInstanceOf(HostUnreadable);
+    await expect(raw.timed(timing).changes(query(), 200, 'acme')).rejects.toBeInstanceOf(HostUnreadable);
     expect(callsOf(timing.header(), 'token')).toBe(1);
     expect(callsOf(timing.header(), 'github')).toBe(0);
+  });
+});
+
+describe('githubLoopHost: only the acting workspace\'s own account\'s repositories', () => {
+  it('reads none of another account\'s repositories, before any token or call: even one it read for its own', async () => {
+    // repo_workspace() places a repository no workspace owns in the caller's first workspace: the App never reads it for them.
+    const { raw, sent } = fakeGithub({ pulls: [pull(1)], issues: [] });
+    expect(await raw.changes(query(), 200, 'acme')).toHaveLength(1);
+    const before = sent.length;
+    await expect(raw.changes(query(), 200, 'stranger')).rejects.toBeInstanceOf(HostUnreadable);
+    await expect(raw.change('acme/widgets', parsePr(1), 'stranger')).rejects.toBeInstanceOf(HostUnreadable);
+    await expect(raw.comments(comments(1), 'stranger')).rejects.toBeInstanceOf(HostUnreadable);
+    await expect(raw.issues(issues(), 200, 'stranger')).rejects.toBeInstanceOf(HostUnreadable);
+    await expect(raw.issue('acme/widgets', parseIssue(3), 'stranger')).rejects.toBeInstanceOf(HostUnreadable);
+    expect(sent).toHaveLength(before);
   });
 });

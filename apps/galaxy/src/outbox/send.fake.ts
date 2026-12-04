@@ -13,6 +13,9 @@ import type { SendRow } from './sent';
 import type { PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 
 
+/** The workspace every fake dossier of a send belongs to. */
+const FAKE_SEND_WORKSPACE = 'w-acme';
+
 export type FakeDossier = { id: string; homeRepo: string; prd: PrdNumber | null; members: string[] };
 
 /** The store as `viewer` sees it: the dossiers they are a member of, and every send (theirs or not). */
@@ -22,7 +25,7 @@ export function fakeSendStore(viewer: string, dossiers: FakeDossier[]) {
   const store: SendStore = {
     target(dossierId): Promise<SendTarget | null> {
       const d = dossiers.find((x) => x.id === dossierId && x.members.includes(viewer));
-      return Promise.resolve(d ? { dossierId: d.id, homeRepo: d.homeRepo, prd: d.prd } : null);
+      return Promise.resolve(d ? { dossierId: d.id, workspaceId: FAKE_SEND_WORKSPACE, homeRepo: d.homeRepo, prd: d.prd } : null);
     },
     create({ dossierId, prNumber, reply, nonceHash }) {
       if (!dossiers.some((x) => x.id === dossierId && x.members.includes(viewer))) return Promise.reject(new Error('row-level security refused the send'));

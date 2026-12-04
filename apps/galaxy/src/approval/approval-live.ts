@@ -1,6 +1,6 @@
 import 'server-only';
 import { supabaseAs, supabaseEnv, supabaseServer } from '../data/supabase-server';
-import { githubStore } from '../dossier/github/server';
+import { dossierAccountOf, githubStore } from '../dossier/github/server';
 import { serverEnv } from '../env';
 import { appCredentials, installUrl } from '../signup/github-app';
 import type { ApprovalDeps } from './approval-api';
@@ -28,7 +28,7 @@ export function approvalDeps(): ApprovalDeps {
       const { data: { user } } = await db.auth.getUser();
       return user ? db : null;
     },
-    label: (repo, prd) => approvedLabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd),
+    label: async (repo, prd, dossier) => approvedLabeler({ creds: appCredentials(), fetch, store: githubStore() })(repo, prd, await dossierAccountOf(dossier)),
     installLink: installUrl(serverEnv().githubAppSlug),
     tellApp: liveSendServerEvent,
     judge: judgeBeforeApprove,

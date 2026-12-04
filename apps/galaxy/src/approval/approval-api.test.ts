@@ -26,6 +26,7 @@ type World = { database?: boolean; session?: boolean; answers?: Record<string, A
 function world({ database = true, session = true, answers = {}, label = () => Promise.resolve() }: World = {}) {
   const calls: Array<{ fn: string; args: unknown; as: string }> = [];
   const labelled: Array<[string, number]> = [];
+  const labelledFor: string[] = [];
   const told: unknown[] = [];
   const rpcAs = (as: string) => (fn: string, args: unknown) => {
     calls.push({ fn, args, as });
@@ -45,7 +46,7 @@ function world({ database = true, session = true, answers = {}, label = () => Pr
   const deps: ApprovalDeps = {
     connect: database ? (client as unknown as NonNullable<ApprovalDeps['connect']>) : null,
     session: () => Promise.resolve(session ? ({ rpc: rpcAs('session') } as unknown as Awaited<ReturnType<ApprovalDeps['session']>>) : null),
-    label: (repo, prd) => { labelled.push([repo, prd]); return label(); },
+    label: (repo, prd, dossier) => { labelled.push([repo, prd]); labelledFor.push(dossier); return label(); },
     installLink: 'https://github.com/apps/omni/installations/new',
     tellApp: (event) => { told.push(event); return Promise.resolve(true); },
     now: () => new Date('2026-10-11T09:00:00.000Z'),
@@ -62,7 +63,7 @@ function world({ database = true, session = true, answers = {}, label = () => Pr
     }), deps);
     return { status: response.status, body: (await response.json()) as unknown };
   };
-  return { calls, labelled, told, get, post };
+  return { calls, labelled, labelledFor, told, get, post };
 }
 
 const IN_FORCE = {
@@ -221,6 +222,8 @@ describe('POST /api/dossiers/approval', () => {
       { fn: 'dossier_approval', args: { p_repo: 'acme/widgets', p_prd: 1299 }, as: 'session' },
     ]);
     expect(w.labelled).toEqual([['acme/widgets', 1299]]);
+    // For the dossier's workspace: the App labels only its own account's repositories.
+    expect(w.labelledFor).toEqual([DOSSIER]);
     expect(w.told).toEqual([]);
   });
 

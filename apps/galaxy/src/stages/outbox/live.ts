@@ -1,6 +1,6 @@
 import 'server-only';
 import { serviceDb } from '../../data/sign-in-live';
-import { githubStore } from '../../dossier/github/server';
+import { githubStore, workspaceAccountOf } from '../../dossier/github/server';
 import { liveRecountSummary } from '../../dossier/snapshot/live';
 import { appCredentials } from '../../signup/github-app';
 import { escalationReader, type EscalationRead } from '../sync/github';
@@ -16,13 +16,13 @@ import { prdOutboxStore } from './store';
 // App (GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY) through the one reader this module keeps.
 
 let escalation: EscalationRead | undefined;
-const records = () => (escalation ??= escalationReader(appCredentials(), fetch, Date.now, githubStore()));
+const records = () => (escalation ??= escalationReader(appCredentials(), workspaceAccountOf, fetch, Date.now, githubStore()));
 
 /** The GitHub summaries and the service role's outbox store, as the stages sync takes them. */
 export function outboxDeps(): Pick<RecountDeps, 'summary' | 'store' | 'escalation'> {
   return {
     summary: (ref, workspace) => liveRecountSummary(workspace, ref),
-    escalation: (ref) => records()(ref),
+    escalation: (ref, workspace) => records()({ workspace, repository: ref.repository, pr: ref.pr }),
     store: {
       record: (rows, syncedAt) => prdOutboxStore(serviceDb()).record(rows, syncedAt),
       countsOf: (workspace, prds) => prdOutboxStore(serviceDb()).countsOf(workspace, prds),

@@ -3,6 +3,8 @@ import { rememberingGithubStore, supabaseGithubStore, type GithubStore } from '@
 import { serviceDb } from '../../data/sign-in-live';
 import { serverEnv, type GithubAppEnv } from '../../env';
 import { appCredentials } from '../../signup/github-app';
+import type { AccountOf } from '../../signup/owns-repository';
+import { dossierAccounts, workspaceAccounts } from '../../signup/workspace-account.repository';
 import { githubReader, type ConceptReader, type FixReader, type GithubReader } from './reader';
 
 // The one GitHub reader of this server (PRD 426), so its token and its 60-second cache are shared by
@@ -14,6 +16,14 @@ import { githubReader, type ConceptReader, type FixReader, type GithubReader } f
 
 let reader: (GithubReader & FixReader & ConceptReader) | null | undefined;
 let store: GithubStore | undefined;
+let accounts: AccountOf | undefined;
+
+/** Each workspace's GitHub account, read with the service role once per workspace for this server
+ * (../../signup/workspace-account.repository.ts): the only account whose repositories the App acts on for it. */
+export const workspaceAccountOf: AccountOf = (workspaceId) => (accounts ??= workspaceAccounts(serviceDb()))(workspaceId);
+
+/** The GitHub account of a dossier's workspace, by the dossier's id (the same reads, with the service role). */
+export const dossierAccountOf = (dossierId: string): Promise<string | null> => dossierAccounts(serviceDb(), workspaceAccountOf)(dossierId);
 
 /** The budget's store on the service role's client, made at its first call: without the key, each call
  * throws, and the client calls GitHub plain, saying so once. */
@@ -40,7 +50,7 @@ export function githubStore(): GithubStore {
 export function dossierGithub(app: GithubAppEnv | null = serverEnv().githubApp): (GithubReader & FixReader & ConceptReader) | null {
   if (reader !== undefined) return reader;
   try {
-    reader = githubReader(appCredentials(app), fetch, Date.now, githubStore());
+    reader = githubReader(appCredentials(app), workspaceAccountOf, fetch, Date.now, githubStore());
   } catch (error) {
     console.error(`PRD page: ${error instanceof Error ? error.message : String(error)}`);
     reader = null;

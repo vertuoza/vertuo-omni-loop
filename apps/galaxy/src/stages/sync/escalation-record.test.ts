@@ -32,8 +32,10 @@ function fakeGithub({ installed = true, comments = [] as unknown[], status = 200
   return { fetchImpl, calls };
 }
 
-const read = (gh: ReturnType<typeof fakeGithub>) => escalationReader(CREDS, gh.fetchImpl, () => NOW);
-const PR = { repository: 'acme/widgets', pr: parsePr(9) };
+/** Each workspace's GitHub account: w-acme's is acme. */
+const accountOf = (workspace: string) => Promise.resolve(workspace === 'w-acme' ? 'acme' : workspace === 'w-other' ? 'other' : null);
+const read = (gh: ReturnType<typeof fakeGithub>) => escalationReader(CREDS, accountOf, gh.fetchImpl, () => NOW);
+const PR = { workspace: 'w-acme', repository: 'acme/widgets', pr: parsePr(9) };
 
 describe('the escalation record\'s read', () => {
   it('reads the record among the feature PR\'s comments, finding the installation and its token once', async () => {
@@ -57,8 +59,18 @@ describe('the escalation record\'s read', () => {
     expect(absent.calls).toEqual(['GET /repos/acme/widgets/installation']);
   });
 
+  it('is null, asking GitHub nothing, for a repository the workspace\'s account does not own: even once read for its own', async () => {
+    const gh = fakeGithub({ comments: [{ body: RECORD }] });
+    const reader = read(gh);
+    expect(await reader(PR)).not.toBeNull();
+    const before = gh.calls.length;
+    expect(await reader({ ...PR, workspace: 'w-other' })).toBeNull();
+    expect(await reader({ ...PR, workspace: 'w-none' })).toBeNull();
+    expect(gh.calls).toHaveLength(before);
+  });
+
   it('throws on any other answer, and on a name that is no repository', async () => {
     await expect(read(fakeGithub({ status: 502 }))(PR)).rejects.toThrow('GitHub answered 502');
-    await expect(read(fakeGithub())({ repository: 'not a repo', pr: parsePr(9) })).rejects.toThrow('is not a repository name');
+    await expect(read(fakeGithub())({ workspace: 'w-acme', repository: 'not a repo', pr: parsePr(9) })).rejects.toThrow('is not a repository name');
   });
 });

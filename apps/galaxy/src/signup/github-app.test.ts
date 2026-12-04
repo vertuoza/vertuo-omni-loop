@@ -98,11 +98,19 @@ describe('what the App reads from GitHub', () => {
 
   it('finds the App\'s installation on a repository, or null when it is not installed there (PRD 426)', async () => {
     const fetchImpl = vi.fn(() => Promise.resolve(answer(200, INSTALLATION)));
-    expect(await githubApp(CREDS, fetchImpl).repoInstallation('Acme/widgets.js')).toEqual({ id: 5001, account: { login: 'Acme', type: 'Organization' } });
+    expect(await githubApp(CREDS, fetchImpl).repoInstallation('Acme/widgets.js', 'acme')).toEqual({ id: 5001, account: { login: 'Acme', type: 'Organization' } });
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe('https://api.github.com/repos/Acme/widgets.js/installation');
-    expect(await githubApp(CREDS, () => Promise.resolve(answer(404, {}))).repoInstallation('acme/none')).toBeNull();
-    await expect(githubApp(CREDS, fetchImpl).repoInstallation('acme/../x/y')).rejects.toThrow(/not a GitHub repository/);
+    expect(await githubApp(CREDS, () => Promise.resolve(answer(404, {}))).repoInstallation('acme/none', 'acme')).toBeNull();
+    await expect(githubApp(CREDS, fetchImpl).repoInstallation('acme/../x/y', 'acme')).rejects.toThrow(/not a GitHub repository/);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers no installation on a repository the acting workspace\'s account does not own, without asking GitHub', async () => {
+    // The App is public: it may be installed on an account with no workspace, whose repositories it never reads for another.
+    const fetchImpl = vi.fn(() => Promise.resolve(answer(200, INSTALLATION)));
+    expect(await githubApp(CREDS, fetchImpl).repoInstallation('stranger/secret', 'acme')).toBeNull();
+    expect(await githubApp(CREDS, fetchImpl).repoInstallation('acme/widgets', null)).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('creates an installation access token with a POST signed by the App (PRD 426)', async () => {

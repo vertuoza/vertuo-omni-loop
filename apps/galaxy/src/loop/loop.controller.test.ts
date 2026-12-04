@@ -35,6 +35,8 @@ const REVIEW = { checks: [{ name: 'test', state: 'success' as const }], mergeabl
 
 type World = {
   owned?: string[];
+  /** Repositories repo_workspace() places in w-acme though acme's account does not own them: no workspace owns them. */
+  fallback?: string[];
   changes?: Change[];
   issues?: Issue[];
   /** Each issue's or change's comments, by its number; a number not here is no issue nor change. */
@@ -45,7 +47,7 @@ type World = {
   app?: boolean;
 };
 
-function world({ owned = ['acme/widgets'], changes = [change(1), change(2)], issues = [issue(3), issue(5)], comments = { 2: [comment(1)] }, failure, database = true, app = true }: World = {}) {
+function world({ owned = ['acme/widgets'], fallback = [], changes = [change(1), change(2)], issues = [issue(3), issue(5)], comments = { 2: [comment(1)] }, failure, database = true, app = true }: World = {}) {
   const calls: string[] = [];
   const logged: string[] = [];
   const host: LoopHost = {
@@ -77,7 +79,8 @@ function world({ owned = ['acme/widgets'], changes = [change(1), change(2)], iss
   const workspaces = {
     workspaceOf(person: string, repo: string) {
       calls.push(`workspace ${person} ${repo}`);
-      return Promise.resolve(owned.includes(repo) ? { workspace: 'w-acme' } : { refusal: 'No workspace you belong to lists it; install the Omni App' });
+      if (owned.includes(repo) || fallback.includes(repo)) return Promise.resolve({ workspace: 'w-acme', account: 'acme' });
+      return Promise.resolve({ refusal: 'No workspace you belong to lists it; install the Omni App' });
     },
   };
   /** Each request's dependencies, with its own timing, as ./loop-reads-live.ts makes them. */
@@ -150,6 +153,15 @@ describe('GET /api/loop/changes', () => {
     expect(status).toBe(403);
     expect(errorOf(body)).toBe(`other/thing is not in your workspace: No workspace you belong to lists it; install the Omni App: ${INSTALL}`);
     expect(calls).toEqual([`workspace ${ADA.id} other/thing`]);
+  });
+
+  it('refuses with 403 a repository placed in the caller\'s workspace that its account does not own, before any call to the host', async () => {
+    // repo_workspace() places a repository no workspace owns in the caller's first workspace: the Omni App never reads it for them.
+    const { list, calls } = world({ fallback: ['stranger/secret'] });
+    const { status, body } = await list('?repo=stranger/secret');
+    expect(status).toBe(403);
+    expect(errorOf(body)).toContain('stranger/secret is not a repository of this workspace\'s GitHub account');
+    expect(calls).toEqual([`workspace ${ADA.id} stranger/secret`]);
   });
 
   it('answers 424 with the install link when the app cannot read the repository', async () => {
@@ -319,6 +331,14 @@ describe('the comments and issues routes: the refusals every read shares', () =>
     expect((await read(path)).status).toBe(403);
     expect(calls).toEqual([`workspace ${ADA.id} acme/widgets`]);
   });
+
+  it.each(['comments?repo=stranger/secret&on=2', 'issues?repo=stranger/secret', 'issues/5?repo=stranger/secret'])(
+    '%s refuses with 403 a repository its workspace\'s account does not own, before any call to the host', async (path) => {
+      const { read, calls } = world({ fallback: ['stranger/secret'] });
+      expect((await read(path)).status).toBe(403);
+      expect(calls).toEqual([`workspace ${ADA.id} stranger/secret`]);
+    },
+  );
 
   it.each(PATHS)('%s answers 424, 429 and 500 as the changes do', async (path) => {
     expect((await world({ failure: new HostUnreadable('acme/widgets', 'refused') }).read(path)).status).toBe(424);

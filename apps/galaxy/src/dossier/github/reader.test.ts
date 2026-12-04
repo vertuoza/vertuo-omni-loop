@@ -14,7 +14,9 @@ vi.mock('server-only', () => ({}));
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const CREDS = { appId: '123456', privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() };
 const NOW = Date.parse('2026-09-28T10:00:00Z');
-const DOSSIER = { id: 'd-426', home_repo: 'acme/widgets', prd: parsePrd(426) };
+/** Each workspace's GitHub account: w-acme's is acme, which owns acme/widgets. */
+const ACCOUNT_OF = (workspace: string) => Promise.resolve(workspace === 'w-acme' ? 'acme' : workspace === 'w-other' ? 'other' : null);
+const DOSSIER = { id: 'd-426', workspace_id: 'w-acme', home_repo: 'acme/widgets', prd: parsePrd(426) };
 
 const CONFIG = 'kit: 1\nrepo:\n  slug: acme/widgets\n  defaultBranch: trunk\nbranches:\n  feature: feature/{topic}\npaths:\n  delivery: loop/delivery\n';
 
@@ -125,7 +127,7 @@ describe('the GitHub summary of a numbered dossier', () => {
       issue: ISSUE,
       pulls: [merged(431, 'docs/phase-0-prd-page-stage'), pull(433, 'feature/prd-page-stage', { draft: true }), sub(434, true), sub(435, true), sub(436, false)],
     });
-    const summary = await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER);
+    const summary = await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER);
     expect(summary).toEqual({
       repo: 'acme/widgets', prd: 426, folder: '0426-prd-page-stage', topic: 'prd-page-stage',
       issue: { number: 426, url: 'https://github.com/acme/widgets/issues/426', state: 'open' },
@@ -151,7 +153,7 @@ describe('the GitHub summary of a numbered dossier', () => {
       issue: { ...ISSUE, state: 'closed' },
       pulls: [merged(431, 'docs/phase-0-prd-page-stage'), merged(433, 'feature/prd-page-stage'), pull(440, 'docs/retro-prd-page-stage')],
     });
-    const summary = await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER);
+    const summary = await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER);
     expect(summary).toMatchObject({ folder: '0426-prd-page-stage', feature: { state: 'merged' }, retro: { number: 440, state: 'open' } });
     expect(gh.calls.some((c) => c.includes('/contents/loop/delivery/inbox'))).toBe(false);
   });
@@ -168,14 +170,14 @@ describe('the GitHub summary of a numbered dossier', () => {
       issue: ISSUE,
       pulls: [pull(4260, 'docs/phase-0-other', { body: 'Refs #4260' }), pull(430, 'docs/phase-0-prd-page-stage', { body: 'Spec.\n\nRefs #426' })],
     });
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       folder: null, topic: 'prd-page-stage', phase0: { number: 430, state: 'open' }, feature: null, retro: null, mergedSlices: 0,
     });
   });
 
   it('answers "none yet" when no folder and no PR name the PRD', async () => {
     const gh = fakeGithub({ issue: ISSUE });
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       topic: null, phase0: null, feature: null, retro: null, mergedSlices: 0, issue: { number: 426 },
     });
   });
@@ -185,20 +187,20 @@ describe('the GitHub summary of a numbered dossier', () => {
       inbox: ['0426-prd-page-stage'], issue: ISSUE,
       pulls: [merged(431, 'docs/phase-0-prd-page-stage')], fail: /\/issues\/426|head=acme%3Afeature/,
     });
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       issue: UNREAD, feature: UNREAD, phase0: { number: 431, state: 'merged' }, retro: null,
     });
   });
 
   it('is null when the App is not installed on the repository, when it has no config, and when GitHub is unreachable', async () => {
-    expect(await githubReader(CREDS, fakeGithub({ installed: false }).fetchImpl, () => NOW).summary(DOSSIER)).toBeNull();
-    expect(await githubReader(CREDS, fakeGithub({ config: null }).fetchImpl, () => NOW).summary(DOSSIER)).toBeNull();
-    expect(await githubReader(CREDS, () => Promise.reject(new TypeError('fetch failed')), () => NOW).summary(DOSSIER)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, fakeGithub({ installed: false }).fetchImpl, () => NOW).summary(DOSSIER)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, fakeGithub({ config: null }).fetchImpl, () => NOW).summary(DOSSIER)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, () => Promise.reject(new TypeError('fetch failed')), () => NOW).summary(DOSSIER)).toBeNull();
   });
 
   it('never puts an odd repository in a GitHub address', async () => {
     const gh = fakeGithub({});
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary({ ...DOSSIER, home_repo: '../evil' })).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary({ ...DOSSIER, home_repo: '../evil' })).toBeNull();
     expect(gh.fetchImpl).not.toHaveBeenCalled();
   });
 });
@@ -207,7 +209,7 @@ describe('the cache and the token', () => {
   it('makes no call on a second read within 60 s, and reads again after', async () => {
     let now = NOW;
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => now);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => now);
     const first = await reader.summary(DOSSIER);
     const count = gh.fetchImpl.mock.calls.length;
     now += SUMMARY_TTL_MS - 1;
@@ -220,7 +222,7 @@ describe('the cache and the token', () => {
 
   it('reads again at once once a dossier is forgotten, and keeps the other dossiers (PRD 251, s11)', async () => {
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => NOW);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW);
     const other = { ...DOSSIER, id: 'd-other' };
     await reader.summary(DOSSIER);
     await reader.summary(other);
@@ -234,9 +236,9 @@ describe('the cache and the token', () => {
 
   it('makes one set of requests for two concurrent summaries of one dossier (PRD 657, s6)', async () => {
     const alone = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    await githubReader(CREDS, alone.fetchImpl, () => NOW).summary(DOSSIER);
+    await githubReader(CREDS, ACCOUNT_OF, alone.fetchImpl, () => NOW).summary(DOSSIER);
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => NOW);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW);
     const [first, second] = await Promise.all([reader.summary(DOSSIER), reader.summary(DOSSIER)]);
     expect(second).toBe(first);
     expect(gh.calls).toEqual(alone.calls);
@@ -245,7 +247,7 @@ describe('the cache and the token', () => {
   it('reads a repository\'s config.yml once for two PRDs within the cache window, and again after (PRD 657, s6)', async () => {
     let now = NOW;
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => now);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => now);
     const configReads = () => gh.calls.filter((c) => c.includes('/contents/.omni-loop/config.yml')).length;
     await Promise.all([reader.summary(DOSSIER), reader.summary({ ...DOSSIER, id: 'd-427', prd: parsePrd(427) })]);
     await reader.summary({ ...DOSSIER, id: 'd-428', prd: parsePrd(428) });
@@ -261,7 +263,7 @@ describe('the cache and the token', () => {
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
     const flaky = vi.fn(async (href: string, init: RequestInit) =>
       (broken && href.includes('config.yml') ? new Response('{}', { status: 502 }) : gh.fetchImpl(href, init)));
-    const reader = githubReader(CREDS, flaky, () => NOW);
+    const reader = githubReader(CREDS, ACCOUNT_OF, flaky, () => NOW);
     expect(await reader.summary(DOSSIER)).toBeNull();
     broken = false;
     expect(await reader.summary({ ...DOSSIER, id: 'd-427', prd: parsePrd(427) })).not.toBeNull();
@@ -269,7 +271,7 @@ describe('the cache and the token', () => {
 
   it('a forget while a read is in flight makes the next read fresh (PRD 657, s6)', async () => {
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => NOW);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW);
     const pending = reader.summary(DOSSIER);
     reader.forget(DOSSIER.id);
     await pending;
@@ -281,7 +283,7 @@ describe('the cache and the token', () => {
 
   it('keeps an unreadable answer for 60 s too', async () => {
     const gh = fakeGithub({ installed: false });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => NOW);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW);
     await reader.summary(DOSSIER);
     await reader.summary(DOSSIER);
     expect(gh.fetchImpl).toHaveBeenCalledTimes(1);
@@ -290,7 +292,7 @@ describe('the cache and the token', () => {
   it('reuses the installation token until a minute before it expires', async () => {
     let now = NOW;
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => now);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => now);
     await reader.summary(DOSSIER);
     now += 30 * 60_000;
     await reader.summary(DOSSIER);
@@ -341,7 +343,7 @@ describe('the outbox', () => {
         { id: 2, html_url: 'https://github.com/acme/widgets/pull/433#issuecomment-2', body: 'Questions\n<!-- omni-outbox-pr -->' },
       ] },
     });
-    const summary = await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER);
+    const summary = await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER);
     expect(summary?.outboxComment).toBe('https://github.com/acme/widgets/pull/433#issuecomment-2');
     expect(summary?.outbox).toMatchObject({
       open: [
@@ -361,9 +363,9 @@ describe('the outbox', () => {
   it('takes the plain outbox comment when the feature PR has no numbered one, and none when neither is there', async () => {
     const base = { inbox: ['0426-prd-page-stage'], issue: ISSUE, pulls: [pull(433, 'feature/prd-page-stage')] };
     const plain = fakeGithub({ ...base, comments: { 433: [{ id: 3, html_url: 'https://github.com/acme/widgets/pull/433#issuecomment-3', body: '<!-- omni-outbox -->' }] } });
-    expect((await githubReader(CREDS, plain.fetchImpl, () => NOW).summary(DOSSIER))?.outboxComment).toBe('https://github.com/acme/widgets/pull/433#issuecomment-3');
+    expect((await githubReader(CREDS, ACCOUNT_OF, plain.fetchImpl, () => NOW).summary(DOSSIER))?.outboxComment).toBe('https://github.com/acme/widgets/pull/433#issuecomment-3');
     const none = fakeGithub(base);
-    expect(await githubReader(CREDS, none.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({ outbox: null, outboxComment: null });
+    expect(await githubReader(CREDS, ACCOUNT_OF, none.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({ outbox: null, outboxComment: null });
   });
 
   it('once shipped, reads the shipped folder\'s outbox on the default branch, not the feature branch', async () => {
@@ -372,7 +374,7 @@ describe('the outbox', () => {
       pulls: [merged(431, 'docs/phase-0-prd-page-stage'), merged(433, 'feature/prd-page-stage')],
       files: { 'trunk:loop/delivery/shipped/0426-prd-page-stage/outbox/settled.md': SETTLED },
     });
-    const summary = await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER);
+    const summary = await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER);
     expect(summary?.outbox).toMatchObject({ open: [], settled: [{ id: 's1-02-zeta' }, { id: 's1-01-alpha' }] });
     expect(gh.calls.some((c) => c.includes('ref=feature'))).toBe(false);
   });
@@ -386,7 +388,7 @@ describe('the outbox', () => {
         [`feature/prd-page-stage:${OUTBOX}/s1-01-a.md`]: item('s1-01-a', 'high', 'A?'),
       },
     });
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       folder: '0426-prd-page-stage', outbox: { open: [{ id: 's1-01-a' }], settled: [] },
     });
   });
@@ -396,7 +398,7 @@ describe('the outbox', () => {
       inbox: ['0426-prd-page-stage'], issue: ISSUE, pulls: [pull(433, 'feature/prd-page-stage')],
       files: { [`feature/prd-page-stage:${OUTBOX}/settled.md`]: SETTLED }, fail: /\/contents\/loop\/delivery\/outbox|\/comments/,
     });
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       outbox: UNREAD, outboxComment: UNREAD, feature: { number: 433 }, issue: { number: 426 },
     });
   });
@@ -413,26 +415,26 @@ describe('the retro (s3)', () => {
     const gh = shipped(pull(440, 'docs/retro-prd-page-stage'), {
       [`docs/retro-prd-page-stage:${RETRO}`]: '# Retro\n\nFrom the branch.\n', [`trunk:${RETRO}`]: 'stale',
     });
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       retro: { number: 440, state: 'open' }, retroText: '# Retro\n\nFrom the branch.\n',
     });
   });
 
   it('reads it from the default branch once the retro PR is merged', async () => {
     const gh = shipped(merged(440, 'docs/retro-prd-page-stage'), { [`trunk:${RETRO}`]: '# Retro\n\nMerged.\n' });
-    expect((await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER))?.retroText).toBe('# Retro\n\nMerged.\n');
+    expect((await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER))?.retroText).toBe('# Retro\n\nMerged.\n');
     expect(gh.calls.some((c) => c.includes('retro.md') && c.includes('ref=docs'))).toBe(false);
   });
 
   it('is none with no retro PR, and makes no read for it', async () => {
     const gh = fakeGithub({ shipped: ['0426-prd-page-stage'], issue: ISSUE, pulls: [merged(433, 'feature/prd-page-stage')] });
-    expect((await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER))?.retroText).toBeNull();
+    expect((await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER))?.retroText).toBeNull();
     expect(gh.calls.some((c) => c.includes('retro.md'))).toBe(false);
   });
 
   it('fails on its own while the others answer', async () => {
     const gh = shipped(pull(440, 'docs/retro-prd-page-stage'), {}, /retro\.md/);
-    expect(await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
+    expect(await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({
       retroText: UNREAD, retro: { number: 440 }, feature: { state: 'merged' },
     });
   });
@@ -450,7 +452,7 @@ describe('the feature PR\'s care state (PRD 790, s2)', () => {
       reviewThreads: { nodes: [] },
       comments: { nodes: [{ body: '<!-- omni-outbox-status -->\nPR care: watching since 2026-09-28T09:00:00Z · last round 2026-09-28T09:55:00Z' }] },
     } } } });
-    expect((await githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER))?.care).toEqual({
+    expect((await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER))?.care).toEqual({
       ci: 'red', failedUrl: 'https://github.com/acme/widgets/actions/runs/7', conflict: true, base: 'trunk', threads: [],
       watchingSince: '2026-09-28T09:00:00.000Z', lastRound: '2026-09-28T09:55:00.000Z',
     });
@@ -459,19 +461,19 @@ describe('the feature PR\'s care state (PRD 790, s2)', () => {
 
   it('is none, with no query, when the feature PR is merged or absent', async () => {
     const shipped = fakeGithub({ shipped: ['0426-prd-page-stage'], issue: ISSUE, pulls: [merged(433, 'feature/prd-page-stage')] });
-    expect((await githubReader(CREDS, shipped.fetchImpl, () => NOW).summary(DOSSIER))?.care).toBeNull();
+    expect((await githubReader(CREDS, ACCOUNT_OF, shipped.fetchImpl, () => NOW).summary(DOSSIER))?.care).toBeNull();
     expect(shipped.calls).not.toContain('/graphql');
     const none = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE, pulls: [merged(431, 'docs/phase-0-prd-page-stage')] });
-    expect((await githubReader(CREDS, none.fetchImpl, () => NOW).summary(DOSSIER))?.care).toBeNull();
+    expect((await githubReader(CREDS, ACCOUNT_OF, none.fetchImpl, () => NOW).summary(DOSSIER))?.care).toBeNull();
   });
 
   it('fails on its own while the others answer, and is unread when the feature PR is', async () => {
     const failed = building({ fail: /^\/graphql/ });
-    expect(await githubReader(CREDS, failed.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({ care: UNREAD, feature: { number: 433 } });
+    expect(await githubReader(CREDS, ACCOUNT_OF, failed.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({ care: UNREAD, feature: { number: 433 } });
     const odd = building({ care: { nope: true } });
-    expect((await githubReader(CREDS, odd.fetchImpl, () => NOW).summary(DOSSIER))?.care).toBe(UNREAD);
+    expect((await githubReader(CREDS, ACCOUNT_OF, odd.fetchImpl, () => NOW).summary(DOSSIER))?.care).toBe(UNREAD);
     const unread = building({ fail: /head=acme%3Afeature/ });
-    expect(await githubReader(CREDS, unread.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({ care: UNREAD, feature: UNREAD });
+    expect(await githubReader(CREDS, ACCOUNT_OF, unread.fetchImpl, () => NOW).summary(DOSSIER)).toMatchObject({ care: UNREAD, feature: UNREAD });
   });
 });
 
@@ -491,7 +493,7 @@ describe('the numbering and the pending answers (PRD 251, s9)', () => {
     },
     comments: { 433: [reply(1, `Questions\n<!-- omni-outbox-pr -->\n${NUMBERS}`, 'omni-loop[bot]', 'NONE'), ...comments] },
   });
-  const read = async (gh: ReturnType<typeof fakeGithub>) => githubReader(CREDS, gh.fetchImpl, () => NOW).summary(DOSSIER);
+  const read = async (gh: ReturnType<typeof fakeGithub>) => githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW).summary(DOSSIER);
 
   it('keeps the outbox comment\'s numbering, and reads each adopted medium back as its item', async () => {
     const summary = await read(withComments([]));
@@ -543,7 +545,7 @@ describe('the numbering and the pending answers (PRD 251, s9)', () => {
 });
 
 describe('a fix, through the same reader (PRD 627, s5)', () => {
-  const FIX = { id: 'd-fix-426', home_repo: 'acme/widgets', prd: parseIssue(426) };
+  const FIX = { id: 'd-fix-426', workspace_id: 'w-acme', home_repo: 'acme/widgets', prd: parseIssue(426) };
 
   it('reads the fix PR on the config\'s fix branch shape, cached 60 s like the PRD summary', async () => {
     let now = NOW;
@@ -552,7 +554,7 @@ describe('a fix, through the same reader (PRD 627, s5)', () => {
       issue: { ...ISSUE, created_at: '2026-09-27T08:00:00Z', user: { login: 'anna' }, labels: [] },
       pulls: [pull(9, 'fix/426-darker'), pull(12, 'hotfix/426-darker')],
     });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => now);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => now);
     const first = await reader.fix(FIX);
     expect(first).toMatchObject({ issue: { author: 'anna', state: 'open' }, pull: { number: 12, state: 'open' } });
     const count = gh.fetchImpl.mock.calls.length;
@@ -565,13 +567,13 @@ describe('a fix, through the same reader (PRD 627, s5)', () => {
   });
 
   it('is null when the App is not installed, and when GitHub is unreachable', async () => {
-    expect(await githubReader(CREDS, fakeGithub({ installed: false }).fetchImpl, () => NOW).fix(FIX)).toBeNull();
-    expect(await githubReader(CREDS, () => Promise.reject(new TypeError('fetch failed')), () => NOW).fix(FIX)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, fakeGithub({ installed: false }).fetchImpl, () => NOW).fix(FIX)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, () => Promise.reject(new TypeError('fetch failed')), () => NOW).fix(FIX)).toBeNull();
   });
 });
 
 describe('a concept, through the same reader (PRD 1272, s4)', () => {
-  const CONCEPT = { id: 'd-concept-426', home_repo: 'acme/widgets', prd: parseIssue(426) };
+  const CONCEPT = { id: 'd-concept-426', workspace_id: 'w-acme', home_repo: 'acme/widgets', prd: parseIssue(426) };
 
   it('reads the concept PR on the config\'s concept branch shape, cached 60 s apart from the fix\'s', async () => {
     let now = NOW;
@@ -580,7 +582,7 @@ describe('a concept, through the same reader (PRD 1272, s4)', () => {
       issue: { ...ISSUE, created_at: '2026-09-27T08:00:00Z', labels: [] },
       pulls: [pull(9, 'docs/concept-426-umbrella'), pull(12, 'ideas/426-umbrella')],
     });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => now);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => now);
     const first = await reader.concept(CONCEPT);
     expect(first).toMatchObject({ issue: { number: 426, state: 'open' }, pull: { number: 12, state: 'open' } });
     expect(Object.keys(first ?? {})).toEqual(['issue', 'pull']);
@@ -594,8 +596,8 @@ describe('a concept, through the same reader (PRD 1272, s4)', () => {
   });
 
   it('is null when the App is not installed, and when GitHub is unreachable', async () => {
-    expect(await githubReader(CREDS, fakeGithub({ installed: false }).fetchImpl, () => NOW).concept(CONCEPT)).toBeNull();
-    expect(await githubReader(CREDS, () => Promise.reject(new TypeError('fetch failed')), () => NOW).concept(CONCEPT)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, fakeGithub({ installed: false }).fetchImpl, () => NOW).concept(CONCEPT)).toBeNull();
+    expect(await githubReader(CREDS, ACCOUNT_OF, () => Promise.reject(new TypeError('fetch failed')), () => NOW).concept(CONCEPT)).toBeNull();
   });
 });
 
@@ -611,13 +613,13 @@ describe('the budget (PRD 902, s1)', () => {
 
   it('reads through the shared client: a page\'s read is interactive and spends a low budget', async () => {
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const summary = await githubReader(CREDS, gh.fetchImpl, () => NOW, await low()).summary(DOSSIER);
+    const summary = await githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW, await low()).summary(DOSSIER);
     expect(summary).toMatchObject({ issue: { number: 426 } });
   });
 
   it('defers a recount\'s background read below the floor: nothing is sent, nothing logged, nothing kept', async () => {
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => NOW, await low());
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW, await low());
     expect(await reader.summary(DOSSIER, { priority: 'background' })).toBeNull();
     expect(repoCalls(gh)).toEqual([]);
     expect(console.error).not.toHaveBeenCalled();
@@ -628,7 +630,7 @@ describe('the budget (PRD 902, s1)', () => {
     const store = memoryGithubStore();
     await store.pause(5001, 'core', RESET, NOW);
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => NOW, store);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW, store);
     expect(await reader.summary(DOSSIER)).toBeNull();
     expect(await reader.fix({ ...DOSSIER, id: 'd-fix' }, { priority: 'background' })).toBeNull();
     expect(repoCalls(gh)).toEqual([]);
@@ -639,7 +641,7 @@ describe('the budget (PRD 902, s1)', () => {
     let now = NOW;
     const store = memoryGithubStore();
     const gh = fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE });
-    const reader = githubReader(CREDS, gh.fetchImpl, () => now, store);
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => now, store);
     await reader.summary({ ...DOSSIER, id: 'd-warm' }); // the repository's config, kept for 60 s
     await store.pause(5001, 'core', RESET, now);
     expect(await reader.summary(DOSSIER)).toMatchObject({ issue: UNREAD });
@@ -660,10 +662,38 @@ describe('the budget (PRD 902, s1)', () => {
       const answer = await gh.fetchImpl(href, init);
       return new Response(await answer.text(), { status: 200, headers: { etag: '"i1"', 'content-type': 'application/json' } });
     });
-    const reader = githubReader(CREDS, withEtags, () => now, store);
+    const reader = githubReader(CREDS, ACCOUNT_OF, withEtags, () => now, store);
     await reader.summary(DOSSIER);
     now += SUMMARY_TTL_MS;
     expect(await reader.summary(DOSSIER)).toMatchObject({ issue: { number: 426, state: 'open' } });
     expect(sentEtags).toEqual([undefined, '"i1"']);
+  });
+});
+
+describe('a dossier on a repository its workspace\'s account does not own', () => {
+  // dossier_push() files a dossier for a repository no workspace owns in the pusher's own workspace (repo_workspace()): the App
+  // never reads such an account's repository for them, nor lends them a token kept for its own workspace's reads.
+  const THEIRS = { ...DOSSIER, id: 'd-theirs', workspace_id: 'w-other' };
+
+  /** The repository of `DOSSIER` as the summary tests read it. */
+  const read = () => fakeGithub({ inbox: ['0426-prd-page-stage'], issue: ISSUE, pulls: [pull(433, 'feature/prd-page-stage')] });
+
+  it('reads as nothing, asking GitHub nothing: its summary, its fix and its concept', async () => {
+    const gh = read();
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW);
+    expect(await reader.summary(THEIRS)).toBeNull();
+    expect(await reader.fix({ ...THEIRS, prd: parseIssue(426) })).toBeNull();
+    expect(await reader.concept({ ...THEIRS, prd: parseIssue(426) })).toBeNull();
+    expect(await reader.summary({ ...THEIRS, workspace_id: 'w-none' })).toBeNull();
+    expect(gh.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('is not read with the token its repository\'s own workspace was given', async () => {
+    const gh = read();
+    const reader = githubReader(CREDS, ACCOUNT_OF, gh.fetchImpl, () => NOW);
+    expect(await reader.summary(DOSSIER)).not.toBeNull();
+    const count = gh.fetchImpl.mock.calls.length;
+    expect(await reader.summary(THEIRS)).toBeNull();
+    expect(gh.fetchImpl.mock.calls.length).toBe(count);
   });
 });

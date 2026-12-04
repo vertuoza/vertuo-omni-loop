@@ -212,7 +212,7 @@ async function fixOf(db: Db, read: DossierRead): Promise<{ fix?: FixPageView }> 
     return rows ? { fix: bugRecordPage(rows) } : {};
   }
   const reader = dossierGithub();
-  const ref = { id: dossier.id, home_repo: dossier.home_repo, prd: dossier.prd };
+  const ref = { id: dossier.id, workspace_id: dossier.workspace_id, home_repo: dossier.home_repo, prd: dossier.prd };
   const pages = read.versions.filter((v) => v.kind === 'before-after');
   const latest = pages[pages.length - 1];
   const [summary, pick] = await Promise.all([

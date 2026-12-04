@@ -50,8 +50,8 @@ describe('the timed store and workspace check', () => {
     await store.saveBudget(1, 'core', { limit: 5000, remaining: 4000, resetAt: 9, at: 1 });
     await store.pause(1, 'core', 10, 1);
     expect((await store.budget(1, 'core'))?.pausedUntil).toBe(10);
-    const workspaces = timedWorkspaces({ workspaceOf: () => Promise.resolve({ workspace: 'w-1' }) }, timing);
-    expect(await workspaces.workspaceOf('p', 'acme/widgets')).toEqual({ workspace: 'w-1' });
+    const workspaces = timedWorkspaces({ workspaceOf: () => Promise.resolve({ workspace: 'w-1', account: 'acme' }) }, timing);
+    expect(await workspaces.workspaceOf('p', 'acme/widgets')).toEqual({ workspace: 'w-1', account: 'acme' });
     expect(timing.header()).toMatch(/store;dur=[\d.]+;desc="6 calls"/);
     expect(timing.header()).toMatch(/workspace;dur=[\d.]+;desc="1 calls"/);
   });

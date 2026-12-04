@@ -27,6 +27,7 @@ import { z } from 'zod';
 import { parseFolderName } from 'omni-loop/kit/lib/layout.ts';
 import { githubApp, REPO, type AppCredentials } from '../../signup/github-app';
 import { keptInstallationTokens } from '../../signup/installation-tokens';
+import { ownsRepository, type AccountOf } from '../../signup/owns-repository';
 import { anyTopic, featureLinkOf, linkPattern, planPrdOf, syncConfig, type RepoSnapshot, type SnapshotPull, type SnapshotReview } from './core';
 import { waitedPull } from './waits';
 import { PrdNumberSchema, PrNumberSchema, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
@@ -255,29 +256,33 @@ export function stagesReader(
 // first outbox check run that saw something held.
 const Comments = z.array(z.object({ body: z.string().nullable().optional() }));
 
-/** The escalation record of `repository`'s pull request `pr`; null when it carries none, or the App is not installed there. */
-export type EscalationRead = (ref: { repository: string; pr: PrNumber }) => Promise<RecordLine[] | null>;
+/** The escalation record of `repository`'s pull request `pr`, read for `workspace`; null when it carries none, when the App is not
+ * installed there, or, asking GitHub nothing, when the workspace's GitHub account does not own the repository. */
+export type EscalationRead = (ref: { workspace: string; repository: string; pr: PrNumber }) => Promise<RecordLine[] | null>;
 
 export function escalationReader(
-  creds: AppCredentials, fetchImpl: Fetch = fetch, clock: () => number = Date.now, store: GithubStore | null = null,
+  creds: AppCredentials, accountOf: AccountOf, fetchImpl: Fetch = fetch, clock: () => number = Date.now, store: GithubStore | null = null,
 ): EscalationRead {
   const app = githubApp(creds, fetchImpl, clock);
   const github = githubClient({ store, fetch: fetchImpl, clock });
   const tokenFor = keptInstallationTokens((id) => app.installationToken(id), clock);
   const installations = new Map<string, number>();
 
-  async function installationOf(repository: string): Promise<number | null> {
+  async function installationOf(repository: string, account: string | null): Promise<number | null> {
     const kept = installations.get(repository);
     if (kept !== undefined) return kept;
-    const found = await app.repoInstallation(repository);
+    const found = await app.repoInstallation(repository, account);
     if (found === null) return null;
     installations.set(repository, found.id);
     return found.id;
   }
 
-  return async ({ repository, pr }) => {
+  return async ({ workspace, repository, pr }) => {
     if (!REPO.test(repository)) throw new Error(`${repository} is not a repository name`);
-    const installation = await installationOf(repository);
+    // Checked before the kept installations: one kept for the repository's own workspace never serves another.
+    const account = await accountOf(workspace);
+    if (!ownsRepository(account, repository)) return null;
+    const installation = await installationOf(repository, account);
     if (installation === null) return null;
     const route = `/issues/${String(pr)}/comments?per_page=100`;
     const res = await github.fetch(`${GITHUB}/repos/${repository}${route}`, {
