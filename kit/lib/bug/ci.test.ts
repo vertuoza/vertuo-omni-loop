@@ -81,6 +81,13 @@ describe('proveCi — level B (PRD 2578)', () => {
     expect(prove(side(RED_SHA, lint, job({ conclusion: 'cancelled' })), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
   });
 
+  it('says the reproduction run was cancelled, never that a job the CI skips on every pull request skipped (#3579)', () => {
+    const deploy = job({ name: 'deploy', conclusion: 'skipped' });
+    const reproduction = side(RED_SHA, deploy, job({ conclusion: 'cancelled' }));
+    expect(prove(reproduction, side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
+    expect(proveRed({ pr: PrNumberSchema.parse(34), test: TEST, reproduction })).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
+  });
+
   it('still proves the red when a failed check names the test beside a cancelled one', () => {
     expect(prove(side(RED_SHA, red(), job({ name: 'lint', conclusion: 'cancelled' })), side(GREEN_SHA, green())).ok).toBe(true);
   });
