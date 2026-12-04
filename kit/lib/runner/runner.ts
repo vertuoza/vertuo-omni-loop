@@ -646,7 +646,7 @@ function saved(loop: Loop, ran: { job: string; repo: string; checkout: string; f
 
 /** The line a save sent to the app prints: in the bucket, or kept on this runner and why. */
 function sentLine(job: string, sent: Sent): string {
-  if (sent.kind === 'portable') return `job ${job}: its save went to the app`;
+  if (sent.kind === 'portable') return `job ${job}: ${sent.recorded === null ? 'its save was in the app already' : 'its save went to the app'}`;
   return `job ${job}: its save stays on this runner (${sent.why})${sent.recorded === null ? ', and the app heard nothing of it' : ''}`;
 }
 
