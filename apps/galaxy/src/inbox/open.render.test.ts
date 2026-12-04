@@ -45,17 +45,16 @@ function openTab(filter: InboxFilter = { kind: 'all', shared: false }) {
   }));
 }
 
-const css = readFileSync(join(import.meta.dirname, 'inbox-open.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const inboxCss = readFileSync(join(import.meta.dirname, 'inbox.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const inboxCss = readFileSync(join(import.meta.dirname, 'InboxScreen.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (sheet: string, selector: string) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? '';
 
 describe('the Open tab, restyled', () => {
   it('AC-2: the kind filter is a Filter menu on the toolbar line with FilterChips while filtered, the count as 3 of 7, and the keys on its right', () => {
     const html = openTab({ kind: 'question', shared: false });
-    const bar = html.slice(html.indexOf('class="inbox-toolbar"'), html.indexOf('class="inbox-split"'));
+    const bar = html.slice(html.indexOf('class="omni-inline'), html.indexOf('class="inbox-split"'));
     expect(bar).toMatch(/aria-haspopup="menu"[^>]*>Filter · 1 of 2/);
     expect(bar).not.toContain('omni-segmented');
-    expect(bar.indexOf('Filter · 1 of 2')).toBeLessThan(bar.indexOf('inbox-toolbar-end'));
+    expect(bar.indexOf('Filter · 1 of 2')).toBeLessThan(bar.indexOf('inbox-keys'));
     expect(bar).toContain('move');
     expect(html).toContain('aria-label="Active filters"');
     expect(html).toContain('Clear all');
@@ -87,13 +86,10 @@ describe('the Open tab, restyled', () => {
     expect(current).not.toMatch(/border-(left|inline|top)|box-shadow|outline/);
   });
 
-  it('AC-2: the picked answer option takes the same tint, a signal key and a check, with no border', () => {
-    const picked = rule(css, '.inbox-answer .ask-opt:has(input:checked)');
-    expect(picked).toContain('var(--color-signal-soft)');
-    expect(picked).toContain('border-color: transparent');
-    expect(picked).not.toMatch(/box-shadow|border-left|border-inline/);
-    expect(css).toContain("content: '✓'");
-    expect(rule(css, '.inbox-answer .ask-opt:has(input:checked) .ask-key')).toContain('var(--color-signal)');
+  it('AC-2: the picked answer option is styled by the answer form’s own sheet, the Inbox restyling it no more', () => {
+    const ask = readFileSync(join(import.meta.dirname, '../ask/ask.css'), 'utf8');
+    expect(ask).toContain('.ask-opt:has(input:checked)');
+    expect(inboxCss).not.toMatch(/\.ask-opt:has|\.inbox-answer/);
   });
 
   it('draws a kind icon, the title and one quiet line with the kind word, on the shared anatomy', () => {
@@ -124,17 +120,17 @@ describe('the Open tab, restyled', () => {
   });
 
   it('keeps no in-house kind pill, section title or bordered row rule the Open list no longer draws', () => {
-    expect(css + inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
+    expect(inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
     expect(inboxCss).toContain('.inbox-r {');
   });
 
   it('keeps no in-house kind pill, section title or bordered row rule the Open list no longer draws', () => {
-    expect(css + inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
+    expect(inboxCss).not.toMatch(/omni-segment|\.inbox-chip-count|\.inbox-section-title|\.inbox-row|\.inbox-age|\.inbox-badges|\.inbox-hint/);
     expect(inboxCss).toContain('.inbox-r {');
   });
 
   it('writes every value as a token', () => {
-    expect(css.replace(/@media[^{]*/g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\b(?!1px\b|2px\b)\d+px/);
+    expect(inboxCss.replace(/@media[^{]*/g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\b(?!1px\b|2px\b)\d+px/);
   });
 });
 

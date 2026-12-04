@@ -1,6 +1,6 @@
 'use client';
 import type { IconName } from '@omni/design';
-import { Badge, Button, Card, EmptyState, Icon, Kbd, Menu, Tag, Text } from '@omni/ui';
+import { Badge, Button, Card, EmptyState, Heading, Icon, Inline, Kbd, Menu, Stack, Tag, Text } from '@omni/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from 'react';
 import type { QuestionSource } from '../ask/page/AskQuestion';
 import { markSeen } from '../waiting/documents';
@@ -9,7 +9,6 @@ import { daysOf, inboxOf, type Inbox, type InboxFilter, type InboxRow, type Inbo
 import { checkedWords, drawnSections, hrefOf, inputOf, nextOpen, noMatchWords, placeOf, problemsOf, SAFE_WORDS, rowWords, unreadCounted, type InboxParts } from './InboxScreen.model';
 import { QuestionPanel } from './InboxScreen.panel';
 import { ItemReader, ReaderSide } from './InboxScreen.reader';
-import './inbox-open.css';
 import { actionOf, isTyping, listKey, ownsArrows, type KeyAction } from './keys';
 
 // The Inbox's Open tab (PRD omni-loop-22, s5; PRD omni-loop-39, s2): the filter menu (and its chip while filtered), then one list in sections, each shown
@@ -138,7 +137,7 @@ function Row({ row, now, open, sent, onChoose, onFocus }: { row: InboxRow; now: 
   };
   return (
     <a className="inbox-r" href={hrefOf(row)} data-key={row.key} aria-current={open ? 'true' : undefined} onClick={choose} onFocus={() => { onFocus(row.key); }}>
-      <span className="inbox-r-anchor"><span className="inbox-open-icon"><Icon name={anchorOf(row)} /></span></span>
+      <span className="inbox-r-anchor"><Icon name={anchorOf(row)} /></span>
       <span className="inbox-r-main">
         <span className="inbox-r-title">{words.text}</span>
         <QuietLine row={row} words={words} />
@@ -183,9 +182,9 @@ function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {
     <div className="inbox-list">
       {drawnSections(inbox, problems).map((section) => (
         <section key={section.id} className="inbox-group" aria-label={section.title} data-section={section.id}>
-          <h2 className="inbox-group-head">
-            {section.title} <span className="inbox-section-count">{section.counted ? section.rows.length : `${section.rows.length} · not counted`}</span>
-          </h2>
+          <Heading level="2" size="label">
+            {section.title} <span>{section.counted ? section.rows.length : `${section.rows.length} · not counted`}</span>
+          </Heading>
           {section.problem && (
             <div role="status" aria-live="polite">
               <EmptyState size="inline" title={section.problem} action={<Button variant="quiet" onClick={onRetry}>Try again</Button>}>{SAFE_WORDS}</EmptyState>
@@ -195,15 +194,13 @@ function OpenList({ inbox, problems, now, open, sent, notice, onChoose = () => {
             <div key={`${group.day ?? 'none'}-${String(i)}`} role="group" aria-label={dayLabel(group.day, now)} data-day={group.day ?? ''}>
               <Text as="h3" size="caption" tone="secondary">{dayLabel(group.day, now)}</Text>
               {group.rows.map((row) => (
-                <div key={row.key} className="inbox-item">
-                  <Row row={row} now={now} open={row.key === open} sent={sent.has(row.key)} onChoose={onChoose} onFocus={onFocus} />
-                </div>
+                <Row key={row.key} row={row} now={now} open={row.key === open} sent={sent.has(row.key)} onChoose={onChoose} onFocus={onFocus} />
               ))}
             </div>
           ))}
         </section>
       ))}
-      {notice && <p className="inbox-notice" role="status">{notice}</p>}
+      {notice && <div role="status"><Text size="small" tone="secondary">{notice}</Text></div>}
     </div>
   );
 }
@@ -232,12 +229,12 @@ function Arranged({ layout, listShown, hasOpen, list, pane, onList, onBack }: { 
 /** The toolbar line: the Filter menu, and the keys' hint while there are rows. */
 function OpenToolbar({ counts, filter, inbox }: Pick<InboxOpenViewProps, 'counts' | 'filter' | 'inbox'>) {
   return (
-    <div className="inbox-toolbar">
+    <Inline gap="3" align="center" justify="between">
       <InboxFilterMenu counts={counts} filter={filter} shown={inbox.rows.filter((r) => r.counted).length} />
       {inbox.rows.length > 0 && (
-        <span className="inbox-toolbar-end"><Kbd size="small">j</Kbd> <Kbd size="small">k</Kbd> move · <Kbd size="small">↵</Kbd> open · <Kbd size="small">o</Kbd> its page · <Kbd size="small">e</Kbd> clears an update</span>
+        <span className="inbox-keys"><Text as="span" size="caption" tone="secondary"><Kbd size="small">j</Kbd> <Kbd size="small">k</Kbd> move · <Kbd size="small">↵</Kbd> open · <Kbd size="small">o</Kbd> its page · <Kbd size="small">e</Kbd> clears an update</Text></span>
       )}
-    </div>
+    </Inline>
   );
 }
 
@@ -248,7 +245,7 @@ export function InboxOpenView({ layout, listShown = true, panelOf, onList = () =
   const noMatch = inbox.rows.length === 0 && filterLabel(filter) !== null;
   const openRow = inbox.rows.find((r) => r.key === open) ?? null;
   return (
-    <div className="inbox-open">
+    <Stack gap="4">
       <OpenToolbar counts={counts} filter={filter} inbox={inbox} />
       <InboxFilterChips filter={filter} />
       {zero && (
@@ -267,7 +264,7 @@ export function InboxOpenView({ layout, listShown = true, panelOf, onList = () =
         </div>
       )}
       <Arranged layout={layout} listShown={listShown} hasOpen={openRow !== null} list={<OpenList {...rest} />} pane={<ReaderSide open={openRow} listed={inbox.rows.length > 0} panelOf={panelOf} />} onList={onList} onBack={onBack} />
-    </div>
+    </Stack>
   );
 }
 
