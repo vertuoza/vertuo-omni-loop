@@ -376,6 +376,12 @@ line says `none set here`.
    its **Labels** rules), title the fix's commit subject to come,
    `gh pr create --draft --body-file <file>`. Keep its number, `<pr>`. `/omni:pr`'s watch does not
    start here: it starts at step 12, once the fix is pushed.
+4. **The marks of a pull request an agent owns.** The draft carries `labels.inProgress` (with
+   `labels.bug`, subject to `/omni:pr`'s **Labels** rules) and the status comment `/omni:pr` keeps, from
+   the moment it is opened, never only once the watch starts: with `gh pr create`, add
+   `--label "<labels.inProgress>"`, then post the status comment right after it prints `<pr>`, state
+   `implementing`, with the line `- proof: pending` (`/omni:pr`'s **The status comment**). A draft
+   opened without them gets them now, before any fix is written.
 
 **Park `red`, on a runner.** Only when `OMNI_UNATTENDED` is set (**Parking for CI**), once the draft
 `<pr>` is open and before any fix is written, run
@@ -753,6 +759,17 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
      `- **Proved on:** the machine that made the fix · the component filmed in Storybook`, beside its
      `Clips:` line.
 
+   **The proof in the status comment.** The `- proof:` line of the status comment `/omni:pr` keeps
+   (**The status comment**, found by its marker, never `gh pr comment --edit-last`) is rewritten after
+   each level of the ladder, as soon as it is known, with every level's outcome so far: reached, or its
+   reason, `A: reached` or `A: <its reason>`, then `B:` and `C:` the same way, `D` when none produced a
+   proof, and `not read` for a level the ladder has not come to:
+   `- proof: A: hook failed: <why>; B: reached; C: not read`. A level's reason is the text the body's
+   `GIF not produced` line carries, written whether a later level produced the proof or not, and a park
+   (**Parking for CI**) writes `B: waiting`. It is rewritten again whenever the head changes the proof.
+   The status comment is not the body: a body rewritten later, by hand or by another tool, drops its
+   `## Proof` lines and leaves the pull request looking as if it never tried to prove the fix, so the
+   body's `## Proof` is never the only place a level's outcome is written.
 5. **Write the body** of the pull request, shaped as below, to a file outside the repository
    (`mktemp`), ending with the `omni sign footer` line (**Signing**).
 6. **Put it on the pull request:** `gh pr edit <pr> --body-file <file>`, with
