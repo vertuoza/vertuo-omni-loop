@@ -772,6 +772,154 @@
           "became": "playbook/ci#gating"
         }
       }
+    },
+    {
+      "run": "day-14",
+      "rules": {
+        "version": 1,
+        "findingOrder": [
+          [
+            "bug"
+          ],
+          [
+            "override"
+          ],
+          [
+            "drift"
+          ],
+          [
+            "repeated-red",
+            "flaky"
+          ],
+          [
+            "failing-test"
+          ],
+          [
+            "review"
+          ],
+          [
+            "friction"
+          ],
+          [
+            "territory"
+          ],
+          [
+            "churn"
+          ],
+          [
+            "slow-slice"
+          ]
+        ],
+        "issuesPerRun": 5,
+        "thresholds": {
+          "slowSliceFactor": 3,
+          "repeatedRedCommits": 2,
+          "repeatedRedSlices": 2,
+          "failingTestRuns": 2,
+          "churnRangeCommits": 3,
+          "churnFilePercent": 50,
+          "churnFileLines": 40,
+          "afterMergeDays": 14
+        },
+        "limits": {
+          "logTailLines": 200,
+          "modelInputTokens": 40000
+        },
+        "fieldCaps": {
+          "summary": 1200,
+          "title": 90,
+          "whyItMatters": 600,
+          "lesson": 400,
+          "reason": 300,
+          "why": 300
+        }
+      },
+      "prd": {
+        "number": 3129,
+        "title": "One designed Select for every dropdown",
+        "topic": "designed-select",
+        "state": "shipped",
+        "folder": ".omni-loop/delivery/shipped/3129-designed-select"
+      },
+      "featurePr": {
+        "number": 3131,
+        "title": "feat(ui): one designed Select for every dropdown (PRD 3129)",
+        "url": "https://github.com/vertuoza/vertuo-omni-loop/pull/3131",
+        "openedAt": "2026-11-21T07:39:11Z",
+        "mergedAt": "2026-11-21T16:40:36Z",
+        "mergeSha": "d84e72fdd765dd1e567dd6ee8ea21f5133ff0a7e"
+      },
+      "kinds": {
+        "after-merge": {
+          "prd": 3129,
+          "days": 14,
+          "from": "2026-11-21T16:40:36.000Z",
+          "to": "2026-12-05T16:40:36.000Z",
+          "total": 0,
+          "fixed": 0,
+          "linked": 0,
+          "bugs": [],
+          "fixes": [],
+          "checks": {
+            "commit": "d84e72f",
+            "read": true,
+            "status": null,
+            "total": 3,
+            "green": 3,
+            "red": 0,
+            "other": 0,
+            "jobs": [
+              {
+                "name": "sync",
+                "workflow": "releases",
+                "conclusion": "success",
+                "url": "https://github.com/vertuoza/vertuo-omni-loop/actions/runs/44925871107/job/136911706016"
+              },
+              {
+                "name": "push",
+                "workflow": "knowledge-graph",
+                "conclusion": "success",
+                "url": "https://github.com/vertuoza/vertuo-omni-loop/actions/runs/44925871286/job/136911706598"
+              },
+              {
+                "name": "release",
+                "workflow": "release",
+                "conclusion": "success",
+                "url": "https://github.com/vertuoza/vertuo-omni-loop/actions/runs/44925871125/job/136911705990"
+              }
+            ]
+          },
+          "unread": []
+        }
+      },
+      "findings": [],
+      "narration": {
+        "model": "anthropic/claude-opus-5.5",
+        "reason": null,
+        "dropped": [
+          {
+            "field": "findings.territory:s2.whyItMatters",
+            "reason": "it holds a word the rules refuse"
+          },
+          {
+            "field": "findings.territory:s4.whyItMatters",
+            "reason": "it holds a word the rules refuse"
+          }
+        ]
+      },
+      "verdict": {
+        "worthIt": true,
+        "reason": "The visual check stayed red across all five slices because no slice refreshed the redesigned component's baselines, a lesson the existing knowledge does not yet hold."
+      },
+      "lessons": [
+        {
+          "text": "A slice that intentionally changes how a shared component renders, or adds variants to it, refreshes that component's visual baselines in the same slice. That way the visual check is green again before later slices build on it.",
+          "findings": [
+            "repeated-red:visual"
+          ]
+        }
+      ],
+      "issues": {}
     }
   ]
 }
