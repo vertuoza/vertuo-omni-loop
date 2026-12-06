@@ -18,6 +18,7 @@ and the verdict. Nothing here is ever rewritten — see `.omni-loop/delivery/REA
 - Raised: 2026-12-02
 - Slice: s2
 - Wave: 1
+- Became: BR-PRODUCT-184, P-PRODUCT-137
 
 ### The answer, as it was given
 
@@ -95,6 +96,7 @@ Option B means touching the bug fix skill's ending check and the public API's ou
 - Raised: 2026-12-02
 - Slice: s2
 - Wave: 1
+- Stays here: A one-off scoping choice for this slice; ADR-0169 already covers the regenerated types, and nothing else here is lasting.
 
 ### The answer, as it was given
 
@@ -173,6 +175,7 @@ Option B means taking the four changes out into a part of their own and holding 
 - Raised: 2026-12-02
 - Slice: s3
 - Wave: 2
+- Became: ADR-0176
 
 ### The answer, as it was given
 
@@ -251,6 +254,7 @@ Two constants: the look-back and the batch size. No data to migrate.
 - Raised: 2026-12-02
 - Slice: s3
 - Wave: 2
+- Became: BR-PRODUCT-185
 
 ### The answer, as it was given
 
@@ -329,6 +333,7 @@ A constant: filter the touch on its event kind once the App sends one. No data t
 - Raised: 2026-12-02
 - Slice: s3
 - Wave: 2
+- Became: BR-PRODUCT-186
 
 ### The answer, as it was given
 
@@ -406,6 +411,7 @@ A constant: a branch that queues an app-sent park in the app's name. No data to 
 - Raised: 2026-12-02
 - Slice: s4
 - Wave: 2
+- Stays here: A one-off choice about which slice carries a thirty-line change; nothing lasting about how the product behaves or is built.
 
 ### The answer, as it was given
 
@@ -484,6 +490,7 @@ Option B moves about thirty lines to another slice and delays this one until it 
 - Raised: 2026-12-02
 - Slice: s4
 - Wave: 2
+- Became: BR-PRODUCT-187, P-PRODUCT-138
 
 ### The answer, as it was given
 
