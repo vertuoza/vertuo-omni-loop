@@ -50,9 +50,20 @@ describe('renderDiagrams', () => {
     expect(result.drawn).toEqual(['flow of the page', 'db of kit']);
     expect(result.refused).toEqual([]);
     expect(result.html).not.toContain('<pre class="mermaid">');
-    expect(result.html).toContain('<figure class="mermaid-diagram" data-source="sequenceDiagram\nA-&gt;&gt;B: hi"><svg data-n="');
+    expect(result.html).toMatch(/<figure class="mermaid-diagram" data-source="sequenceDiagram\nA-&gt;&gt;B: hi" style="[^"]*"><svg data-n="/);
     expect(result.html).toContain('data-source="erDiagram\nT { int id }"');
     expect(log).toEqual(['content: pinned mermaid', 'closed']);
+    expect(gradeBeforeAfter({ file: 'before-after.html', html: result.html, prd: parsePrd(2239) })).toEqual([]);
+  });
+
+  it('draws each diagram on a light surface of its own, so a page in dark mode never puts its dark lines and text on a dark background (#3586)', async () => {
+    const html = PAGE(section('flow', 'filled', PRE('sequenceDiagram\nA-&gt;&gt;B: hi')));
+    const result = await renderDiagrams({ html, launch: fakeBrowser().launch });
+    expect(result.kind).toBe('done');
+    if (result.kind !== 'done') return;
+    const figure = /<figure\b[^>]*>/.exec(result.html)?.[0] ?? '';
+    expect(figure).toMatch(/\bstyle="[^"]*\bbackground:\s*#fff\b/);
+    expect(figure).toMatch(/\bstyle="[^"]*\bcolor-scheme:\s*light\b/);
     expect(gradeBeforeAfter({ file: 'before-after.html', html: result.html, prd: parsePrd(2239) })).toEqual([]);
   });
 
@@ -60,7 +71,7 @@ describe('renderDiagrams', () => {
     const html = PAGE(section('flow', 'filled', '<figure class="mermaid-diagram" data-source="graph TD\nA--&gt;B"><svg>old</svg></figure>'));
     const result = await renderDiagrams({ html, launch: fakeBrowser().launch });
     expect(result.kind === 'done' && result.drawn).toEqual(['flow of the page']);
-    expect(result.kind === 'done' && result.html).toContain('data-source="graph TD\nA--&gt;B"><svg data-n="');
+    expect(result.kind === 'done' && result.html).toMatch(/data-source="graph TD\nA--&gt;B" style="[^"]*"><svg data-n="/);
     expect(result.kind === 'done' && result.html).not.toContain('old');
   });
 

@@ -40321,7 +40321,8 @@ function findDiagrams(html) {
   }));
 }
 var escapeAttribute = (text24) => text24.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-var figure = (source2, svg) => `<figure class="mermaid-diagram" data-source="${escapeAttribute(source2)}">${svg}</figure>`;
+var SURFACE = "background: #fff; color-scheme: light; padding: 12px; border-radius: 6px;";
+var figure = (source2, svg) => `<figure class="mermaid-diagram" data-source="${escapeAttribute(source2)}" style="${SURFACE}">${svg}</figure>`;
 var PAGE = `<!doctype html><html><body><script src="${MERMAID_URL}"></script><script>if (window.mermaid) mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });</script></body></html>`;
 var drawing = (source2, id) => `(async () => {
   if (typeof mermaid === 'undefined') return { missing: true };

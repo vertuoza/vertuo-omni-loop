@@ -135,7 +135,7 @@ describe('omni before-after render', () => {
     expect(await renderPage(parsePrd(2239), run.io, browser({ svg: '<svg>x</svg>' }))).toBe(0);
     expect(run.out.join('')).toBe('rendered flow of the page\n');
     const html = readFileSync(join(root, PAGE), 'utf8');
-    expect(html).toContain('<figure class="mermaid-diagram" data-source="graph TD"><svg>x</svg></figure>');
+    expect(html).toMatch(/<figure class="mermaid-diagram" data-source="graph TD" style="[^"]*"><svg>x<\/svg><\/figure>/);
     expect(html).not.toContain(PRE);
   });
 
