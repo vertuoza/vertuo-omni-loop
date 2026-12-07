@@ -8,8 +8,8 @@
 
 ## Reproduction
 
-- **File:** `kit/bin/phase0.test.ts`, `apps/omni-app/src/inbox-check/inbox-check.test.ts`
-- **Level:** unit
+- **File:** `kit/bin/phase0.test.ts`
+- **Level:** unit (the same case for the Omni App in `apps/omni-app/src/inbox-check/inbox-check.test.ts`)
 - **Red:** `AssertionError: expected 1 to be +0 // Object.is equality` (omni phase0 exits 1 on a range whose only unsigned commit is a merge of the base); `expected { id: 1000, name: 'inbox', …(5) } to match object { conclusion: 'success' }` (the inbox check fails on it)
 
 ## Fix
