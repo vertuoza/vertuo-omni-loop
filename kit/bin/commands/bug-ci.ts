@@ -22,6 +22,8 @@ const USAGE = 'usage: omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha>
 const DEFAULT_WAIT = 30;
 const POLL_MS = 30_000;
 const GH_ERROR = 'GhError';
+/** The bytes one `gh` answer may carry: a job's log passes Node's 1 MB default on a busy CI (#3587). */
+const GH_MAX_BUFFER = 64 * 1024 * 1024;
 
 const RunsSchema = z.array(z.object({ databaseId: z.number(), conclusion: z.string().nullish() }));
 const JobsSchema = z.object({
@@ -53,8 +55,12 @@ function askOf(args: string[]): Ask {
   return { pr, reproduction, fix: fix === 'none' ? null : fix, test, out, waitMinutes: minutes(flags.wait), once: flags.once === true };
 }
 
-/** The last line gh wrote when it failed, from its error. */
+/**
+ * The last line gh wrote when it failed, from its error. An output past `GH_MAX_BUFFER` is Node's ENOBUFS,
+ * thrown with an empty stderr: it is named, never read as `no output` (#3587).
+ */
 function ghReason(error: unknown): string {
+  if (error instanceof Error && 'code' in error && error.code === 'ENOBUFS') return `its output passed the ${GH_MAX_BUFFER / 1024 / 1024} MB buffer (ENOBUFS)`;
   const written: unknown = error instanceof Error && 'stderr' in error ? error.stderr : undefined;
   const text = typeof written === 'string' ? written : errorMessage(error);
   return text.trim().split('\n').at(-1)?.trim() || 'no output';
@@ -63,7 +69,7 @@ function ghReason(error: unknown): string {
 /** What `gh` printed for `args`, or the error `ci` prints as `gh failed: <its last line>`. */
 function gh(exec: Exec, cwd: string, args: string[]): string {
   try {
-    return exec('gh', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return exec('gh', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: GH_MAX_BUFFER });
   } catch (error) {
     throw Object.assign(new Error(`gh failed: ${ghReason(error)}`), { name: GH_ERROR });
   }
