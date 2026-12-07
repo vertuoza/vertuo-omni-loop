@@ -149,7 +149,14 @@ function findDiagrams(html: string): Diagram[] {
 
 const escapeAttribute = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-const figure = (source: string, svg: string): string => `<figure class="mermaid-diagram" data-source="${escapeAttribute(source)}">${svg}</figure>`;
+/**
+ * Mermaid draws with its light theme, dark lines and text on no background of their own. The figure
+ * carries the light surface they need, so a page in dark mode never puts them on its dark background (#3586).
+ */
+const SURFACE = 'background: #fff; color-scheme: light; padding: 12px; border-radius: 6px;';
+
+const figure = (source: string, svg: string): string =>
+  `<figure class="mermaid-diagram" data-source="${escapeAttribute(source)}" style="${SURFACE}">${svg}</figure>`;
 
 const PAGE = `<!doctype html><html><body><script src="${MERMAID_URL}"></script><script>if (window.mermaid) mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });</script></body></html>`;
 
