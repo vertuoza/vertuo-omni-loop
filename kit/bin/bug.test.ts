@@ -1298,6 +1298,29 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     });
   });
 
+  it('reads a job log larger than the 1 MB child-process buffer Node gives by default (#3587)', async () => {
+    // A real child process prints the log, under the options bug ci passes to gh: Node itself refuses an
+    // output over the buffer, as it did on a red job that logged 2.9 MB.
+    const filler = JSON.stringify('stories\tRun\t2026-11-02T10:00:00.000Z step output\n');
+    const tail = JSON.stringify(`stories\tRun\t2026-11-02T10:00:01.000Z FAIL ${TEST_NAME}\n`);
+    const print = `const log = ${filler}.repeat(64000) + ${tail}; if (log.length < 2.9 * 1024 * 1024) throw new Error('short'); process.stdout.write(log);`;
+    const { root } = setup(SLUG);
+    const s = io();
+    const runs = fake({ [RED_SHA]: RED_COMMIT, [FIX_SHA]: FIX_COMMIT }).exec as (file: string, args: readonly string[], options?: unknown) => string;
+    const exec = ((file: string, args: readonly string[], options?: unknown) =>
+      file === 'gh' && args[2] === '--job' && args[3] === '10'
+        ? execFileSync(process.execPath, ['-e', print], options as never)
+        : runs(file, args, options)) as never;
+    const out = join(root, 'ci-out');
+    const code = await main(
+      ['bug', 'ci', '12', '--pr', '34', '--reproduction', RED_SHA, '--fix', FIX_SHA, '--test', TEST_NAME, '--out', out],
+      { cwd: root, exec, ...s },
+    );
+    expect(s.err.join('').trim()).toBe('');
+    expect(code).toBe(0);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+  });
+
   it('says gh failed, with its last line, and exits 1', async () => {
     const { root } = setup(SLUG);
     const s = io();
