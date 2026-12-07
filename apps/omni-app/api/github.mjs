@@ -1097,7 +1097,13 @@ var CommentWrittenSchema = z7.looseObject({ id: CommentIdSchema });
 var CommentsPageSchema = z7.array(z7.looseObject({ id: CommentIdSchema, body: z7.string().nullish() }));
 var ComparePageSchema = z7.looseObject({
   files: z7.array(z7.looseObject({ filename: z7.string(), status: z7.string() })).nullish(),
-  commits: z7.array(z7.looseObject({ sha: z7.string(), commit: z7.looseObject({ message: z7.string().nullish() }).nullish() })).nullish()
+  commits: z7.array(
+    z7.looseObject({
+      sha: z7.string(),
+      parents: z7.array(z7.looseObject({ sha: z7.string() })).nullish(),
+      commit: z7.looseObject({ message: z7.string().nullish() }).nullish()
+    })
+  ).nullish()
 });
 var ReviewsPageSchema = z7.array(
   z7.looseObject({
@@ -14192,7 +14198,7 @@ async function compareFacts(octokit, { owner, repo, baseSha, headSha }) {
     const files = data.files ?? [];
     const pageCommits = data.commits ?? [];
     for (const file of files) changes.set(file.filename, { path: file.filename, status: file.status });
-    for (const commit of pageCommits) commits.set(commit.sha, { sha: commit.sha, message: commit.commit?.message ?? "" });
+    for (const commit of pageCommits.filter((entry) => (entry.parents?.length ?? 0) < 2)) commits.set(commit.sha, { sha: commit.sha, message: commit.commit?.message ?? "" });
     if (files.length < PER_PAGE2 && pageCommits.length < PER_PAGE2) break;
   }
   return { changes: [...changes.values()], commits: [...commits.values()] };
