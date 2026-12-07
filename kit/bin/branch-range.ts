@@ -36,10 +36,11 @@ export function rangeBase(verb: string, ctx: RangeContext, flags: { base?: strin
   return base;
 }
 
-/** The range's commits, oldest first, as `{ sha, message }`: `git log --reverse <base>..HEAD`, with
- * `sha` in git's short form. */
+/** The range's commits, oldest first, as `{ sha, message }`: `git log --reverse --no-merges
+ * <base>..HEAD`, with `sha` in git's short form. A merge commit is left out: one GitHub's "Update
+ * branch" makes carries no trailer and brings only what the base holds (issue 3590). */
 export function rangeCommits(root: string, base: string, exec: ExecText): Commit[] {
-  return git(['log', '--reverse', '--format=%h%x00%B%x1e', `${base}..HEAD`], root, exec)
+  return git(['log', '--reverse', '--no-merges', '--format=%h%x00%B%x1e', `${base}..HEAD`], root, exec)
     .split('\x1e')
     .map((record) => record.replace(/^\n/, ''))
     .filter((record) => record.includes('\x00'))

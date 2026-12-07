@@ -43928,7 +43928,7 @@ function rangeBase(verb2, ctx, flags, exec) {
   return base;
 }
 function rangeCommits(root, base, exec) {
-  return git2(["log", "--reverse", "--format=%h%x00%B%x1e", `${base}..HEAD`], root, exec).split("").map((record3) => record3.replace(/^\n/, "")).filter((record3) => record3.includes("\0")).map((record3) => {
+  return git2(["log", "--reverse", "--no-merges", "--format=%h%x00%B%x1e", `${base}..HEAD`], root, exec).split("").map((record3) => record3.replace(/^\n/, "")).filter((record3) => record3.includes("\0")).map((record3) => {
     const [sha, message2] = record3.split("\0");
     return { sha: sha ?? "", message: message2 ?? "" };
   });

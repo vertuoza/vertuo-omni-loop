@@ -148,6 +148,14 @@ describe('inbox-check — a phase-0 PR gets the inbox check', () => {
     expect(outputOf(checkRunAt(github.state, 0)).summary).toContain('issue #42 is closed');
   });
 
+  it('a merge commit GitHub\'s "Update branch" made, with no trailer, is not graded unsigned (issue 3590)', async () => {
+    const merge = { sha: 'm1', parents: [{ sha: 'c1' }, { sha: 'main1' }], commit: { message: "Merge branch 'main' into docs/phase-0-widget" } };
+    const github = inboxGitHub({ commits: [...SIGNED, merge] });
+    await run(github);
+    expect(checkRunAt(github.state, 0)).toMatchObject({ conclusion: 'success' });
+    expect(outputOf(checkRunAt(github.state, 0)).summary).not.toContain('unsigned');
+  });
+
   it('the canon gate grades the PR\'s spec against its repository: red, "canon ✗ 1"', async () => {
     const github = inboxGitHub();
     const grade: CanonGrader['grade'] = ({ repo, spec }) => Promise.resolve({

@@ -50,7 +50,9 @@ export async function startInboxCheck(
 
 /**
  * The branch's changed paths and its commits, `base...head`, from GitHub's compare endpoint: the
- * paths in the `{ path, status }` shape the kit reads, the commits as `{ sha, message }`.
+ * paths in the `{ path, status }` shape the kit reads, the commits as `{ sha, message }`. A merge
+ * commit (two parents or more) is left out, as `omni phase0` leaves it out: one GitHub's "Update
+ * branch" makes carries no trailer and brings only what the base holds (issue 3590).
  */
 export async function compareFacts(
   octokit: GitHubClient,
@@ -70,7 +72,7 @@ export async function compareFacts(
     const files = data.files ?? [];
     const pageCommits = data.commits ?? [];
     for (const file of files) changes.set(file.filename, { path: file.filename, status: file.status });
-    for (const commit of pageCommits) commits.set(commit.sha, { sha: commit.sha, message: commit.commit?.message ?? '' });
+    for (const commit of pageCommits.filter((entry) => (entry.parents?.length ?? 0) < 2)) commits.set(commit.sha, { sha: commit.sha, message: commit.commit?.message ?? '' });
     if (files.length < PER_PAGE && pageCommits.length < PER_PAGE) break;
   }
   return { changes: [...changes.values()], commits: [...commits.values()] };

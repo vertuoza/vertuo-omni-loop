@@ -56,7 +56,13 @@ export const CommentsPageSchema = z.array(z.looseObject({ id: CommentIdSchema, b
 export const ComparePageSchema = z.looseObject({
   files: z.array(z.looseObject({ filename: z.string(), status: z.string() })).nullish(),
   commits: z
-    .array(z.looseObject({ sha: z.string(), commit: z.looseObject({ message: z.string().nullish() }).nullish() }))
+    .array(
+      z.looseObject({
+        sha: z.string(),
+        parents: z.array(z.looseObject({ sha: z.string() })).nullish(),
+        commit: z.looseObject({ message: z.string().nullish() }).nullish(),
+      }),
+    )
     .nullish(),
 });
 

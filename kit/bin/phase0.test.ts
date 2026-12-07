@@ -146,6 +146,27 @@ describe('omni phase0 — the signature (PRD #99, AC 6)', () => {
     expect(out).not.toContain('docs: the plan');
   });
 
+  it('a merge of the base into the branch, with no trailer, is not graded unsigned (issue 3590)', async () => {
+    const { root, write, base } = setup();
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' }).trim();
+    git('checkout', '-q', '-b', 'docs/phase-0-widgets');
+    writeDocs(write);
+    commit(root, 'docs(phase-0): widgets');
+    git('checkout', '-q', base);
+    write('README.md', '# widgets, moved on\n');
+    commit(root, 'chore: the base moves on', { signed: false });
+    const moved = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'docs/phase-0-widgets');
+    git('merge', '-q', '--no-ff', '--no-edit', moved);
+
+    const s = io();
+    expect(await main(['phase0', String(PRD), '--base', moved], { cwd: root, ...s })).toBe(0);
+    const out = s.out.join('');
+    expect(out).toMatch(/^signed: yes$/m);
+    expect(out).not.toMatch(/unsigned/);
+  });
+
   it('a claude trailer alone, or Omni-man at another address, is not signed', async () => {
     const { root, write, base } = setup();
     writeDocs(write);
