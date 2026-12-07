@@ -44940,6 +44940,7 @@ var USAGE12 = "usage: omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha>
 var DEFAULT_WAIT = 30;
 var POLL_MS = 3e4;
 var GH_ERROR = "GhError";
+var GH_MAX_BUFFER = 64 * 1024 * 1024;
 var RunsSchema = external_exports.array(external_exports.object({ databaseId: external_exports.number(), conclusion: external_exports.string().nullish() }));
 var JobsSchema = external_exports.object({
   jobs: external_exports.array(external_exports.object({ databaseId: external_exports.number(), name: external_exports.string(), status: external_exports.string(), conclusion: external_exports.string().nullable(), url: external_exports.string() }))
@@ -44960,13 +44961,14 @@ function askOf2(args) {
   return { pr: pr2, reproduction, fix: fix === "none" ? null : fix, test, out, waitMinutes: minutes(flags.wait), once: flags.once === true };
 }
 function ghReason(error62) {
+  if (error62 instanceof Error && "code" in error62 && error62.code === "ENOBUFS") return `its output passed the ${GH_MAX_BUFFER / 1024 / 1024} MB buffer (ENOBUFS)`;
   const written = error62 instanceof Error && "stderr" in error62 ? error62.stderr : void 0;
   const text24 = typeof written === "string" ? written : errorMessage(error62);
   return text24.trim().split("\n").at(-1)?.trim() || "no output";
 }
 function gh(exec, cwd, args) {
   try {
-    return exec("gh", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return exec("gh", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: GH_MAX_BUFFER });
   } catch (error62) {
     throw Object.assign(new Error(`gh failed: ${ghReason(error62)}`), { name: GH_ERROR });
   }
@@ -54273,9 +54275,9 @@ async function askLawWorth(question, { ctx, exec, env, vars, ref: ref2 }) {
 }
 function ghOptions({ ctx, exec, env }) {
   const ghEnv = githubEnv(ctx, { exec, env });
-  return { encoding: "utf8", maxBuffer: GH_MAX_BUFFER, ...ghEnv ? { env: ghEnv } : {} };
+  return { encoding: "utf8", maxBuffer: GH_MAX_BUFFER2, ...ghEnv ? { env: ghEnv } : {} };
 }
-var GH_MAX_BUFFER = 64 * 1024 * 1024;
+var GH_MAX_BUFFER2 = 64 * 1024 * 1024;
 function pullRequestFor(number5, io) {
   const data = GhPullRequestSchema.parse(JSON.parse(io.exec("gh", ["api", `repos/${io.ctx.config.repo.slug}/pulls/${number5}`], ghOptions(io))));
   return {
@@ -58835,9 +58837,9 @@ function ghLine(error62) {
 var isNotFound2 = (error62) => /HTTP 404/.test(ghText2(error62));
 var Unreachable = class extends Error {
 };
-var GH_MAX_BUFFER2 = 64 * 1024 * 1024;
+var GH_MAX_BUFFER3 = 64 * 1024 * 1024;
 function ghReader({ exec, env }) {
-  const api = (args) => String(exec("gh", ["api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: GH_MAX_BUFFER2, ...env ? { env } : {} }));
+  const api = (args) => String(exec("gh", ["api", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: GH_MAX_BUFFER3, ...env ? { env } : {} }));
   const call = (args) => {
     try {
       return api(args);

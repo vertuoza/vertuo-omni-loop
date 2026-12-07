@@ -1321,6 +1321,18 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
   });
 
+  it('names ENOBUFS when gh prints more than the buffer holds, never "no output" (#3587)', async () => {
+    const { root } = setup(SLUG);
+    const s = io();
+    const exec = ((file: string, args: readonly string[], options?: unknown) => {
+      if (file !== 'gh') return execFileSync(file, args, options as never);
+      throw Object.assign(new Error('spawnSync gh ENOBUFS'), { code: 'ENOBUFS', stderr: '' });
+    }) as never;
+    const code = await main(['bug', 'ci', '12', '--pr', '34', '--reproduction', RED_SHA, '--fix', FIX_SHA, '--test', TEST_NAME, '--out', join(root, 'o')], { cwd: root, exec, ...s });
+    expect(code).toBe(1);
+    expect(s.err.join('').trim()).toBe('gh failed: its output passed the 64 MB buffer (ENOBUFS)');
+  });
+
   it('says gh failed, with its last line, and exits 1', async () => {
     const { root } = setup(SLUG);
     const s = io();
