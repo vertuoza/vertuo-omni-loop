@@ -1706,6 +1706,7 @@ var ROLE_ALIASES = Object.freeze({
 });
 var has = (table, word) => Object.hasOwn(table, word);
 var isLayer = (word) => has(CANONICAL_LAYERS, word);
+var isOutsideProduct = (role) => role === "tool";
 function layerOf(word) {
   return has(LAYER_ALIASES, word) ? LAYER_ALIASES[word] ?? word : word;
 }
@@ -1899,6 +1900,8 @@ var layersSection = z11.record(z11.string(), z11.array(regexSource).min(1, "at l
   }
 });
 var TARGET_KNOWLEDGE = Object.freeze(["own", "imported", "none"]);
+var TARGET_DESCRIPTION_MAX = 200;
+var targetDescription = z11.string().trim().min(1, "not empty").max(TARGET_DESCRIPTION_MAX, `at most ${TARGET_DESCRIPTION_MAX} characters`).regex(/^[^\r\n]*$/, "one line, with no line break");
 var target = z11.object({
   repo: z11.string().regex(/^[\w.-]+\/[\w.-]+$/, "owner/name"),
   role: z11.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "one kebab-case word, such as back-end"),
@@ -1908,7 +1911,9 @@ var target = z11.object({
   // and imported.
   readOnly: z11.boolean().optional(),
   // PRD 1162: the short names of the targets whose default-branch packages this one installs.
-  consumes: z11.array(z11.string()).optional()
+  consumes: z11.array(z11.string()).optional(),
+  // PRD 3594: what the repository is, in one line; required for a `tool`, which no role word explains; `null` is what the server reads for none.
+  description: targetDescription.nullable().optional()
 }).strict();
 function targetShortName(slug) {
   return slug.slice(slug.indexOf("/") + 1);
@@ -1931,7 +1936,7 @@ var planSection = z11.object({
 function checkTargets(targets, issues) {
   const seen = /* @__PURE__ */ new Set();
   const names = targets.map(({ repo }) => targetShortName(repo));
-  targets.forEach(({ repo, knowledge, readAt, consumes = [] }, index) => {
+  targets.forEach(({ repo, role, knowledge, readAt, consumes = [], description }, index) => {
     const own = targetShortName(repo);
     const others = names.filter((name) => name !== own);
     consumes.forEach((name, at5) => {
@@ -1941,6 +1946,9 @@ function checkTargets(targets, issues) {
         issues.addIssue({ code: "custom", path, message: `${name} names no other target of plan.targets by its short name (${others.join(", ") || "none"})` });
       }
     });
+    if (isOutsideProduct(role) && (description === void 0 || description === null)) {
+      issues.addIssue({ code: "custom", path: ["targets", index, "description"], message: "required for a tool target" });
+    }
     if (seen.has(repo)) issues.addIssue({ code: "custom", path: ["targets", index, "repo"], message: `${repo} is listed twice` });
     seen.add(repo);
     if (knowledge === "imported" && readAt === null) {

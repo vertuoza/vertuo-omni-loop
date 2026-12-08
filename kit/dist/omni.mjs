@@ -27602,6 +27602,7 @@ var ROLE_ALIASES = Object.freeze({
 var has = (table, word2) => Object.hasOwn(table, word2);
 var isLayer = (word2) => has(CANONICAL_LAYERS, word2);
 var isRole = (word2) => has(CANONICAL_ROLES, word2);
+var isOutsideProduct = (role) => role === "tool";
 function layerOf(word2) {
   return has(LAYER_ALIASES, word2) ? LAYER_ALIASES[word2] ?? word2 : word2;
 }
@@ -27880,6 +27881,8 @@ var layersSection = external_exports.record(external_exports.string(), external_
   }
 });
 var TARGET_KNOWLEDGE = Object.freeze(["own", "imported", "none"]);
+var TARGET_DESCRIPTION_MAX = 200;
+var targetDescription = external_exports.string().trim().min(1, "not empty").max(TARGET_DESCRIPTION_MAX, `at most ${TARGET_DESCRIPTION_MAX} characters`).regex(/^[^\r\n]*$/, "one line, with no line break");
 var target = external_exports.object({
   repo: external_exports.string().regex(/^[\w.-]+\/[\w.-]+$/, "owner/name"),
   role: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "one kebab-case word, such as back-end"),
@@ -27889,7 +27892,9 @@ var target = external_exports.object({
   // and imported.
   readOnly: external_exports.boolean().optional(),
   // PRD 1162: the short names of the targets whose default-branch packages this one installs.
-  consumes: external_exports.array(external_exports.string()).optional()
+  consumes: external_exports.array(external_exports.string()).optional(),
+  // PRD 3594: what the repository is, in one line; required for a `tool`, which no role word explains; `null` is what the server reads for none.
+  description: targetDescription.nullable().optional()
 }).strict();
 function targetShortName(slug) {
   return slug.slice(slug.indexOf("/") + 1);
@@ -27912,7 +27917,7 @@ var planSection = external_exports.object({
 function checkTargets(targets2, issues) {
   const seen = /* @__PURE__ */ new Set();
   const names = targets2.map(({ repo }) => targetShortName(repo));
-  targets2.forEach(({ repo, knowledge: knowledge2, readAt, consumes = [] }, index2) => {
+  targets2.forEach(({ repo, role, knowledge: knowledge2, readAt, consumes = [], description }, index2) => {
     const own2 = targetShortName(repo);
     const others = names.filter((name3) => name3 !== own2);
     consumes.forEach((name3, at3) => {
@@ -27922,6 +27927,9 @@ function checkTargets(targets2, issues) {
         issues.addIssue({ code: "custom", path, message: `${name3} names no other target of plan.targets by its short name (${others.join(", ") || "none"})` });
       }
     });
+    if (isOutsideProduct(role) && (description === void 0 || description === null)) {
+      issues.addIssue({ code: "custom", path: ["targets", index2, "description"], message: "required for a tool target" });
+    }
     if (seen.has(repo)) issues.addIssue({ code: "custom", path: ["targets", index2, "repo"], message: `${repo} is listed twice` });
     seen.add(repo);
     if (knowledge2 === "imported" && readAt === null) {
@@ -39612,7 +39620,9 @@ var ProductLinkSchema = external_exports.object({
   knowledge: external_exports.enum(TARGET_KNOWLEDGE),
   readAt: external_exports.string().regex(COMMIT2).nullable(),
   readOnly: external_exports.boolean(),
-  consumes: external_exports.array(external_exports.string().regex(SLUG2))
+  consumes: external_exports.array(external_exports.string().regex(SLUG2)),
+  // PRD 3594: a reply from before the column carries none, and reads as null (`targetsOfProduct`).
+  description: external_exports.string().nullable().optional()
 });
 var ProductTargetsSchema = external_exports.object({
   product: external_exports.object({ name: external_exports.string().min(1) }),
@@ -39624,7 +39634,8 @@ var TargetSchema = external_exports.object({
   knowledge: external_exports.enum(TARGET_KNOWLEDGE),
   readAt: external_exports.string().regex(COMMIT2).nullable(),
   readOnly: external_exports.boolean(),
-  consumes: external_exports.array(external_exports.string())
+  consumes: external_exports.array(external_exports.string()),
+  description: external_exports.string().nullable().default(null)
 });
 var CopySchema = external_exports.object({
   product: external_exports.string(),
@@ -39639,9 +39650,9 @@ function targetsOfProduct(reply, product2) {
     const issue2 = parsed3.error.issues[0];
     throw new Error(`the server answered no targets for product ${product2}: ${issue2 ? `${issue2.path.join(".")} ${issue2.message}` : "out of shape"}`);
   }
-  return parsed3.data.targets.map(({ repo, role, knowledge: knowledge2, readAt, readOnly: readOnly2, consumes }) => {
+  return parsed3.data.targets.map(({ repo, role, knowledge: knowledge2, readAt, readOnly: readOnly2, consumes, description }) => {
     if (role === null) throw new Error(`${repo} has no role in product ${product2}: set it on the product page`);
-    return { repo, role, knowledge: knowledge2, readAt, readOnly: readOnly2, consumes: consumes.map(shortName3) };
+    return { repo, role, knowledge: knowledge2, readAt, readOnly: readOnly2, consumes: consumes.map(shortName3), description: description ?? null };
   });
 }
 function readCopy(root, product2) {
@@ -58990,8 +59001,8 @@ function readTarget2(target4, {
   evidence = /* @__PURE__ */ new Set(),
   copyFlow
 } = {}) {
-  const { repo, role, knowledge: knowledge2 } = target4;
-  const row = (loop2, state, detail = null) => ({ repo, role, knowledge: knowledge2, loop: loop2, state, detail });
+  const { repo, role, knowledge: knowledge2, description = null } = target4;
+  const row = (loop2, state, detail = null) => ({ repo, role, knowledge: knowledge2, loop: loop2, state, detail, description });
   const gh4 = ghReader({ exec, env });
   try {
     const branch = gh4.repository(repo).default_branch;
