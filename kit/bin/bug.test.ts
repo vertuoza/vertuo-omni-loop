@@ -1020,15 +1020,23 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     10: `stories\tRun\t2026-11-02T10:00:00.000Z FAIL ${TEST_NAME}\nstories\tRun\t2026-11-02T10:00:01.000Z token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}\n`,
     20: `stories\tRun\t2026-11-02T10:05:00.000Z ok ${TEST_NAME}\n`,
   };
+  /** A check run a workflow declares through the API: listed among the jobs, with no log for gh to find. */
+  const NO_LOG = new Set([12]);
   const RED_COMMIT: Commit = { runs: [1], jobs: { 1: [done(10, 'stories', 'failure'), done(11, 'lint', 'success')] } };
   const FIX_COMMIT: Commit = { runs: [2], jobs: { 2: [done(20, 'stories', 'success'), done(21, 'lint', 'success')] } };
   type Answer = Commit | (() => Commit);
   const read = (answer: Answer | undefined): Commit | undefined => (typeof answer === 'function' ? answer() : answer);
 
+  /** What `gh run view --job <id> --log` prints, or gh's error for a job with no log. */
+  function jobLog(id: number): string {
+    if (NO_LOG.has(id)) throw Object.assign(new Error('Command failed: gh'), { stderr: `log not found: ${String(id)}\n` });
+    return LOGS[id] ?? '';
+  }
+
   /** What `gh run …` answers for `args`, from `commits` (a function is asked on every read). */
   function runAnswer(commits: Record<string, Answer>, args: readonly string[]): string {
     if (args[1] === 'list') return JSON.stringify((read(commits[args[args.indexOf('--commit') + 1] ?? ''])?.runs ?? []).map((databaseId) => ({ databaseId })));
-    if (args[2] === '--job') return LOGS[Number(args[3])] ?? '';
+    if (args[2] === '--job') return jobLog(Number(args[3]));
     const owner = Object.values(commits).map(read).find((entry) => entry?.runs.includes(Number(args[2])));
     return JSON.stringify({ jobs: owner?.jobs[Number(args[2])] ?? [] });
   }
@@ -1097,6 +1105,15 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     expect(stderr).toBe(line);
     expect(stdout).toBe('');
     expect(existsSync(out)).toBe(false);
+  });
+
+  it('reads a failed job with no log as an empty log, and finds the test in the others (#3600)', async () => {
+    const red: Commit = { runs: [1], jobs: { 1: [done(12, 'Label: qualified', 'failure'), done(10, 'stories', 'failure')] } };
+    const fix: Commit = { runs: [2], jobs: { 2: [done(12, 'Label: qualified', 'failure'), done(20, 'stories', 'success')] } };
+    const { code, out, stderr } = await ci({ [RED_SHA]: red, [FIX_SHA]: fix });
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
   });
 
   it('waits for runs still going, then reads them', async () => {
