@@ -42,6 +42,7 @@ function linkOf(target: ImportTarget): StoredLinkRow {
     read_at: target.readAt?.toLowerCase() ?? null,
     read_only: target.readOnly,
     consumes: [...new Set(target.consumes.map((slug) => slug.toLowerCase()))].sort(),
+    description: target.description?.trim() || null,
   };
 }
 
@@ -52,6 +53,7 @@ function same(stored: StoredLinkRow, wanted: StoredLinkRow): boolean {
     stored.knowledge === wanted.knowledge &&
     stored.read_at === wanted.read_at &&
     stored.read_only === wanted.read_only &&
+    stored.description === wanted.description &&
     [...stored.consumes].sort().join(' ') === wanted.consumes.join(' ')
   );
 }
@@ -64,6 +66,7 @@ function targetOf(link: StoredLinkRow): ProductTargetsReply['targets'][number] {
     readAt: link.read_at,
     readOnly: link.read_only,
     consumes: link.consumes,
+    description: link.description,
   };
 }
 

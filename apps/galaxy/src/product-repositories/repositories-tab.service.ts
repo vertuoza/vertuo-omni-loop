@@ -43,6 +43,7 @@ const linkOf = (row: StoredTabLink): Link => ({
   readAt: row.read_at,
   readOnly: row.read_only,
   consumes: row.consumes,
+  description: row.description,
   addedBy: row.added_by,
   ladderStep: row.ladder_step,
 });
@@ -134,6 +135,7 @@ export function repositoriesTabService(store: RepositoriesTabRepository) {
         read_at: blankToNull(write.readAt),
         read_only: write.readOnly,
         consumes: write.consumes.map((c) => c.trim().toLowerCase()),
+        description: blankToNull(write.description),
       });
       return saved.ok ? { ok: true, value: { link: linkOf(saved.link) } } : linkRefusal(saved);
     },

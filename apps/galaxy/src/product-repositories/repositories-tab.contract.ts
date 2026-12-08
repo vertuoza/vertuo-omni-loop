@@ -3,7 +3,7 @@
 // the browser's client (repositories-tab.client.ts) parses every answer with them. Browser-safe: zod,
 // the approvers' pure model and the kit's role list (a plain table) only.
 //
-//   POST   /app/products/<id>/repositories/links {repo, role, knowledge, readAt, readOnly, consumes}
+//   POST   /app/products/<id>/repositories/links {repo, role, knowledge, readAt, readOnly, consumes, description}
 //          → 200 { link }                 an owner adds a repository, or sets every field of its link
 //   DELETE /app/products/<id>/repositories/links?repo=<owner/name>
 //          → 200 { repo, removed }        an owner takes a repository out of the product
@@ -38,6 +38,8 @@ const LinkSchema = z.object({
   readAt: z.string().nullable(),
   readOnly: z.boolean(),
   consumes: z.array(z.string()),
+  /** One line about what the repository does, or null; a `tool` always has one (PRD 3594). */
+  description: z.string().nullable(),
   addedBy: z.enum(['prd', 'person']),
   /** The rollout ladder step the repository is at in this product, 1 to 5 (PRD 2011). */
   ladderStep: z.number().int().min(1).max(5),
@@ -52,6 +54,7 @@ export const LinkWriteSchema = z.strictObject({
   readAt: z.string().trim().max(40).nullable(),
   readOnly: z.boolean(),
   consumes: z.array(RepoSchema).max(100),
+  description: z.string().trim().max(200).nullable(),
 });
 export type LinkWrite = z.infer<typeof LinkWriteSchema>;
 

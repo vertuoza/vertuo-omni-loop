@@ -89,6 +89,7 @@ export interface LinkDraft {
   readAt: string;
   readOnly: boolean;
   consumes: string[];
+  description: string;
 }
 
 export const draftOf = (link: Link): LinkDraft => ({
@@ -97,6 +98,7 @@ export const draftOf = (link: Link): LinkDraft => ({
   readAt: link.readAt ?? '',
   readOnly: link.readOnly,
   consumes: [...link.consumes],
+  description: link.description ?? '',
 });
 
 /** What saving a draft sends: every field, an empty text as none, a read-at only for an imported base. */
@@ -107,10 +109,11 @@ export const writeOf = (repo: string, draft: LinkDraft): LinkWrite => ({
   readAt: draft.knowledge === 'imported' && draft.readAt.trim() !== '' ? draft.readAt.trim() : null,
   readOnly: draft.readOnly,
   consumes: [...draft.consumes].sort(byRepo),
+  description: draft.description.trim() === '' ? null : draft.description.trim(),
 });
 
 /** A new repository's link: no role yet, its own knowledge base, written, consuming nothing. */
-export const newLinkWrite = (repo: string): LinkWrite => ({ repo, role: null, knowledge: 'own', readAt: null, readOnly: false, consumes: [] });
+export const newLinkWrite = (repo: string): LinkWrite => ({ repo, role: null, knowledge: 'own', readAt: null, readOnly: false, consumes: [], description: null });
 
 /** What the knowledge choices say. */
 export const KNOWLEDGE_LABELS: Readonly<Record<Knowledge, string>> = {
@@ -130,10 +133,20 @@ function roleRefusal(role: string | null, was: Link | undefined): string | null 
   return `Role: ${role} is not a role: ${ROLES.slice(0, -1).join(', ')} or ${ROLES[ROLES.length - 1] ?? ''}.`;
 }
 
+/** Why product_repository_link() refuses a description: a tool with none, a line break, or past 200 characters (PRD 3594). */
+function descriptionRefusal(write: LinkWrite): string | null {
+  if (write.description !== null && /[\r\n]/.test(write.description)) return 'Description: one line, with no line break.';
+  if (write.description !== null && write.description.length > 200) return `Description: at most 200 characters, not ${String(write.description.length)}.`;
+  if (write.role === 'tool' && write.description === null) return 'Description: a tool says what it does, in one line.';
+  return null;
+}
+
 /** Why product_repository_link() refuses the write's own fields, or null. */
 function fieldRefusal(write: LinkWrite, was: Link | undefined): string | null {
   const role = roleRefusal(write.role, was);
   if (role) return role;
+  const description = descriptionRefusal(write);
+  if (description) return description;
   if (write.knowledge === 'imported' && write.readAt === null) return 'Read at: an imported knowledge base names the commit it was read at.';
   if (write.readAt !== null && !COMMIT.test(write.readAt.toLowerCase())) return `Read at: ${write.readAt} is not a 40-hex commit.`;
   return null;

@@ -3,7 +3,7 @@
 // Browser-safe: zod and the kit's schema only.
 //
 //   GET /api/products/targets?repo=<owner/name>&product=<name>
-//     → 200 { product: { name }, targets: [{ repo, role, knowledge, readAt, readOnly, consumes }] }
+//     → 200 { product: { name }, targets: [{ repo, role, knowledge, readAt, readOnly, consumes, description }] }
 //   POST /api/products/import {repo, product, targets}
 //     → 200 { product: { name }, added: [repo], changed: [repo], unchanged: [repo] }
 //   GET /api/products/which?repo=<owner/name>
