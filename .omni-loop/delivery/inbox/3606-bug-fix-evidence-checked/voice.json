@@ -63,7 +63,7 @@
           "name": "B-E DEv",
           "stance": "skeptical",
           "score": 3,
-          "reaction": "PHPUnit lists no passing test by default, and the spec says so instead of guessing. The count is compared on my own head, so only my pushes move it.",
+          "reaction": "PHPUnit and Pest list no passing test by default, and the spec says so instead of guessing. No count is compared any more, so a moving branch refuses nothing.",
           "citations": ["persona:B-E DEv"]
         },
         {
@@ -77,14 +77,14 @@
           "name": "Lead Engineer",
           "stance": "neutral",
           "score": 4,
-          "reaction": "The CLI runs only a plain git grep it rebuilds itself, and the outcome word ships last and can be dropped. That is a gate I can explain to a team.",
+          "reaction": "The CLI runs no command it read in a pull request, and ten cases say what each check must answer. That is a gate I can explain to a team.",
           "citations": ["persona:Lead Engineer"]
         },
         {
           "name": "Irisa",
           "stance": "neutral",
           "score": 3,
-          "reaction": "Nothing changes on the screens I read. The new word reaches me only through whatever shows the outcome.",
+          "reaction": "Nothing changes on the screens I read. A word of its own for a fix already open is left for later.",
           "citations": ["persona:Irisa"]
         }
       ],
