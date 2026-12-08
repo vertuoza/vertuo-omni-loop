@@ -48,13 +48,15 @@ const shortName = (slug: string): string => slug.slice(slug.indexOf('/') + 1);
  * slug of the target it names (the config has already checked that one does). */
 export function linksOfTargets(targets: readonly ProductTarget[]): ImportLink[] {
   const slugOf = (name: string): string => targets.find((target) => shortName(target.repo) === name)?.repo ?? name;
-  return targets.map(({ repo, role, knowledge, readAt, readOnly = false, consumes = [] }) => ({
+  return targets.map(({ repo, role, knowledge, readAt, readOnly = false, consumes = [], description = null }) => ({
     repo,
     role,
     knowledge,
     readAt,
     readOnly,
     consumes: consumes.map(slugOf),
+    // PRD 3594: the database refuses a `tool` link with no description, so the import sends each one.
+    description,
   }));
 }
 

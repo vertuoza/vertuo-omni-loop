@@ -27,8 +27,8 @@ plan:
       consumes: [api]
 `;
 const LINKS = [
-  { repo: 'acme/api', role: 'api', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: [] },
-  { repo: 'acme/app', role: 'mobile', knowledge: 'own', readAt: null, readOnly: false, consumes: ['acme/api'] },
+  { repo: 'acme/api', role: 'api', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: [], description: null },
+  { repo: 'acme/app', role: 'mobile', knowledge: 'own', readAt: null, readOnly: false, consumes: ['acme/api'], description: null },
 ];
 
 type Tokens = { access_token: string; refresh_token: string };
