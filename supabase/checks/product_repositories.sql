@@ -9,7 +9,8 @@
 -- the table directly. Every member reads the workspace's links; a stranger reads none. A new repository
 -- is in no product. (Landing 3 dropped repositories.product_id and repository_set_product():
 -- supabase/checks/repositories.sql proves them gone.) Each link is at step 1 of the rollout ladder until an
--- owner moves it, up or down, between 1 and 5 (PRD 2011). One transaction, rolled back at the end.
+-- owner moves it, up or down, between 1 and 5 (PRD 2011). A link may be a `tool`, with a one-line
+-- description it cannot go without (PRD 3594). One transaction, rolled back at the end.
 -- Any `FAIL:` stops the run.
 
 begin;
@@ -225,7 +226,7 @@ begin
   perform pg_temp.refused(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''Web App'')', pg_temp.made('mobile')),
                           '22023', 'a role that is not one kebab-case word');
   perform pg_temp.refused(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''back-end'')', pg_temp.made('mobile')),
-                          '22023', 'a new role that is not one of the nine (PRD 2346)');
+                          '22023', 'a new role that is not one of the ten (PRD 2346)');
   perform pg_temp.refused(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''web'', ''some'')', pg_temp.made('mobile')),
                           '22023', 'a knowledge that is not own, imported or none');
   perform pg_temp.refused(format('select public.product_repository_link(%L, ''initech/missing'', ''web'')', pg_temp.made('mobile')),
@@ -329,6 +330,59 @@ begin
   if l.role <> 'monorepo' then raise exception 'FAIL: a flagged link could not be given a canonical role: %', l; end if;
 end $$;
 reset role;
+
+-- ── A tool and its description (PRD 3594): saved with one, refused without, one line only ──
+-- Runs a call that must be refused with 22023 and the hint `hint`.
+create function pg_temp.refused_with(stmt text, hint text, why text) returns void language plpgsql as $$
+declare got text;
+begin
+  execute stmt;
+  raise exception 'FAIL: % ran: %', why, stmt;
+exception when invalid_parameter_value then
+  get stacked diagnostics got = pg_exception_hint;
+  if got is distinct from hint then raise exception 'FAIL: % was refused with hint %, not %', why, got, hint; end if;
+end;
+$$;
+set local role authenticated;
+select pg_temp.sign_in('00000000-0000-4000-8000-0000001364a1');
+do $$
+declare l public.product_repositories;
+begin
+  l := public.product_repository_link(pg_temp.made('mobile'), 'initech/nimbus-apps', 'tool', p_description => '  Reviews pull requests with AI ');
+  if l.role <> 'tool' or l.description is distinct from 'Reviews pull requests with AI' then
+    raise exception 'FAIL: a tool link with a description was not saved with it: %', l;
+  end if;
+  perform pg_temp.refused_with(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''tool'')', pg_temp.made('mobile')),
+                               'description', 'a tool link with no description');
+  perform pg_temp.refused_with(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''tool'', p_description => ''  '')', pg_temp.made('mobile')),
+                               'description', 'a tool link with a blank description');
+  perform pg_temp.refused_with(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''web'', p_description => %L)', pg_temp.made('mobile'), E'Reviews\nand merges'),
+                               'description', 'a description with a line break');
+  perform pg_temp.refused_with(format('select public.product_repository_link(%L, ''initech/nimbus-apps'', ''web'', p_description => %L)', pg_temp.made('mobile'), repeat('a', 201)),
+                               'description', 'a description over 200 characters');
+  if (select x.description from public.product_repositories x
+       where x.product_id = pg_temp.made('mobile') and x.repository = 'initech/nimbus-apps') is distinct from 'Reviews pull requests with AI' then
+    raise exception 'FAIL: a refused save changed the tool''s description';
+  end if;
+  begin
+    perform public.product_repository_link(pg_temp.made('mobile'), 'initech/nimbus-apps', 'tool');
+  exception when invalid_parameter_value then
+    if sqlerrm not like 'Description:%' then raise exception 'FAIL: a missing description''s refusal does not name its field: %', sqlerrm; end if;
+  end;
+  -- Any other role may say what it does, or not; a save sets the description to what it names.
+  l := public.product_repository_link(pg_temp.made('mobile'), 'initech/nimbus-apps', 'web', p_description => repeat('a', 200));
+  if char_length(l.description) <> 200 then raise exception 'FAIL: a 200-character description was not kept: %', l; end if;
+  l := public.product_repository_link(pg_temp.made('mobile'), 'initech/nimbus-apps', 'web');
+  if l.description is not null then raise exception 'FAIL: a save with no description kept the old one: %', l; end if;
+end $$;
+reset role;
+do $$
+begin
+  perform pg_temp.refused(format('update public.product_repositories set description = %L where product_id = %L', E'two\nlines', pg_temp.made('mobile')),
+                          '23514', 'a line break written to the table directly');
+  perform pg_temp.refused(format('update public.product_repositories set description = '''' where product_id = %L', pg_temp.made('mobile')),
+                          '23514', 'an empty description written to the table directly');
+end $$;
 
 rollback;
 

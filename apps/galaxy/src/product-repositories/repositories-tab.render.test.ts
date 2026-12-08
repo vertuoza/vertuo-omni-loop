@@ -50,14 +50,15 @@ describe('an owner\'s tab', () => {
     expect(rowOf(html, 'acme/api')).toMatch(/<input type="checkbox" checked=""[^>]*\/?>\s*<span>Read only<\/span>/);
   });
 
-  it('shows the saved role on a Select (PRD 2346); the nine roles are in the pick test', () => {
+  it('shows the saved role on a Select (PRD 2346); the ten roles, tool among them, are the kit list', () => {
     const widgets = rowOf(html, 'acme/widgets');
     expect(picks(widgets)).toContainEqual({ label: 'Role', shown: 'web', value: 'web' });
     expect(widgets).not.toContain('is not a role');
     expect([...ROLES]).toEqual(Object.keys(CANONICAL_ROLES));
+    expect(ROLES).toContain('tool');
   });
 
-  it('shows a saved role that is not one of the nine on the Select, flagged under the row', () => {
+  it('shows a saved role that is not one of the ten on the Select, flagged under the row', () => {
     const old = render(live({ ...TAB, links: [{ ...(TAB.links[0] as RepositoriesTab['links'][number]), repo: 'acme/old', role: 'back-end' }] }));
     const row = rowOf(old, 'acme/old');
     expect(picks(row)).toContainEqual({ label: 'Role', shown: 'back-end (not a role)', value: 'back-end' });

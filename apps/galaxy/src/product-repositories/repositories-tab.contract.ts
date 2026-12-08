@@ -1,7 +1,7 @@
 // What the product home's Repositories & approvers tab sends and reads (PRD 1364 s11; ADR-0095), as zod
 // schemas both sides share: the controller (repositories-tab.controller.ts) answers these shapes, and
-// the browser's client (repositories-tab.client.ts) parses every answer with them. Browser-safe: zod
-// and the approvers' pure model only.
+// the browser's client (repositories-tab.client.ts) parses every answer with them. Browser-safe: zod,
+// the approvers' pure model and the kit's role list (a plain table) only.
 //
 //   POST   /app/products/<id>/repositories/links {repo, role, knowledge, readAt, readOnly, consumes}
 //          → 200 { link }                 an owner adds a repository, or sets every field of its link
@@ -17,13 +17,14 @@
 // A refusal is `{ error }` in plain words (ADR-0029): 400 a malformed request, 401 signed out, 403 not an
 // owner, 404 no such product the caller reads, 422 a field or a repository the database refuses (in its
 // words), 500 the database failed.
+import { CANONICAL_ROLES } from 'omni-loop/kit/lib/layers/layers.ts';
 import { z } from 'zod';
 import { ApproverState, type Approvers } from '../products/approvers';
 
 export const KNOWLEDGE = ['own', 'imported', 'none'] as const;
 
-/** The nine roles a repository can have in a product (PRD 2346): the kit's list, kit/lib/layers/layers.ts. */
-export const ROLES = ['api', 'web', 'mobile', 'ui', 'library', 'infra', 'plan', 'doc', 'monorepo'] as const;
+/** The ten roles a repository can have in a product (PRD 2346, `tool` PRD 3594): the kit's list, kit/lib/layers/layers.ts. */
+export const ROLES: readonly string[] = Object.keys(CANONICAL_ROLES);
 const KnowledgeSchema = z.enum(KNOWLEDGE);
 export type Knowledge = z.infer<typeof KnowledgeSchema>;
 
