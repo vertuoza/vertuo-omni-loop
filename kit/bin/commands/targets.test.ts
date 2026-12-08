@@ -84,11 +84,11 @@ describe('omni targets', () => {
     expect(code).toBe(0);
   });
 
-  it('flags a target whose role is not one of the nine, naming it, and exits 1 (PRD 2346)', async () => {
+  it('flags a target whose role is not one of the ten, naming it, and exits 1 (PRD 2346)', async () => {
     const config = PLAN.replace('role: doc', 'role: back-end');
     const { code, out, err } = await targets([], { config, world: ALL_OK });
     expect(err).toBe('');
-    expect(out.split('\n')[2]).toBe('acme/legacy  back-end  none       not installed  drifted (role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo)');
+    expect(out.split('\n')[2]).toBe('acme/legacy  back-end  none       not installed  drifted (role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo, tool)');
     expect(out.split('\n')[1]).toMatch(/^acme\/front\s+web\s+own\s+v0\.0\.40\s+ok$/);
     expect(code).toBe(1);
   });

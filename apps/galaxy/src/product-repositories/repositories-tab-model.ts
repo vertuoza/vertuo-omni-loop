@@ -121,10 +121,10 @@ export const KNOWLEDGE_LABELS: Readonly<Record<Knowledge, string>> = {
 
 const COMMIT = /^[0-9a-f]{40}$/;
 
-/** The note under a link whose saved role is not one of the nine (PRD 2346), or null. */
+/** The note under a link whose saved role is not one of the ten (PRD 2346, PRD 3594), or null. */
 export const roleFlag = (role: string | null): string | null => (role !== null && !isRole(role) ? `${role} is not a role: pick one` : null);
 
-/** Why product_repository_link() refuses a role: one outside the nine, unless it is the link's own saved one. */
+/** Why product_repository_link() refuses a role: one outside the ten, unless it is the link's own saved one. */
 function roleRefusal(role: string | null, was: Link | undefined): string | null {
   if (role === null || isRole(role) || role === was?.role) return null;
   return `Role: ${role} is not a role: ${ROLES.slice(0, -1).join(', ')} or ${ROLES[ROLES.length - 1] ?? ''}.`;

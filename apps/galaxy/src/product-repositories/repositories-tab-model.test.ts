@@ -71,7 +71,7 @@ describe('the plan repository', () => {
 describe('the demo\'s port', () => {
   it('keeps the database\'s rules on a link', async () => {
     const port = demoTabPort([link('acme/api', { addedBy: 'prd' })], []);
-    expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'Web App' })).toEqual({ ok: false, message: 'Role: Web App is not a role: api, web, mobile, ui, library, infra, plan, doc or monorepo.' });
+    expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'Web App' })).toEqual({ ok: false, message: 'Role: Web App is not a role: api, web, mobile, ui, library, infra, plan, doc, monorepo or tool.' });
     expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'back-end' })).toMatchObject({ ok: false, message: expect.stringContaining('Role: back-end is not a role') as unknown });
     expect(await port.saveLink({ ...newLinkWrite('acme/web'), knowledge: 'imported' })).toEqual({ ok: false, message: 'Read at: an imported knowledge base names the commit it was read at.' });
     expect(await port.saveLink({ ...newLinkWrite('acme/web'), readAt: 'abc' })).toMatchObject({ ok: false, message: 'Read at: abc is not a 40-hex commit.' });
@@ -81,7 +81,7 @@ describe('the demo\'s port', () => {
     expect(await port.saveLink({ ...newLinkWrite('acme/api'), role: 'api' })).toEqual({ ok: true, link: link('acme/api', { role: 'api', addedBy: 'prd' }) });
   });
 
-  it('keeps a link\'s own old role editable, and flags it until it is one of the nine', async () => {
+  it('keeps a link\'s own old role editable, and flags it until it is one of the ten', async () => {
     const port = demoTabPort([link('acme/api', { role: 'back-end' })], []);
     expect(roleFlag('back-end')).toBe('back-end is not a role: pick one');
     expect(roleFlag('api')).toBeNull();
