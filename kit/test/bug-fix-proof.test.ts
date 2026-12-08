@@ -69,6 +69,20 @@ describe('the bug-fix skill films the bug and shows it in the pull request', () 
     ])).toEqual([]);
   });
 
+  it('sends the record before any proof: step 12 writes a missing bug.md first, and every proof push follows a dossier push', () => {
+    const step = skillSection(read('bug-fix'), '12.');
+    expect(gaps(step, [
+      "step 11's `bug.md` must exist first",
+      'write it now (step 11)',
+      '/omni:dossier-push <n> --kind bug',
+      'omni.mjs bug film',
+      'omni.mjs dossier push <n> --kind bug',
+      'omni.mjs proof push --kind bug <n> <folder>',
+    ])).toEqual([]);
+    const resuming = skillSection(read('bug-fix'), 'Resuming after a park');
+    expect(gaps(resuming, ['**After `wait green`.**', 'omni dossier push <n> --kind bug` first', "step 11's `bug.md`"])).toEqual([]);
+  });
+
   it('the body has ## Proof right after What was wrong, with the GIF, the Clips line, the Proved on line and the failing and passing lines', () => {
     const step = skillSection(read('bug-fix'), '12.');
     expect(gaps(step, [

@@ -19,7 +19,8 @@
 // own, and registers the run (`../../lib/proof/push.ts`).
 //
 // It never blocks the skill that runs it, and speaks as `omni dossier link` does: anything that stops it
-// is exit 1 with one line — `none` (PRD n has no dossier), `off`, `no sign-in (omni signin)`,
+// is exit 1 with one line — `none` (PRD n has no dossier; for `--kind bug`, `none (push the dossier
+// first: omni dossier push <n> --kind bug)`), `off`, `no sign-in (omni signin)`,
 // `unreachable`, `refused (<status>)` or `refused (403): <the server's reason>`. A local refusal carries
 // its reason after the status. Exit 2 is the kit not installed here, a config that does not read, a
 // folder without run.json, or arguments it cannot run.
@@ -53,11 +54,11 @@ const USAGE = 'usage: omni proof push [--kind bug] <n> <dir> | omni proof sessio
 const NO_SIGN_IN = 'no sign-in (omni signin)';
 
 /** The one line a failed call is reported with, as `omni dossier link` words it. */
-function skipLine(error: unknown): string {
+function skipLine(error: unknown, { prd, kind }: { prd: PrdNumber; kind: 'bug' | undefined }): string {
   if (error instanceof ProofReplyError) return `refused (${error.message})`;
   if (!(error instanceof AskCallError)) throw error;
   if (error.status === null) return 'unreachable';
-  if (error.status === 404) return 'none';
+  if (error.status === 404) return kind === 'bug' ? `none (push the dossier first: omni dossier push ${prd} --kind bug)` : 'none';
   return error.status === 403 && error.reason ? `refused (403): ${error.reason}` : `refused (${error.status})`;
 }
 
@@ -115,7 +116,7 @@ async function send(
   try {
     pushed = await pushProof({ client, repo, prd, ...(kind ? { kind } : {}), run });
   } catch (error) {
-    println(stderr, skipLine(error));
+    println(stderr, skipLine(error, { prd, kind }));
     return 1;
   }
   println(stdout, pushed.tab);
