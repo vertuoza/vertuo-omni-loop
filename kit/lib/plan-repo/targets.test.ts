@@ -98,7 +98,7 @@ describe('ghReader', () => {
 describe('readTarget', () => {
   it('reads an own target with the loop and a filled form as ok, its loop as the installed version', () => {
     expect(read(OWN, { 'acme/front': { files: WITH_LOOP } })).toEqual({
-      repo: 'acme/front', role: 'front-end', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null,
+      repo: 'acme/front', role: 'front-end', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null, description: null,
     });
   });
 
@@ -187,7 +187,7 @@ describe('readTarget', () => {
   it('reads a repository gh cannot read as unreachable, keeping its row', () => {
     expect(read({ ...OWN, repo: 'acme/typo' }, {})).toEqual({
       repo: 'acme/typo', role: 'front-end', knowledge: 'own', loop: '—', state: 'unreachable',
-      detail: 'gh: Could not resolve to a Repository with the name. (HTTP 404)',
+      detail: 'gh: Could not resolve to a Repository with the name. (HTTP 404)', description: null,
     });
   });
 
@@ -285,7 +285,7 @@ describe("readTargets — every target's planning config, own included (PRD 1870
 
   it('reads an own target that commits no planning config and has no copy exactly as today', () => {
     expect(rowOf(own(''), makeRepo().ctx)).toEqual({
-      repo: 'acme/front', role: 'front-end', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null,
+      repo: 'acme/front', role: 'front-end', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null, description: null,
     });
   });
 

@@ -27,7 +27,8 @@ There is a second way, with no plan repository at all: a **product PRD**, kept o
 
 ![A plan repository in the middle and its targets around it, each with its role and where its knowledge lives: imported, its own, or none](diagrams/repositories.svg)
 
-Each target has a **role**, one word such as `back-end`, `front-end` or `legacy`, and its knowledge
+Each target has a **role**, one of the ten words `api`, `web`, `mobile`, `ui`, `library`, `infra`,
+`plan`, `doc`, `monorepo` and `tool` (the [roles table](/docs/knowledge) lists what each means), and its knowledge
 lives in one of three places: **own**, a knowledge base in the target itself, read where it lives;
 **imported**, a draft of one written in the plan repository, under
 `.omni-loop/knowledge/repos/<name>/`; or **none**.
@@ -91,25 +92,35 @@ nothing to do.
 
 ### Read-only and consumer targets
 
-The targets are listed under `plan.targets` in `.omni-loop/config.yml`. Two optional keys on a
-target say what may change in it, and in what order:
+The targets are listed under `plan.targets` in `.omni-loop/config.yml`. Three optional keys on a
+target say what it is, what may change in it, and in what order:
 
 ```yaml file=.omni-loop/config.yml
 plan:
   targets:
     - repo: demo-org/nimbus-backend-php
-      role: back-end
+      role: api
       knowledge: imported
       readAt: 3f9c2a7e1b0d4c8a9e6f5d2b1a0c9e8d7f6a5b4c
     - repo: demo-org/nimbus-apps
-      role: front-end
+      role: web
       knowledge: own
       consumes: [nimbus-backend-php]
     - repo: demo-org/nimbus-legacy
-      role: legacy
+      role: doc
       knowledge: none
       readOnly: true
+    - repo: demo-org/nimbus-review-bot
+      role: tool
+      knowledge: none
+      description: Reviews pull requests with AI
 ```
+
+- **`description`**: what the repository is, in one line of at most 200 characters. It is optional
+  for every role but `tool`, which needs one: a config whose `tool` target has none is refused with
+  `plan.targets[0].description: required for a tool target`. `omni targets --json` carries it on
+  each row (`null` when unset); the printed table keeps its columns. A `tool` is outside the
+  product: the team that uses it, not the product's users, is who a change in it is written for.
 
 - **`readOnly: true`**: the loop still reads the target, surveys it and can import its knowledge, but
   nothing may land in it.
@@ -132,7 +143,7 @@ Two checks hold them:
 
 When a [product](/docs/products) on the Omni page holds these repositories, the plan repository can
 name it in place of its list: each link of the product is a target, with its role, knowledge, read
-at, read-only and consumes. First copy the list into the product, once, from the plan repository:
+at, read-only, consumes and description. First copy the list into the product, once, from the plan repository:
 
 ```bash terminal agent
 omni product import --product Mobile
