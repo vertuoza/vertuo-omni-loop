@@ -9,7 +9,7 @@ import { isOneOf, messageOf } from './narrow.ts';
 import { designSystemSchema } from './design/system.ts';
 import { parseSelector } from './design/words/selector.ts';
 import { FlowSchema, hooksByMode, regexSource } from './flow/schema.ts';
-import { CANONICAL_LAYERS, layerList, layerOf } from './layers/layers.ts';
+import { CANONICAL_LAYERS, isOutsideProduct, layerList, layerOf } from './layers/layers.ts';
 import { KIT_MESSAGES } from './schema/messages.ts';
 import { AC_KINDS } from './ready/criteria.ts';
 
@@ -161,6 +161,16 @@ const layersSection = z.record(z.string(), z.array(regexSource).min(1, 'at least
 // PRD 522: what a plan repository knows of each target repository's knowledge base.
 export const TARGET_KNOWLEDGE = Object.freeze(['own', 'imported', 'none']);
 
+/** PRD 3594: the longest a target's description runs. */
+const TARGET_DESCRIPTION_MAX = 200;
+
+const targetDescription = z
+  .string()
+  .trim()
+  .min(1, 'not empty')
+  .max(TARGET_DESCRIPTION_MAX, `at most ${TARGET_DESCRIPTION_MAX} characters`)
+  .regex(/^[^\r\n]*$/, 'one line, with no line break');
+
 const target = z
   .object({
     repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'owner/name'),
@@ -172,6 +182,8 @@ const target = z
     readOnly: z.boolean().optional(),
     // PRD 1162: the short names of the targets whose default-branch packages this one installs.
     consumes: z.array(z.string()).optional(),
+    // PRD 3594: what the repository is, in one line; required for a `tool`, which no role word explains; `null` is what the server reads for none.
+    description: targetDescription.nullable().optional(),
   })
   .strict();
 
@@ -213,7 +225,7 @@ const planSection = z
 function checkTargets(targets: ReadonlyArray<z.infer<typeof target>>, issues: z.core.$RefinementCtx) {
   const seen = new Set();
   const names = targets.map(({ repo }) => targetShortName(repo));
-  targets.forEach(({ repo, knowledge, readAt, consumes = [] }, index) => {
+  targets.forEach(({ repo, role, knowledge, readAt, consumes = [], description }, index) => {
     const own = targetShortName(repo);
     const others = names.filter((name) => name !== own);
     consumes.forEach((name, at) => {
@@ -223,6 +235,9 @@ function checkTargets(targets: ReadonlyArray<z.infer<typeof target>>, issues: z.
         issues.addIssue({ code: 'custom', path, message: `${name} names no other target of plan.targets by its short name (${others.join(', ') || 'none'})` });
       }
     });
+    if (isOutsideProduct(role) && (description === undefined || description === null)) {
+      issues.addIssue({ code: 'custom', path: ['targets', index, 'description'], message: 'required for a tool target' });
+    }
     if (seen.has(repo)) issues.addIssue({ code: 'custom', path: ['targets', index, 'repo'], message: `${repo} is listed twice` });
     seen.add(repo);
     if (knowledge === 'imported' && readAt === null) {

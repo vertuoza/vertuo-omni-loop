@@ -1,6 +1,6 @@
 // A product's targets (PRD 1364, s4): with `plan.product` in the config, a plan repository's targets
 // are the product's repository links on the Omni page, read through `GET /api/products/targets`, in
-// the shape `plan.targets` gives them: `repo`, `role`, `knowledge`, `readAt`, `readOnly` and `consumes`
+// the shape `plan.targets` gives them: `repo`, `role`, `knowledge`, `readAt`, `readOnly`, `consumes`
 // (short names, as the config writes them).
 //
 // - A link with no role is refused by name: `<repo> has no role in product <name>: set it on the
@@ -48,6 +48,8 @@ export const ProductLinkSchema = z.object({
   readAt: z.string().regex(COMMIT).nullable(),
   readOnly: z.boolean(),
   consumes: z.array(z.string().regex(SLUG)),
+  // PRD 3594: a reply from before the column carries none, and reads as null (`targetsOfProduct`).
+  description: z.string().nullable().optional(),
 });
 
 /** `GET /api/products/targets?repo=<owner/name>&product=<name>`'s reply. Shared with the app's contract. */
@@ -64,6 +66,7 @@ const TargetSchema = z.object({
   readAt: z.string().regex(COMMIT).nullable(),
   readOnly: z.boolean(),
   consumes: z.array(z.string()),
+  description: z.string().nullable().default(null),
 });
 
 const CopySchema = z.object({
@@ -87,9 +90,9 @@ export function targetsOfProduct(reply: unknown, product: string): ProductTarget
     const issue = parsed.error.issues[0];
     throw new Error(`the server answered no targets for product ${product}: ${issue ? `${issue.path.join('.')} ${issue.message}` : 'out of shape'}`);
   }
-  return parsed.data.targets.map(({ repo, role, knowledge, readAt, readOnly, consumes }) => {
+  return parsed.data.targets.map(({ repo, role, knowledge, readAt, readOnly, consumes, description }) => {
     if (role === null) throw new Error(`${repo} has no role in product ${product}: set it on the product page`);
-    return { repo, role, knowledge, readAt, readOnly, consumes: consumes.map(shortName) };
+    return { repo, role, knowledge, readAt, readOnly, consumes: consumes.map(shortName), description: description ?? null };
   });
 }
 

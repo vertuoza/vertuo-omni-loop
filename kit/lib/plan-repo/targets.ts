@@ -37,7 +37,7 @@ import { firstIssue, GhCompareSchema, GhContentEntrySchema, GhRepositorySchema }
 import type { GhCompare, GhContentEntry, GhRepository } from './gh-schema.ts';
 
 /** One target of a config's `plan.targets`, as the reader needs it. */
-export type Target = { repo: string; role: string; knowledge: string; readAt?: string | null };
+export type Target = { repo: string; role: string; knowledge: string; readAt?: string | null; description?: string | null | undefined };
 
 /** The kinds of row a target can read as. */
 export type TargetState = 'ok' | 'drifted' | 'stale' | 'unreachable';
@@ -50,6 +50,8 @@ export type TargetRow = {
   loop: string;
   state: TargetState;
   detail: string | null;
+  /** PRD 3594: the target's one-line description, `null` when unset. Left out of the printed table. */
+  description?: string | null;
 };
 
 /** The `gh api` readings one target needs (`ghReader`). */
@@ -263,8 +265,8 @@ export function readTarget(
     copyFlow,
   }: { exec?: ExecRaw; env?: NodeJS.ProcessEnv | undefined; evidence?: ReadonlySet<string>; copyFlow?: CopyFlow } = {},
 ): TargetRow {
-  const { repo, role, knowledge } = target;
-  const row = (loop: string, state: TargetState, detail: string | null = null): TargetRow => ({ repo, role, knowledge, loop, state, detail });
+  const { repo, role, knowledge, description = null } = target;
+  const row = (loop: string, state: TargetState, detail: string | null = null): TargetRow => ({ repo, role, knowledge, loop, state, detail, description });
   const gh = ghReader({ exec, env });
   try {
     const branch = gh.repository(repo).default_branch;
