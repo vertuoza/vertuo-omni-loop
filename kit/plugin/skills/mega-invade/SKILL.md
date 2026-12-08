@@ -11,9 +11,10 @@ which they are, in a `plan` section:
 
 - `plan.guide`: the repository path of the page that says, in prose, which repository does what.
   It is pointed at, never copied; `null` when there is none.
-- `plan.targets`: one entry per target, each with `repo` (`owner/name`), `role` (one short
-  kebab-case word: `back-end`, `front-end`, `legacy`…), `knowledge` and, for an imported copy only,
-  `readAt`.
+- `plan.targets`: one entry per target, each with `repo` (`owner/name`), `role` (one of the ten
+  canonical roles: `api`, `web`, `mobile`, `ui`, `library`, `infra`, `plan`, `doc`, `monorepo`,
+  `tool`; never `back-end` or `front-end`), `description` (one line, at most 200 characters, no line
+  break; required for a `tool`), `knowledge` and, for an imported copy only, `readAt`.
 - `knowledge` says where the planner reads the target's knowledge base: `own` (the target has the
   loop and a filled form: read where it lives, never copied), `imported` (a draft copy lives in this
   repository at `<paths.knowledge>/repos/<name>/`, `<name>` being the part of `repo` after the
@@ -115,8 +116,9 @@ Then ask, as **one numbered list**, one line per candidate:
 | # | the question | its default |
 |---|---|---|
 | each candidate | **target** or **not** | target when the config lists it or the guide names it and gh reads it; not when it is `unreachable` |
-| each target | its **role**: one kebab-case word | the config's role; else a word the guide's section suggests (`back-end`, `front-end`…) |
-| each target **without** the loop and a filled form | **import** a knowledge base, or **none** | the config's own answer (`imported` keeps its copy); none for a new one |
+| each target | its **role**: one of the ten canonical roles | the config's role; else the role the guide's section suggests (never `back-end` or `front-end`) |
+| each target | its **description**: one line, at most 200 characters | the config's description; else proposed from the repository's GitHub description, else the first sentence of its README, so a person only says yes |
+| each target **without** the loop and a filled form | **import** a knowledge base, or **none** | the config's own answer (`imported` keeps its copy); none for a new one; for a `tool`, **none**: a tool's knowledge stays out of the product's |
 
 A target with the loop **and** a filled form is `own` without asking: its knowledge is never copied.
 Say under each default what it produces ("import: a clone of `main`, four facets, a copy in
@@ -192,7 +194,7 @@ A target whose config has none of those keys gets no `flow/` folder.
 ## 4. Config: the plan section, its own commit
 
 Write `plan.guide` and `plan.targets` in `.omni-loop/config.yml`, as answered: every target in the
-map's order, configured targets first; `knowledge` is `own`, `imported` or `none`; `readAt` only on
+map's order, configured targets first; `role` and `description` as answered; `knowledge` is `own`, `imported` or `none`; `readAt` only on
 an `imported` one, the full commit its copy was read at. A target answered **not** leaves the list;
 its copy, if it had one, is removed in the same commit. Then run `node .omni-loop/bin/omni.mjs config`:
 it must still print. A refusal names the field first: fix that field.
