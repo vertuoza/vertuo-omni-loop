@@ -2113,7 +2113,8 @@ var CANONICAL_ROLES = Object.freeze({
   infra: "deploy, environments and hosting for the product",
   plan: "holds the product's plans and delivery, and builds no feature itself",
   doc: "documentation, guides and written knowledge",
-  monorepo: "several of the roles above in one repository"
+  monorepo: "several of the roles above in one repository",
+  tool: "a tool the team builds or checks the product with (a review bot, a CI bot, scripts); outside the product: never shipped to its users"
 });
 var ROLE_LAYERS = Object.freeze({
   api: ["api", "schema", "db", "auth", "event", "job"],
@@ -2124,7 +2125,8 @@ var ROLE_LAYERS = Object.freeze({
   infra: ["infra", "ci"],
   plan: ["cli", "ci"],
   doc: [],
-  monorepo: ["ui", "api", "schema", "db", "auth", "event", "cli", "job", "infra", "ci"]
+  monorepo: ["ui", "api", "schema", "db", "auth", "event", "cli", "job", "infra", "ci"],
+  tool: ["cli", "ci", "job", "event"]
 });
 var LAYER_ALIASES = Object.freeze({
   rest: "api",
@@ -2137,7 +2139,8 @@ var ROLE_ALIASES = Object.freeze({
   backend: "api",
   "front-end": "web",
   frontend: "web",
-  docs: "doc"
+  docs: "doc",
+  tooling: "tool"
 });
 var has = (table, word) => Object.hasOwn(table, word);
 var isLayer = (word) => has(CANONICAL_LAYERS, word);
