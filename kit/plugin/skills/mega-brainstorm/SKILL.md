@@ -250,8 +250,11 @@ The scratch folder is deleted when the skill ends, as step 0 says.
 ## 1. Survey the targets
 
 1. Run `node .omni-loop/bin/omni.mjs targets --json` and print its rows as a table
-   (`repo · role · knowledge · loop · state`). Its exit `1` is not a failure here: it means a row is
-   not `ok`.
+   (`repo · role · knowledge · loop · state`), each target's `description` printed beside it on its
+   own line. Its exit `1` is not a failure here: it means a row is not `ok`.
+   **A `tool` target is outside the product.** A change in it is written for the team that uses the
+   tool, never as a product feature; the alignments it asks for in the product's repositories are
+   ordinary slices there.
 2. **Warn, never stop.** A `stale` or `drifted` target is warned about in one line each, with
    `/omni:mega-invade --sync` suggested; never run it from here. The design may still use that
    target, and step 5 writes the warning into the spec's Risks. An `unreachable` target is left out:
@@ -419,8 +422,9 @@ the slices:
    opens there only: never a person's own checkout, never the plan repository nor a folder above
    several repositories. Nothing of the target runs in it, as **Nothing runs in a clone** says.
 2. **The briefs.** One folder, `<briefs>`, in the scratch folder, and for each target one brief,
-   `<briefs>/<owner>__<name>/brief.md`: the PRD's id, the approved design, that repository's role
-   and its part of the design, the contracts it provides and needs (named as the spec names them,
+   `<briefs>/<owner>__<name>/brief.md`: the PRD's id, the approved design, that repository's role,
+   its description, and its part of the design (for a `tool`, the brief says it is outside the
+   product: its change is written for the team that uses it), the contracts it provides and needs (named as the spec names them,
    with the repository on the other side), and the spec's path. The plan repository gets no brief.
 3. **Open the planners.** From the plan repository's root (for a product run, this checkout), run
    `node .omni-loop/bin/omni.mjs session plan <n> --briefs <briefs>`, adding `--product <key>` for a
