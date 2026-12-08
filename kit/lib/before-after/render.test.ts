@@ -124,6 +124,7 @@ describe('renderDiagrams', () => {
       await vi.advanceTimersByTimeAsync(19_999);
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(true);
       const result = await rendering;
       expect(result.kind).toBe('done');
       if (result.kind !== 'done') return;
@@ -135,7 +136,7 @@ describe('renderDiagrams', () => {
     } finally {
       vi.useRealTimers();
     }
-  }, 5_000);
+  });
 
   it('leaves the page alone and starts no browser when it holds no diagram', async () => {
     let launched = false;
