@@ -102,11 +102,35 @@ describe('omni targets', () => {
   it('prints the same rows as JSON with --json', async () => {
     const { code, out } = await targets(['--json'], { config: WITH_TYPO, world: ALL_OK });
     expect(JSON.parse(out)).toEqual([
-      { repo: 'acme/front', role: 'web', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null },
-      { repo: 'acme/legacy', role: 'doc', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null },
-      { repo: 'acme/typo', role: 'web', knowledge: 'own', loop: '—', state: 'unreachable', detail: 'gh: Not Found (HTTP 404)' },
+      { repo: 'acme/front', role: 'web', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null, description: null },
+      { repo: 'acme/legacy', role: 'doc', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null, description: null },
+      { repo: 'acme/typo', role: 'web', knowledge: 'own', loop: '—', state: 'unreachable', detail: 'gh: Not Found (HTTP 404)', description: null },
     ]);
     expect(code).toBe(1);
+  });
+
+  it('carries each target\'s description, null when unset, reads a tool ok and keeps the printed columns (PRD 3594, AC-4)', async () => {
+    const config = `${PLAN}    - repo: acme/review-bot
+      role: tool
+      knowledge: none
+      description: Reviews pull requests with AI
+`;
+    const world = { ...ALL_OK, 'acme/review-bot': { 'README.md': 'hi' } };
+    const json = await targets(['--json'], { config, world });
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.out)).toEqual([
+      { repo: 'acme/front', role: 'web', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null, description: null },
+      { repo: 'acme/legacy', role: 'doc', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null, description: null },
+      { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null, description: 'Reviews pull requests with AI' },
+    ]);
+    const table = await targets([], { config, world });
+    expect(table.out).toBe([
+      'repo             role  knowledge  loop           state',
+      'acme/front       web   own        v0.0.40        ok',
+      'acme/legacy      doc   none       not installed  ok',
+      'acme/review-bot  tool  none       not installed  ok',
+      '',
+    ].join('\n'));
   });
 
   it('reads an imported target stale when its head changed an evidence file of its copy', async () => {
@@ -135,7 +159,7 @@ describe('omni targets', () => {
     const out: string[] = [];
     const code = await main(['targets', '--json'], { cwd: root, exec: faked, env: {}, stdout: { write: (s) => out.push(s) }, stderr: { write: () => {} } });
     expect(dig(JSON.parse(out.join('')), 2)).toEqual({
-      repo: 'acme/back', role: 'api', knowledge: 'imported', loop: 'not installed', state: 'stale', detail: '3 commits, 1 evidence file changed',
+      repo: 'acme/back', role: 'api', knowledge: 'imported', loop: 'not installed', state: 'stale', detail: '3 commits, 1 evidence file changed', description: null,
     });
     expect(code).toBe(1);
   });
