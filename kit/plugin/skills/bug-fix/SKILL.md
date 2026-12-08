@@ -694,12 +694,16 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 2. **Push** the fix branch: `git push -u <remote> <fix branch>`. The pushed head is the fix commit,
    `<head>`. From here a red on the fix commit is one more attempt at the fix (stop rule 5); a red on
    the reproduction commit never is.
-3. **Send the record to its page:** follow `/omni:dossier-push <n> --kind bug`, and carry on
-   whatever it prints. Keep the link it printed for the hand-off.
+3. **Send the record to its page:** step 11's `bug.md` must exist first: when it does not, write it
+   now (step 11), then follow `/omni:dossier-push <n> --kind bug`, and carry on whatever it prints.
+   Keep the link it printed for the hand-off. Without the record the bug's page never exists, and
+   every `proof push --kind bug` below answers `none`.
 4. **The proof ladder.** Take the proof from the first level that works, in this order, and keep each
    level's reason when it does not. Each produced level films two files with
    `node .omni-loop/bin/omni.mjs bug film <n> --before <red file> --after <green file> --out <folder>`,
-   then sends them with `node .omni-loop/bin/omni.mjs proof push --kind bug <n> <folder>`, which
+   then sends them with `node .omni-loop/bin/omni.mjs dossier push <n> --kind bug` (a record that
+   did not change adds nothing) followed by
+   `node .omni-loop/bin/omni.mjs proof push --kind bug <n> <folder>`, which
    prints the bug page's link, then the GIF's stable link: keep that second line. The run folder is
    step 7's.
 
@@ -1098,8 +1102,9 @@ from the park:
   cannot see**: level B is not read again and the job ends at level C or D, never on a second
   `waiting-ci`.
 - **After `wait green`.** Read level B once, with `--once` and both commits. Green with the red proven:
-  film and push the proof as written. A red on the fix commit is one more attempt (stop rule 5),
-  `attempt` + 1: under `limits.attempts`, fix, push and park again, `wait green` with `attempt` + 1; at
+  film and push the proof as written, `omni dossier push <n> --kind bug` first (step 11's `bug.md`
+  written first when it is missing), so the bug's page exists before the proof reaches it. A red on
+  the fix commit is one more attempt (stop rule 5), `attempt` + 1: under `limits.attempts`, fix, push and park again, `wait green` with `attempt` + 1; at
   `limits.attempts`, stop as stop rule 5 says. A red on the reproduction commit is never an attempt.
   Not finished after two hours: level B's reason is `the runs did not finish within 120 minutes`, and the
   ladder goes on to C.
