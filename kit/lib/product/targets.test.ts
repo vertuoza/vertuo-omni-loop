@@ -129,10 +129,11 @@ describe('roleFlag (PRD 2346)', () => {
   it('says nothing of a canonical role', () => {
     expect(roleFlag('api')).toBeNull();
     expect(roleFlag('monorepo')).toBeNull();
+    expect(roleFlag('tool')).toBeNull();
   });
 
-  it('names a role outside the nine and the nine, an alias included', () => {
-    expect(roleFlag('back-end')).toBe('role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo');
+  it('names a role outside the ten and the ten, an alias included', () => {
+    expect(roleFlag('back-end')).toBe('role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo, tool');
     expect(roleFlag('widget')).toContain('role widget is not a role');
   });
 });

@@ -659,7 +659,7 @@ The kinds a slice declares in `contracts.kinds` are layers too. The default stay
 ### The roles
 
 A role says what a repository is for in its product, in a plan's `plan.targets[].role` and on the
-product's Repositories tab. Nine words:
+product's Repositories tab. Ten words:
 
 | Role | What it is | Usually holds |
 |---|---|---|
@@ -672,8 +672,11 @@ product's Repositories tab. Nine words:
 | `plan` | holds the product's plans and delivery, and builds no feature itself | cli, ci |
 | `doc` | documentation, guides and written knowledge | none |
 | `monorepo` | several of the roles above in one repository | any |
+| `tool` | a tool the team builds or checks the product with (a review bot, a CI bot, scripts); outside the product: never shipped to its users | cli, ci, job, event |
 
-The last column is guidance only: nothing checks it.
+The last column is guidance only: nothing checks it. The first nine name a part of the product.
+`tool` alone names a repository outside it: its changes are written for the team that uses it, never as
+a product feature.
 
 ### Domains
 
@@ -731,6 +734,7 @@ Two small tables read the words in use before the lists, once:
 | role | `back-end`, `backend` | `api` |
 | role | `front-end`, `frontend` | `web` |
 | role | `docs` | `doc` |
+| role | `tooling` | `tool` |
 
 Any other old word is kept and flagged, never refused on what already exists: `omni check config`
 names an unknown contract kind or role with its list, and `omni plan check` still accepts the kind
