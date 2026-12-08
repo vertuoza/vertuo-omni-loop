@@ -127,6 +127,17 @@ describe('omni proof push', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('--kind bug without a bug dossier: none, naming the dossier push to run first, exit 1', async () => {
+    const { root } = checkout();
+    const { calls, fetch } = fakeApp((url: string) => (url.endsWith('/uploads') ? json(404, { error: 'No bug dossier for #7.' }) : null));
+    expect(await push(['--kind', 'bug', '7', DIR], { root, fetch })).toEqual({
+      code: 1,
+      out: '',
+      err: 'none (push the dossier first: omni dossier push 7 --kind bug)\n',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
   it('dossiers off here: off, exit 1, and no call', async () => {
     const { root } = checkout({ enabled: false });
     const { calls, fetch } = fakeApp();
