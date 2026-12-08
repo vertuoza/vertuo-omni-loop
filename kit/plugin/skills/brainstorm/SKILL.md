@@ -466,7 +466,8 @@ CLI, never from a blank file, in this order:
       line `Sketch: each slice settles its exact names.` A service with no such layer (a static
       front-end, a stylesheet package) is `na`, `N/A — <why>`.
     - **Database** (`db`): a Mermaid `erDiagram` of the tables created, altered or dropped, only the
-      columns the design names, each marked `+ added`, `- dropped` or `~ altered · was <old>`; per
+      columns the design names, each marked in plain words, `"added"`, `"dropped"` or
+      `"altered, was <old>"`, never with a `~` (Mermaid never finishes a long comment holding one); per
       table a TODAY | AFTER code block (an added line `add`, a removed line `del`, an untouched
       `ctx`); then the change table `table · change · detail`, a row that needs a coordinated
       deploy first, badged `coordinated deploy`.

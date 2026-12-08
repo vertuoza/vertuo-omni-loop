@@ -171,15 +171,39 @@ const drawing = (source: string, id: string): string => `(async () => {
   }
 })()`;
 
-type Drawn = { svg: string } | { error: string } | 'missing';
+type Drawn = { svg: string } | { error: string } | 'missing' | 'stuck';
 
+/**
+ * How long one diagram may take. Mermaid 11.4.1 never finishes some sources (an erDiagram comment with a `~`
+ * followed by a long run of text) and keeps its page's main thread busy for good, so the page is dropped with it (#3596).
+ */
+const DRAW_LIMIT_MS = 20_000;
+const STUCK = `Mermaid did not finish within ${String(DRAW_LIMIT_MS / 1000)} s`;
+
+/** `source` drawn on `page`, or `stuck` when Mermaid has not answered within `DRAW_LIMIT_MS`. */
 async function draw(page: RenderPage, source: string, id: string): Promise<Drawn> {
-  const answer = await page.evaluate(drawing(source, id));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'stuck'>((resolve) => {
+    timer = setTimeout(() => {
+      resolve('stuck');
+    }, DRAW_LIMIT_MS);
+  });
+  const answer = await Promise.race([page.evaluate(drawing(source, id)), late]).finally(() => {
+    clearTimeout(timer);
+  });
+  if (answer === 'stuck') return 'stuck';
   if (propertyOf(answer, 'missing') === true) return 'missing';
   const svg = propertyOf(answer, 'svg');
   if (typeof svg === 'string') return { svg };
   const error = propertyOf(answer, 'error');
   return { error: typeof error === 'string' ? error : 'Mermaid drew nothing' };
+}
+
+/** A page of `browser` with Mermaid loaded. */
+async function openPage(browser: RenderBrowser): Promise<RenderPage> {
+  const page = await browser.newPage();
+  await page.setContent(PAGE);
+  return page;
 }
 
 const whyOf = (error: unknown): string => firstPart(error instanceof Error ? error.message : String(error), '\n');
@@ -208,7 +232,8 @@ function assemble(html: string, found: readonly Diagram[], results: readonly Dra
 /**
  * Draws every diagram of `html` (rendered ones again, from their `data-source`) through the browser
  * `launch` opens. A browser that does not start, or a Mermaid that did not load, leaves the page
- * alone (`unavailable`); a diagram Mermaid refuses stays as it was and is named, the others drawn.
+ * alone (`unavailable`); a diagram Mermaid refuses, or does not finish within `DRAW_LIMIT_MS`, stays as it was and is
+ * named, the others drawn.
  */
 export async function renderDiagrams({ html, launch }: { html: string; launch: RenderLaunch }): Promise<Rendered> {
   const found = findDiagrams(html);
@@ -220,13 +245,14 @@ export async function renderDiagrams({ html, launch }: { html: string; launch: R
     return { kind: 'unavailable', why: whyOf(error) };
   }
   try {
-    const page = await browser.newPage();
-    await page.setContent(PAGE);
+    let page: RenderPage | null = null;
     const results: Drawn[] = [];
     for (const [index, diagram] of found.entries()) {
+      page ??= await openPage(browser);
       const result = await draw(page, diagram.source, `mermaid-${String(index)}`);
       if (result === 'missing') return { kind: 'unavailable', why: 'Mermaid did not load from jsDelivr: is the network reachable?' };
-      results.push(result);
+      if (result === 'stuck') page = null;
+      results.push(result === 'stuck' ? { error: STUCK } : result);
     }
     return assemble(html, found, results);
   } catch (error) {
