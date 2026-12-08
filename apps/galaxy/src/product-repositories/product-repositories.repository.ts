@@ -16,7 +16,7 @@ export type ProductRepositoriesDb = Pick<SupabaseClient, 'from' | 'rpc'>;
 const StoredProduct = z.object({ id: z.string(), workspace_id: z.string(), name: z.string() });
 export type StoredProductRow = z.infer<typeof StoredProduct>;
 
-const LINK_COLUMNS = 'repository, role, knowledge, read_at, read_only, consumes';
+const LINK_COLUMNS = 'repository, role, knowledge, read_at, read_only, consumes, description';
 /** One product link, as the table holds it. */
 const StoredLink = StoredLinkFields;
 export type StoredLinkRow = z.infer<typeof StoredLink>;
@@ -65,6 +65,7 @@ export function productRepositoriesRepository(db: ProductRepositoriesDb) {
         p_read_at: link.read_at ?? undefined,
         p_read_only: link.read_only,
         p_consumes: link.consumes,
+        p_description: link.description ?? undefined,
       });
       return error ? { ok: false, code: error.code || null, message: error.message } : { ok: true };
     },
