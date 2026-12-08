@@ -1,5 +1,5 @@
 // PRD 2239, s3: the diagrams of a before/after page, drawn through a fake browser: none starts Chromium or reaches the network.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parsePrd } from '../ids.ts';
 import { gradeBeforeAfter } from './grade.ts';
 import { type RenderBrowser, type RenderLaunch, renderDiagrams } from './render.ts';
@@ -85,6 +85,57 @@ describe('renderDiagrams', () => {
     expect(result.html).toContain(PRE('BAD'));
     expect(result.html).toContain('<figure class="mermaid-diagram"');
   });
+
+  it('refuses a diagram Mermaid never finishes within 20 s, naming its place, and draws the others on a fresh page (#3596)', async () => {
+    // Mermaid 11.4.1 never finishes an erDiagram comment such as "~ altered · was one of nine, now ten": its page's main
+    // thread stays busy, so nothing else that page evaluates ever answers either.
+    vi.useFakeTimers();
+    try {
+      let pages = 0;
+      const log: string[] = [];
+      const launch: RenderLaunch = () =>
+        Promise.resolve({
+          newPage: () => {
+            pages += 1;
+            let busy = false;
+            return Promise.resolve({
+              setContent: () => Promise.resolve(),
+              evaluate: (expression: string) => {
+                if (busy || expression.includes('HANG')) {
+                  busy = true;
+                  return new Promise<never>(() => undefined);
+                }
+                return Promise.resolve({ svg: '<svg>drawn</svg>' });
+              },
+            });
+          },
+          close: () => {
+            log.push('closed');
+            return Promise.resolve();
+          },
+        });
+      const html = PAGE(
+        `<div data-service="kit">${section('db', 'filled', PRE('erDiagram\nT { text role "HANG" }'))}${section('api', 'filled', PRE('graph TD'))}</div>`,
+      );
+      let settled = false;
+      const rendering = renderDiagrams({ html, launch }).finally(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const result = await rendering;
+      expect(result.kind).toBe('done');
+      if (result.kind !== 'done') return;
+      expect(result.refused).toEqual([{ place: 'db of kit', reason: 'Mermaid did not finish within 20 s' }]);
+      expect(result.drawn).toEqual(['api of kit']);
+      expect(result.html).toContain(PRE('erDiagram\nT { text role "HANG" }'));
+      expect(pages).toBe(2);
+      expect(log).toEqual(['closed']);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 5_000);
 
   it('leaves the page alone and starts no browser when it holds no diagram', async () => {
     let launched = false;
