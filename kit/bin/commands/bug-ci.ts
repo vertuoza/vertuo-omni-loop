@@ -104,11 +104,24 @@ function jobsOf(exec: Exec, cwd: string, sha: string): IdJob[] {
   });
 }
 
+/**
+ * The log of job `id`, or an empty one when gh finds none: a check run a workflow declares through the API
+ * (a label gate) is listed among the jobs with no log, and cannot name the test.
+ */
+function jobLog(exec: Exec, cwd: string, id: number): string {
+  try {
+    return gh(exec, cwd, ['run', 'view', '--job', String(id), '--log']);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('gh failed: log not found')) return '';
+    throw error;
+  }
+}
+
 /** `jobs` with the log of every one whose name is in `names`. */
 function withLogs(exec: Exec, cwd: string, jobs: IdJob[], names: readonly string[]): CiJob[] {
   return jobs.map((entry) => {
     const job: CiJob = { name: entry.name, status: entry.status, conclusion: entry.conclusion, url: entry.url, log: '' };
-    return names.includes(job.name) ? { ...job, log: gh(exec, cwd, ['run', 'view', '--job', String(entry.id), '--log']) } : job;
+    return names.includes(job.name) ? { ...job, log: jobLog(exec, cwd, entry.id) } : job;
   });
 }
 

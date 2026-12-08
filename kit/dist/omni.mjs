@@ -44991,10 +44991,18 @@ function jobsOf(exec, cwd, sha) {
     return jobs.map((job2) => ({ name: job2.name, status: job2.status, conclusion: job2.conclusion ?? "", url: job2.url, log: "", id: job2.databaseId, run: databaseId }));
   });
 }
+function jobLog(exec, cwd, id) {
+  try {
+    return gh(exec, cwd, ["run", "view", "--job", String(id), "--log"]);
+  } catch (error62) {
+    if (error62 instanceof Error && error62.message.startsWith("gh failed: log not found")) return "";
+    throw error62;
+  }
+}
 function withLogs(exec, cwd, jobs, names) {
   return jobs.map((entry3) => {
     const job2 = { name: entry3.name, status: entry3.status, conclusion: entry3.conclusion, url: entry3.url, log: "" };
-    return names.includes(job2.name) ? { ...job2, log: gh(exec, cwd, ["run", "view", "--job", String(entry3.id), "--log"]) } : job2;
+    return names.includes(job2.name) ? { ...job2, log: jobLog(exec, cwd, entry3.id) } : job2;
   });
 }
 var wait4 = (ms) => new Promise((resolve30) => setTimeout(resolve30, ms));
