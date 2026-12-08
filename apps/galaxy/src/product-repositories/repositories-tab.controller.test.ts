@@ -11,7 +11,7 @@ vi.mock('server-only', () => ({}));
 // service runs. Each refusal is `{error}` in plain words, its status by its kind.
 
 const PRODUCT = '22222222-2222-4222-8222-222222222221';
-const LINK = { repo: 'acme/api', role: 'api', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: [], addedBy: 'person' as const, ladderStep: 5 };
+const LINK = { repo: 'acme/api', role: 'api', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: [], description: null, addedBy: 'person' as const, ladderStep: 5 };
 const TAB: RepositoriesTab = { product: { id: PRODUCT, name: 'Mobile' }, owner: true, links: [LINK], addable: ['acme/web'], repositories: ['acme/api', 'acme/web'], approvers: null, plan: null };
 
 describe('the page\'s view', () => {
@@ -67,7 +67,7 @@ describe('the routes', () => {
   const post = (path: string, body: unknown) => new Request(`${BASE}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
   const del = (path: string, query: string) => new Request(`${BASE}/${path}?${query}`, { method: 'DELETE' });
   const answer = async (response: Response) => ({ status: response.status, body: (await response.json()) as unknown, cache: response.headers.get('cache-control') });
-  const WRITE = { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [] };
+  const WRITE = { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [], description: null };
 
   it('saves a link, never cached', async () => {
     const h = handlers({});

@@ -30,7 +30,7 @@ function db(answers: Record<string, Answer>) {
   return { fake, store: repositoriesTabRepository(fake as unknown as RepositoriesTabDb), calls };
 }
 
-const LINK = { product_id: 'p-1', workspace_id: 'w-1', repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], added_by: 'person', added_at: '2026-10-10T09:00:00Z', ladder_step: 4 };
+const LINK = { product_id: 'p-1', workspace_id: 'w-1', repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], description: null, added_by: 'person', added_at: '2026-10-10T09:00:00Z', ladder_step: 4 };
 
 describe('the reads', () => {
   it('reads the product by its id, or none', async () => {
@@ -42,7 +42,7 @@ describe('the reads', () => {
 
   it('reads the product\'s links with who added each, by repository', async () => {
     const { store, calls } = db({ product_repositories: { data: [LINK] } });
-    expect(await store.links('p-1')).toEqual([{ repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], added_by: 'person', ladder_step: 4 }]);
+    expect(await store.links('p-1')).toEqual([{ repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], description: null, added_by: 'person', ladder_step: 4 }]);
     expect(calls).toContainEqual(['select', expect.stringContaining('ladder_step')]);
     expect(calls).toContainEqual(['eq', 'product_id', 'p-1']);
     expect(calls).toContainEqual(['order', 'repository']);
@@ -75,8 +75,8 @@ describe('the reads', () => {
 describe('the writes', () => {
   it('links a repository with every field, answering the row it wrote', async () => {
     const { store, calls } = db({ product_repository_link: { data: LINK } });
-    expect(await store.link('p-1', { repository: 'acme/api', role: null, knowledge: 'imported', read_at: 'a'.repeat(40), read_only: true, consumes: ['acme/web'] }))
-      .toEqual({ ok: true, link: { repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], added_by: 'person', ladder_step: 4 } });
+    expect(await store.link('p-1', { repository: 'acme/api', role: null, knowledge: 'imported', read_at: 'a'.repeat(40), read_only: true, consumes: ['acme/web'], description: null }))
+      .toEqual({ ok: true, link: { repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], description: null, added_by: 'person', ladder_step: 4 } });
     expect(calls).toContainEqual(['rpc', 'product_repository_link', {
       p_product: 'p-1', p_repository: 'acme/api', p_role: undefined, p_knowledge: 'imported', p_read_at: 'a'.repeat(40), p_read_only: true, p_consumes: ['acme/web'],
     }]);
@@ -89,7 +89,7 @@ describe('the writes', () => {
       product_approver_set: { error: { code: '22023', message: 'not a member' } },
       product_approver_remove: { error: { message: 'boom' } },
     });
-    expect(await store.link('p-1', { repository: 'acme/api', role: 'X', knowledge: 'own', read_at: null, read_only: false, consumes: [] }))
+    expect(await store.link('p-1', { repository: 'acme/api', role: 'X', knowledge: 'own', read_at: null, read_only: false, consumes: [], description: null }))
       .toEqual({ ok: false, code: '22023', message: 'Role: X is not one kebab-case word.' });
     expect(await store.unlink('p-1', 'acme/api')).toEqual({ ok: false, code: '42501', message: 'Only an owner.' });
     expect(await store.setApprover('p-1', 'u-1', 'asked')).toEqual({ ok: false, code: '22023', message: 'not a member' });

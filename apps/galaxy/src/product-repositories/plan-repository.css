@@ -10,3 +10,6 @@
 .plan-named { margin: 0; font-family: var(--ask-mono); font-size: 14px; overflow-wrap: anywhere; }
 .plan-still { display: grid; gap: 8px; }
 .plan-still h3 { margin: 0; font-size: 16px; }
+
+/* A link's one-line description, read under the repository's line (PRD 3594). */
+.links-description { flex: 1 1 100%; font-size: 14px; overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@ import { repositoriesTabClient } from './repositories-tab.client';
 // connection says nothing was saved.
 
 const PRODUCT = '22222222-2222-4222-8222-222222222221';
-const LINK = { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [], addedBy: 'person', ladderStep: 1 };
+const LINK = { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [], description: null, addedBy: 'person', ladderStep: 1 };
 
 function stub(status: number, body: unknown) {
   const sent: { url: string; init: RequestInit }[] = [];
@@ -17,7 +17,7 @@ function stub(status: number, body: unknown) {
 describe('the calls', () => {
   it('saves a link with a POST of every field', async () => {
     const { sent, client } = stub(200, { link: LINK });
-    const write = { repo: 'acme/api', role: 'api', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: [] };
+    const write = { repo: 'acme/api', role: 'api', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: [], description: null };
     expect(await client.saveLink(write)).toEqual({ ok: true, link: LINK });
     expect(sent[0]?.url).toBe(`/app/products/${PRODUCT}/repositories/links`);
     expect(sent[0]?.init).toMatchObject({ method: 'POST', credentials: 'same-origin' });

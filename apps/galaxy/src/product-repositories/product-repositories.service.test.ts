@@ -11,9 +11,9 @@ const SHA = '3f2a9c1e0b7d4c5a8e6f1d2c3b4a5968778695a4';
 const ACME = 'w-acme';
 const MOBILE: StoredProductRow = { id: 'p-mobile', workspace_id: ACME, name: 'Mobile' };
 const ESTIMATES: StoredProductRow = { id: 'p-estimates', workspace_id: ACME, name: 'Estimates' };
-const API: StoredLinkRow = { repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [] };
+const API: StoredLinkRow = { repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], description: null };
 
-const target = (over: Partial<{ repo: string; role: string; knowledge: 'own' | 'imported' | 'none'; readAt: string | null; readOnly: boolean; consumes: string[] }> = {}) => ({
+const target = (over: Partial<{ repo: string; role: string; knowledge: 'own' | 'imported' | 'none'; readAt: string | null; readOnly: boolean; consumes: string[]; description: string | null }> = {}) => ({
   repo: 'acme/api', role: 'api', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: [], ...over,
 });
 
@@ -66,6 +66,16 @@ describe('importTargets', () => {
     expect(s.writes).toEqual(['acme/api api imported []']);
     expect(await s.service.importTargets(request)).toMatchObject({ reply: { added: [], changed: [], unchanged: ['acme/app', 'acme/api'] } });
     expect(s.writes).toHaveLength(1);
+  });
+
+  it('writes a target\'s description with its link, and changes a link whose description differs (PRD 3594)', async () => {
+    const bot = target({ repo: 'acme/bot', role: 'tool', knowledge: 'none', description: ' Reviews pull requests with AI ' });
+    const s = store({ 'p-mobile': [{ ...API, repository: 'acme/bot', role: 'tool', knowledge: 'none' }] });
+    expect(await s.service.importTargets({ ...request, targets: [bot] })).toMatchObject({ reply: { added: [], changed: ['acme/bot'] } });
+    expect(s.links['p-mobile']?.[0]?.description).toBe('Reviews pull requests with AI');
+    expect(await s.service.importTargets({ ...request, targets: [bot] })).toMatchObject({ reply: { changed: [], unchanged: ['acme/bot'] } });
+    expect(await s.service.importTargets({ ...request, targets: [target({ repo: 'acme/other' })] })).toMatchObject({ reply: { added: ['acme/other'] } });
+    expect(s.links['p-mobile']?.find((l) => l.repository === 'acme/other')?.description).toBeNull();
   });
 
   it('reads consumes in any order and case as the same link', async () => {

@@ -30,7 +30,7 @@ export type StoredTabProduct = z.infer<typeof StoredTabProductSchema>;
 const StoredPlanSchema = StoredTabProductSchema.pick({ workspace_id: true, plan_repository: true });
 type StoredPlan = z.infer<typeof StoredPlanSchema>;
 
-const LINK_COLUMNS = 'repository, role, knowledge, read_at, read_only, consumes, added_by, ladder_step';
+const LINK_COLUMNS = 'repository, role, knowledge, read_at, read_only, consumes, description, added_by, ladder_step';
 /** One product link, as the tab reads it. */
 const StoredTabLinkSchema = StoredLinkFields.extend({ added_by: z.enum(['prd', 'person']), ladder_step: z.number().int().min(1).max(5) });
 export type StoredTabLink = z.infer<typeof StoredTabLinkSchema>;
@@ -111,6 +111,7 @@ export function repositoriesTabRepository(db: RepositoriesTabDb) {
         p_read_at: link.read_at ?? undefined,
         p_read_only: link.read_only,
         p_consumes: link.consumes,
+        p_description: link.description ?? undefined,
       });
       if (answer.error) return refusedOf(answer.error);
       return { ok: true, link: orThrow(parseRow(StoredTabLinkSchema, answer.data, 'product-repositories/repositories-tab.repository: product_repository_link')) };
