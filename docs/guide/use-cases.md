@@ -157,10 +157,15 @@ already clear: too small for a PRD.
 
 It opens an issue labelled `omni:bug` (or give it an issue that already reports the bug: `612`,
 `#612` or its link), and posts a triage on it: which area owns it, how bad it is (a
-`omni:risk-<level>` label), and whether a change broke it (`omni:regression`). On a fix branch it
-writes a test that shows the bug and runs it before any fix: it must fail. It pushes that test alone
-and opens the pull request into your default branch then, as a draft that closes the issue. Then it
-fixes the bug, adds the cheap check that would have caught it, and pushes the fix on top. The pull
+`omni:risk-<level>` label), and whether a change broke it (`omni:regression`). A cause the issue
+only guesses is checked against the code, never taken as the diagnosis. When another open pull request
+is already on the same defect, it stops there and links it on the issue instead of opening a second
+one. On a fix branch it writes a test that shows the bug and runs it before any fix: it must fail. The
+test goes through the code your user's request runs, never through code the fix will add, and a test
+that fails on its own setup does not count. It pushes that test alone and opens the pull request into
+your default branch then, as a draft that closes the issue. When only CI can run the test, it waits
+for CI's red before writing the fix. Then it fixes the bug, after checking the other callers of what it
+changes, adds the cheap check that would have caught it, and pushes the fix on top. The pull
 request shows the bug before and after, under a **Proof** heading, with the failing and passing
 lines beside it and a **Proved on** line saying where they were seen. There is no spec, no plan and
 no phase-0 pull request.
