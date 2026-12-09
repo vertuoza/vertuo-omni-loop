@@ -961,3 +961,130 @@ describe('no tokens left (PRD 2537, s6)', () => {
     expect(app.reports.every((report) => !('accounts' in report))).toBe(true);
   });
 });
+
+// Bug #3620: a hosted runner was restarted by hand mid-job to catch up with a release, and the job ended
+// `runner lost`. Told to exit for an update, it drains once its kit's origin/main carries a newer release:
+// it takes no more jobs, lets the running one end while its health reports go on, then exits UPDATE_EXIT.
+describe('the update (bug #3620)', () => {
+  const HOUR = 60 * 60 * 1000;
+
+  /** Runs one job; the second sweep starts once the job's session has: what the app heard and what the runner printed. */
+  async function draining(newer: () => ReturnType<NonNullable<RunnerOptions['newerRelease']>>, over: Partial<RunnerOptions> = {}) {
+    const home = mkdtempSync(join(tmpdir(), 'omni-runner-update-'));
+    const base = holdingApp(1000, (n) => {
+      if (n === 2) base.held[0]?.({ id: '7', line: '/omni:pr-care 7', repo: 'acme/widgets', sentBy: null, sentByKey: null, github: GRANT, allowedSkills: [] });
+      if (n === 8) writeFileSync(join(home, 'logs', 'job-7.exit'), '0\n');
+    });
+    let started: () => void = () => undefined;
+    const session = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let sweeps = 0;
+    const asked: number[] = [];
+    const sessions: JobSession[] = [];
+    const out = await run(base, {
+      slots: 1, timeoutMs: 24 * HOUR, home, checkouts: new Map([['acme/widgets', join(home, 'widgets')]]),
+      terminal: {
+        start: (each) => {
+          sessions.push(each);
+          writeFileSync(join(home, 'logs', 'job-7.log'), '/omni:pr-care 7\n');
+          started();
+        },
+        stop: () => undefined,
+        alive: () => true,
+      },
+      kit: '/home/agent/repos/kit', exitForUpdate: true,
+      newerRelease: () => {
+        asked.push(base.nexts());
+        return newer();
+      },
+      sleep: (ms, signal) => new Promise((resolve) => {
+        if (signal?.aborted) {
+          resolve();
+          return;
+        }
+        signal?.addEventListener('abort', () => {
+          resolve();
+        }, { once: true });
+        if (ms !== HOUR) {
+          base.clock.now += ms;
+          setImmediate(resolve);
+        } else if (++sweeps === 1) void session.then(() => {
+          resolve();
+        });
+      }),
+      ...over,
+    });
+    return { ...out, base, asked, sessions };
+  }
+
+  it('drains on a newer release: the running job ends, no next is opened after, health goes on, and it exits 75', async () => {
+    let calls = 0;
+    const { code, printed, base, asked } = await draining(() => (++calls === 1 ? null : { version: '0.0.443' }));
+    expect(asked).toHaveLength(2);
+    expect(base.updates.at(-1)).toMatchObject({ status: 'done' });
+    expect(base.nexts()).toBe(1);
+    expect(printed).toContain('omni v0.0.443 is out: taking no more jobs, waiting for 1 running job');
+    expect(printed.at(-1)).toBe('runner box-1 stopped for omni v0.0.443: exiting to be updated');
+    expect(code).toBe(75);
+    const after = base.reports.findIndex((report) => report.paused === 'updating to omni v0.0.443');
+    expect(after).toBeGreaterThan(0);
+    expect(base.reports.length).toBeGreaterThan(after + 1);
+  });
+
+  it('exits at once when the release is out before any job, opening no next', async () => {
+    const base = holdingApp(1000);
+    const { code, printed } = await run(base, { slots: 2, kit: '/kit', exitForUpdate: true, newerRelease: () => ({ version: '0.0.443' }) });
+    expect(code).toBe(75);
+    expect(printed).toContain('omni v0.0.443 is out: taking no more jobs');
+    expect(base.updates).toEqual([]);
+  });
+
+  it('prints an update its checkout would not take, and carries on taking jobs', async () => {
+    const base = holdingApp(3);
+    const { code, printed } = await run(base, { kit: '/kit', exitForUpdate: true, newerRelease: () => ({ version: '0.0.443', held: 'the kit checkout has local changes' }) });
+    expect(code).toBe(0);
+    expect(printed).toContain('update to omni v0.0.443 held back: the kit checkout has local changes');
+    expect(printed.at(-1)).toBe('runner box-1 stopped');
+  });
+
+  it('never looks without --exit-for-update, or with no kit clone', async () => {
+    for (const over of [{ kit: '/kit' }, { exitForUpdate: true, kit: null }]) {
+      let asked = 0;
+      const { code } = await run(holdingApp(3), { ...over, newerRelease: () => { asked += 1; return { version: '0.0.443' }; } });
+      expect(code).toBe(0);
+      expect(asked).toBe(0);
+    }
+  });
+
+  it('a stop during the drain exits 0, as any stop does', async () => {
+    const base = holdingApp(1000);
+    base.stop.abort();
+    const { code } = await run(base, { kit: '/kit', exitForUpdate: true, newerRelease: () => ({ version: '0.0.443' }) });
+    expect(code).toBe(0);
+  });
+
+  it("passes the plugin of the omni the job's repository pins to its session, and none when it cannot be had", async () => {
+    const sessionsOf = async (cached: boolean) => {
+      const home = mkdtempSync(join(tmpdir(), 'omni-runner-plugin-dir-'));
+      const plugin = join(home, '.cache', 'omni', 'plugins', 'v0.0.440', 'kit', 'plugin');
+      if (cached) {
+        mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
+        writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{"name":"omni","version":"0.0.440"}\n');
+      }
+      const exec: ExecText = (file, args) => {
+        if (file === 'git' && args.includes('worktree') && args.includes('add')) {
+          const bin = join(args[args.length - 2] ?? '', '.omni-loop', 'bin');
+          mkdirSync(bin, { recursive: true });
+          writeFileSync(join(bin, 'omni.mjs'), 'define_OMNI_BUNDLE_default = { home: "acme/kit", version: "0.0.440" };\n');
+        }
+        return '';
+      };
+      const { sessions } = await draining(() => null, { home, exec, kit: join(home, 'no-such-kit'), exitForUpdate: false });
+      return { argv: sessions[0]?.argv ?? [], plugin };
+    };
+    const had = await sessionsOf(true);
+    expect(had.argv.slice(-2)).toEqual(['--plugin-dir', had.plugin]);
+    expect((await sessionsOf(false)).argv).not.toContain('--plugin-dir');
+  });
+});

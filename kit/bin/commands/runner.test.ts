@@ -307,6 +307,8 @@ function startRunner(
     stop: stop.signal,
     tickMs,
     machine,
+    // The tests run inside the kit's own clone: no job of theirs reads its tags.
+    kit: null,
     ...(sleep ? { sleep } : {}),
     ...(now ? { now } : {}),
   });

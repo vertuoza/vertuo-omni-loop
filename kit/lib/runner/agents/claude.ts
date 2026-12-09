@@ -6,6 +6,8 @@
 // holds `.mcp.json` loads it too (PRD 2313). A worktree that carries the Omni plugin itself (the kit's
 // own repository, `kit/plugin`) runs and resumes with that plugin, `--plugin-dir`, in place of the one
 // installed for the runner's user, so the job's skills are those of the commit it checked out (bug #3443).
+// Any other job the runner gave a plugin folder, the plugin of the omni its repository pins, runs and
+// resumes with that one the same way (bug #3620).
 //
 // Everything else is read from the run's stream-json lines:
 // - its readable lines are `steps.ts`'s;
@@ -246,10 +248,10 @@ function mcpArgs(job: AgentJob): string[] {
   return existsSync(join(job.cwd, MCP_CONFIG)) ? ['--mcp-config', MCP_CONFIG] : [];
 }
 
-/** The plugin the job's worktree carries, loaded for this run in place of the installed one (bug #3443). */
+/** The plugin the job's worktree carries (bug #3443), else the one the runner gave it (bug #3620), loaded for this run in place of the installed one. */
 function pluginArgs(job: AgentJob): string[] {
-  const own = checkoutPlugin(job.cwd);
-  return own === null ? [] : ['--plugin-dir', own.dir];
+  const dir = checkoutPlugin(job.cwd)?.dir ?? job.plugin;
+  return dir === undefined ? [] : ['--plugin-dir', dir];
 }
 
 /** Whether the run failed on Claude's usage limit, as the events say it. */

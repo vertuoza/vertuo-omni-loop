@@ -44,3 +44,19 @@ describe("a job's skills come from the commit it checked out (bug #3443)", () =>
     expect(agent.resume({ line: '/omni:yolo 7', cwd: checkout() }, ACCOUNT, 'sess-1', 'Go on.').args).not.toContain('--plugin-dir');
   });
 });
+
+describe("a job runs the plugin of the omni its repository pins (bug #3620)", () => {
+  it('runs and resumes with the plugin folder the runner gave it', () => {
+    const job = { line: '/omni:bug-fix 12', cwd: checkout(), plugin: '/cache/v0.0.790/kit/plugin' };
+    expect(agent.command(job, ACCOUNT).args.slice(-2)).toEqual(['--plugin-dir', '/cache/v0.0.790/kit/plugin']);
+    const { args } = agent.resume(job, ACCOUNT, 'sess-1', 'Go on.');
+    expect(args[args.indexOf('--plugin-dir') + 1]).toBe('/cache/v0.0.790/kit/plugin');
+  });
+
+  it("keeps the kit's own checkout on the plugin it carries", () => {
+    const cwd = checkout({ name: 'omni', version: '0.0.752' });
+    const { args } = agent.command({ line: '/omni:review omni-loop-32', cwd, plugin: '/cache/v0.0.750/kit/plugin' }, ACCOUNT);
+    expect(args.filter((arg) => arg === '--plugin-dir')).toHaveLength(1);
+    expect(args.slice(-2)).toEqual(['--plugin-dir', join(cwd, 'kit', 'plugin')]);
+  });
+});
