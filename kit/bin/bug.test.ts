@@ -21,6 +21,10 @@ const REPRO = 'app/save.test.mjs';
 const TRAILER = 'Co-authored-by: Omni-man <333776611+omni-loop-invader[bot]@users.noreply.github.com>';
 const CLAUDE = 'Co-Authored-By: Claude <noreply@anthropic.com>';
 
+/** The production file the reproduction enters by: on the base branch, before any fix (PRD 3606). */
+const SAVE_SOURCE = ['export function save(rows, row) {', '  rows.push(row);', '  return rows;', '}', ''].join('\n');
+const PATH_LINE = '- **Path:** the reproduction enters at `save` (`app/save.mjs`), on origin/main before the fix';
+
 const SECTIONS = {
   Triage: [
     '- **Domain:** saving',
@@ -54,7 +58,7 @@ function commit(root: string, message: string, { signed = true } = {}) {
 
 /** A repository whose config is already committed (`base`), standing in for the default branch. */
 function setup(configText = CONFIG_TEXT, files = {}) {
-  const { root, write } = makeRepo({ git: true, files: { '.omni-loop/config.yml': configText, ...files } });
+  const { root, write } = makeRepo({ git: true, files: { '.omni-loop/config.yml': configText, 'app/save.mjs': SAVE_SOURCE, ...files } });
   const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   return { root, write, base };
 }
@@ -76,12 +80,13 @@ const PROOF = [
   '- **After the fix** (green, `a1b2c3d`): `✓ saves once`',
   '- **Proved on:** the machine that made the fix · reproduction test only, the screen was not filmed',
 ].join('\n');
+const NO_PATH = '- the body has no **Path** line';
 const NOT_FILMED_LEVELS = 'A: no bug-fix.proof hook; B: job e2e skipped; C: red not proven here';
 
 /** A pull request body in the skill's shape, its `## Proof` section replaced (a string) or left out (`null`). */
 function prBody(proof: string | null = PROOF) {
   const proofSection = proof === null ? [] : ['## Proof', '', proof, ''];
-  return ['Closes #12', '', '## What was wrong', '', 'Saving twice wrote two rows.', '', ...proofSection, '## Bug', '', '- **Issue:** #12', ''].join('\n');
+  return ['Closes #12', '', '## What was wrong', '', 'Saving twice wrote two rows.', '', ...proofSection, '## Bug', '', '- **Issue:** #12', PATH_LINE, ''].join('\n');
 }
 
 const bodies = mkdtempSync(join(tmpdir(), 'omni-bug-body-'));
@@ -102,13 +107,17 @@ function headed(text: string, root: string) {
   return text.replaceAll('a1b2c3d', full.slice(0, 7)).replaceAll('HEAD_SHA', full);
 }
 
+/** The open pull requests `omni bug` lists again (PRD 3606): none, unless a test says otherwise. */
+const isPullList = (file: string, args: readonly string[]) => file === 'gh' && args[0] === 'pr' && args[1] === 'list';
+
 async function run(root: string, base: string, issue: number | string = ISSUE, given?: string[]) {
   // By default the body proven at the branch's head, so that tests grade the branch and not the proof.
   const extra = given ?? ['--body-file', bodyFile(headed(prBody(), root))];
   const s = io();
-  // A `## Fixes` row's pull request (PRD 2741) is at the local HEAD; any other gh call fails.
+  // A `## Fixes` row's pull request (PRD 2741) is at the local HEAD; the open pull requests are none; any other gh call fails.
   const exec = ((file: string, args: readonly string[], options?: unknown) => {
     if (file !== 'gh') return execFileSync(file, args, options as never);
+    if (isPullList(file, args)) return '[]';
     if (!args.includes('--repo')) throw new Error('gh must not be asked');
     return JSON.stringify({ headRefOid: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() });
   }) as never;
@@ -356,6 +365,49 @@ async function allFailures(root: string, base: string) {
   return failures(out);
 }
 
+describe('omni bug — the reproduction commit holds tests only (PRD 3606)', () => {
+  /** A branch whose reproduction commit adds the reproduction and `extra`, then a commit holding the record. */
+  function withReproduction(extra: Record<string, string>, configText = CONFIG_TEXT) {
+    const repo = setup(configText);
+    repo.write(REPRO, "it('saves once', () => {});\n");
+    for (const [path, text] of Object.entries(extra)) repo.write(path, text);
+    const sha = commit(repo.root, 'test(app): reproduce saving twice (#12)');
+    repo.write(RECORD, record());
+    commit(repo.root, 'fix(app): saving twice keeps one row (#12)');
+    return { ...repo, sha };
+  }
+
+  it('AC-1: refuses a reproduction commit that also changes a production file', async () => {
+    const { root, base, sha } = withReproduction({ 'app/save.mjs': 'export const save = () => {};\n' });
+    const { code, out } = await run(root, base);
+    expect(code).toBe(1);
+    expect(out).toMatch(/^not ok$/m);
+    expect(failures(out)).toEqual([`- the reproduction commit ${sha} changes app/save.mjs, which is not a test file: commit the reproduction alone, then the fix`]);
+  });
+
+  it('adds no fault for a reproduction commit of test paths only', async () => {
+    const { root, base } = withReproduction({ 'app/fixtures/rows.json': '[]\n', 'features/save.feature': 'Feature: save\n' });
+    const { code, out } = await run(root, base);
+    expect(failures(out)).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('AC-2: reads bug.testPaths as the repository\'s own test paths', async () => {
+    const config = `${CONFIG_TEXT}bug:\n  testPaths:\n    - checks/**\n`;
+    const { root, base } = withReproduction({ 'checks/quote.sql': 'select 1;\n' }, config);
+    const { code, out } = await run(root, base);
+    expect(failures(out)).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('refuses a bug.testPaths that is not a list, naming the key', async () => {
+    const { root, base } = withReproduction({}, `${CONFIG_TEXT}bug:\n  testPaths: checks/**\n`);
+    const { code, err, out } = await run(root, base);
+    expect(code).not.toBe(0);
+    expect(err + out).toContain('testPaths');
+  });
+});
+
 describe('omni bug, a record with ## Fixes (PRD 1118)', () => {
   it('is ok for rows in order 1..k naming plan.targets repositories and their PRs, one line per target, no reproduction on the branch', async () => {
     const { root, base } = recordBranch();
@@ -481,9 +533,10 @@ describe('omni bug — a change to a law needs the fix\'s outbox (PRD 1342)', ()
 
   it('is not ok when the base\'s law loses its proof, even with the test kept (law-demoted)', async () => {
     const repo = setup(LAWS_CONFIG, { [INVARIANTS]: LAW, [PROOF]: "it('writes one row', () => {});\n" });
-    repo.write(INVARIANTS, LAW.replace(`Enforced by: ${PROOF}`, 'Enforced by: unenforced'));
     repo.write(REPRO, "it('saves once', () => {});\n");
     repo.write(RECORD, record());
+    commit(repo.root, 'test(app): reproduce saving twice (#12)');
+    repo.write(INVARIANTS, LAW.replace(`Enforced by: ${PROOF}`, 'Enforced by: unenforced'));
     commit(repo.root, 'fix(app): saving twice keeps one row (#12)');
     const { out } = await run(repo.root, repo.base);
     expect(failures(out)).toEqual([
@@ -511,10 +564,14 @@ describe('omni bug — the pull request carries its proof (PRD 2100)', () => {
   const NOT_PRODUCED = prBody(`GIF not produced - ${NOT_FILMED_LEVELS}`);
 
   /** A fake process runner: git is real; `gh` answers as told, and its calls are recorded. */
-  function withGh(given: string | Error | ((args: string[]) => string | Error)) {
+  function withGh(given: string | Error | ((args: string[]) => string | Error), listed: string | Error = '[]') {
     const calls: { args: string[]; cwd: unknown }[] = [];
     const exec = ((file: string, args: readonly string[], options?: { cwd?: unknown }) => {
       if (file !== 'gh') return execFileSync(file, args, options as never);
+      if (isPullList(file, args)) {
+        if (listed instanceof Error) throw listed;
+        return listed;
+      }
       calls.push({ args: [...args], cwd: options?.cwd });
       const answer = typeof given === 'function' ? given([...args]) : given;
       if (answer instanceof Error) throw answer;
@@ -579,9 +636,9 @@ describe('omni bug — the pull request carries its proof (PRD 2100)', () => {
     });
 
     it('reads a ## Proof that runs to the end of the body, with CRLF line ends and a ### inside it', async () => {
-      const crlf = ['Closes #12', '', '## Proof', '', '### The GIF', '', PROOF, ''].join('\r\n');
+      const crlf = ['Closes #12', '', '## Proof', '', '### The GIF', '', PROOF, '', PATH_LINE, ''].join('\r\n');
       expect((await fromFile(crlf)).code).toBe(0);
-      expect((await fromFile(['## Proof', `GIF not produced - ${NOT_FILMED_LEVELS}`, ''].join('\r\n'))).code).toBe(0);
+      expect((await fromFile(['## Proof', `GIF not produced - ${NOT_FILMED_LEVELS}`, '', PATH_LINE, ''].join('\r\n'))).code).toBe(0);
     });
 
     it('grades the first ## Proof when the body has two', async () => {
@@ -630,8 +687,8 @@ describe('omni bug — the pull request carries its proof (PRD 2100)', () => {
     });
 
     it('reads a pull request with no body as one with no ## Proof', async () => {
-      expect(failures((await check([], viewed({ body: null }))).out)).toEqual([NO_PROOF]);
-      expect(failures((await check([], viewed({ body: '' }))).out)).toEqual([NO_PROOF]);
+      expect(failures((await check([], viewed({ body: null }))).out)).toEqual([NO_PROOF, NO_PATH]);
+      expect(failures((await check([], viewed({ body: '' }))).out)).toEqual([NO_PROOF, NO_PATH]);
     });
 
     it('is not ok, asking for a draft, for a proof not produced on a pull request that is not one', async () => {
@@ -1012,13 +1069,17 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
   const RED_SHA = 'aaaaaaa1111';
   const FIX_SHA = 'bbbbbbb2222';
   const TEST_NAME = 'saves once';
+  /** Vitest's header of the named test's failure: a red is read through the runner that wrote the log (PRD 3606). */
+  const FAIL_LINE = `FAIL  ${REPRO} > ${TEST_NAME}`;
   type Job = { databaseId: number; name: string; status: string; conclusion: string | null; url: string };
   type Commit = { runs: number[]; jobs: Record<number, Job[]> };
   const link = (id: number) => `https://github.com/acme/widgets/actions/runs/1/job/${id}`;
   const done = (id: number, name: string, conclusion: string): Job => ({ databaseId: id, name, status: 'completed', conclusion, url: link(id) });
   const LOGS: Record<number, string> = {
-    10: `stories\tRun\t2026-11-02T10:00:00.000Z FAIL ${TEST_NAME}\nstories\tRun\t2026-11-02T10:00:01.000Z token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}\n`,
+    10: `stories\tRun\t2026-11-02T10:00:00.000Z ${FAIL_LINE}\nstories\tRun\t2026-11-02T10:00:01.000Z token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}\n`,
     20: `stories\tRun\t2026-11-02T10:05:00.000Z ok ${TEST_NAME}\n`,
+    30: `unit\tRun\t2026-11-02T10:00:00.000Z RUN  v2.1.0 /work\nunit\tRun\t2026-11-02T10:00:01.000Z ✓ ${REPRO} > ${TEST_NAME} 2ms\n`,
+    31: `unit\tRun\t2026-11-02T10:00:00.000Z RUN  v2.1.0 /work\nunit\tRun\t2026-11-02T10:00:01.000Z ✓ ${REPRO} > saves twice 2ms\n`,
   };
   /** A check run a workflow declares through the API: listed among the jobs, with no log for gh to find. */
   const NO_LOG = new Set([12]);
@@ -1074,7 +1135,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     expect(stderr).toBe('');
     expect(code).toBe(0);
     expect(stdout).toBe(out);
-    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\nFAIL ${TEST_NAME}\ntoken [masked]\nRun: ${link(10)}\n`);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\n${FAIL_LINE}\ntoken [masked]\nRun: ${link(10)}\n`);
     expect(readFileSync(join(out, 'green.txt'), 'utf8')).toBe(`#34 · bbbbbbb · job stories\nok ${TEST_NAME}\nRun: ${link(20)}\n`);
   });
 
@@ -1098,7 +1159,9 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
   it.each([
     ['a skipped job, by name', { runs: [1], jobs: { 1: [done(10, 'stories', 'skipped')] } }, 'job stories skipped'],
     ['no failed log naming the test', { runs: [1], jobs: { 1: [done(11, 'lint', 'failure')] } }, `no failed log names ${TEST_NAME}`],
-    ['every check green on the reproduction commit', { runs: [1], jobs: { 1: [done(11, 'lint', 'success')] } }, 'every check passed on aaaaaaa'],
+    ['every check green and no log listing tests', { runs: [1], jobs: { 1: [done(11, 'lint', 'success')] } }, 'every check passed on aaaaaaa: the logs do not list the tests that passed'],
+    ['every check green and the log listing the named test as passed', { runs: [1], jobs: { 1: [done(30, 'unit', 'success')] } }, 'the named test passed on aaaaaaa'],
+    ['every check green and the log listing other tests only', { runs: [1], jobs: { 1: [done(31, 'unit', 'success')] } }, 'the named test did not run on aaaaaaa'],
   ])('prints one line on stderr and exits 1 for %s, writing nothing', async (_name: string, red: Commit, line: string) => {
     const { code, stderr, stdout, out } = await ci({ [RED_SHA]: red, [FIX_SHA]: FIX_COMMIT });
     expect(code).toBe(1);
@@ -1113,7 +1176,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     const { code, out, stderr } = await ci({ [RED_SHA]: red, [FIX_SHA]: fix });
     expect(stderr).toBe('');
     expect(code).toBe(0);
-    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
   });
 
   it('waits for runs still going, then reads them', async () => {
@@ -1198,7 +1261,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
       const { code, out, calls, stdout } = await ci({ [RED_SHA]: RED_COMMIT }, ['--once', '--fix', 'none'], { sleep: noSleep });
       expect(code).toBe(0);
       expect(stdout).toBe(out);
-      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\nFAIL ${TEST_NAME}\ntoken [masked]\nRun: ${link(10)}\n`);
+      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\n${FAIL_LINE}\ntoken [masked]\nRun: ${link(10)}\n`);
       expect(existsSync(join(out, 'green.txt'))).toBe(false);
       expect(calls.some((args) => args.includes('none'))).toBe(false);
     });
@@ -1243,7 +1306,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
       expect(stderr).toBe('');
       expect(code).toBe(0);
       expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
-      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
     });
 
     it('waits for the rerun within the wait budget, and is rerun only once', async () => {
@@ -1319,7 +1382,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     // A real child process prints the log, under the options bug ci passes to gh: Node itself refuses an
     // output over the buffer, as it did on a red job that logged 2.9 MB.
     const filler = JSON.stringify('stories\tRun\t2026-11-02T10:00:00.000Z step output\n');
-    const tail = JSON.stringify(`stories\tRun\t2026-11-02T10:00:01.000Z FAIL ${TEST_NAME}\n`);
+    const tail = JSON.stringify(`stories\tRun\t2026-11-02T10:00:01.000Z ${FAIL_LINE}\n`);
     const print = `const log = ${filler}.repeat(64000) + ${tail}; if (log.length < 2.9 * 1024 * 1024) throw new Error('short'); process.stdout.write(log);`;
     const { root } = setup(SLUG);
     const s = io();
@@ -1335,7 +1398,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     );
     expect(s.err.join('').trim()).toBe('');
     expect(code).toBe(0);
-    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
   });
 
   it('names ENOBUFS when gh prints more than the buffer holds, never "no output" (#3587)', async () => {
@@ -1373,5 +1436,182 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     const { exec, calls } = fake({});
     expect(await main(argv, { cwd: root, exec, ...s })).toBe(2);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('omni bug — the body\'s Path and Handed cause lines are read again on the merge-base (PRD 3606)', () => {
+  /** `bug` run on a fix branch with `lines` as the body's **Bug** lines; the failure lines. */
+  async function graded(lines: string[], configText = CONFIG_TEXT) {
+    const { root, base } = fixBranch({ configText });
+    const body = prBody().replace(PATH_LINE, lines.join('\n'));
+    const { code, out } = await run(root, base, ISSUE, ['--body-file', bodyFile(headed(body, root))]);
+    return { code, faults: failures(out), base };
+  }
+
+  it('AC-3: refuses a Path symbol the base does not hold in the named file', async () => {
+    const { code, faults, base } = await graded(['- **Path:** the reproduction enters at `saveOnce` (`app/save.mjs`), on origin/main before the fix']);
+    expect(code).toBe(1);
+    expect(faults).toEqual([`- **Path** names saveOnce in app/save.mjs, which ${base} does not hold: the reproduction must enter by code the user's request already runs`]);
+  });
+
+  it('refuses a Path file the base does not hold, and a test file given as the entry', async () => {
+    expect(
+      (await graded(['- **Path:** the reproduction enters at `save` (`app/new.mjs`), on origin/main before the fix'])).faults,
+    ).toHaveLength(1);
+    expect(
+      (await graded(['- **Path:** the reproduction enters at `it` (`app/save.test.mjs`), on origin/main before the fix'])).faults,
+    ).toHaveLength(1);
+  });
+
+  it('reads the symbol by its last name, as a whole word', async () => {
+    expect((await graded(['- **Path:** the reproduction enters at `Rows::save` (`app/save.mjs`), on origin/main before the fix'])).faults).toEqual([]);
+    expect((await graded(['- **Path:** the reproduction enters at `Rows#sav` (`app/save.mjs`), on origin/main before the fix'])).faults).toHaveLength(1);
+  });
+
+  it('reads the other form of the line, when no test reaches the symbol', async () => {
+    const line = '- **Path:** no test reaches `save` (`app/save.mjs`); the smoke does, on origin/main before the fix';
+    expect((await graded([line])).faults).toEqual([]);
+  });
+
+  it('AC-4: refuses a body without a Path line', async () => {
+    const { code, faults } = await graded([]);
+    expect(code).toBe(1);
+    expect(faults).toEqual(['- the body has no **Path** line']);
+  });
+
+  it('AC-5: passes the lines that hold', async () => {
+    const { code, faults } = await graded([PATH_LINE, '- **Handed cause:** agrees — app/save.mjs:2']);
+    expect(faults).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('refuses an agrees cause whose file is missing or shorter than its line', async () => {
+    const gone = await graded([PATH_LINE, '- **Handed cause:** agrees — app/gone.mjs:3']);
+    expect(gone.faults).toEqual([`- **Handed cause** agrees at app/gone.mjs:3, but ${gone.base} does not hold app/gone.mjs`]);
+    const short = await graded([PATH_LINE, '- **Handed cause:** agrees — `app/save.mjs:40`']);
+    expect(short.faults).toEqual([`- **Handed cause** agrees at app/save.mjs:40, but app/save.mjs on ${short.base} has 4 lines`]);
+  });
+
+  it.each(['differs — the code shows another handler', 'not checked — the issue gave no cause', 'none offered'])('adds no fault for a Handed cause that reads "%s"', async (cause) => {
+    expect((await graded([PATH_LINE, `- **Handed cause:** ${cause}`])).faults).toEqual([]);
+  });
+
+  it('grades nothing of the lines when no body is read', async () => {
+    const { root, base } = fixBranch();
+    const { out } = await run(root, base, ISSUE, ['--body-file', bodyFile(headed(prBody(null).replace(PATH_LINE, ''), root))]);
+    expect(failures(out)).toEqual(['- no ## Proof section', NO_PATH]);
+  });
+});
+
+describe('omni bug — the open pull requests are searched again (PRD 3606)', () => {
+  /** An open pull request as `gh pr list --json` prints it; every one here is fictional. */
+  const pull = (number: number, over: Record<string, unknown> = {}) => ({ number, title: `Unrelated change ${number}`, body: '', headRefName: `feat/other-${number}`, files: [{ path: 'docs/readme.md' }], ...over });
+
+  /** A fix branch whose reproduction is one commit of tests and whose fix changes `app/save.mjs`. */
+  function fixed(title = 'saving twice duplicates the row') {
+    const { root, write, base } = setup();
+    write(REPRO, "it('saves once', () => {});\n");
+    write(RECORD, record().replace('saving twice duplicates the row', title));
+    commit(root, 'test(app): saving twice keeps one row (#12)');
+    write('app/save.mjs', `${SAVE_SOURCE}// fixed\n`);
+    commit(root, 'fix(app): saving twice keeps one row (#12)');
+    return { root, base };
+  }
+
+  /** `omni bug 12` with `listed` as what `gh pr list` answers (and `viewed` for any other gh call); the faults and the gh calls. */
+  async function searched({ listed, line = '- **Open pull requests:** none', title, viewed }: { listed: unknown[] | string | Error; line?: string; title?: string; viewed?: string }) {
+    const { root, base } = fixed(title);
+    const body = headed(prBody().replace(PATH_LINE, `${PATH_LINE}\n${line}`), root);
+    const calls: string[][] = [];
+    const exec = ((file: string, args: readonly string[], options?: unknown) => {
+      if (file !== 'gh') return execFileSync(file, args, options as never);
+      if (!isPullList(file, args)) return headed(viewed ?? 'gh must not be asked', root);
+      calls.push([...args]);
+      if (listed instanceof Error) throw listed;
+      return typeof listed === 'string' ? listed : JSON.stringify(listed);
+    }) as never;
+    const s = io();
+    const code = await main(['bug', String(ISSUE), '--base', base, ...(viewed === undefined ? ['--body-file', bodyFile(body)] : [])], { cwd: root, exec, ...s });
+    return { code, faults: failures(s.out.join('')), calls, root };
+  }
+  const own = (faults: string[]) => faults.filter((fault) => fault.includes('Open pull requests'));
+
+  it('lists the open pull requests once, with their files, and passes when none is on this defect', async () => {
+    const { code, faults, calls } = await searched({ listed: [pull(5), pull(6)] });
+    expect(faults).toEqual([]);
+    expect(code).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual(expect.arrayContaining(['pr', 'list', '--state', 'open']));
+    expect(calls[0]?.join(' ')).toContain('files');
+  });
+
+  it('AC-6: finds an open pull request that changes a production file of the fix and is not named', async () => {
+    const { code, faults } = await searched({ listed: [pull(7, { title: 'Rework saving', files: [{ path: 'app/save.mjs' }] })] });
+    expect(code).toBe(1);
+    expect(faults).toEqual(['- **Open pull requests** does not name #7 (Rework saving), an open pull request that changes app/save.mjs: read it, then stop on stop rule 9 or say on the line why it is not the same defect']);
+  });
+
+  it('passes the same pull request once the line names it as #<m>', async () => {
+    const { faults } = await searched({ listed: [pull(7, { files: [{ path: 'app/save.mjs' }] })], line: '- **Open pull requests:** #7 changes the same file, for the export, not this defect' });
+    expect(faults).toEqual([]);
+  });
+
+  it('does not count a test file, or the fix\'s own record, as a file the fix changes', async () => {
+    const { faults } = await searched({ listed: [pull(15, { files: [{ path: REPRO }, { path: RECORD }] })] });
+    expect(faults).toEqual([]);
+  });
+
+  it('finds a pull request that names this issue, by its title or its body', async () => {
+    const { faults } = await searched({ listed: [pull(8, { body: 'Closes #12' }), pull(9, { title: 'Dedupe rows (#12)' }), pull(10, { body: 'Closes #123' })] });
+    expect(faults.map((fault) => /#\d+ /.exec(fault)?.[0])).toEqual(['#8 ', '#9 ']);
+    expect(faults[0]).toContain('names this issue');
+  });
+
+  it('finds a pull request that names the ticket key of the record\'s title', async () => {
+    const { faults } = await searched({ title: 'PAY-77 saving twice duplicates the row', listed: [pull(11, { title: 'PAY-77: guard saving' }), pull(12, { title: 'PAY-770 other' })] });
+    expect(faults).toEqual(['- **Open pull requests** does not name #11 (PAY-77: guard saving), an open pull request that names PAY-77: read it, then stop on stop rule 9 or say on the line why it is not the same defect']);
+  });
+
+  it('searches no key when the title and the Ref line hold none', async () => {
+    const { faults } = await searched({ listed: [pull(13, { title: 'PAY-77: guard saving' })] });
+    expect(faults).toEqual([]);
+  });
+
+  it('never counts a pull request whose head is the current branch', async () => {
+    const { root, base } = fixed();
+    const head = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const exec = ((file: string, args: readonly string[], options?: unknown) =>
+      file === 'gh' ? JSON.stringify([pull(14, { headRefName: head, body: 'Closes #12', files: [{ path: 'app/save.mjs' }] })]) : execFileSync(file, args, options as never)) as never;
+    const s = io();
+    await main(['bug', String(ISSUE), '--base', base, '--body-file', bodyFile(headed(prBody(), root))], { cwd: root, exec, ...s });
+    expect(own(failures(s.out.join('')))).toEqual([]);
+  });
+
+  it('never counts the pull request being graded', async () => {
+    const { root, base } = fixed();
+    const full = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const viewed = JSON.stringify({ body: headed(prBody(), root), isDraft: false, state: 'OPEN', number: 34, headRefOid: full, commits: [{ oid: full }] });
+    const exec = ((file: string, args: readonly string[], options?: unknown) => {
+      if (file !== 'gh') return execFileSync(file, args, options as never);
+      return isPullList(file, args) ? JSON.stringify([pull(34, { headRefName: 'elsewhere', body: 'Closes #12' })]) : viewed;
+    }) as never;
+    const s = io();
+    await main(['bug', String(ISSUE), '--base', base], { cwd: root, exec, ...s });
+    expect(own(failures(s.out.join('')))).toEqual([]);
+  });
+
+  it.each([
+    ['gh failing', new Error('gh: authentication required'), 'gh failed: gh: authentication required'],
+    ['an answer that is not JSON', 'to get started, run gh auth login', 'gh failed: its answer was not JSON'],
+    ['an answer that is not a list', '{"message":"rate limited"}', 'gh failed: its answer was not a list of pull requests'],
+  ])('AC-7: is not judged, exit 1, for %s', async (_name: string, listed: string | Error, why: string) => {
+    const { code, faults } = await searched({ listed });
+    expect(code).toBe(1);
+    expect(faults).toEqual([`- **Open pull requests** was not judged: ${why}`]);
+  });
+
+  it('is not judged when one read returns as many pull requests as it can', async () => {
+    const { faults } = await searched({ listed: Array.from({ length: 1000 }, (_unused, index) => pull(index + 100)) });
+    expect(faults).toEqual(['- **Open pull requests** was not judged: more than 999 open pull requests: one read returns at most 1000']);
   });
 });

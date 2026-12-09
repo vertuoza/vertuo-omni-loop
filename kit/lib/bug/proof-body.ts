@@ -68,10 +68,15 @@ const ANY_LEVEL = [/^the pinned omni is too old\b/, /^could not write \S/, /^pro
 const LEVEL_B = [
   /^job .+ (skipped|did not run on \S+|did not pass on \S+)$/,
   /^no failed log names \S/,
-  /^every check passed on \S/,
+  // A commit where every check passed (PRD 3606): the test did not run, or the logs list no tests. `the named test passed on <sha>` is no reason: it reads as It passes.
+  /^the named test did not run on \S+$/,
+  /^every check passed on \S+: the logs do not list the tests that passed$/,
   /^the reproduction run was cancelled$/,
   /^the runs did not finish within \d/,
   /^gh failed: \S/,
+  // A red the runner reports before the test's assertion, or a log no runner reads (PRD 3606): level C runs the test here.
+  /^the named test failed before its assertion on \S+: (suite did not load|missing symbol|fatal error|setup failed)$/,
+  /^no known test runner in the failed log of \S/,
 ];
 /** Level C's reason of its own: red not seen in this session. */
 const LEVEL_C = [/^red not proven here\b/i];
