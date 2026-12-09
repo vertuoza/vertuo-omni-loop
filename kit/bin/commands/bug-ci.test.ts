@@ -20,19 +20,19 @@ afterAll(() => {
 /** `lines` as `gh run view --log` prints them: job, step and timestamp before each. */
 const ghLog = (lines: readonly string[]): string => lines.map((line, index) => `unit\tRun tests\t2026-11-02T10:00:${String(index % 60).padStart(2, '0')}.000Z ${line}\n`).join('');
 
-/** A fake gh: one run per commit, one job `unit` in each, failed on the reproduction and passed on the fix. */
-function fakeGh(redLog: string, greenLog: string) {
+/** A fake gh: one run per commit, one job `unit` in each, failed on the reproduction (unless `redConclusion` says otherwise) and passed on the fix. */
+function fakeGh(redLog: string, greenLog: string, redConclusion = 'failure') {
   const jobs = (id: number, conclusion: string) => ({ jobs: [{ databaseId: id, name: 'unit', status: 'completed', conclusion, url: `https://github.com/acme/widgets/actions/runs/1/job/${String(id)}` }] });
   return ((file: string, args: readonly string[]) => {
     if (file !== 'gh') throw new Error(`${file} is not run here`);
     if (args[0] !== 'run') throw new Error(`gh ${args.join(' ')} is not a read of runs`);
     if (args[1] === 'list') return JSON.stringify([{ databaseId: args.includes(RED_SHA) ? 1 : 2, conclusion: null }]);
     if (args[2] === '--job') return args[3] === '10' ? redLog : greenLog;
-    return JSON.stringify(args[2] === '1' ? jobs(10, 'failure') : jobs(20, 'success'));
+    return JSON.stringify(args[2] === '1' ? jobs(10, redConclusion) : jobs(20, 'success'));
   }) as never;
 }
 
-async function run(test: string, redLog: string, greenLog = '') {
+async function run(test: string, redLog: string, greenLog = '', redConclusion = 'failure') {
   const root = mkdtempSync(join(tmpdir(), 'omni-bug-ci-'));
   roots.push(root);
   const out: string[] = [];
@@ -42,7 +42,7 @@ async function run(test: string, redLog: string, greenLog = '') {
     cwd: root,
     stdout: { write: (text: string) => out.push(text) },
     stderr: { write: (text: string) => err.push(text) },
-    exec: fakeGh(redLog, greenLog),
+    exec: fakeGh(redLog, greenLog, redConclusion),
     env: {},
     vars: readEnv({}),
   });
@@ -162,6 +162,17 @@ describe('omni bug ci — a red read through the runner that wrote it (PRD 3606)
     const { code, dir, stdout, stderr } = await run('TestSavesOnce', log);
     expect(code).toBe(1);
     expect(stderr).toBe('no known test runner in the failed log of unit');
+    expect(stdout).toBe('');
+    expect(existsSync(join(dir, 'red.txt'))).toBe(false);
+  });
+});
+
+describe('omni bug ci — a reproduction commit where every check passed (PRD 3606)', () => {
+  it('AC-12: says the named test did not run when the logs list the tests that passed and it is not among them, and writes no red.txt', async () => {
+    const log = ghLog(['RUN  v2.1.0 /work', ' ✓ src/save.test.ts > saves twice 3ms', ' ✓ src/save.test.ts > saves on retry 2ms', ' Test Files  1 passed (1)']);
+    const { code, dir, stdout, stderr } = await run('saves once', log, '', 'success');
+    expect(code).toBe(1);
+    expect(stderr).toBe('the named test did not run on aaaaaaa');
     expect(stdout).toBe('');
     expect(existsSync(join(dir, 'red.txt'))).toBe(false);
   });
