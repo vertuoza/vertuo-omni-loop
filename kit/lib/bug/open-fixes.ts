@@ -4,6 +4,7 @@
 // request that names the issue's number, names its ticket key, or changes a production file the fix
 // changes; every hit must be named on the line as `#<m>`. The pull request being graded never counts.
 import { z } from 'zod';
+import type { IssueNumber } from '../ids.ts';
 import { bodyLine } from './evidence.ts';
 
 /** The most pull requests one read returns: a repository with more is not judged. */
@@ -68,7 +69,7 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\
 /** What the search is given: the body, the issue, its keys, the production files the fix changes, and the pull request to leave out. */
 export type OpenFixesInput = {
   body: string;
-  issue: number;
+  issue: IssueNumber;
   keys: readonly string[];
   /** The production files the range changes (no test file, no record). */
   changed: readonly string[];

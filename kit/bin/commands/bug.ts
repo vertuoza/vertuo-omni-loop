@@ -38,7 +38,7 @@ import type { Head, ProofSource } from '../../lib/bug/proof-body.ts';
 import { bugRoot, bugVerdict, parseSections } from '../../lib/bug/verdict.ts';
 import { stillOpenBullets, stillOpenViolations } from '../../lib/bug/still-open.ts';
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
-import { parseIssue } from '../../lib/ids.ts';
+import { parseIssue, type IssueNumber } from '../../lib/ids.ts';
 import { isProductKey } from '../../lib/product/checkout.ts';
 import { issueArg, parseArgs, println, readUserFile, usageError } from '../args.ts';
 import { branchPaths, fixLaws, loggedPaths, rangeBase, rangeCommits } from '../branch-range.ts';
@@ -120,7 +120,7 @@ function baseReader(root: string, base: string, exec: ExecText): (file: string) 
  * `gh`, and every one that names the issue, names its ticket key or changes a production file of the fix
  * must be named on the line. The key is read from the record's title and its **Ref** line.
  */
-function openFixesFaults({ ctx, exec, base, issue, body, pull }: { ctx: Context; exec: ExecText; base: string; issue: number; body: string; pull: number | undefined }): string[] {
+function openFixesFaults({ ctx, exec, base, issue, body, pull }: { ctx: Context; exec: ExecText; base: string; issue: IssueNumber; body: string; pull: number | undefined }): string[] {
   const settings = { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths };
   const run = (file: string, args: string[]) => exec(file, args, { cwd: ctx.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
   const paths = branchPaths(ctx.root, base, exec);

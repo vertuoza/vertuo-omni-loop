@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { openFixFaults, readOpenPulls, ticketKeys } from './open-fixes.ts';
 import type { OpenPull } from './open-fixes.ts';
+import { parseIssue } from '../ids.ts';
 
 const pull = (number: number, over: Partial<OpenPull> = {}): OpenPull => ({ number, title: `Change ${number}`, body: '', head: `feat/c-${number}`, files: [], ...over });
 const faults = (pulls: OpenPull[], over: Partial<Parameters<typeof openFixFaults>[0]> = {}) =>
-  openFixFaults({ body: '- **Open pull requests:** none', issue: 12, keys: [], changed: ['src/cart.ts'], opened: { kind: 'read', pulls }, ...over });
+  openFixFaults({ body: '- **Open pull requests:** none', issue: parseIssue(12), keys: [], changed: ['src/cart.ts'], opened: { kind: 'read', pulls }, ...over });
 
 describe('ticketKeys (PRD 3606)', () => {
   it('reads each <LETTERS>-<digits> key once, whole', () => {
