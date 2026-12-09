@@ -128,3 +128,14 @@ Bug section are PRD 556's spec, carried whole.
   (`<!-- omni-bug:steps -->`) and, on a runner, through `omni runner ask` with its own `Steps` question;
   it ends on `Outcome: need-human`, never `already-fixed`. A resume goes on from step 7 with the steps
   and never asks twice. Its test is `kit/test/bug-fix-missing-steps.test.ts`.
+- **Red on the user's path, callers traced, an open fix first** (a read of ten pull requests the skill
+  wrote): step 3 compares a cause the issue offers as a guess with its own diagnosis (**Handed cause**)
+  and, before the branch and again before the fix is pushed, looks for an open pull request already on
+  the defect (**Open fixes**, stop rule 9, `Outcome: blocked`). Step 7's reproduction calls code already
+  on `<base>` that the user's request runs, never code the fix adds, in a commit of test files only; a
+  setup error or a missing symbol is no red (**On the user's path**; mends count at stop rule 5, and no
+  test reaching the path with no `commands.smoke` is stop rule 7). When red was not proven here, no fix is
+  written before CI's red is read, in a terminal too (**A red only CI sees**). Step 8 searches the other
+  callers and writers of what it changes and calls what it adds (**Who else reads and writes it**). The
+  body gains **Handed cause**, **Path**, **Callers and writers** and **Open pull requests** lines. Its
+  tests are `kit/test/bug-fix-users-path.test.ts` and `kit/test/bug-fix-outcome-lines.test.ts`.
