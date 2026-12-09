@@ -393,3 +393,166 @@ A constant: removing the skip in the bug command turns the checks on for those r
 ```
 
 <!-- /omni-outbox-settled: s2-01-evidence-skips-fixes-records -->
+
+<!-- omni-outbox-settled: s7-01-ten-cases-are-invented -->
+
+## s7-01-ten-cases-are-invented — agreed
+
+- Verdict: agreed
+- Approved by: rossitto23
+- Approved at: 2026-12-09T10:20:35Z
+- Channel: feature pull request #3607
+- Channel URL: https://github.com/vertuoza/vertuo-omni-loop/pull/3607#issuecomment-7547828076
+- Basis: stated — the answer is settled as "agreed" because a human said so, not because a comparison read it
+- Closed: yes — the answer matches what was built, so there is nothing to rework
+- Rank: medium
+- Bears on: none
+- Raised: 2026-12-09
+- Slice: s7
+- Wave: 4
+- Stays here: a call about this PRD's test cases only; the rule that fixtures are fictional is already a Never line.
+
+### The answer, as it was given
+
+```text
+A. A. Keep the invented cases and ship as is.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s7-01-ten-cases-are-invented
+prd: 3606
+slice: s7
+rank: medium
+bears-on: none
+raised: 2026-12-09
+wave: 4
+---
+
+## The question, in plain words
+
+The ten test cases that prove the new checks are made up, not taken from the real fixes that went wrong. Is a made-up case close enough, or should someone check the checks against the real fixes by hand before this ships?
+
+## The decision, in plain words
+
+The ten cases are small invented stories, each standing for one kind of slip seen in real fixes, because the code base may hold no real pull request, customer or project.
+
+## The intro, for fun
+
+Ten stories, every one of them fiction, each one based on a slip that really happened.
+
+## The punchline, for fun
+
+The question is whether the rehearsal is close enough to the real show.
+
+## The options, in plain words
+
+A. A. Keep the invented cases and ship as is.
+B. B. Keep the invented cases, and have a person run the checks once on the real fixes outside the repository, reporting counts and verdicts only.
+C. C. Hold the PRD until that run on the real fixes is done and its verdicts match.
+
+## What I had to decide
+
+A keeps the invented cases and ships. B keeps them in the code base and adds a one-time manual run of the new checks on the real fixes, outside the repository, with only counts and verdicts reported. C holds the PRD until such a run has been done.
+Decided by: Jev (hardToRevert 0.58) · agent said true
+
+## What I did meanwhile
+
+The invented cases are built and merged into the feature branch; the feature PR stays a draft until this is answered.
+
+## What it costs to change later
+
+B or C is one afternoon of a person running omni bug and omni bug ci on the real pull requests and comparing the verdicts with the ones the cases expect; nothing in the code base changes unless a verdict differs.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) Whether the invented cases cover every kind of slip the real fixes showed was judged from the PRD's own list, not re-checked against the real pull requests.
+
+```
+
+<!-- /omni-outbox-settled: s7-01-ten-cases-are-invented -->
+
+<!-- omni-outbox-settled: s1-02-config-proof-lists-the-bug-key -->
+
+## s1-02-config-proof-lists-the-bug-key — agreed
+
+- Verdict: agreed
+- Approved by: rossitto23
+- Approved at: 2026-12-09T10:20:35Z
+- Channel: feature pull request #3607
+- Channel URL: https://github.com/vertuoza/vertuo-omni-loop/pull/3607#issuecomment-7547828076
+- Basis: stated — the answer is settled as "agreed" because a human said so, not because a comparison read it
+- Closed: yes — the answer matches what was built, so there is nothing to rework
+- Rank: high
+- Bears on: BR-PRODUCT-23
+- Raised: 2026-12-09
+- Slice: s1
+- Wave: 1
+- Stays here: a one-word edit to a test's list of config keys; neither rule it proves changed.
+
+### The answer, as it was given
+
+```text
+A. A. Keep the one-word edit as built.
+```
+
+### The item, as it was raised
+
+```text
+---
+id: s1-02-config-proof-lists-the-bug-key
+prd: 3606
+slice: s1
+rank: high
+bears-on: BR-PRODUCT-23
+raised: 2026-12-09
+wave: 1
+---
+
+## The question, in plain words
+
+The test that proves the rules on the signature and on the laws' owner settings also lists every part of the setup file, and the new bug part was added to that list: is that edit fine as it is?
+
+## The decision, in plain words
+
+One word, bug, joins the test's list of the setup file's parts, while what the test checks about the signature and the owner settings stays exactly as it was.
+
+## The intro, for fun
+
+A rule's guard dog got one new name on its list of who lives in the house.
+
+## The punchline, for fun
+
+Same dog, same bark, one more name.
+
+## The options, in plain words
+
+A. A. Keep the one-word edit as built.
+B. B. Check the new part in a test of its own and put the rules' test back as it was.
+
+## What I had to decide
+
+A keeps the edit as built. B moves the new key's check out of the rules' proof into a test of its own, leaving config.test.ts as it was on main.
+Decided by: rule (a change to a law's proof is ranked high)
+
+## What I did meanwhile
+
+The edit is merged into the feature branch; the feature PR stays a draft until this is answered.
+
+## What it costs to change later
+
+B is one small test file and a revert of the one-word edit; nothing else changes.
+
+## What I could not know
+
+(author) The PRD, the registers and the glossary do not settle this:
+
+- (author) Whether BR-PRODUCT-117 also wants its proof kept free of unrelated keys was not asked of its owner.
+
+```
+
+<!-- /omni-outbox-settled: s1-02-config-proof-lists-the-bug-key -->
