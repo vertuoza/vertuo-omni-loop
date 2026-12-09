@@ -1675,7 +1675,8 @@ var CANONICAL_ROLES = Object.freeze({
   infra: "deploy, environments and hosting for the product",
   plan: "holds the product's plans and delivery, and builds no feature itself",
   doc: "documentation, guides and written knowledge",
-  monorepo: "several of the roles above in one repository"
+  monorepo: "several of the roles above in one repository",
+  tool: "a tool the team builds or checks the product with (a review bot, a CI bot, scripts); outside the product: never shipped to its users"
 });
 var ROLE_LAYERS = Object.freeze({
   api: ["api", "schema", "db", "auth", "event", "job"],
@@ -1686,7 +1687,8 @@ var ROLE_LAYERS = Object.freeze({
   infra: ["infra", "ci"],
   plan: ["cli", "ci"],
   doc: [],
-  monorepo: ["ui", "api", "schema", "db", "auth", "event", "cli", "job", "infra", "ci"]
+  monorepo: ["ui", "api", "schema", "db", "auth", "event", "cli", "job", "infra", "ci"],
+  tool: ["cli", "ci", "job", "event"]
 });
 var LAYER_ALIASES = Object.freeze({
   rest: "api",
@@ -1699,10 +1701,12 @@ var ROLE_ALIASES = Object.freeze({
   backend: "api",
   "front-end": "web",
   frontend: "web",
-  docs: "doc"
+  docs: "doc",
+  tooling: "tool"
 });
 var has = (table, word) => Object.hasOwn(table, word);
 var isLayer = (word) => has(CANONICAL_LAYERS, word);
+var isOutsideProduct = (role) => role === "tool";
 function layerOf(word) {
   return has(LAYER_ALIASES, word) ? LAYER_ALIASES[word] ?? word : word;
 }
@@ -1896,6 +1900,8 @@ var layersSection = z11.record(z11.string(), z11.array(regexSource).min(1, "at l
   }
 });
 var TARGET_KNOWLEDGE = Object.freeze(["own", "imported", "none"]);
+var TARGET_DESCRIPTION_MAX = 200;
+var targetDescription = z11.string().trim().min(1, "not empty").max(TARGET_DESCRIPTION_MAX, `at most ${TARGET_DESCRIPTION_MAX} characters`).regex(/^[^\r\n]*$/, "one line, with no line break");
 var target = z11.object({
   repo: z11.string().regex(/^[\w.-]+\/[\w.-]+$/, "owner/name"),
   role: z11.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "one kebab-case word, such as back-end"),
@@ -1905,7 +1911,9 @@ var target = z11.object({
   // and imported.
   readOnly: z11.boolean().optional(),
   // PRD 1162: the short names of the targets whose default-branch packages this one installs.
-  consumes: z11.array(z11.string()).optional()
+  consumes: z11.array(z11.string()).optional(),
+  // PRD 3594: what the repository is, in one line; required for a `tool`, which no role word explains; `null` is what the server reads for none.
+  description: targetDescription.nullable().optional()
 }).strict();
 function targetShortName(slug) {
   return slug.slice(slug.indexOf("/") + 1);
@@ -1928,7 +1936,7 @@ var planSection = z11.object({
 function checkTargets(targets, issues) {
   const seen = /* @__PURE__ */ new Set();
   const names = targets.map(({ repo }) => targetShortName(repo));
-  targets.forEach(({ repo, knowledge, readAt, consumes = [] }, index) => {
+  targets.forEach(({ repo, role, knowledge, readAt, consumes = [], description }, index) => {
     const own = targetShortName(repo);
     const others = names.filter((name) => name !== own);
     consumes.forEach((name, at5) => {
@@ -1938,6 +1946,9 @@ function checkTargets(targets, issues) {
         issues.addIssue({ code: "custom", path, message: `${name} names no other target of plan.targets by its short name (${others.join(", ") || "none"})` });
       }
     });
+    if (isOutsideProduct(role) && (description === void 0 || description === null)) {
+      issues.addIssue({ code: "custom", path: ["targets", index, "description"], message: "required for a tool target" });
+    }
     if (seen.has(repo)) issues.addIssue({ code: "custom", path: ["targets", index, "repo"], message: `${repo} is listed twice` });
     seen.add(repo);
     if (knowledge === "imported" && readAt === null) {
