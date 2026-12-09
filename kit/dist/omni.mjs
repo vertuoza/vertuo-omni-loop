@@ -43785,6 +43785,47 @@ async function pushProductBug({ key: key2, seq, repo, graded, askUrl: askUrl2, c
   };
 }
 
+// kit/lib/bug/evidence.ts
+init_define_OMNI_BUNDLE();
+function bodyLine(body, name3) {
+  const line3 = new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?\\*\\*${name3}:?\\*\\*:?[ \\t]*(.*)$`, "m").exec(body);
+  return line3?.[1]?.trim();
+}
+function lastName(symbol2) {
+  const parts2 = symbol2.replace(/\(.*$/, "").split(/::|[.#\\]/);
+  return (parts2[parts2.length - 1] ?? "").trim();
+}
+function holdsWord(text24, word2) {
+  if (word2 === "") return false;
+  const escaped2 = word2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\w$])${escaped2}(?![\\w$])`).test(text24);
+}
+function pathFaults({ body, base, read: read3, settings }) {
+  const line3 = bodyLine(body, "Path");
+  if (line3 === void 0) return ["the body has no **Path** line"];
+  const named6 = /`([^`]+)`[ \t]*\([ \t]*`([^`]+)`[ \t]*\)/.exec(line3);
+  if (named6 === null) return ["the **Path** line names no `<symbol>` (`<file>`): say where the reproduction enters"];
+  const symbol2 = named6[1] ?? "";
+  const file2 = (named6[2] ?? "").trim();
+  const text24 = isTestPath(file2, settings) ? void 0 : read3(file2);
+  if (text24 !== void 0 && holdsWord(text24, lastName(symbol2))) return [];
+  return [`**Path** names ${symbol2} in ${file2}, which ${base} does not hold: the reproduction must enter by code the user's request already runs`];
+}
+function causeFaults({ body, base, read: read3 }) {
+  const line3 = bodyLine(body, "Handed cause");
+  const agreed = line3 === void 0 ? null : /^agrees[ \t]*[—–-][ \t]*`?([^\s`:]+):(\d+)/.exec(line3);
+  if (agreed === null) return [];
+  const file2 = agreed[1] ?? "";
+  const at3 = Number(agreed[2]);
+  const text24 = read3(file2);
+  if (text24 === void 0) return [`**Handed cause** agrees at ${file2}:${at3}, but ${base} does not hold ${file2}`];
+  const lines5 = text24.replace(/\n$/, "").split("\n").length;
+  return at3 >= 1 && at3 <= lines5 ? [] : [`**Handed cause** agrees at ${file2}:${at3}, but ${file2} on ${base} has ${lines5} line${lines5 === 1 ? "" : "s"}`];
+}
+function evidenceFaults(input2) {
+  return [...pathFaults(input2), ...causeFaults(input2)];
+}
+
 // kit/lib/bug/proof-body.ts
 init_define_OMNI_BUNDLE();
 var PROOF_HEADING = /^##[ \t]+Proof[ \t]*#*[ \t]*$/;
@@ -43806,7 +43847,9 @@ var ANY_LEVEL = [/^the pinned omni is too old\b/, /^could not write \S/, /^proof
 var LEVEL_B = [
   /^job .+ (skipped|did not run on \S+|did not pass on \S+)$/,
   /^no failed log names \S/,
-  /^every check passed on \S/,
+  // A commit where every check passed (PRD 3606): the test did not run, or the logs list no tests. `the named test passed on <sha>` is no reason: it reads as It passes.
+  /^the named test did not run on \S+$/,
+  /^every check passed on \S+: the logs do not list the tests that passed$/,
   /^the reproduction run was cancelled$/,
   /^the runs did not finish within \d/,
   /^gh failed: \S/,
@@ -44549,6 +44592,21 @@ function reproductionCommit(root, base, file2, exec) {
   }
   return void 0;
 }
+function baseReader(root, base, exec) {
+  const run2 = (args) => exec("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+  let mergeBase3 = base;
+  try {
+    mergeBase3 = run2(["merge-base", base, "HEAD"]).trim() || base;
+  } catch {
+  }
+  return (file2) => {
+    try {
+      return run2(["show", `${mergeBase3}:${file2}`]);
+    } catch {
+      return void 0;
+    }
+  };
+}
 function grade(args, { ctx, stdout, exec }) {
   const { positional, flags } = parseArgs("bug", args, { values: ["base", "body-file"] });
   if (positional.length !== 1) throw usageError(USAGE11);
@@ -44570,7 +44628,8 @@ function grade(args, { ctx, stdout, exec }) {
     proof: ({ fixes }) => {
       const source2 = proofSource({ ctx, exec, written, base, fixes });
       Object.assign(graded, { source: source2, fixes });
-      return proofFaults(source2, issue2);
+      const evidence = source2.kind === "none" || fixes ? [] : evidenceFaults({ body: source2.body, base, read: baseReader(ctx.root, base, exec), settings: { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths } });
+      return [...proofFaults(source2, issue2), ...evidence];
     }
   });
   const rows2 = graded.fixes === true && graded.source !== void 0 ? rowsHeadFaults({ ctx, exec, source: graded.source, folder: verdict2.folder }) : [];
@@ -45030,10 +45089,12 @@ function blocks2(lines5, open3, close, outside = () => null) {
   }
   return found3;
 }
+var FILE_LINE = /\(\d+ tests?[^)]*\)$/;
 function passedTitles(lines5, mark, duration5) {
   return lines5.flatMap((line3) => {
     const match = mark.exec(line3);
-    return match ? [(match[1] ?? "").replace(duration5, "").trim()] : [];
+    const title = match ? (match[1] ?? "").replace(duration5, "").trim() : "";
+    return title === "" || FILE_LINE.test(title) ? [] : [title];
   });
 }
 var VITEST_HEADER = /^\s*FAIL\s+(\S+)(?: \[ .+ \]| > (.+))\s*$/;
@@ -45065,7 +45126,7 @@ var vitest = {
       (line3) => SEPARATOR.test(line3) || VITEST_SECTION.test(line3) || /^\s*(Test Files|Test Suites:)\s/.test(line3) || /^\s*(FAIL|PASS) \S+\s*$/.test(line3)
     );
   },
-  passed: (lines5, test) => passedTitles(lines5, /^\s*[✓√]\s+(.+)$/, /\s+(\d+(\.\d+)?\s*m?s|\(\d+(\.\d+)?\s*m?s\))$/).some((title) => namesTest(title, test))
+  passedTitles: (lines5) => passedTitles(lines5, /^\s*[✓√]\s+(.+)$/, /\s+(\d+(\.\d+)?\s*m?s|\(\d+(\.\d+)?\s*m?s\))$/)
 };
 var phpDied = (line3) => FATAL_PHP.some((pattern2) => pattern2.test(line3)) ? { title: "", scope: "load", body: [line3] } : null;
 var PHPUNIT_SECTION = /^There (?:was|were) \d+ (.+?):$/;
@@ -45091,7 +45152,7 @@ var phpunit = {
     );
   },
   // PHPUnit's default output lists no test that passed.
-  passed: () => false
+  passedTitles: () => []
 };
 var PEST_HEADER = /^\s*FAILED\s{2}(.+?)(?:\s{2,}(\S+))?\s*$/;
 var pest = {
@@ -45108,7 +45169,7 @@ var pest = {
     (line3) => /^\s*Tests:\s/.test(line3) || /^\s*(FAIL|PASS)\s{2}\S/.test(line3),
     phpDied
   ),
-  passed: (lines5, test) => passedTitles(lines5, /^\s*[✓✔]\s+(.+)$/, /\s+\d+(\.\d+)?s$/).some((title) => namesTest(title, test))
+  passedTitles: (lines5) => passedTitles(lines5, /^\s*[✓✔]\s+(.+)$/, /\s+\d+(\.\d+)?s$/)
 };
 var RUNNERS = [vitest, phpunit, pest];
 function readRed(lines5, test) {
@@ -45120,9 +45181,16 @@ function readRed(lines5, test) {
   if (classes.includes(null)) return { kind: "red", runner: runner2.name };
   const first = classes[0];
   if (first) return { kind: "before", runner: runner2.name, class: first };
-  if (runner2.passed(plain4, test)) return { kind: "none" };
+  if (runner2.passedTitles(plain4).some((title) => namesTest(title, test))) return { kind: "none" };
   const around2 = failures.find((failure10) => failure10.scope !== "test");
   return around2 ? { kind: "before", runner: runner2.name, class: classify(around2) ?? "suite did not load" } : { kind: "none" };
+}
+function readGreen(lines5, test) {
+  const plain4 = lines5.map((line3) => line3.replace(ANSI2, ""));
+  const runner2 = RUNNERS.find((candidate) => candidate.reads(plain4));
+  const titles = runner2 ? runner2.passedTitles(plain4) : [];
+  if (titles.length === 0) return "unlisted";
+  return titles.some((title) => namesTest(title, test)) ? "passed" : "did not run";
 }
 
 // kit/lib/bug/ci.ts
@@ -45168,7 +45236,15 @@ function redJob(side, test) {
   const idle = side.jobs.find(skipped2);
   if (idle) return { line: `job ${idle.name} skipped` };
   if (side.jobs.some(failed2)) return { line: `no failed log names ${test}` };
-  return { line: `every check passed on ${short2(side.sha)}` };
+  return { line: allGreen(side, test) };
+}
+var ORDER = ["passed", "did not run", "unlisted"];
+function allGreen(side, test) {
+  const readings = side.jobs.filter((job2) => job2.conclusion === "success").map((job2) => readGreen(logLines(job2.log), test));
+  const reading = ORDER.find((candidate) => readings.includes(candidate)) ?? "unlisted";
+  if (reading === "passed") return `the named test passed on ${short2(side.sha)}`;
+  if (reading === "did not run") return `the named test did not run on ${short2(side.sha)}`;
+  return `every check passed on ${short2(side.sha)}: the logs do not list the tests that passed`;
 }
 function greenJob(side, name3) {
   const job2 = side.jobs.find((candidate) => candidate.name === name3 && candidate.conclusion === "success");
@@ -45192,7 +45268,10 @@ function proveRed({ pr: pr2, test, reproduction }) {
   const red3 = redJob(reproduction, test);
   return "line" in red3 ? { ok: false, line: red3.line } : { ok: true, red: excerpt(pr2, reproduction, red3.job, test) };
 }
-var failedNames = (side) => side.jobs.filter(failed2).map((job2) => job2.name);
+function logNames(side) {
+  const names = side.jobs.filter(failed2).map((job2) => job2.name);
+  return names.length > 0 ? names : side.jobs.filter((job2) => job2.conclusion === "success").map((job2) => job2.name);
+}
 
 // kit/bin/commands/bug-ci.ts
 var USAGE12 = "usage: omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha> --test <name> --out <dir> [--wait <minutes>] [--once]";
@@ -45314,7 +45393,7 @@ async function finishedSides(exec, cwd, ask7, { sleep: sleep3 = wait4, now: now2
   }
 }
 function proofFiles(exec, cwd, ask7, sides) {
-  const names = failedNames({ sha: ask7.reproduction, jobs: sides.reproduction });
+  const names = logNames({ sha: ask7.reproduction, jobs: sides.reproduction });
   const reproduction = { sha: ask7.reproduction, jobs: withLogs(exec, cwd, sides.reproduction, names) };
   if (ask7.fix === null || sides.fix === null) {
     const proof3 = proveRed({ pr: ask7.pr, test: ask7.test, reproduction });
@@ -50519,10 +50598,10 @@ function defaultDesignBase(branch, { repo, branches }) {
 
 // kit/lib/design/gallery/page.ts
 init_define_OMNI_BUNDLE();
-var ORDER = { locked: 0, draft: 1, superseded: 2 };
+var ORDER2 = { locked: 0, draft: 1, superseded: 2 };
 var shared = (screen) => screen.kind === "shared" ? 1 : 0;
 function galleryOrder(screens2) {
-  return [...screens2].sort((a, b) => shared(a) - shared(b) || ORDER[a.status] - ORDER[b.status]);
+  return [...screens2].sort((a, b) => shared(a) - shared(b) || ORDER2[a.status] - ORDER2[b.status]);
 }
 var escape3 = (text24) => text24.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 var POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
