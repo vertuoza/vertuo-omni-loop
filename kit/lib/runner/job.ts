@@ -251,7 +251,7 @@ async function wakeWhileWaiting(place: JobPlace, { line, runs, parts, watch }: {
       return { code: 1, printed, called: null, last: ran.printed };
     }
     say(files, out, `↻ the session ended waiting on its background work: resumed, ${String(wake)} of ${String(MAX_WAKES)}`);
-    const command = runs.agent.resume({ line, cwd }, runs.account, session, WAKE_PROMPT);
+    const command = runs.agent.resume({ line, cwd, plugin: place.plugin }, runs.account, session, WAKE_PROMPT);
     ran = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command, watch });
     printed.push(...ran.printed);
   }
@@ -303,7 +303,7 @@ function endedPart(started: JobPart, { code, limit, usage, before, to }: { code:
 }
 
 /** Where a job's runs go: its worktree, files, pane and variables. */
-type JobPlace = { cwd: string; files: JobFiles; out: Out; env: Readonly<Record<string, string>> | undefined };
+type JobPlace = { cwd: string; files: JobFiles; out: Out; env: Readonly<Record<string, string>> | undefined; plugin?: string | undefined };
 
 /** Who runs a part: the agent, and the account as it sees it. */
 type Runs = { agent: Agent; account: AgentAccount };
@@ -373,7 +373,7 @@ async function runPart(place: JobPlace, { line, runs, handoff, parts, turnover }
   const started: JobPart = { agent: runs.agent.name, model: runs.account.model, account: runs.account.id, from: parts.iso(), to: null, ended: null };
   parts.keep(started, at);
   const watch = watchOf(turnover, { cwd, runs, before, parts });
-  const command = runs.agent.command({ line, cwd }, runs.account, handoff);
+  const command = runs.agent.command({ line, cwd, plugin: place.plugin }, runs.account, handoff);
   const first = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command, watch });
   const { code, printed, called, last } = await wakeWhileWaiting(place, { line, runs, parts, watch }, first);
   const ran = { cwd, lines: printed, exit: code };
@@ -466,7 +466,7 @@ async function handoffNote(place: JobPlace, args: TurnArgs & { why: string }): P
   let by: 'agent' | 'runner' = 'runner';
   if (session !== null) {
     say(files, out, `↻ account ${runs.account.id} writes its handoff note`);
-    const command = runs.agent.resume({ line, cwd }, runs.account, session, notePrompt(path, why));
+    const command = runs.agent.resume({ line, cwd, plugin: place.plugin }, runs.account, session, notePrompt(path, why));
     const turn = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command, timeoutMs: turnover.noteTurnMs ?? NOTE_TURN_MS });
     if (turn.code === 0 && textAt(path).trim() !== '') by = 'agent';
   }
@@ -596,9 +596,10 @@ async function carryOn(place: JobPlace, job: Omit<TurnArgs, 'runs' | 'ran'>, fir
  * first (./acceptance.ts); any other, the install when there is a lockfile, then the run of `account` through
  * `agent` (the fallback agent's one account, unless given), turning over to the next of `turnover`'s
  * accounts at the wall, or before it, when given. Writes the exit code last. `env`, when given, is the
- * variables every run starts with in place of the runner's own.
+ * variables every run starts with in place of the runner's own; `plugin`, when given, the Omni plugin every
+ * run loads (bug #3620).
  */
-export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover }: {
+export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover, plugin }: {
   cwd: string;
   files: JobFiles;
   out: Out;
@@ -606,6 +607,7 @@ export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgen
   agent?: Agent;
   account?: AgentAccount;
   turnover?: Turnover | undefined;
+  plugin?: string | undefined;
 }): Promise<number> {
   const line = readFileSync(files.line, 'utf8').trim();
   if (checkRunnerLine(line).ok && skillOf(line) === ACCEPTANCE_SKILL) {
@@ -619,7 +621,7 @@ export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgen
     appendFileSync(files.log, '$ pnpm install --frozen-lockfile\n');
     code = await run('pnpm', ['install', '--frozen-lockfile'], { cwd, stdin: null, log: files.log, out, env });
   }
-  if (code === 0) code = await runParts({ cwd, files, out, env }, { agent, account }, turnover);
+  if (code === 0) code = await runParts({ cwd, files, out, env, plugin }, { agent, account }, turnover);
   writeFileSync(files.exit, `${String(code)}\n`);
   return code;
 }

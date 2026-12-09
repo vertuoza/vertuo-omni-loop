@@ -14,6 +14,10 @@
 // - A checkout that carries the Omni plugin itself (`kit/plugin`, the kit's own repository) needs
 //   none of this: its job runs that plugin through `--plugin-dir` (`agents/claude.ts`, bug #3443), and
 //   its log's first line names the version.
+// - A runner that runs from a clone of the kit runs any other repository's job on the plugin of the omni
+//   it pins, extracted from the kit's tag (`kit-checkout.ts`, bug #3620), through `--plugin-dir` too: no
+//   plugin installed on the machine is older, or newer, than the repository. Only when that plugin cannot
+//   be had does the job fall back on the installed one and the checks above, its log's first line saying why.
 //
 // The runner prints a line only when the version changed (`omni plugin v<x> → v<y>`) or an update
 // failed (`omni plugin update failed: <its last line>`). Nothing here throws.
@@ -209,8 +213,14 @@ export function prepareInstanceSkills({ instance, worktree, running, bundle, ski
   return { ready: label };
 }
 
-/** What a job is told before it starts: the reason it fails, or the line its log starts with (`null` for none). */
-export type JobPluginCheck = { readonly failed: string } | { readonly note: string | null };
+/**
+ * What a job is told before it starts: the reason it fails, or the line its log starts with (`null` for none)
+ * and, when it runs a plugin of its own version, that plugin's folder.
+ */
+export type JobPluginCheck = { readonly failed: string } | { readonly note: string | null; readonly plugin?: string };
+
+/** The plugin of an omni version, as the runner's kit gives it (`kit-checkout.ts`): its folder, or why not. */
+export type PluginOf = (version: string) => { readonly dir: string } | { readonly why: string };
 
 /** The runner's care of the plugin: the check before each job, and the update its sweep runs. */
 export type PluginKeeper = {
@@ -230,8 +240,24 @@ function standing(read: PluginRead, pinned: string): Standing {
   return compareVersions(read.version, pinned) >= 0 ? { note: null } : { older: read.version };
 }
 
-/** The runner's plugin keeper: `running` is the runner's own kit, `bundle` its file, `print` its output. */
-export function pluginKeeper({ exec, running, bundle, print }: { exec: ExecText; running: { version: string | null }; bundle: string | null; print: (line: string) => void }): PluginKeeper {
+/** The fallback's check, its first line led by why the pinned plugin could not be had. */
+function fellBack(check: JobPluginCheck, why: string): JobPluginCheck {
+  const reason = `the installed omni plugin runs: ${why}`;
+  if ('failed' in check) return { failed: `${check.failed} (${reason})` };
+  return { note: check.note === null ? reason : `${reason}; ${check.note}` };
+}
+
+/**
+ * The runner's plugin keeper: `running` is the runner's own kit, `bundle` its file, `print` its output, and
+ * `pluginOf`, for a runner that runs from a clone of the kit, the plugin of each pinned version.
+ */
+export function pluginKeeper({ exec, running, bundle, print, pluginOf = null }: {
+  exec: ExecText;
+  running: { version: string | null };
+  bundle: string | null;
+  print: (line: string) => void;
+  pluginOf?: PluginOf | null;
+}): PluginKeeper {
   let turn: Promise<unknown> = Promise.resolve();
   /** Runs `work` once every earlier one has ended. */
   const inTurn = <T>(work: () => T): Promise<T> => {
@@ -259,15 +285,21 @@ export function pluginKeeper({ exec, running, bundle, print }: { exec: ExecText;
     return 'older' in now ? { failed: `omni plugin v${now.older} is older than ${repo}'s omni v${pinned}: claude plugin update failed: ${said}` } : now;
   };
 
+  /** Today's check of the installed plugin, and the update it needs. */
+  const installedFor = (pinned: string, repo: string): Promise<JobPluginCheck> => {
+    const first = standing(readPlugin(exec), pinned);
+    return 'older' in first ? inTurn(() => updateFor(pinned, repo)) : Promise.resolve(first);
+  };
+
   return {
     forJob(worktree, repo) {
       const own = checkoutPlugin(worktree);
       if (own !== null) return Promise.resolve({ note: `omni plugin v${own.version ?? '(unversioned)'} from this checkout's ${CHECKOUT_PLUGIN}` });
       const pinned = pinnedOmni({ root: worktree, running, bundle });
       if (pinned === null) return Promise.resolve({ note: null });
-      const first = standing(readPlugin(exec), pinned);
-      if (!('older' in first)) return Promise.resolve(first);
-      return inTurn(() => updateFor(pinned, repo));
+      if (pluginOf === null) return installedFor(pinned, repo);
+      return inTurn(() => pluginOf(pinned)).then((tagged) =>
+        'dir' in tagged ? { note: `omni plugin v${pinned}, as ${repo} pins it`, plugin: tagged.dir } : installedFor(pinned, repo).then((check) => fellBack(check, tagged.why)));
     },
     sweep() {
       return inTurn(() => {

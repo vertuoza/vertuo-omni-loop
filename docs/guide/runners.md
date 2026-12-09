@@ -306,6 +306,8 @@ exec node .omni-loop/bin/omni.mjs runner --name <name> --repos ~/runner-repos --
   whole repository, so count about 4 cores and 8 GB of memory per slot.
 - `--timeout` stops a job that runs longer, `8h` unless given.
 - `--keep-logs` is how many days the job logs are kept, 14 unless given.
+- `--exit-for-update` lets the runner update itself, with a script that starts it again (see
+  [Look after it](#4-look-after-it)). Leave it out when you start the runner by hand.
 
 Make it executable with `chmod +x ~/start-runner.sh`.
 
@@ -335,11 +337,26 @@ it.
   `tmux attach -t job-<id>` shows it; Ctrl-b then d leaves it running.
 - **Stop the runner:** `tmux attach -t runner`, then Ctrl-C. It takes no new job and waits for the
   running ones to end.
-- **Update it:** stop it, `git pull` in the checkout the script starts from, and start it again.
-  Never restart it while a job runs: that job is marked `runner lost`. This updates the runner
-  itself; its plugin takes care of itself, below.
-- **The Omni plugin:** a job's skills come from the Omni plugin installed for the runner's user, so
-  the runner keeps it current. Once a job's worktree is made, and before Claude starts, it compares
+- **Update it by itself:** start it with `--exit-for-update`, from a script that runs it in a loop.
+  At start and once an hour, the runner fetches its checkout's `origin/main`. Once it carries a newer
+  release, the runner prints `omni v<x> is out: taking no more jobs`, lets its running jobs end, and
+  keeps reporting to the Omni page meanwhile (the Runners page shows it `updating to omni v<x>`). With
+  no job left, it exits with code 75. The script then runs `git pull --ff-only` and
+  `pnpm install --frozen-lockfile` in the checkout and starts the runner again; a pull that fails
+  starts the runner on the version it had. The runner never pulls its own code, and a checkout with
+  local changes or commits of its own is left alone: the runner prints
+  `update to omni v<x> held back: <why>` once and carries on.
+- **Update it by hand:** stop it, `git pull` in the checkout the script starts from, and start it
+  again. Never restart it while a job runs: that job is marked `runner lost`.
+- **The Omni plugin:** a runner started from a clone of the kit runs each job on the Omni plugin of
+  the omni the job's repository pins. It takes `kit/plugin` from the clone's tag `v<that version>`
+  (fetching the tags when the tag is missing), once per version, into `~/.cache/omni/plugins`, and
+  starts Claude with it, whatever plugin is installed on the machine. The job's log starts with
+  `omni plugin v<x>, as <repo> pins it`. A repository bumped to a new omni needs nothing on the
+  runner. When that plugin cannot be had, the job falls back on the plugin installed for the
+  runner's user, below, and its log's first line says why.
+- **The installed plugin:** a runner started from no clone of the kit, and any fallback, use the
+  Omni plugin installed for the runner's user, so the runner keeps it current. Once a job's worktree is made, and before Claude starts, it compares
   the plugin's version with the omni the job's repository pins. An older plugin is updated
   (`claude plugin update omni@omni-loop`), once, however many slots start together. A plugin as new
   as the repository's omni, or newer, is left alone. At start and once an hour, the runner also
@@ -375,6 +392,8 @@ it.
 | a job's row says **Could not release this job's claims:** and why | the runner could not reach GitHub with `gh`, or `gh` is signed out, or the `omni:released` label is missing | sign `gh` in as the runner's user (`gh auth status`), or create the label. The claims become takeable after 240 quiet minutes anyway |
 | an account's chip reads `T3 not running` | T3 Code is not running on the runner's machine, or the account's instance is unknown to it | start T3 Code (its service), check the instance's name in `accounts.yml`; the job starts on the next account meanwhile |
 | an account's chip reads `unusable · no skills` | its agent reads no skills folder outside the repository, so the Omni skills cannot reach it | use an agent that reads one, or remove the account from `accounts.yml`; the job starts on the next account meanwhile |
+| a job's log starts with `the installed omni plugin runs: …` | the runner could not take the plugin of the repository's omni from its kit clone: the rest of the line says why (a tag it could not fetch, an archive that did not extract) | nothing: the job ran on the installed plugin. If it keeps showing, run `git -C <the kit clone> fetch --tags origin` as the runner's user |
+| the runner prints `update to omni v<x> held back: …` | its kit checkout has local changes or commits `origin/main` lacks, so a pull would fail | commit or drop them in the checkout (`git status`), or update it by hand ([Look after it](#4-look-after-it)) |
 | a job's log starts with a line that says the plugin's version was not read | `claude plugin list` did not answer in time or its answer was unreadable, so the plugin's age was not checked | nothing: the job ran. If it keeps showing, run `claude plugin list --json` as the runner's user |
 
 [Next → How the loop works](/docs/loop)

@@ -2,12 +2,12 @@
 // people send it from the app with Send to terminal.
 //
 //   omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5]
-//               [--max-memory 85] [--min-disk 10] [--max-load 1.5]
+//               [--max-memory 85] [--min-disk 10] [--max-load 1.5] [--exit-for-update]
 //   omni runner sender
 //   omni runner github-token [--git get]
 //   omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>]
 //   omni runner follow <n>
-//   omni runner job --line <file> --log <file> --exit <file> [--account <id>]
+//   omni runner job --line <file> --log <file> --exit <file> [--account <id>] [--plugin-dir <dir>]
 //   omni runner ask --file <file> --issue <n> --lead <file>
 //   omni runner answers <job>
 //   omni runner ci <job>
@@ -19,6 +19,9 @@
 // reads (`OMNI_TOKEN`, else `omni signin`'s), lists the git checkouts under `--repos` by their
 // `origin`, refuses to register when `claude` is missing or signed out or tmux is missing, then
 // registers and keeps one `next` open per free slot until Ctrl-C, which waits for the running jobs.
+// Run from a clone of the kit, it runs each job on the Omni plugin of the omni its repository pins; with
+// `--exit-for-update` it also drains once the clone's `origin/main` carries a newer release, and exits 75
+// for its supervisor to pull, install and start it again (bug #3620).
 // It sweeps what stopped jobs left once registered and every hour after (PRD 1911): a job's logs are
 // kept `--keep-logs` days, a whole number of 1 or more, 14 unless given. A job's work origin lacks is saved
 // before its folder goes, and the folder kept for it (PRD 2809, s2): the kept folders take `--keep-budget` GB
@@ -121,6 +124,7 @@ import { readJobQuestions, waitingLine } from '../../lib/runner/questions.ts';
 import type { JobQuestionList } from '../../lib/runner/questions.ts';
 import { releaser } from '../../lib/runner/release.ts';
 import { KEEP_LOGS_DAYS, runRunner } from '../../lib/runner/runner.ts';
+import { kitCheckoutOf } from '../../lib/runner/kit-checkout.ts';
 import { senderLine } from '../../lib/runner/sender.ts';
 import { turnoverOf } from '../../lib/runner/turnover.ts';
 import type { Turnover } from '../../lib/runner/turnover.ts';
@@ -135,7 +139,7 @@ import type { Exec, FreeCommand, FreeIo, Out } from '../io.ts';
 import { boardCount, followCommand, interrupts, send } from './runner-follow.ts';
 import type { FollowOptions } from './runner-follow.ts';
 
-const USAGE = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner ci <job> | omni runner log <job> | omni runner t3-signin";
+const USAGE = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] [--exit-for-update] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner ci <job> | omni runner log <job> | omni runner t3-signin";
 const T3_RUN_USAGE = 'usage: omni runner t3-run --instance <id> --model <model> [--thread <id>]';
 const ASK_USAGE = 'usage: omni runner ask --file <file> --issue <n> --lead <file>';
 const ANSWERS_USAGE = 'usage: omni runner answers <job>';
@@ -215,8 +219,8 @@ function limitsOf(flags: Partial<Record<'max-memory' | 'min-disk' | 'max-load', 
 }
 
 /** The runner's flags, checked. */
-function readFlags(args: string[], cwd: string): { name: string; slots: number; timeoutMs: number; repos: string; keepLogsDays: number; keepBudgetBytes: number; limits: HealthLimits } {
-  const { positional, flags } = parseArgs('runner', args, { values: ['name', 'repos', 'slots', 'timeout', 'keep-logs', 'keep-budget', 'max-memory', 'min-disk', 'max-load'] });
+function readFlags(args: string[], cwd: string): { name: string; slots: number; timeoutMs: number; repos: string; keepLogsDays: number; keepBudgetBytes: number; limits: HealthLimits; exitForUpdate: boolean } {
+  const { positional, flags } = parseArgs('runner', args, { values: ['name', 'repos', 'slots', 'timeout', 'keep-logs', 'keep-budget', 'max-memory', 'min-disk', 'max-load'], booleans: ['exit-for-update'] });
   const { name, repos } = flags;
   if (positional.length || name === undefined || repos === undefined) throw usageError(USAGE);
   if (!NAME.test(name)) throw usageError('omni runner: --name must be 1 to 40 letters, digits, dots, dashes or underscores.');
@@ -225,7 +229,7 @@ function readFlags(args: string[], cwd: string): { name: string; slots: number; 
   const timeout = flags.timeout ?? DEFAULT_TIMEOUT;
   const timeoutMs = parseDuration(timeout);
   if (timeoutMs === null) throw usageError(`omni runner: --timeout must read like 90s, 45m or 3h, got "${timeout}".`);
-  return { name, slots, timeoutMs, repos: resolve(cwd, repos), keepLogsDays: keepLogsOf(flags['keep-logs']), keepBudgetBytes: keepBudgetOf(flags['keep-budget']), limits: limitsOf(flags) };
+  return { name, slots, timeoutMs, repos: resolve(cwd, repos), keepLogsDays: keepLogsOf(flags['keep-logs']), keepBudgetBytes: keepBudgetOf(flags['keep-budget']), limits: limitsOf(flags), exitForUpdate: flags['exit-for-update'] === true };
 }
 
 /**
@@ -269,7 +273,7 @@ function claudeNeed({ file, accounts }: Accounts): ClaudeNeed {
 
 async function start(args: string[], io: FreeIo & RunnerCommandOptions): Promise<number> {
   const { cwd, stdout, stderr, exec, script } = io;
-  const { name, slots, timeoutMs, repos, keepLogsDays, keepBudgetBytes, limits } = readFlags(args, cwd);
+  const { name, slots, timeoutMs, repos, keepLogsDays, keepBudgetBytes, limits, exitForUpdate } = readFlags(args, cwd);
   const accounts = readAccountsOf(io.home ?? homedir());
   if ('refusal' in accounts) {
     println(stderr, `omni runner: ${accounts.refusal}`);
@@ -310,6 +314,8 @@ async function start(args: string[], io: FreeIo & RunnerCommandOptions): Promise
       keepBudgetBytes,
       limits,
       tokens: tokenCounts(home, accounts, io.now),
+      kit: kitCheckoutOf(script, exec),
+      exitForUpdate,
       ...timing(io),
     });
   } finally {
@@ -361,12 +367,13 @@ function accountRunOf(id: string, where: string, exec: Exec, omni: readonly stri
 }
 
 async function job(args: string[], { cwd, stdout, stderr, home, exec, script }: FreeIo & RunnerCommandOptions): Promise<number> {
-  const { positional, flags } = parseArgs('runner', args, { values: ['line', 'log', 'exit', 'account'] });
-  if (positional.length || !flags.line || !flags.log || !flags.exit) throw usageError('usage: omni runner job --line <file> --log <file> --exit <file> [--account <id>]');
+  const { positional, flags } = parseArgs('runner', args, { values: ['line', 'log', 'exit', 'account', 'plugin-dir'] });
+  if (positional.length || !flags.line || !flags.log || !flags.exit) throw usageError('usage: omni runner job --line <file> --log <file> --exit <file> [--account <id>] [--plugin-dir <dir>]');
   const files = { line: flags.line, log: flags.log, exit: flags.exit };
-  if (flags.account === undefined) return runJobProcess({ cwd, files, out: stdout });
+  const plugin = flags['plugin-dir'];
+  if (flags.account === undefined) return runJobProcess({ cwd, files, out: stdout, plugin });
   const run = accountRunOf(flags.account, home ?? homedir(), exec, script === undefined ? undefined : [process.execPath, script]);
-  return 'refusal' in run ? refused(stderr, run.refusal) : runJobProcess({ cwd, files, out: stdout, ...run });
+  return 'refusal' in run ? refused(stderr, run.refusal) : runJobProcess({ cwd, files, out: stdout, plugin, ...run });
 }
 
 /** All of `stdin`'s text. */

@@ -23,6 +23,12 @@
 // A sweep (`sweep.ts`) runs once the runner has registered, then every hour while it runs: it removes
 // the worktrees, unpushed branches and old logs (`--keep-logs` days) of jobs no slot holds.
 //
+// A runner that runs from a clone of the kit (`kit-checkout.ts`, bug #3620) runs each job on the Omni plugin
+// of the omni its repository pins, and, when told to exit for an update, looks at each sweep whether
+// `origin/main` carries a newer release: then it drains, taking no more jobs while its running jobs end and
+// its health reports go on, and exits with `UPDATE_EXIT`, for its supervisor to pull, install and start it
+// again. It never pulls its own code.
+//
 // Nothing is removed before it is saved (PRD 2809, s2, `checkpoint.ts`): at a job's end, and before the sweep
 // removes a stranded folder, the work its worktrees hold that origin lacks goes into one git bundle beside the
 // folder, and the folder is kept for it, 7 days at most and within `--keep-budget` (5 GB unless given), the
@@ -115,9 +121,11 @@ import type { TokenSource } from './tokens.ts';
 import { bugFixReading, fixIssueOf, fixOutcome, handOffPrd, lastPullRequest, linesAfter, logTail, reportBatch, runOutcome, ultraOutcome } from './log.ts';
 import type { BugFixReading, HandOffSkill, RunOutcome } from './log.ts';
 import { pluginKeeper } from './plugin.ts';
+import type { PluginKeeper } from './plugin.ts';
+import { newerRelease, pinnedPlugin } from './kit-checkout.ts';
+import type { NewerRelease } from './kit-checkout.ts';
 import { handoffPath, partsPath, readParts } from './turnover.ts';
 import type { JobLimit } from './turnover.ts';
-import type { PluginKeeper } from './plugin.ts';
 import { MAX_RELEASE_ERROR, MAX_RELEASED, notReleased } from './release.ts';
 import type { Released, Releaser } from './release.ts';
 import { KEEP_BUDGET_GB, saveJob, savedLine, savesIn, sendSave } from './checkpoint.ts';
@@ -218,6 +226,12 @@ export type RunnerOptions = {
   seatLookMs?: number | undefined;
   /** The design gate's reads (PRD omni-loop-38): the config at origin after a fetch and `omni design doctor --fleet --json`, unless given. */
   design?: DesignReads | undefined;
+  /** The clone of the kit the runner runs from (bug #3620): `null` or none for a runner that runs from no clone. */
+  kit?: string | null | undefined;
+  /** Whether a newer release on the kit's `origin/main` drains the runner, then exits it with `UPDATE_EXIT`. */
+  exitForUpdate?: boolean | undefined;
+  /** Whether the kit's `origin/main` carries a newer release (`kit-checkout.ts`), unless given. */
+  newerRelease?: (() => NewerRelease) | undefined;
 };
 
 /** One runner's state while it runs: its options with their defaults, and whether it was refused. */
@@ -227,8 +241,17 @@ type Loop = RunnerOptions & {
   tickMs: number;
   firstMs: number;
   maxMs: number;
-  /** Aborted once the runner is stopped or refused: no more jobs are taken. */
+  /** Aborted once the runner is stopped or refused, or has drained for an update: everything ends. */
   halt: AbortSignal;
+  /** Aborted once the runner halts or drains: the free slots take no more jobs. */
+  taking: AbortSignal;
+  /** The release the runner drains for, once it does (bug #3620). */
+  update: string | null;
+  drain(version: string): void;
+  /** Ends what still runs once every slot has drained. */
+  drained(): void;
+  /** The last reason an update was held back, printed once. */
+  held: string | null;
   refuse(error: RunnerRefused): void;
   refused(): string | null;
   running: number;
@@ -322,18 +345,42 @@ function accountsOf({ accounts, accountBook: book, home, now }: RunnerOptions): 
   };
 }
 
+/** Where the plugins of each pinned omni are kept, outside every worktree (bug #3620). */
+const pluginCache = (home: string): string => join(home, '.cache', 'omni', 'plugins');
+
+/** The plugin keeper: with a clone of the kit, each job runs the plugin of the omni its repository pins. */
+function keeperOf(options: RunnerOptions): PluginKeeper {
+  const { exec, kit, home } = options;
+  const pluginOf = kit === null || kit === undefined ? null : (version: string) => pinnedPlugin({ exec, kit, cache: pluginCache(home), version });
+  return pluginKeeper({ exec, running: { version: options.version }, bundle: runningBundle(), print: (line) => { options.print(line); }, pluginOf });
+}
+
 function loopOf(options: RunnerOptions): Loop {
   const refusal = new AbortController();
+  const draining = new AbortController();
+  const drained = new AbortController();
   let refused: string | null = null;
   const { firstMs, maxMs } = options.backoff ?? BACKOFF;
-  return {
+  const halt = AbortSignal.any([options.stop, refusal.signal, drained.signal]);
+  const loop: Loop = {
     ...options,
     now: options.now ?? Date.now,
     sleep: options.sleep ?? sleepFor,
     tickMs: options.tickMs ?? TICK_MS,
     firstMs,
     maxMs,
-    halt: AbortSignal.any([options.stop, refusal.signal]),
+    halt,
+    taking: AbortSignal.any([halt, draining.signal]),
+    update: null,
+    drain(version) {
+      loop.update ??= version;
+      draining.abort();
+      wake(loop);
+    },
+    held: null,
+    drained: () => {
+      drained.abort();
+    },
     refuse(error) {
       refused ??= error.message;
       refusal.abort();
@@ -342,7 +389,7 @@ function loopOf(options: RunnerOptions): Loop {
     running: 0,
     jobs: new Set(),
     lost: new Set(),
-    plugin: pluginKeeper({ exec: options.exec, running: { version: options.version }, bundle: runningBundle(), print: (line) => { options.print(line); } }),
+    plugin: keeperOf(options),
     limits: options.limits ?? DEFAULT_LIMITS,
     pause: { reason: null, quiet: 0 },
     waiting: new Set(),
@@ -364,6 +411,7 @@ function loopOf(options: RunnerOptions): Loop {
     designOff: false,
     nudge: new AbortController(),
   };
+  return loop;
 }
 
 /** Wakes every free slot waiting for the pause to end. */
@@ -380,14 +428,14 @@ function designWaits(loop: Loop): boolean {
   return !loop.designOff && designHolds(loop.gate).some((hold) => !loop.designAcked.has(hold.repo));
 }
 
-/** Waits while the runner is paused, and the seat's slot while the seat is here: whether a free slot may open its `next`, `false` once the runner halts. */
+/** Waits while the runner is paused, and the seat's slot while the seat is here: whether a free slot may open its `next`, `false` once the runner halts or drains. */
 async function unpaused(loop: Loop, seats: boolean): Promise<boolean> {
-  while ((loop.pause.reason !== null || loop.noTokens !== null || (seats && loop.seated) || designWaits(loop)) && !loop.halt.aborted) {
+  while ((loop.pause.reason !== null || loop.noTokens !== null || (seats && loop.seated) || designWaits(loop)) && !loop.taking.aborted) {
     await new Promise<void>((resolve) => {
       loop.waiting.add(resolve);
     });
   }
-  return !loop.halt.aborted;
+  return !loop.taking.aborted;
 }
 
 /** Waits before the next try, after the app did not answer: answers the wait after this one. */
@@ -726,7 +774,7 @@ function asApp(loop: Loop, job: RunnerJob): { env: Record<string, string> } | { 
  * Writes the job's line, `pointer` after it when the job is a resume (PRD 2809, s5: the session's prompt then points at
  * its note), and its log, empty or starting on `note`, then starts its session as `app`: whether it started.
  */
-function startSession(loop: Loop, job: RunnerJob, place: Place, note: string | null, app: Record<string, string>, pointer: string | null = null): boolean {
+function startSession(loop: Loop, job: RunnerJob, place: Place, { note, plugin }: { note: string | null; plugin?: string | undefined }, app: Record<string, string>, pointer: string | null = null): boolean {
   const account = loop.chosen.get(job.id);
   mkdirSync(join(loop.home, 'logs'), { recursive: true });
   writeFileSync(place.line, pointer === null ? `${job.line}\n` : `${job.line}\n\n${pointer}\n`);
@@ -737,7 +785,7 @@ function startSession(loop: Loop, job: RunnerJob, place: Place, note: string | n
       name: place.session,
       cwd: place.worktree,
       env: { ...loop.env, ...runnerJobVariables(job.id, loop.name), ...runnerSenderVariables(job, loop.name), ...WAIT_FOR_AGENTS, ...app },
-      argv: [...loop.wrapper, '--line', place.line, '--log', place.log, '--exit', place.exit, ...(account === undefined ? [] : ['--account', account])],
+      argv: [...loop.wrapper, '--line', place.line, '--log', place.log, '--exit', place.exit, ...(account === undefined ? [] : ['--account', account]), ...(plugin === undefined ? [] : ['--plugin-dir', plugin])],
     });
     return true;
   } catch {
@@ -993,7 +1041,7 @@ async function runJob(loop: Loop, job: RunnerJob): Promise<{ last: JobUpdate; li
     if (taken !== null) return { last: { status: 'failed', reason: taken }, live: null };
     const pointer = await resumed(loop, job, place);
     handMessages(loop, job, place);
-    if (!startSession(loop, job, place, plugin.note, app.env, pointer)) return { last: { status: 'failed', reason: 'the tmux session could not be started' }, live: null };
+    if (!startSession(loop, job, place, plugin, app.env, pointer)) return { last: { status: 'failed', reason: 'the tmux session could not be started' }, live: null };
     const live: Live = { log: place.log, cursor: 0 };
     return { last: await watch(loop, job, place, live), live };
   } finally {
@@ -1117,20 +1165,20 @@ async function releaseLost(loop: Loop, lost: { job: string; repo: string; ran: b
   }
 }
 
-/** Waits for the next job: the job, `null` for none yet, or `stop` once the runner stops. */
+/** Waits for the next job: the job, `null` for none yet, or `stop` once the runner stops or drains. */
 async function nextJob(loop: Loop, runner: string, wait: { ms: number }): Promise<RunnerJob | null | 'stop'> {
   try {
-    const job = await loop.api.next(runner, loop.halt);
+    const job = await loop.api.next(runner, loop.taking);
     wait.ms = loop.firstMs;
     return job;
   } catch (error) {
-    if (loop.halt.aborted) return 'stop';
+    if (loop.taking.aborted) return 'stop';
     if (error instanceof RunnerRefused) {
       loop.refuse(error);
       return 'stop';
     }
     if (!(error instanceof RunnerUnreachable)) throw error;
-    wait.ms = await backOff(loop, wait.ms, error, loop.halt);
+    wait.ms = await backOff(loop, wait.ms, error, loop.taking);
     return null;
   }
 }
@@ -1149,7 +1197,7 @@ function keepJobChain(loop: Loop, job: RunnerJob): void {
 async function slot(loop: Loop, runner: string, index: number): Promise<void> {
   const wait = { ms: loop.firstMs };
   const seats = index === loop.slots - 1;
-  while (!loop.halt.aborted) {
+  while (!loop.taking.aborted) {
     if (!(await unpaused(loop, seats))) return;
     const job = await nextJob(loop, runner, wait);
     if (job === 'stop') return;
@@ -1291,13 +1339,19 @@ async function reporter(loop: Loop, runner: string): Promise<void> {
     const accounts = decideTokens(loop);
     try {
       const tokens = loop.counts.machine();
-      await sendHealth(loop, runner, { ...taken.sample, paused: loop.pause.reason ?? loop.noTokens, limits: loop.limits, ...(tokens === null ? {} : { tokens }), ...(accounts === null ? {} : { accounts }) });
+      await sendHealth(loop, runner, { ...taken.sample, paused: pausedReason(loop), limits: loop.limits, ...(tokens === null ? {} : { tokens }), ...(accounts === null ? {} : { accounts }) });
       loop.tokensOk = !loop.tokensOff;
     } catch (error) {
       loop.print(`health not sent: ${error instanceof Error ? error.message : String(error)}`);
     }
     await untilNextReport(loop, started);
   }
+}
+
+/** Why the runner takes no job, as its health report says it: the machine, the tokens, or the update it drains for. */
+function pausedReason(loop: Loop): string | null {
+  const updating = loop.update === null ? null : `updating to omni v${loop.update}`;
+  return loop.pause.reason ?? loop.noTokens ?? updating;
 }
 
 /**
@@ -1330,8 +1384,36 @@ async function sweeper(loop: Loop): Promise<void> {
     keepSaves(loop);
     for (const job of lost) await releaseLost(loop, job);
     await loop.plugin.sweep();
+    lookForUpdate(loop);
     await loop.sleep(SWEEP_MS, loop.halt);
   }
+}
+
+/** `, waiting for <n> running job(s)`, nothing with none running. */
+const runningNote = (running: number): string => (running === 0 ? '' : `, waiting for ${String(running)} running job${running === 1 ? '' : 's'}`);
+
+/** How the runner learns of a newer release, `null` while it is not to look: not told to, already draining, or run from no kit clone. */
+function releaseCheck(loop: Loop): (() => NewerRelease) | null {
+  const { kit } = loop;
+  if (loop.exitForUpdate !== true || loop.update !== null || kit === null || kit === undefined) return null;
+  return loop.newerRelease ?? (() => newerRelease({ exec: loop.exec, kit, running: loop.version }));
+}
+
+/**
+ * Drains the runner once the kit's `origin/main` carries a newer release (bug #3620), when it was told to exit
+ * for one; an update its checkout would not take is printed once, and the runner carries on.
+ */
+function lookForUpdate(loop: Loop): void {
+  const found = releaseCheck(loop)?.() ?? null;
+  if (found === null) return;
+  if (found.held !== undefined) {
+    const line = `update to omni v${found.version} held back: ${found.held}`;
+    if (loop.held !== line) loop.print(line);
+    loop.held = line;
+    return;
+  }
+  loop.print(`omni v${found.version} is out: taking no more jobs${runningNote(loop.running)}`);
+  loop.drain(found.version);
 }
 
 /** The command that runs omni, read from the job wrapper (`node <omni.mjs> runner job`), or `null` when it does not say. */
@@ -1370,7 +1452,10 @@ async function seatKeeper(loop: Loop, runner: string, first: Awaited<ReturnType<
   });
 }
 
-/** Runs the runner until it is stopped or refused: 0 once stopped, 1 when refused. */
+/** What a runner that drained for a newer release exits with: its supervisor pulls, installs and starts it again (bug #3620). */
+const UPDATE_EXIT = 75;
+
+/** Runs the runner until it is stopped or refused, or drained for an update: 0 once stopped, 1 when refused, `UPDATE_EXIT` once drained. */
 export async function runRunner(options: RunnerOptions): Promise<number> {
   const loop = loopOf(options);
   const runner = await register(loop);
@@ -1385,11 +1470,23 @@ export async function runRunner(options: RunnerOptions): Promise<number> {
     const seat = loop.api.supervisor === undefined ? null : await seatHere(loop.api.supervisor, runner, (line) => { loop.print(line); });
     loop.seated = seat !== null;
     // The reporter starts before the slots, so its first sample pauses the runner before any `next`.
-    await Promise.all([sweeper(loop), reporter(loop, runner), seatKeeper(loop, runner, seat), ...Array.from({ length: loop.slots }, (_, index) => slot(loop, runner, index))]).finally(() => {
+    // Once every slot has ended, so has a drain: the sweep, the reporter and the seat end with it.
+    const slots = Promise.all(Array.from({ length: loop.slots }, (_, index) => slot(loop, runner, index))).finally(() => {
+      loop.drained();
+    });
+    await Promise.all([sweeper(loop), reporter(loop, runner), seatKeeper(loop, runner, seat), slots]).finally(() => {
       options.stop.removeEventListener('abort', onStop);
     });
   }
   const refused = loop.refused();
-  loop.print(refused ?? `runner ${loop.name} stopped`);
-  return refused === null ? 0 : 1;
+  if (refused !== null) {
+    loop.print(refused);
+    return 1;
+  }
+  if (loop.update !== null && !options.stop.aborted) {
+    loop.print(`runner ${loop.name} stopped for omni v${loop.update}: exiting to be updated`);
+    return UPDATE_EXIT;
+  }
+  loop.print(`runner ${loop.name} stopped`);
+  return 0;
 }

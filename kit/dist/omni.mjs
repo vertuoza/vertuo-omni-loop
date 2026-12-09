@@ -31569,7 +31569,7 @@ function syncAgents({ worktree, agents, version: version3, skills }) {
 }
 function applyUpdate({ root, bundle, version: version3, from, home, exec, println: println2, skills }) {
   const quiet2 = (cwd) => ({ cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  const git10 = (args, cwd = root) => {
+  const git11 = (args, cwd = root) => {
     try {
       return exec("git", args, quiet2(cwd));
     } catch (error62) {
@@ -31593,11 +31593,11 @@ function applyUpdate({ root, bundle, version: version3, from, home, exec, printl
     println2(`PR already open for v${version3}: ${open3}`);
     return 0;
   }
-  git10(["fetch", "-q", remote, defaultBranch2]);
+  git11(["fetch", "-q", remote, defaultBranch2]);
   const worktree = join19(root, config3.worktrees, branch.replace(/[^\w.-]+/g, "-"));
-  if (existsSync12(worktree)) git10(["worktree", "remove", "--force", worktree]);
+  if (existsSync12(worktree)) git11(["worktree", "remove", "--force", worktree]);
   mkdirSync6(dirname6(worktree), { recursive: true });
-  git10(["worktree", "add", "-q", "-B", branch, worktree, `${remote}/${defaultBranch2}`]);
+  git11(["worktree", "add", "-q", "-B", branch, worktree, `${remote}/${defaultBranch2}`]);
   try {
     const bin = join19(worktree, BIN_FILE);
     mkdirSync6(dirname6(bin), { recursive: true });
@@ -31610,7 +31610,7 @@ function applyUpdate({ root, bundle, version: version3, from, home, exec, printl
     const agents = syncAgents({ worktree, agents: branchConfig.agents, version: version3, skills });
     const labels2 = reconcileLabels(root, { exec, labels: branchConfig.labels });
     const lines5 = [...reportLines({ from, to: version3, forms: { created, outside, dir: ctx.layout.frontDoor }, labels: labels2 }), ...agentsLine(agents.changes)];
-    git10(["add", "-A", "--", LOOP_DIR, ...agents.folders], worktree);
+    git11(["add", "-A", "--", LOOP_DIR, ...agents.folders], worktree);
     let changed = true;
     try {
       exec("git", ["diff", "--cached", "--quiet"], { cwd: worktree, encoding: "utf8", stdio: "ignore" });
@@ -31624,10 +31624,10 @@ function applyUpdate({ root, bundle, version: version3, from, home, exec, printl
       return 0;
     }
     const trailer = trailerLine(branchConfig.signature);
-    git10(["commit", "-q", "-m", trailer ? `${updateTitle(version3)}
+    git11(["commit", "-q", "-m", trailer ? `${updateTitle(version3)}
 
 ${trailer}` : updateTitle(version3)], worktree);
-    git10(["push", "-q", "-u", remote, branch], worktree);
+    git11(["push", "-q", "-u", remote, branch], worktree);
     const body = updateBody({ lines: lines5, home, from, to: version3, footer: footerLine(branchConfig.signature), agents: agents.changes });
     const url2 = gh4(["pr", "create", ...repoFlag, "--base", defaultBranch2, "--head", branch, "--title", updateTitle(version3), "--body", body]).trim();
     println2(`PR: ${url2}`);
@@ -43146,21 +43146,21 @@ async function featurePr(slug, branch, { reads: reads2 }) {
   const prs = (await reads2.changes({ repo: slug, head: branch, state: "all" })).map(featurePrOf);
   return prs.find((pr2) => pr2.state === "OPEN") ?? [...prs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 }
-function openItemsOn(ref2, dir, git10) {
+function openItemsOn(ref2, dir, git11) {
   let listed4;
   try {
-    listed4 = git10(["ls-tree", "-r", "--name-only", ref2, "--", dir]);
+    listed4 = git11(["ls-tree", "-r", "--name-only", ref2, "--", dir]);
   } catch {
     return null;
   }
   const files = listed4.split("\n").map((line3) => line3.trim()).filter((file2) => file2.endsWith(".md") && !file2.endsWith("/settled.md") && !file2.slice(dir.length).includes("/accounts/"));
   return files.flatMap((file2) => {
-    const parsed3 = parseOutboxItem(git10(["show", `${ref2}:${file2}`]), { file: file2 });
+    const parsed3 = parseOutboxItem(git11(["show", `${ref2}:${file2}`]), { file: file2 });
     return parsed3.ok ? [parsed3.item] : [];
   });
 }
-function questionsOn(ref2, dir, { git: git10 }) {
-  return (openItemsOn(ref2, dir, git10) ?? []).filter((item2) => ASKED_RANKS.has(item2.rank)).length;
+function questionsOn(ref2, dir, { git: git11 }) {
+  return (openItemsOn(ref2, dir, git11) ?? []).filter((item2) => ASKED_RANKS.has(item2.rank)).length;
 }
 function draftQuestions(ctx, row, branch, readers) {
   const dir = ctx.layout.outboxDir(row.prd);
@@ -43210,12 +43210,12 @@ async function issueComments(slug, n, { reads: reads2 }) {
     createdAt: comment2.createdAt
   }));
 }
-function planCommittedAt(ctx, row, branch, { git: git10 }) {
+function planCommittedAt(ctx, row, branch, { git: git11 }) {
   const plan3 = ctx.layout.planPath(row.prd);
   if (plan3 === null) return null;
   const times = [`${ctx.config.repo.remote}/${branch}`, "HEAD"].flatMap((ref2) => {
     try {
-      const at3 = git10(["log", "-1", "--format=%cI", ref2, "--", plan3]).trim();
+      const at3 = git11(["log", "-1", "--format=%cI", ref2, "--", plan3]).trim();
       return at3 ? [new Date(at3).toISOString()] : [];
     } catch {
       return [];
@@ -43223,11 +43223,11 @@ function planCommittedAt(ctx, row, branch, { git: git10 }) {
   });
   return bound(times, "last");
 }
-function sliceRepos(ctx, row, ref2, { git: git10 }) {
+function sliceRepos(ctx, row, ref2, { git: git11 }) {
   const plan3 = ctx.layout.planPath(row.prd);
   if (plan3 === null) return /* @__PURE__ */ new Map();
   try {
-    return new Map(parsePlanSlices(git10(["show", `${ref2}:${plan3}`])).flatMap((slice) => slice.repo ? [[String(slice.id), slice.repo]] : []));
+    return new Map(parsePlanSlices(git11(["show", `${ref2}:${plan3}`])).flatMap((slice) => slice.repo ? [[String(slice.id), slice.repo]] : []));
   } catch {
     return /* @__PURE__ */ new Map();
   }
@@ -47823,16 +47823,16 @@ function headSnapshot({ root, dir, formFile }) {
   return { screens: screens2, form: read3(join77(root, formFile)) };
 }
 function snapshotAt({ root, ref: ref2, dir, formFile, exec }) {
-  const git10 = (args) => exec("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const git11 = (args) => exec("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const show5 = (path) => {
     try {
-      return git10(["show", `${ref2}:${path}`]);
+      return git11(["show", `${ref2}:${path}`]);
     } catch {
       return null;
     }
   };
   const folder = dir.replace(/\/*$/, "/");
-  const names = git10(["ls-tree", "-z", "--name-only", ref2, "--", folder]).split("\0").filter((path) => path.endsWith(".md") && path.startsWith(folder) && !path.slice(folder.length).includes("/"));
+  const names = git11(["ls-tree", "-z", "--name-only", ref2, "--", folder]).split("\0").filter((path) => path.endsWith(".md") && path.startsWith(folder) && !path.slice(folder.length).includes("/"));
   const screens2 = {};
   for (const path of names) {
     const text24 = show5(path);
@@ -48274,17 +48274,17 @@ function sameTerritory(left, right) {
   const b = new Set(right);
   return a.size === b.size && [...a].every((prefix) => b.has(prefix));
 }
-function checkClaim(input2, git10) {
-  const now2 = rowIn(git10.fileAt(input2.featureRef, input2.planPath), input2.slice);
+function checkClaim(input2, git11) {
+  const now2 = rowIn(git11.fileAt(input2.featureRef, input2.planPath), input2.slice);
   if (now2 === null) return rebuild("slice not in the plan");
   const subject = `chore(${input2.slice}): claim`;
-  const claim4 = git10.ownCommits().find((commit) => commit.subject === subject);
+  const claim4 = git11.ownCommits().find((commit) => commit.subject === subject);
   if (claim4 === void 0) return rebuild("no claim commit");
-  const then = rowIn(git10.fileAt(claim4.sha, input2.planPath), input2.slice) ?? { title: "", territory: [] };
+  const then = rowIn(git11.fileAt(claim4.sha, input2.planPath), input2.slice) ?? { title: "", territory: [] };
   if (!sameTerritory(then.territory, now2.territory)) return rebuild("plan row changed: territory");
   if (then.title.trim() !== now2.title.trim()) return rebuild("plan row changed: title");
   const owned = input2.outboxDir === null ? now2.territory : [...now2.territory, `${input2.outboxDir}/`];
-  const [outside] = breaches(git10.changedFiles(), owned, input2.generated);
+  const [outside] = breaches(git11.changedFiles(), owned, input2.generated);
   if (outside !== void 0) return rebuild(`outside territory: ${outside}`);
   return { reuse: true, line: "reuse" };
 }
@@ -49495,11 +49495,11 @@ function featureBranchHolding(ctx, prd2, exec) {
   const { remote } = ctx.config.repo;
   const [head = "", tail = ""] = ctx.config.branches.feature.split("{topic}");
   if (!ctx.config.branches.feature.includes("{topic}")) return null;
-  const git10 = (args) => exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const git11 = (args) => exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const prefix = `refs/remotes/${remote}/`;
   let refs2;
   try {
-    refs2 = git10(["for-each-ref", "--format=%(refname)", prefix]).split("\n").filter(Boolean);
+    refs2 = git11(["for-each-ref", "--format=%(refname)", prefix]).split("\n").filter(Boolean);
   } catch {
     return null;
   }
@@ -49509,7 +49509,7 @@ function featureBranchHolding(ctx, prd2, exec) {
     const topic = branch.slice(head.length, branch.length - tail.length);
     const folder = `${ctx.layout.dirs.inbox}/${padPrd(prd2)}-${topic}`;
     try {
-      if (git10(["ls-tree", "--name-only", ref2, "--", `${folder}/`]).trim()) return `${remote}/${branch}`;
+      if (git11(["ls-tree", "--name-only", ref2, "--", `${folder}/`]).trim()) return `${remote}/${branch}`;
     } catch {
       continue;
     }
@@ -58334,17 +58334,17 @@ function refusal2(error62) {
   if (error62.status === null) return FAIL("kb graph push: the server is unreachable");
   return FAIL(`kb graph push: the server refused (${error62.status}): ${error62.reason ?? error62.message}`);
 }
-async function pushKnowledgeGraph({ ctx, git: git10, client, now: now2 }) {
+async function pushKnowledgeGraph({ ctx, git: git11, client, now: now2 }) {
   const askUrl2 = ctx.config.ask.url;
   const repo = ctx.config.repo.slug;
   if (!askUrl2) return FAIL("kb graph push: ask.url is not set, so there is no Omni page to push to");
   if (!repo) return FAIL("kb graph push: no repository slug \u2014 set repo.slug in the config");
   if (client === null) return FAIL("kb graph push: no sign-in for the Omni page (omni signin)");
   const folder = ctx.config.paths.knowledge;
-  if (git10(["status", "--porcelain", "--", folder]).trim() !== "") {
+  if (git11(["status", "--porcelain", "--", folder]).trim() !== "") {
     return FAIL(`kb graph push: ${folder} has uncommitted changes \u2014 commit them first, the graph is pushed at a commit`);
   }
-  const commit = git10(["rev-parse", "HEAD"]).trim();
+  const commit = git11(["rev-parse", "HEAD"]).trim();
   try {
     await productKnowledge({ repo, root: ctx.root, now: now2, fetchBusiness: () => client.readBusiness(repo) });
   } catch {
@@ -59678,14 +59678,14 @@ function specLaws(all, spec, json4, { ctx, exec }, variants) {
 }
 var LAW_VARIANTS_USAGE = "usage: omni kb law-variants [--base <ref>]";
 function contentAt(ref2, path, verb2, usage2, { ctx, exec }) {
-  const git10 = (args) => exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const git11 = (args) => exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   try {
-    git10(["rev-parse", "--verify", "--quiet", `${ref2}^{commit}`]);
+    git11(["rev-parse", "--verify", "--quiet", `${ref2}^{commit}`]);
   } catch {
     throw usageError(`omni kb ${verb2}: ${ref2} is not a commit of this repository. ${usage2}`);
   }
   try {
-    return git10(["show", `${ref2}:${path}`]);
+    return git11(["show", `${ref2}:${path}`]);
   } catch {
     return null;
   }
@@ -69769,9 +69769,9 @@ function loopReadsOf(ctx, { reads: reads2, tokens: tokens2, home, fetch }) {
 var readLine = (error62) => error62 instanceof LoopReadError ? error62.line : "github unreachable";
 async function readLoop(ctx, repo, roadmap2, io) {
   const reads2 = loopReadsOf(ctx, io);
-  const git10 = (args) => io.exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git11 = (args) => io.exec("git", args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   try {
-    const { standings, prdWork: prdWork2 } = await readRoadmapPrds(ctx, roadmap2, { reads: reads2, git: git10 });
+    const { standings, prdWork: prdWork2 } = await readRoadmapPrds(ctx, roadmap2, { reads: reads2, git: git11 });
     const comments = await reads2.comments(repo, roadmap2.roadmap);
     return { standings, prdWork: prdWork2, answers: readAnswers(comments) };
   } catch (error62) {
@@ -70066,7 +70066,7 @@ var roadmap = {
 init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync136 } from "node:fs";
 import { homedir as homedir11 } from "node:os";
-import { join as join179, resolve as resolve23 } from "node:path";
+import { join as join180, resolve as resolve23 } from "node:path";
 import { setTimeout as delay4 } from "node:timers/promises";
 
 // kit/lib/runner/checkpoint.ts
@@ -70704,7 +70704,12 @@ function standing2(read3, pinned) {
   if (read3.kind === "missing") return { failed: `the omni plugin is not installed: claude plugin install ${OMNI_PLUGIN_ID}` };
   return compareVersions(read3.version, pinned) >= 0 ? { note: null } : { older: read3.version };
 }
-function pluginKeeper({ exec, running: running2, bundle, print: print4 }) {
+function fellBack(check6, why3) {
+  const reason2 = `the installed omni plugin runs: ${why3}`;
+  if ("failed" in check6) return { failed: `${check6.failed} (${reason2})` };
+  return { note: check6.note === null ? reason2 : `${reason2}; ${check6.note}` };
+}
+function pluginKeeper({ exec, running: running2, bundle, print: print4, pluginOf = null }) {
   let turn = Promise.resolve();
   const inTurn = (work) => {
     const run2 = turn.then(work);
@@ -70726,15 +70731,18 @@ function pluginKeeper({ exec, running: running2, bundle, print: print4 }) {
     const now2 = standing2(after2, pinned);
     return "older" in now2 ? { failed: `omni plugin v${now2.older} is older than ${repo}'s omni v${pinned}: claude plugin update failed: ${said2}` } : now2;
   };
+  const installedFor = (pinned, repo) => {
+    const first = standing2(readPlugin(exec), pinned);
+    return "older" in first ? inTurn(() => updateFor(pinned, repo)) : Promise.resolve(first);
+  };
   return {
     forJob(worktree, repo) {
       const own2 = checkoutPlugin(worktree);
       if (own2 !== null) return Promise.resolve({ note: `omni plugin v${own2.version ?? "(unversioned)"} from this checkout's ${CHECKOUT_PLUGIN}` });
       const pinned = pinnedOmni({ root: worktree, running: running2, bundle });
       if (pinned === null) return Promise.resolve({ note: null });
-      const first = standing2(readPlugin(exec), pinned);
-      if (!("older" in first)) return Promise.resolve(first);
-      return inTurn(() => updateFor(pinned, repo));
+      if (pluginOf === null) return installedFor(pinned, repo);
+      return inTurn(() => pluginOf(pinned)).then((tagged) => "dir" in tagged ? { note: `omni plugin v${pinned}, as ${repo} pins it`, plugin: tagged.dir } : installedFor(pinned, repo).then((check6) => fellBack(check6, tagged.why)));
     },
     sweep() {
       return inTurn(() => {
@@ -71092,8 +71100,8 @@ function mcpArgs(job2) {
   return existsSync98(join163(job2.cwd, MCP_CONFIG)) ? ["--mcp-config", MCP_CONFIG] : [];
 }
 function pluginArgs(job2) {
-  const own2 = checkoutPlugin(job2.cwd);
-  return own2 === null ? [] : ["--plugin-dir", own2.dir];
+  const dir = checkoutPlugin(job2.cwd)?.dir ?? job2.plugin;
+  return dir === void 0 ? [] : ["--plugin-dir", dir];
 }
 function endedOnLimit(events) {
   if (rateLimits(events).some((info) => field(info, "status") === "rejected")) return true;
@@ -72343,17 +72351,17 @@ var section6 = (title, text24) => `## ${title}
 
 ${text24 === null ? "(could not be read)" : text24.trim() === "" ? "(none)" : text24.trimEnd()}
 `;
-function runnerNote({ line: line3, log, start: start5, git: git10 }) {
+function runnerNote({ line: line3, log, start: start5, git: git11 }) {
   const steps = log.split("\n").filter((entry3) => entry3.trim() !== "").slice(-NOTE_STEP_LINES).join("\n");
-  const commits = git10(["log", "--oneline", ...start5 === null ? ["-20"] : [`${start5}..HEAD`]]);
+  const commits = git11(["log", "--oneline", ...start5 === null ? ["-20"] : [`${start5}..HEAD`]]);
   return [
     "# Handoff note, written by the runner",
     "",
     section6("The job", line3),
     section6(`The last ${String(NOTE_STEP_LINES)} steps`, steps),
-    section6("git status --short", git10(["status", "--short"])),
+    section6("git status --short", git11(["status", "--short"])),
     section6("git log --oneline since the job started", commits),
-    section6("git worktree list", git10(["worktree", "list"])),
+    section6("git worktree list", git11(["worktree", "list"])),
     section6("Pull requests the log named", pullRequestsOf(log).join("\n"))
   ].join("\n");
 }
@@ -72570,7 +72578,7 @@ async function wakeWhileWaiting(place, { line: line3, runs: runs3, parts, watch:
       return { code: 1, printed: printed4, called: null, last: ran.printed };
     }
     say2(files, out, `\u21BB the session ended waiting on its background work: resumed, ${String(wake2)} of ${String(MAX_WAKES)}`);
-    const command2 = runs3.agent.resume({ line: line3, cwd }, runs3.account, session2, WAKE_PROMPT);
+    const command2 = runs3.agent.resume({ line: line3, cwd, plugin: place.plugin }, runs3.account, session2, WAKE_PROMPT);
     ran = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, watch: watch4 });
     printed4.push(...ran.printed);
   }
@@ -72656,7 +72664,7 @@ async function runPart(place, { line: line3, runs: runs3, handoff: handoff2, par
   const started = { agent: runs3.agent.name, model: runs3.account.model, account: runs3.account.id, from: parts.iso(), to: null, ended: null };
   parts.keep(started, at3);
   const watch4 = watchOf(turnover, { cwd, runs: runs3, before: before2, parts });
-  const command2 = runs3.agent.command({ line: line3, cwd }, runs3.account, handoff2);
+  const command2 = runs3.agent.command({ line: line3, cwd, plugin: place.plugin }, runs3.account, handoff2);
   const first = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, watch: watch4 });
   const { code, printed: printed4, called: called3, last } = await wakeWhileWaiting(place, { line: line3, runs: runs3, parts, watch: watch4 }, first);
   const ran = { cwd, lines: printed4, exit: code };
@@ -72718,7 +72726,7 @@ async function handoffNote(place, args) {
   let by = "runner";
   if (session2 !== null) {
     say2(files, out, `\u21BB account ${runs3.account.id} writes its handoff note`);
-    const command2 = runs3.agent.resume({ line: line3, cwd }, runs3.account, session2, notePrompt(path, why3));
+    const command2 = runs3.agent.resume({ line: line3, cwd, plugin: place.plugin }, runs3.account, session2, notePrompt(path, why3));
     const turn = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, timeoutMs: turnover.noteTurnMs ?? NOTE_TURN_MS });
     if (turn.code === 0 && textAt(path).trim() !== "") by = "agent";
   }
@@ -72818,7 +72826,7 @@ async function carryOn(place, job2, first) {
     ({ runs: runs3, handoff: handoff2 } = next2);
   }
 }
-async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover }) {
+async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover, plugin }) {
   const line3 = readFileSync133(files.line, "utf8").trim();
   if (checkRunnerLine(line3).ok && skillOf(line3) === ACCEPTANCE_SKILL) {
     const ran = await runAcceptance(line3, { cwd, log: files.log, out, env: env ?? processEnv() });
@@ -72831,7 +72839,7 @@ async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), ac
     appendFileSync3(files.log, "$ pnpm install --frozen-lockfile\n");
     code = await run("pnpm", ["install", "--frozen-lockfile"], { cwd, stdin: null, log: files.log, out, env });
   }
-  if (code === 0) code = await runParts({ cwd, files, out, env }, { agent, account }, turnover);
+  if (code === 0) code = await runParts({ cwd, files, out, env, plugin }, { agent, account }, turnover);
   writeFileSync68(files.exit, `${String(code)}
 `);
   return code;
@@ -73147,8 +73155,8 @@ function releaser({ exec, checkouts, env = {} }) {
 
 // kit/lib/runner/runner.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync105, mkdirSync as mkdirSync49, readFileSync as readFileSync135, rmSync as rmSync26, writeFileSync as writeFileSync71 } from "node:fs";
-import { join as join177 } from "node:path";
+import { existsSync as existsSync105, mkdirSync as mkdirSync50, readFileSync as readFileSync135, rmSync as rmSync27, writeFileSync as writeFileSync71 } from "node:fs";
+import { join as join178 } from "node:path";
 
 // kit/lib/runner/design-ready.ts
 init_define_OMNI_BUNDLE();
@@ -73373,20 +73381,117 @@ function githubJobEnv({ bot, tokenCommand, shimDir, path }) {
   };
 }
 
+// kit/lib/runner/kit-checkout.ts
+init_define_OMNI_BUNDLE();
+import { mkdirSync as mkdirSync47, readdirSync as readdirSync45, renameSync as renameSync9, rmSync as rmSync24, statSync as statSync33, utimesSync as utimesSync2 } from "node:fs";
+import { dirname as dirname35, join as join174 } from "node:path";
+var FETCH_BUDGET_MS = 6e4;
+var KEEP_UNUSED_MS = 7 * 24 * 60 * 60 * 1e3;
+var RELEASE_BRANCH = "main";
+var QUIET18 = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
+var git10 = (exec, kit, args, timeout) => exec("git", args, { cwd: kit, ...QUIET18, ...timeout === void 0 ? {} : { timeout } });
+function succeeds(run2) {
+  try {
+    run2();
+    return true;
+  } catch {
+    return false;
+  }
+}
+function kitCheckoutOf(script2, exec) {
+  try {
+    const top2 = git10(exec, dirname35(script2), ["rev-parse", "--show-toplevel"]).trim();
+    return top2 !== "" && checkoutPlugin(top2) !== null ? top2 : null;
+  } catch {
+    return null;
+  }
+}
+function pruneUnused(cache, now2) {
+  let names;
+  try {
+    names = readdirSync45(cache);
+  } catch {
+    return;
+  }
+  for (const name3 of names.filter((each) => /^v\d+\.\d+\.\d+$/.test(each))) {
+    try {
+      if (now2 - statSync33(join174(cache, name3)).mtimeMs > KEEP_UNUSED_MS) rmSync24(join174(cache, name3), { recursive: true, force: true });
+    } catch {
+    }
+  }
+}
+var hasTag = (exec, kit, tag) => succeeds(() => git10(exec, kit, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]));
+function pinnedPlugin({ exec, kit, cache, version: version3, now: now2 = Date.now() }) {
+  const tag = `v${version3}`;
+  const root = join174(cache, tag);
+  const kept2 = checkoutPlugin(root);
+  if (kept2?.version === version3) {
+    try {
+      utimesSync2(root, now2 / 1e3, now2 / 1e3);
+    } catch {
+    }
+    return { dir: kept2.dir };
+  }
+  if (!hasTag(exec, kit, tag) && !(succeeds(() => git10(exec, kit, ["fetch", "--quiet", "--tags", "origin"], FETCH_BUDGET_MS)) && hasTag(exec, kit, tag))) {
+    return { why: `the runner's kit has no tag ${tag}` };
+  }
+  const part = `${root}.${String(process.pid)}.part`;
+  try {
+    rmSync24(part, { recursive: true, force: true });
+    mkdirSync47(part, { recursive: true });
+    const tar = join174(part, "plugin.tar");
+    git10(exec, kit, ["archive", "--format=tar", "-o", tar, tag, "kit/plugin"]);
+    exec("tar", ["-xf", tar, "-C", part], QUIET18);
+    rmSync24(tar);
+    if (checkoutPlugin(part)?.version !== version3) return { why: `kit/plugin at ${tag} is not omni v${version3}` };
+    rmSync24(root, { recursive: true, force: true });
+    renameSync9(part, root);
+    utimesSync2(root, now2 / 1e3, now2 / 1e3);
+    pruneUnused(cache, now2);
+    return { dir: join174(root, "kit", "plugin") };
+  } catch {
+    return { why: `kit/plugin at ${tag} could not be extracted` };
+  } finally {
+    rmSync24(part, { recursive: true, force: true });
+  }
+}
+function releasedVersion(exec, kit) {
+  try {
+    return parseVersion(propertyOf(JSON.parse(git10(exec, kit, ["show", `origin/${RELEASE_BRANCH}:package.json`])), "version"));
+  } catch {
+    return null;
+  }
+}
+function newerRelease({ exec, kit, running: running2 }) {
+  if (running2 === null) return null;
+  if (!succeeds(() => git10(exec, kit, ["fetch", "--quiet", "origin", RELEASE_BRANCH], FETCH_BUDGET_MS))) return null;
+  const version3 = releasedVersion(exec, kit);
+  if (version3 === null || compareVersions(version3, running2) <= 0) return null;
+  if (!succeeds(() => git10(exec, kit, ["merge-base", "--is-ancestor", "HEAD", `origin/${RELEASE_BRANCH}`]))) return { version: version3, held: `the kit checkout has commits origin/${RELEASE_BRANCH} lacks` };
+  const changes = (() => {
+    try {
+      return git10(exec, kit, ["status", "--porcelain", "--untracked-files=no"]).trim();
+    } catch {
+      return "unread";
+    }
+  })();
+  return changes === "" ? { version: version3 } : { version: version3, held: "the kit checkout has local changes" };
+}
+
 // kit/lib/runner/resume.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync104, mkdirSync as mkdirSync47, mkdtempSync as mkdtempSync6, readFileSync as readFileSync134, rmSync as rmSync24, writeFileSync as writeFileSync70 } from "node:fs";
+import { existsSync as existsSync104, mkdirSync as mkdirSync48, mkdtempSync as mkdtempSync6, readFileSync as readFileSync134, rmSync as rmSync25, writeFileSync as writeFileSync70 } from "node:fs";
 import { tmpdir as tmpdir6 } from "node:os";
-import { join as join174 } from "node:path";
+import { join as join175 } from "node:path";
 var MAX_ATTEMPTS = 3;
-var QUIET18 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+var QUIET19 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
 var ChainSchema = external_exports.object({ attempt: external_exports.number().int().min(1).max(MAX_ATTEMPTS), chain: external_exports.array(external_exports.string()) });
 var FIRST = Object.freeze({ attempt: 1, chain: [] });
-var chainPath = (home, job2) => join174(home, "logs", `job-${job2}.chain.json`);
-var resumeNotePath = (home, job2) => join174(home, "logs", `job-${job2}.resume.md`);
+var chainPath = (home, job2) => join175(home, "logs", `job-${job2}.chain.json`);
+var resumeNotePath = (home, job2) => join175(home, "logs", `job-${job2}.resume.md`);
 var chainOf = (resume) => resume === null ? FIRST : { attempt: resume.attempt, chain: [...resume.chain] };
 function keepChain(home, job2, chain) {
-  mkdirSync47(join174(home, "logs"), { recursive: true });
+  mkdirSync48(join175(home, "logs"), { recursive: true });
   writeFileSync70(chainPath(home, job2), `${JSON.stringify(chain)}
 `);
 }
@@ -73411,7 +73516,7 @@ function allBehind(save, why3) {
 }
 function resolves(exec, checkout, ref2) {
   try {
-    exec("git", ["-C", checkout, "rev-parse", "--verify", "-q", `${ref2}^{commit}`], QUIET18);
+    exec("git", ["-C", checkout, "rev-parse", "--verify", "-q", `${ref2}^{commit}`], QUIET19);
     return true;
   } catch {
     return false;
@@ -73419,7 +73524,7 @@ function resolves(exec, checkout, ref2) {
 }
 function ancestor(exec, checkout, older2, newer) {
   try {
-    exec("git", ["-C", checkout, "merge-base", "--is-ancestor", older2, newer], QUIET18);
+    exec("git", ["-C", checkout, "merge-base", "--is-ancestor", older2, newer], QUIET19);
     return true;
   } catch {
     return false;
@@ -73434,7 +73539,7 @@ function standingOf(exec, checkout, branch, ref2) {
 }
 function fetchBundle(exec, checkout, file2, manifest) {
   const refs2 = manifest.branches.map(({ ref: ref2 }) => `+${ref2}:${ref2}`);
-  exec("git", ["-C", checkout, "fetch", "-q", "--no-tags", "--no-write-fetch-head", file2, ...refs2], QUIET18);
+  exec("git", ["-C", checkout, "fetch", "-q", "--no-tags", "--no-write-fetch-head", file2, ...refs2], QUIET19);
 }
 async function bundleOf(options, save) {
   if (save.kind === "portable") {
@@ -73445,8 +73550,8 @@ async function bundleOf(options, save) {
     } catch (error62) {
       return { why: `its bundle could not be downloaded: ${whyOf8(error62)}` };
     }
-    const scratch = mkdtempSync6(join174(tmpdir6(), "omni-resume-"));
-    const file2 = join174(scratch, "checkpoint.bundle");
+    const scratch = mkdtempSync6(join175(tmpdir6(), "omni-resume-"));
+    const file2 = join175(scratch, "checkpoint.bundle");
     writeFileSync70(file2, bytes2);
     return { file: file2, scratch };
   }
@@ -73465,7 +73570,7 @@ async function restoreOne(options, save) {
   } catch (error62) {
     return { restored: [], behind: allBehind(save, `its bundle could not be fetched: ${whyOf8(error62)}`) };
   } finally {
-    if (bundle.scratch !== null) rmSync24(bundle.scratch, { recursive: true, force: true });
+    if (bundle.scratch !== null) rmSync25(bundle.scratch, { recursive: true, force: true });
   }
   const { job: job2, runner: runner2 } = save.manifest;
   return {
@@ -73553,17 +73658,17 @@ function resumedLine(job2, resume, { restored, behind }) {
 
 // kit/lib/runner/sweep.ts
 init_define_OMNI_BUNDLE();
-import { lstatSync as lstatSync2, readdirSync as readdirSync45, rmSync as rmSync25 } from "node:fs";
-import { join as join175 } from "node:path";
+import { lstatSync as lstatSync2, readdirSync as readdirSync46, rmSync as rmSync26 } from "node:fs";
+import { join as join176 } from "node:path";
 var DAY_MS6 = 24 * 60 * 60 * 1e3;
-var QUIET19 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+var QUIET20 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
 var ID5 = "[A-Za-z0-9_-]+";
 var JOB_ID2 = new RegExp(`^${ID5}$`);
 var JOB_BRANCH = new RegExp(`^agent/job-(${ID5})$`);
 var JOB_LOG = new RegExp(`^job-(${ID5})(?:\\.[A-Za-z0-9]+)+$`);
 function namesIn(dir) {
   try {
-    return readdirSync45(dir);
+    return readdirSync46(dir);
   } catch {
     return [];
   }
@@ -73578,7 +73683,7 @@ function worktreeJob(name3, repoNames) {
 }
 function originBranches(exec, checkout) {
   try {
-    const out = exec("git", ["-C", checkout, "ls-remote", "--heads", "origin"], QUIET19);
+    const out = exec("git", ["-C", checkout, "ls-remote", "--heads", "origin"], QUIET20);
     return new Set(out.split("\n").map((line3) => /\trefs\/heads\/(.+)$/.exec(line3)?.[1]).filter((name3) => name3 !== void 0));
   } catch {
     return null;
@@ -73586,7 +73691,7 @@ function originBranches(exec, checkout) {
 }
 function hasUpstream(exec, checkout, branch) {
   try {
-    return exec("git", ["-C", checkout, "for-each-ref", "--format=%(upstream)", `refs/heads/${branch}`], QUIET19).trim() !== "";
+    return exec("git", ["-C", checkout, "for-each-ref", "--format=%(upstream)", `refs/heads/${branch}`], QUIET20).trim() !== "";
   } catch {
     return true;
   }
@@ -73596,7 +73701,7 @@ function branchPushed(exec, checkout, branch) {
 }
 function deleteBranch(exec, checkout, branch) {
   try {
-    exec("git", ["-C", checkout, "branch", "-D", branch], QUIET19);
+    exec("git", ["-C", checkout, "branch", "-D", branch], QUIET20);
     return true;
   } catch {
     return false;
@@ -73604,7 +73709,7 @@ function deleteBranch(exec, checkout, branch) {
 }
 function pruneWorktrees(exec, checkout) {
   try {
-    exec("git", ["-C", checkout, "worktree", "prune"], QUIET19);
+    exec("git", ["-C", checkout, "worktree", "prune"], QUIET20);
   } catch {
   }
 }
@@ -73612,28 +73717,28 @@ function dropJobBranch(exec, checkout, branch) {
   return !branchPushed(exec, checkout, branch) && deleteBranch(exec, checkout, branch);
 }
 function strandedJobs({ home, checkouts, running: running2 }) {
-  const wt = join175(home, "wt");
+  const wt = join176(home, "wt");
   const stranded = [];
   for (const name3 of namesIn(wt)) {
     const repo = [...checkouts.keys()].find((held3) => worktreeJob(name3, [held3.split("/").at(-1) ?? held3]) !== null);
     const job2 = repo === void 0 ? null : worktreeJob(name3, [repo.split("/").at(-1) ?? repo]);
-    const folder = join175(wt, name3);
+    const folder = join176(wt, name3);
     if (repo === void 0 || job2 === null || running2.has(job2) || !lstatSync2(folder).isDirectory() || isKept(folder)) continue;
     stranded.push({ job: job2, repo, folder });
   }
   return stranded;
 }
 function sweepWorktrees({ home, checkouts, running: running2 }) {
-  const wt = join175(home, "wt");
+  const wt = join176(home, "wt");
   const repoNames = [...checkouts.keys()].map((repo) => repo.split("/").at(-1) ?? repo);
   let count11 = 0;
   let bytes2 = 0;
   for (const name3 of namesIn(wt)) {
     const job2 = worktreeJob(name3, repoNames);
-    const path = join175(wt, name3);
+    const path = join176(wt, name3);
     if (job2 === null || running2.has(job2) || !lstatSync2(path).isDirectory() || isKept(path)) continue;
     const size2 = sizeOf(path);
-    rmSync25(path, { recursive: true, force: true });
+    rmSync26(path, { recursive: true, force: true });
     count11 += 1;
     bytes2 += size2;
   }
@@ -73642,7 +73747,7 @@ function sweepWorktrees({ home, checkouts, running: running2 }) {
 function sweepBranches({ exec, running: running2 }, checkout) {
   let names;
   try {
-    names = exec("git", ["-C", checkout, "for-each-ref", "--format=%(refname:short)%09%(upstream)", "refs/heads/agent/"], QUIET19).split("\n");
+    names = exec("git", ["-C", checkout, "for-each-ref", "--format=%(refname:short)%09%(upstream)", "refs/heads/agent/"], QUIET20).split("\n");
   } catch {
     return 0;
   }
@@ -73653,18 +73758,18 @@ function sweepBranches({ exec, running: running2 }, checkout) {
   return candidates2.filter((name3) => !onOrigin2.has(name3) && deleteBranch(exec, checkout, name3)).length;
 }
 function sweepLogs({ home, running: running2, keepLogsDays, now: now2 }) {
-  const logs = join175(home, "logs");
+  const logs = join176(home, "logs");
   let count11 = 0;
   let bytes2 = 0;
   for (const name3 of namesIn(logs)) {
     const job2 = JOB_LOG.exec(name3)?.[1];
     if (job2 === void 0 || running2.has(job2)) continue;
-    const path = join175(logs, name3);
+    const path = join176(logs, name3);
     const stat = lstatSync2(path);
     const signIn = stat.isDirectory() && name3 === `job-${job2}.gh`;
     if (!(stat.isFile() || signIn) || now2 - stat.mtimeMs <= keepLogsDays * DAY_MS6) continue;
     const size2 = sizeOf(path);
-    rmSync25(path, { recursive: signIn, force: true });
+    rmSync26(path, { recursive: signIn, force: true });
     count11 += 1;
     bytes2 += size2;
   }
@@ -73690,14 +73795,14 @@ function sweptLine(swept) {
 }
 function dropKept({ exec, checkouts }, save) {
   if (save.lost === null) {
-    rmSync25(save.folder, { recursive: true, force: true });
+    rmSync26(save.folder, { recursive: true, force: true });
     const checkout = checkouts.get(save.repo);
     if (checkout !== void 0) {
       pruneWorktrees(exec, checkout);
       dropJobBranch(exec, checkout, `agent/job-${save.job}`);
     }
   }
-  if (save.bundle !== null) rmSync25(save.bundle, { force: true });
+  if (save.bundle !== null) rmSync26(save.bundle, { force: true });
 }
 function keepWithin(options) {
   const { home, running: running2, now: now2, budgetBytes } = options;
@@ -73706,7 +73811,7 @@ function keepWithin(options) {
   const expired2 = (save) => Date.parse(save.keepUntil) <= now2;
   for (const save of saves.filter(expired2)) {
     dropKept(options, save);
-    rmSync25(savePaths(save.folder).manifest, { force: true });
+    rmSync26(savePaths(save.folder).manifest, { force: true });
     forgotten.push({ save, why: "expired" });
   }
   const kept2 = saves.filter((save) => save.lost === null && !expired2(save)).sort((a, b) => a.savedAt.localeCompare(b.savedAt));
@@ -73779,8 +73884,8 @@ function keptBaselines(notesNewestFirst) {
 // kit/lib/runner/supervisor-think.ts
 init_define_OMNI_BUNDLE();
 import { spawn as spawn6 } from "node:child_process";
-import { mkdirSync as mkdirSync48 } from "node:fs";
-import { join as join176 } from "node:path";
+import { mkdirSync as mkdirSync49 } from "node:fs";
+import { join as join177 } from "node:path";
 
 // kit/lib/runner/supervisor-mcp.ts
 init_define_OMNI_BUNDLE();
@@ -74019,9 +74124,9 @@ function thinkArgs({ omni, runner: runner2, askUrl: askUrl2, account }) {
 }
 function claudeThinker(options) {
   const run2 = options.spawn ?? spawnReal;
-  const cwd = join176(options.home, ".omni-supervisor");
+  const cwd = join177(options.home, ".omni-supervisor");
   return async ({ prompt, signal }) => {
-    mkdirSync48(cwd, { recursive: true });
+    mkdirSync49(cwd, { recursive: true });
     const env = options.account.secret === null ? {} : { CLAUDE_CODE_OAUTH_TOKEN: options.account.secret };
     const child = run2("claude", thinkArgs(options), { cwd, env, stdin: `${prompt}
 ` });
@@ -74227,7 +74332,7 @@ var sleepFor2 = (ms, signal) => new Promise((resolve30) => {
 function withLines(update2, live, lines5) {
   return lines5.length === 0 ? update2 : { ...update2, from: live.cursor + 1, lines: [...lines5] };
 }
-var QUIET20 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+var QUIET21 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
 var readText5 = (path) => {
   try {
     return readFileSync135(path, "utf8");
@@ -74247,18 +74352,40 @@ function accountsOf({ accounts, accountBook: book, home, now: now2 }) {
     book: book ?? accountBook({ file: accountsStateFile(home), now: now2 })
   };
 }
+var pluginCache = (home) => join178(home, ".cache", "omni", "plugins");
+function keeperOf(options) {
+  const { exec, kit, home } = options;
+  const pluginOf = kit === null || kit === void 0 ? null : (version3) => pinnedPlugin({ exec, kit, cache: pluginCache(home), version: version3 });
+  return pluginKeeper({ exec, running: { version: options.version }, bundle: runningBundle(), print: (line3) => {
+    options.print(line3);
+  }, pluginOf });
+}
 function loopOf(options) {
   const refusal5 = new AbortController();
+  const draining = new AbortController();
+  const drained = new AbortController();
   let refused4 = null;
   const { firstMs, maxMs } = options.backoff ?? BACKOFF2;
-  return {
+  const halt = AbortSignal.any([options.stop, refusal5.signal, drained.signal]);
+  const loop2 = {
     ...options,
     now: options.now ?? Date.now,
     sleep: options.sleep ?? sleepFor2,
     tickMs: options.tickMs ?? TICK_MS2,
     firstMs,
     maxMs,
-    halt: AbortSignal.any([options.stop, refusal5.signal]),
+    halt,
+    taking: AbortSignal.any([halt, draining.signal]),
+    update: null,
+    drain(version3) {
+      loop2.update ??= version3;
+      draining.abort();
+      wake(loop2);
+    },
+    held: null,
+    drained: () => {
+      drained.abort();
+    },
     refuse(error62) {
       refused4 ??= error62.message;
       refusal5.abort();
@@ -74267,16 +74394,14 @@ function loopOf(options) {
     running: 0,
     jobs: /* @__PURE__ */ new Set(),
     lost: /* @__PURE__ */ new Set(),
-    plugin: pluginKeeper({ exec: options.exec, running: { version: options.version }, bundle: runningBundle(), print: (line3) => {
-      options.print(line3);
-    } }),
+    plugin: keeperOf(options),
     limits: options.limits ?? DEFAULT_LIMITS,
     pause: { reason: null, quiet: 0 },
     waiting: /* @__PURE__ */ new Set(),
     noTokens: null,
     seated: false,
     accountsOff: false,
-    counts: options.tokens ?? tokenSource({ projects: join177(options.home, ".claude", "projects"), now: options.now ?? Date.now }),
+    counts: options.tokens ?? tokenSource({ projects: join178(options.home, ".claude", "projects"), now: options.now ?? Date.now }),
     tokensOk: false,
     tokensOff: false,
     partsOff: false,
@@ -74291,6 +74416,7 @@ function loopOf(options) {
     designOff: false,
     nudge: new AbortController()
   };
+  return loop2;
 }
 function wake(loop2) {
   for (const resume of loop2.waiting) resume();
@@ -74300,12 +74426,12 @@ function designWaits(loop2) {
   return !loop2.designOff && designHolds(loop2.gate).some((hold4) => !loop2.designAcked.has(hold4.repo));
 }
 async function unpaused(loop2, seats) {
-  while ((loop2.pause.reason !== null || loop2.noTokens !== null || seats && loop2.seated || designWaits(loop2)) && !loop2.halt.aborted) {
+  while ((loop2.pause.reason !== null || loop2.noTokens !== null || seats && loop2.seated || designWaits(loop2)) && !loop2.taking.aborted) {
     await new Promise((resolve30) => {
       loop2.waiting.add(resolve30);
     });
   }
-  return !loop2.halt.aborted;
+  return !loop2.taking.aborted;
 }
 async function backOff(loop2, delay5, error62, signal) {
   loop2.print(`the app is unreachable (${error62.message}): trying again in ${String(Math.round(delay5 / 1e3))} s`);
@@ -74383,7 +74509,7 @@ async function sendUpdate(loop2, job2, raw) {
     return sendNewer(loop2, job2, unparted);
   }
 }
-var logOf = (loop2, job2) => join177(loop2.home, "logs", `job-${job2}.log`);
+var logOf = (loop2, job2) => join178(loop2.home, "logs", `job-${job2}.log`);
 function withParts(loop2, update2, job2) {
   if (loop2.partsOff) return update2;
   const parts = readParts2(partsPath(logOf(loop2, job2)))?.parts ?? [];
@@ -74446,18 +74572,18 @@ async function finish(loop2, job2, update2, live) {
 }
 function defaultBranch(exec, checkout) {
   try {
-    return exec("git", ["-C", checkout, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], QUIET20).trim().replace(/^origin\//, "");
+    return exec("git", ["-C", checkout, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], QUIET21).trim().replace(/^origin\//, "");
   } catch {
   }
   try {
-    const out = exec("git", ["-C", checkout, "ls-remote", "--symref", "origin", "HEAD"], QUIET20);
+    const out = exec("git", ["-C", checkout, "ls-remote", "--symref", "origin", "HEAD"], QUIET21);
     return /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(out)?.[1] ?? "main";
   } catch {
     return "main";
   }
 }
 function worktreeOf(loop2, job2) {
-  return join177(loop2.home, "wt", `${job2.repo.split("/").at(-1) ?? job2.repo}-job-${job2.id}`);
+  return join178(loop2.home, "wt", `${job2.repo.split("/").at(-1) ?? job2.repo}-job-${job2.id}`);
 }
 function placeOf6(loop2, job2) {
   const line3 = checkRunnerLine(job2.line, job2.allowedSkills);
@@ -74466,30 +74592,30 @@ function placeOf6(loop2, job2) {
   if (forMission !== null) return { status: "failed", reason: `refused: ${forMission}` };
   const checkout = loop2.checkouts.get(job2.repo);
   if (checkout === void 0) return { status: "failed", reason: `${job2.repo} is not held by this runner` };
-  const logs = join177(loop2.home, "logs");
+  const logs = join178(loop2.home, "logs");
   return {
     checkout,
     worktree: worktreeOf(loop2, job2),
     session: `job-${job2.id}`,
-    line: join177(logs, `job-${job2.id}.line`),
-    log: join177(logs, `job-${job2.id}.log`),
-    exit: join177(logs, `job-${job2.id}.exit`),
+    line: join178(logs, `job-${job2.id}.line`),
+    log: join178(logs, `job-${job2.id}.log`),
+    exit: join178(logs, `job-${job2.id}.exit`),
     skill: line3.kind === "repository" ? line3.skill : null
   };
 }
 function makeWorktree(loop2, job2, place) {
   try {
-    loop2.exec("git", ["-C", place.checkout, "fetch", "origin"], QUIET20);
+    loop2.exec("git", ["-C", place.checkout, "fetch", "origin"], QUIET21);
     const base = defaultBranch(loop2.exec, place.checkout);
-    mkdirSync49(join177(loop2.home, "wt"), { recursive: true });
-    loop2.exec("git", ["-C", place.checkout, "worktree", "add", "--no-track", "-b", `agent/job-${job2.id}`, place.worktree, `origin/${base}`], QUIET20);
+    mkdirSync50(join178(loop2.home, "wt"), { recursive: true });
+    loop2.exec("git", ["-C", place.checkout, "worktree", "add", "--no-track", "-b", `agent/job-${job2.id}`, place.worktree, `origin/${base}`], QUIET21);
     return base;
   } catch {
     return null;
   }
 }
 function skillMissing(place, base) {
-  if (place.skill === null || existsSync105(join177(place.worktree, ".claude", "skills", place.skill, "SKILL.md"))) return null;
+  if (place.skill === null || existsSync105(join178(place.worktree, ".claude", "skills", place.skill, "SKILL.md"))) return null;
   return { status: "failed", reason: `refused: /${place.skill} is not on ${base}` };
 }
 function saved(loop2, ran) {
@@ -74519,9 +74645,9 @@ async function cleanUp(loop2, job2, place) {
   const save = saved(loop2, { job: job2.id, repo: job2.repo, checkout: place.checkout, folder: place.worktree, author });
   if (save === null) {
     try {
-      loop2.exec("git", ["-C", place.checkout, "worktree", "remove", "--force", place.worktree], QUIET20);
+      loop2.exec("git", ["-C", place.checkout, "worktree", "remove", "--force", place.worktree], QUIET21);
     } catch {
-      rmSync26(place.worktree, { recursive: true, force: true });
+      rmSync27(place.worktree, { recursive: true, force: true });
     }
     pruneWorktrees(loop2.exec, place.checkout);
     dropJobBranch(loop2.exec, place.checkout, `agent/job-${job2.id}`);
@@ -74544,9 +74670,9 @@ function asApp(loop2, job2) {
     return { failed: "github app: the token could not be kept on this machine" };
   }
 }
-function startSession(loop2, job2, place, note, app, pointer = null) {
+function startSession(loop2, job2, place, { note, plugin }, app, pointer = null) {
   const account = loop2.chosen.get(job2.id);
-  mkdirSync49(join177(loop2.home, "logs"), { recursive: true });
+  mkdirSync50(join178(loop2.home, "logs"), { recursive: true });
   writeFileSync71(place.line, pointer === null ? `${job2.line}
 ` : `${job2.line}
 
@@ -74554,13 +74680,13 @@ ${pointer}
 `);
   writeFileSync71(place.log, note === null ? "" : `${note}
 `);
-  rmSync26(place.exit, { force: true });
+  rmSync27(place.exit, { force: true });
   try {
     loop2.terminal.start({
       name: place.session,
       cwd: place.worktree,
       env: { ...loop2.env, ...runnerJobVariables(job2.id, loop2.name), ...runnerSenderVariables(job2, loop2.name), ...WAIT_FOR_AGENTS, ...app },
-      argv: [...loop2.wrapper, "--line", place.line, "--log", place.log, "--exit", place.exit, ...account === void 0 ? [] : ["--account", account]]
+      argv: [...loop2.wrapper, "--line", place.line, "--log", place.log, "--exit", place.exit, ...account === void 0 ? [] : ["--account", account], ...plugin === void 0 ? [] : ["--plugin-dir", plugin]]
     });
     return true;
   } catch {
@@ -74670,7 +74796,7 @@ function takeAccount(loop2, job2) {
   if (!loop2.accounts.file) return null;
   const line3 = checkRunnerLine(job2.line, job2.allowedSkills);
   const skill = line3.ok && line3.kind === "omni" ? line3.skill : null;
-  const projects = join177(loop2.home, ".claude", "projects");
+  const projects = join178(loop2.home, ".claude", "projects");
   const chosen = chooseAccount({
     accounts: loop2.accounts.accounts,
     book: loop2.book,
@@ -74709,7 +74835,7 @@ async function resumed(loop2, job2, place) {
   });
   const path = resumeNotePath(loop2.home, job2.id);
   try {
-    mkdirSync49(join177(loop2.home, "logs"), { recursive: true });
+    mkdirSync50(join178(loop2.home, "logs"), { recursive: true });
     writeFileSync71(path, resumeNote(job2.id, resume, restore2));
   } catch (error62) {
     loop2.print(`job ${job2.id}: its resume note could not be written (${error62 instanceof Error ? error62.message : String(error62)})`);
@@ -74746,7 +74872,7 @@ async function runJob(loop2, job2) {
     if (taken !== null) return { last: { status: "failed", reason: taken }, live: null };
     const pointer = await resumed(loop2, job2, place);
     handMessages(loop2, job2, place);
-    if (!startSession(loop2, job2, place, plugin.note, app.env, pointer)) return { last: { status: "failed", reason: "the tmux session could not be started" }, live: null };
+    if (!startSession(loop2, job2, place, plugin, app.env, pointer)) return { last: { status: "failed", reason: "the tmux session could not be started" }, live: null };
     const live = { log: place.log, cursor: 0 };
     return { last: await watch3(loop2, job2, place, live), live };
   } finally {
@@ -74810,7 +74936,7 @@ function ranAsApp(loop2, job2) {
 }
 async function releasedLost(loop2, release2, lost) {
   const chain = readChain(loop2.home, lost.job);
-  const line3 = readText5(join177(loop2.home, "logs", `job-${lost.job}.line`)).split("\n")[0] ?? "";
+  const line3 = readText5(join178(loop2.home, "logs", `job-${lost.job}.line`)).split("\n")[0] ?? "";
   const ended2 = { id: lost.job, repo: lost.repo, reason: "runner lost", line: line3 };
   return chain === null ? releasedAs(loop2, release2, ended2, lost.ran) : releaseChain(loop2, release2, ended2, chain, { lost: true, ran: lost.ran });
 }
@@ -74831,17 +74957,17 @@ async function releaseLost(loop2, lost) {
 }
 async function nextJob(loop2, runner2, wait6) {
   try {
-    const job2 = await loop2.api.next(runner2, loop2.halt);
+    const job2 = await loop2.api.next(runner2, loop2.taking);
     wait6.ms = loop2.firstMs;
     return job2;
   } catch (error62) {
-    if (loop2.halt.aborted) return "stop";
+    if (loop2.taking.aborted) return "stop";
     if (error62 instanceof RunnerRefused) {
       loop2.refuse(error62);
       return "stop";
     }
     if (!(error62 instanceof RunnerUnreachable)) throw error62;
-    wait6.ms = await backOff(loop2, wait6.ms, error62, loop2.halt);
+    wait6.ms = await backOff(loop2, wait6.ms, error62, loop2.taking);
     return null;
   }
 }
@@ -74855,7 +74981,7 @@ function keepJobChain(loop2, job2) {
 async function slot(loop2, runner2, index2) {
   const wait6 = { ms: loop2.firstMs };
   const seats = index2 === loop2.slots - 1;
-  while (!loop2.halt.aborted) {
+  while (!loop2.taking.aborted) {
     if (!await unpaused(loop2, seats)) return;
     const job2 = await nextJob(loop2, runner2, wait6);
     if (job2 === "stop") return;
@@ -74968,13 +75094,17 @@ async function reporter(loop2, runner2) {
     const accounts = decideTokens(loop2);
     try {
       const tokens2 = loop2.counts.machine();
-      await sendHealth(loop2, runner2, { ...taken.sample, paused: loop2.pause.reason ?? loop2.noTokens, limits: loop2.limits, ...tokens2 === null ? {} : { tokens: tokens2 }, ...accounts === null ? {} : { accounts } });
+      await sendHealth(loop2, runner2, { ...taken.sample, paused: pausedReason(loop2), limits: loop2.limits, ...tokens2 === null ? {} : { tokens: tokens2 }, ...accounts === null ? {} : { accounts } });
       loop2.tokensOk = !loop2.tokensOff;
     } catch (error62) {
       loop2.print(`health not sent: ${error62 instanceof Error ? error62.message : String(error62)}`);
     }
     await untilNextReport(loop2, started);
   }
+}
+function pausedReason(loop2) {
+  const updating = loop2.update === null ? null : `updating to omni v${loop2.update}`;
+  return loop2.pause.reason ?? loop2.noTokens ?? updating;
 }
 async function untilNextReport(loop2, started) {
   if (!loop2.nudge.signal.aborted) await loop2.sleep(Math.max(0, HEALTH_EVERY_MS - (loop2.now() - started)), AbortSignal.any([loop2.halt, loop2.nudge.signal]));
@@ -74994,8 +75124,27 @@ async function sweeper(loop2) {
     keepSaves(loop2);
     for (const job2 of lost) await releaseLost(loop2, job2);
     await loop2.plugin.sweep();
+    lookForUpdate(loop2);
     await loop2.sleep(SWEEP_MS, loop2.halt);
   }
+}
+var runningNote = (running2) => running2 === 0 ? "" : `, waiting for ${String(running2)} running job${running2 === 1 ? "" : "s"}`;
+function releaseCheck(loop2) {
+  const { kit } = loop2;
+  if (loop2.exitForUpdate !== true || loop2.update !== null || kit === null || kit === void 0) return null;
+  return loop2.newerRelease ?? (() => newerRelease({ exec: loop2.exec, kit, running: loop2.version }));
+}
+function lookForUpdate(loop2) {
+  const found3 = releaseCheck(loop2)?.() ?? null;
+  if (found3 === null) return;
+  if (found3.held !== void 0) {
+    const line3 = `update to omni v${found3.version} held back: ${found3.held}`;
+    if (loop2.held !== line3) loop2.print(line3);
+    loop2.held = line3;
+    return;
+  }
+  loop2.print(`omni v${found3.version} is out: taking no more jobs${runningNote(loop2.running)}`);
+  loop2.drain(found3.version);
 }
 function omniOf(wrapper) {
   return wrapper.length > 2 && wrapper.at(-2) === "runner" && wrapper.at(-1) === "job" ? wrapper.slice(0, -2) : null;
@@ -75035,6 +75184,7 @@ async function seatKeeper(loop2, runner2, first) {
     }
   });
 }
+var UPDATE_EXIT = 75;
 async function runRunner(options) {
   const loop2 = loopOf(options);
   const runner2 = await register2(loop2);
@@ -75049,13 +75199,24 @@ async function runRunner(options) {
       loop2.print(line3);
     });
     loop2.seated = seat2 !== null;
-    await Promise.all([sweeper(loop2), reporter(loop2, runner2), seatKeeper(loop2, runner2, seat2), ...Array.from({ length: loop2.slots }, (_, index2) => slot(loop2, runner2, index2))]).finally(() => {
+    const slots = Promise.all(Array.from({ length: loop2.slots }, (_, index2) => slot(loop2, runner2, index2))).finally(() => {
+      loop2.drained();
+    });
+    await Promise.all([sweeper(loop2), reporter(loop2, runner2), seatKeeper(loop2, runner2, seat2), slots]).finally(() => {
       options.stop.removeEventListener("abort", onStop);
     });
   }
   const refused4 = loop2.refused();
-  loop2.print(refused4 ?? `runner ${loop2.name} stopped`);
-  return refused4 === null ? 0 : 1;
+  if (refused4 !== null) {
+    loop2.print(refused4);
+    return 1;
+  }
+  if (loop2.update !== null && !options.stop.aborted) {
+    loop2.print(`runner ${loop2.name} stopped for omni v${loop2.update}: exiting to be updated`);
+    return UPDATE_EXIT;
+  }
+  loop2.print(`runner ${loop2.name} stopped`);
+  return 0;
 }
 
 // kit/lib/runner/sender.ts
@@ -75122,8 +75283,8 @@ function missingTool(exec, claude = "login") {
 
 // kit/bin/commands/runner-follow.ts
 init_define_OMNI_BUNDLE();
-import { mkdirSync as mkdirSync50, rmSync as rmSync27, writeFileSync as writeFileSync72 } from "node:fs";
-import { join as join178 } from "node:path";
+import { mkdirSync as mkdirSync51, rmSync as rmSync28, writeFileSync as writeFileSync72 } from "node:fs";
+import { join as join179 } from "node:path";
 import { setTimeout as delay3 } from "node:timers/promises";
 
 // kit/lib/runner/follow.ts
@@ -75333,7 +75494,7 @@ async function pageOf5(prd2, at3, fetch) {
     return null;
   }
 }
-var followFile = (root, prd2) => join178(root, LOCAL_DIR, "runner-follow", `${String(prd2)}.json`);
+var followFile = (root, prd2) => join179(root, LOCAL_DIR, "runner-follow", `${String(prd2)}.json`);
 async function newLines2(run2, job2) {
   const lines5 = [];
   for (; ; ) {
@@ -75348,7 +75509,7 @@ async function newLines2(run2, job2) {
 function remember(run2, job2, line3) {
   const { root } = run2.at;
   ensureLocalDir(root);
-  mkdirSync50(join178(root, LOCAL_DIR, "runner-follow"), { recursive: true });
+  mkdirSync51(join179(root, LOCAL_DIR, "runner-follow"), { recursive: true });
   const at3 = new Date((run2.io.now ?? Date.now)()).toISOString();
   writeFileSync72(followFile(root, run2.prd), `${JSON.stringify({ prd: Number(run2.prd), runner: job2.runner, line: line3, at: at3 }, null, 2)}
 `);
@@ -75416,12 +75577,12 @@ async function followCommand(args, io) {
     return await follow2({ prd: prd2, at: at3, io, seen: null, job: null, cursor: 0, merged: null, reads: 0 }, stop.signal);
   } finally {
     stop.release();
-    rmSync27(followFile(at3.root, prd2), { force: true });
+    rmSync28(followFile(at3.root, prd2), { force: true });
   }
 }
 
 // kit/bin/commands/runner.ts
-var USAGE49 = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner ci <job> | omni runner log <job> | omni runner t3-signin";
+var USAGE49 = "usage: omni runner --name <name> --repos <dir> [--slots 4] [--timeout 8h] [--keep-logs 14] [--keep-budget 5] [--max-memory 85] [--min-disk 10] [--max-load 1.5] [--exit-for-update] | omni runner sender | omni runner github-token [--git get] | omni runner send '<line>' [--to <runner|fleet>] [--parent <job>] [--repo <owner/repo>] | omni runner follow <n> | omni runner ask --file <file> --issue <n> --lead <file> | omni runner answers <job> | omni runner ci <job> | omni runner log <job> | omni runner t3-signin";
 var T3_RUN_USAGE = "usage: omni runner t3-run --instance <id> --model <model> [--thread <id>]";
 var ASK_USAGE = "usage: omni runner ask --file <file> --issue <n> --lead <file>";
 var ANSWERS_USAGE = "usage: omni runner answers <job>";
@@ -75468,7 +75629,7 @@ function limitsOf(flags) {
   };
 }
 function readFlags(args, cwd) {
-  const { positional, flags } = parseArgs("runner", args, { values: ["name", "repos", "slots", "timeout", "keep-logs", "keep-budget", "max-memory", "min-disk", "max-load"] });
+  const { positional, flags } = parseArgs("runner", args, { values: ["name", "repos", "slots", "timeout", "keep-logs", "keep-budget", "max-memory", "min-disk", "max-load"], booleans: ["exit-for-update"] });
   const { name: name3, repos } = flags;
   if (positional.length || name3 === void 0 || repos === void 0) throw usageError(USAGE49);
   if (!NAME3.test(name3)) throw usageError("omni runner: --name must be 1 to 40 letters, digits, dots, dashes or underscores.");
@@ -75477,7 +75638,7 @@ function readFlags(args, cwd) {
   const timeout = flags.timeout ?? DEFAULT_TIMEOUT;
   const timeoutMs = parseDuration(timeout);
   if (timeoutMs === null) throw usageError(`omni runner: --timeout must read like 90s, 45m or 3h, got "${timeout}".`);
-  return { name: name3, slots, timeoutMs, repos: resolve23(cwd, repos), keepLogsDays: keepLogsOf(flags["keep-logs"]), keepBudgetBytes: keepBudgetOf(flags["keep-budget"]), limits: limitsOf(flags) };
+  return { name: name3, slots, timeoutMs, repos: resolve23(cwd, repos), keepLogsDays: keepLogsOf(flags["keep-logs"]), keepBudgetBytes: keepBudgetOf(flags["keep-budget"]), limits: limitsOf(flags), exitForUpdate: flags["exit-for-update"] === true };
 }
 function jobEnv({ env, vars }) {
   return {
@@ -75505,7 +75666,7 @@ function claudeNeed({ file: file2, accounts }) {
 }
 async function start3(args, io) {
   const { cwd, stdout, stderr, exec, script: script2 } = io;
-  const { name: name3, slots, timeoutMs, repos, keepLogsDays, keepBudgetBytes, limits } = readFlags(args, cwd);
+  const { name: name3, slots, timeoutMs, repos, keepLogsDays, keepBudgetBytes, limits, exitForUpdate } = readFlags(args, cwd);
   const accounts = readAccountsOf(io.home ?? homedir11());
   if ("refusal" in accounts) {
     println(stderr, `omni runner: ${accounts.refusal}`);
@@ -75546,6 +75707,8 @@ async function start3(args, io) {
       keepBudgetBytes,
       limits,
       tokens: tokenCounts(home, accounts, io.now),
+      kit: kitCheckoutOf(script2, exec),
+      exitForUpdate,
       ...timing(io)
     });
   } finally {
@@ -75555,7 +75718,7 @@ async function start3(args, io) {
 var t3InstancesOf = ({ accounts }) => accounts.flatMap((account) => account.instance === null ? [] : [account.instance]);
 function tokenCounts(home, accounts, now2) {
   const folders = t3ClaudeProjects(t3HomeOf(home), home, t3InstancesOf(accounts));
-  return folders.length === 0 ? void 0 : tokenSource({ projects: [join179(home, ".claude", "projects"), ...folders], now: now2 });
+  return folders.length === 0 ? void 0 : tokenSource({ projects: [join180(home, ".claude", "projects"), ...folders], now: now2 });
 }
 function t3Notes(home, accounts) {
   const note = t3InstancesOf(accounts).length === 0 ? null : t3SignInNote(home);
@@ -75579,12 +75742,13 @@ function accountRunOf(id, where2, exec, omni) {
   return { agent, account: agentAccountOf(account, where2), turnover };
 }
 async function job(args, { cwd, stdout, stderr, home, exec, script: script2 }) {
-  const { positional, flags } = parseArgs("runner", args, { values: ["line", "log", "exit", "account"] });
-  if (positional.length || !flags.line || !flags.log || !flags.exit) throw usageError("usage: omni runner job --line <file> --log <file> --exit <file> [--account <id>]");
+  const { positional, flags } = parseArgs("runner", args, { values: ["line", "log", "exit", "account", "plugin-dir"] });
+  if (positional.length || !flags.line || !flags.log || !flags.exit) throw usageError("usage: omni runner job --line <file> --log <file> --exit <file> [--account <id>] [--plugin-dir <dir>]");
   const files = { line: flags.line, log: flags.log, exit: flags.exit };
-  if (flags.account === void 0) return runJobProcess({ cwd, files, out: stdout });
+  const plugin = flags["plugin-dir"];
+  if (flags.account === void 0) return runJobProcess({ cwd, files, out: stdout, plugin });
   const run2 = accountRunOf(flags.account, home ?? homedir11(), exec, script2 === void 0 ? void 0 : [process.execPath, script2]);
-  return "refusal" in run2 ? refused3(stderr, run2.refusal) : runJobProcess({ cwd, files, out: stdout, ...run2 });
+  return "refusal" in run2 ? refused3(stderr, run2.refusal) : runJobProcess({ cwd, files, out: stdout, plugin, ...run2 });
 }
 async function readAll3(stdin) {
   if (typeof stdin === "string") return stdin;
@@ -75889,7 +76053,7 @@ var supervisor = {
 // kit/bin/commands/rework.ts
 init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync137, writeFileSync as writeFileSync73 } from "node:fs";
-import { join as join180 } from "node:path";
+import { join as join181 } from "node:path";
 
 // kit/lib/policy/rework.ts
 init_define_OMNI_BUNDLE();
@@ -76086,7 +76250,7 @@ var PLAN_USAGE = "usage: omni rework plan <prd> [--json] | omni rework plan <key
 var CLOSE_USAGE = "usage: omni rework close <id> --prd <n> --pr <n>";
 function readIfExists(ctx, path) {
   try {
-    return readFileSync137(join180(ctx.root, path), "utf8");
+    return readFileSync137(join181(ctx.root, path), "utf8");
   } catch (error62) {
     if (errorCode(error62) === "ENOENT") return "";
     throw error62;
@@ -76185,7 +76349,7 @@ function runClose(args, { ctx, stdout }) {
   } catch (error62) {
     throw usageError(errorMessage(error62).split("\n")[0] ?? "");
   }
-  writeFileSync73(join180(ctx.root, settledFile), closedText);
+  writeFileSync73(join181(ctx.root, settledFile), closedText);
   println(
     stdout,
     `omni rework close \u2014 PRD ${prd2}: ${id} closed by ${pullRequest3}; ${settledFile} amended. Commit the amendment.`
@@ -76204,14 +76368,14 @@ var rework = {
 
 // kit/bin/commands/session.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync108, mkdirSync as mkdirSync57, readFileSync as readFileSync143, writeFileSync as writeFileSync80 } from "node:fs";
-import { isAbsolute as isAbsolute18, join as join189, resolve as resolve26 } from "node:path";
+import { existsSync as existsSync108, mkdirSync as mkdirSync58, readFileSync as readFileSync143, writeFileSync as writeFileSync80 } from "node:fs";
+import { isAbsolute as isAbsolute18, join as join190, resolve as resolve26 } from "node:path";
 import { homedir as homedir16 } from "node:os";
 
 // kit/lib/sub-session/openers/headless.ts
 init_define_OMNI_BUNDLE();
 import { tmpdir as tmpdir7 } from "node:os";
-import { join as join182 } from "node:path";
+import { join as join183 } from "node:path";
 
 // kit/lib/sub-session/openers/claude.ts
 init_define_OMNI_BUNDLE();
@@ -76259,7 +76423,7 @@ function takenOverBy(lines5) {
 init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync138 } from "node:fs";
 import { homedir as homedir13 } from "node:os";
-import { isAbsolute as isAbsolute17, join as join181 } from "node:path";
+import { isAbsolute as isAbsolute17, join as join182 } from "node:path";
 var KIT_VARIABLE = "OMNI_KIT";
 function startRefusal(start5) {
   const outside = folderRefusal(start5.repo, start5.folder, start5.checkout);
@@ -76270,8 +76434,8 @@ var shellWord = (text24) => `'${text24.replaceAll("'", `'\\''`)}'`;
 function interactiveClaude(start5, sessionId, message2) {
   return ["env", `${KIT_VARIABLE}=${shellWord(start5.kit)}`, "claude", "--session-id", sessionId, shellWord(message2)].join(" ");
 }
-var claudeProjects = (home = homedir13()) => join181(home, ".claude", "projects");
-var claudeTranscriptFile = (projects, folder, sessionId) => join181(projects, projectFolder(folder), `${sessionId}.jsonl`);
+var claudeProjects = (home = homedir13()) => join182(home, ".claude", "projects");
+var claudeTranscriptFile = (projects, folder, sessionId) => join182(projects, projectFolder(folder), `${sessionId}.jsonl`);
 var textOf17 = (value) => typeof value === "string" ? value : "";
 function wordsOf6(content) {
   if (typeof content === "string") return { text: content, tool: false };
@@ -76343,10 +76507,10 @@ function claudeOpener(kind2, launch, deps) {
 var HEADLESS_ARGS = ["--dangerously-skip-permissions", "-p", "--output-format", "stream-json", "--verbose"];
 var headlessArgs = (sessionId) => [...HEADLESS_ARGS, "--session-id", sessionId];
 function headlessOpener(deps) {
-  const logs = deps.logs ?? join182(tmpdir7(), "omni-sub-sessions");
+  const logs = deps.logs ?? join183(tmpdir7(), "omni-sub-sessions");
   const exited = /* @__PURE__ */ new Map();
   const opener2 = claudeOpener("headless", (start5, id, message2) => {
-    const started = deps.proc.start("claude", headlessArgs(id), { cwd: start5.folder, stdin: message2, env: { [KIT_VARIABLE]: start5.kit }, log: join182(logs, `${id}.log`) });
+    const started = deps.proc.start("claude", headlessArgs(id), { cwd: start5.folder, stdin: message2, env: { [KIT_VARIABLE]: start5.kit }, log: join183(logs, `${id}.log`) });
     if (!("pid" in started)) return Promise.resolve(started.refused);
     exited.set(id, started.exited);
     return Promise.resolve(null);
@@ -76357,8 +76521,8 @@ function headlessOpener(deps) {
 // kit/lib/sub-session/openers/proc.ts
 init_define_OMNI_BUNDLE();
 import { execFile as execFile4, spawn as spawn7 } from "node:child_process";
-import { closeSync as closeSync3, mkdirSync as mkdirSync51, openSync as openSync3 } from "node:fs";
-import { dirname as dirname35 } from "node:path";
+import { closeSync as closeSync3, mkdirSync as mkdirSync52, openSync as openSync3 } from "node:fs";
+import { dirname as dirname36 } from "node:path";
 var MAX_OUTPUT2 = 64 * 1024 * 1024;
 function realProc(base) {
   const envWith = (env) => ({ ...base, ...env });
@@ -76378,7 +76542,7 @@ function realProc(base) {
       input2?.end(stdin ?? "");
     }),
     start(file2, args, { cwd, stdin, env, log }) {
-      mkdirSync51(dirname35(log), { recursive: true });
+      mkdirSync52(dirname36(log), { recursive: true });
       const out = openSync3(log, "a");
       try {
         const child = spawn7(file2, args, { cwd, env: envWith(env), detached: true, stdio: ["pipe", out, out] });
@@ -76403,13 +76567,13 @@ function realProc(base) {
 
 // kit/lib/sub-session/openers/runner.ts
 init_define_OMNI_BUNDLE();
-import { mkdirSync as mkdirSync53, writeFileSync as writeFileSync75 } from "node:fs";
-import { dirname as dirname37 } from "node:path";
+import { mkdirSync as mkdirSync54, writeFileSync as writeFileSync75 } from "node:fs";
+import { dirname as dirname38 } from "node:path";
 
 // kit/lib/sub-session/result.ts
 init_define_OMNI_BUNDLE();
-import { mkdirSync as mkdirSync52, readFileSync as readFileSync139, writeFileSync as writeFileSync74 } from "node:fs";
-import { dirname as dirname36, join as join183 } from "node:path";
+import { mkdirSync as mkdirSync53, readFileSync as readFileSync139, writeFileSync as writeFileSync74 } from "node:fs";
+import { dirname as dirname37, join as join184 } from "node:path";
 var RESULT_FILE = "result.json";
 var RepoSchema2 = external_exports.string().regex(/^[\w.-]+\/[\w.-]+$/, "repo must be owner/name");
 var reasonText = external_exports.string().trim().min(1);
@@ -76425,7 +76589,7 @@ var SubSessionResultSchema = external_exports.object({
   slices: external_exports.array(SliceResultSchema)
 }).strict();
 function resultPath(dir, repo) {
-  return join183(dir, repo.replace("/", "__"), RESULT_FILE);
+  return join184(dir, repo.replace("/", "__"), RESULT_FILE);
 }
 function readResult(file2) {
   let text24;
@@ -76462,9 +76626,9 @@ function mergeResults({ prd: prd2, wave: wave2 }, results) {
 
 // kit/lib/sub-session/lead.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync106, rmSync as rmSync28 } from "node:fs";
+import { existsSync as existsSync106, rmSync as rmSync29 } from "node:fs";
 import { tmpdir as tmpdir8 } from "node:os";
-import { join as join184, resolve as resolve25 } from "node:path";
+import { join as join185, resolve as resolve25 } from "node:path";
 
 // kit/lib/sub-session/cap.ts
 init_define_OMNI_BUNDLE();
@@ -76482,7 +76646,7 @@ function splitCap(repos, cap) {
 // kit/lib/sub-session/lead.ts
 var DEFAULT_POLL_MS = 15e3;
 function waveResultDir(prd2, wave2, base = tmpdir8()) {
-  return join184(base, "omni-sub-sessions", String(prd2), `wave-${String(wave2)}`);
+  return join185(base, "omni-sub-sessions", String(prd2), `wave-${String(wave2)}`);
 }
 function openerEnvOf(source2) {
   const value = (name3) => {
@@ -76491,15 +76655,15 @@ function openerEnvOf(source2) {
   };
   return { job: runnerJobOf(source2)?.job ?? null, t3Thread: null, termProgram: value("TERM_PROGRAM"), tmux: value("TMUX") };
 }
-var TARGET_KIT = join184(".omni-loop", "bin", "omni.mjs");
+var TARGET_KIT = join185(".omni-loop", "bin", "omni.mjs");
 function targetKit(checkout, where2) {
-  const own2 = join184(checkout, TARGET_KIT);
+  const own2 = join185(checkout, TARGET_KIT);
   return where2.hasKit(own2) ? own2 : resolve25(where2.leadKit);
 }
 function targetCheckout(where2, repo, prd2) {
   const name3 = repo.slice(repo.indexOf("/") + 1);
   const targets2 = resolve25(where2.root, where2.worktrees, "targets");
-  return where2.job === null ? join184(targets2, `${name3}@${String(prd2)}`) : join184(targets2, `job-${where2.job}`, name3);
+  return where2.job === null ? join185(targets2, `${name3}@${String(prd2)}`) : join185(targets2, `job-${where2.job}`, name3);
 }
 function waveRepos(slices, prd2, wave2, where2) {
   const repos = /* @__PURE__ */ new Map();
@@ -76660,7 +76824,7 @@ async function runLeadWave(wave2, deps) {
       pollMs: wave2.pollMs,
       noOutput: "it ended without a result file",
       clear: (repo) => {
-        rmSync28(fileOf3(repo), { force: true });
+        rmSync29(fileOf3(repo), { force: true });
       },
       read: (repo) => {
         const read3 = readResult(fileOf3(repo));
@@ -76733,7 +76897,7 @@ function runnerOpener(deps) {
     const found3 = resultFromLines(child.lines.map((line3) => line3.text));
     if (found3 === null || found3 === child.written) return;
     const file2 = resultPath(resultDir(child.start.prd, child.start.wave), child.start.repo);
-    mkdirSync53(dirname37(file2), { recursive: true });
+    mkdirSync54(dirname38(file2), { recursive: true });
     writeFileSync75(file2, `${found3}
 `);
     child.written = found3;
@@ -76882,10 +77046,10 @@ function tmuxOpener(deps) {
 
 // kit/lib/sub-session/openers/warp.ts
 init_define_OMNI_BUNDLE();
-import { mkdirSync as mkdirSync54, writeFileSync as writeFileSync76 } from "node:fs";
+import { mkdirSync as mkdirSync55, writeFileSync as writeFileSync76 } from "node:fs";
 import { homedir as homedir14 } from "node:os";
-import { join as join185 } from "node:path";
-var warpLaunchConfigurations = (home = homedir14()) => join185(home, ".warp", "launch_configurations");
+import { join as join186 } from "node:path";
+var warpLaunchConfigurations = (home = homedir14()) => join186(home, ".warp", "launch_configurations");
 var warpConfigName = (sessionId) => `omni-sub-session-${sessionId}.yaml`;
 function warpConfig(start5, sessionId, message2) {
   const title = `${start5.repo} \xB7 wave ${String(start5.wave)}`;
@@ -76903,7 +77067,7 @@ function warpConfig(start5, sessionId, message2) {
   ].join("\n");
 }
 var writeFile = (path, text24) => {
-  mkdirSync54(join185(path, ".."), { recursive: true });
+  mkdirSync55(join186(path, ".."), { recursive: true });
   writeFileSync76(path, text24);
 };
 function warpOpener(deps) {
@@ -76913,7 +77077,7 @@ function warpOpener(deps) {
   return claudeOpener("warp", async (start5, id, message2) => {
     const name3 = warpConfigName(id);
     try {
-      write2(join185(folder, name3), warpConfig(start5, id, message2));
+      write2(join186(folder, name3), warpConfig(start5, id, message2));
     } catch (error62) {
       return `the launch configuration could not be written: ${error62 instanceof Error ? error62.message : String(error62)}`;
     }
@@ -77146,9 +77310,9 @@ function headlineOf(findings2, order2, severity) {
 
 // kit/lib/session/fleet-learned.ts
 init_define_OMNI_BUNDLE();
-import { readFileSync as readFileSync140, rmSync as rmSync29, writeFileSync as writeFileSync77 } from "node:fs";
-import { join as join186 } from "node:path";
-var FLEET_LEARNED_FILE = join186(LOCAL_DIR, "fleet-learned.json");
+import { readFileSync as readFileSync140, rmSync as rmSync30, writeFileSync as writeFileSync77 } from "node:fs";
+import { join as join187 } from "node:path";
+var FLEET_LEARNED_FILE = join187(LOCAL_DIR, "fleet-learned.json");
 var MAX_LINES = 50;
 var MAX_EVENTS = 10;
 var LEARNING_ROLES = /* @__PURE__ */ new Set(["pm", "architect", "committee", "engineer"]);
@@ -77178,7 +77342,7 @@ function learnedBlock(learned) {
 }
 function readFleetLearned(root) {
   try {
-    return FleetLearnedSchema.parse(JSON.parse(readFileSync140(join186(root, FLEET_LEARNED_FILE), "utf8")));
+    return FleetLearnedSchema.parse(JSON.parse(readFileSync140(join187(root, FLEET_LEARNED_FILE), "utf8")));
   } catch {
     return null;
   }
@@ -77220,17 +77384,17 @@ function readSubSessions(askUrl2, { repo, product: product2, tokens: tokens2, ho
 
 // kit/lib/sub-session/plan-lead.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync107, mkdirSync as mkdirSync55, readdirSync as readdirSync46, readFileSync as readFileSync141, rmSync as rmSync30, writeFileSync as writeFileSync78 } from "node:fs";
-import { dirname as dirname38, join as join187 } from "node:path";
+import { existsSync as existsSync107, mkdirSync as mkdirSync56, readdirSync as readdirSync47, readFileSync as readFileSync141, rmSync as rmSync31, writeFileSync as writeFileSync78 } from "node:fs";
+import { dirname as dirname39, join as join188 } from "node:path";
 var BRIEF_FILE = "brief.md";
 var ANSWER_FILE = "answer.md";
 var EXCHANGE_FILE = "exchange.json";
 var SEPARATOR3 = "__";
-var folderOf5 = (dir, repo) => dirname38(partPath(dir, repo));
-var briefPath = (dir, repo) => join187(folderOf5(dir, repo), BRIEF_FILE);
-var answerPath = (dir, repo) => join187(folderOf5(dir, repo), ANSWER_FILE);
+var folderOf5 = (dir, repo) => dirname39(partPath(dir, repo));
+var briefPath = (dir, repo) => join188(folderOf5(dir, repo), BRIEF_FILE);
+var answerPath = (dir, repo) => join188(folderOf5(dir, repo), ANSWER_FILE);
 function briefTargets(dir) {
-  return readdirSync46(dir, { withFileTypes: true }).filter((entry3) => entry3.isDirectory() && entry3.name.includes(SEPARATOR3) && existsSync107(join187(dir, entry3.name, BRIEF_FILE))).map((entry3) => entry3.name.replace(SEPARATOR3, "/")).sort();
+  return readdirSync47(dir, { withFileTypes: true }).filter((entry3) => entry3.isDirectory() && entry3.name.includes(SEPARATOR3) && existsSync107(join188(dir, entry3.name, BRIEF_FILE))).map((entry3) => entry3.name.replace(SEPARATOR3, "/")).sort();
 }
 function plannersRefusal(reading, targets2, kind2) {
   if (reading.why !== null) return `sub-sessions off \xB7 ${reading.why}`;
@@ -77239,26 +77403,26 @@ function plannersRefusal(reading, targets2, kind2) {
   if (kind2 === "runner") return "a runner lead: planners are child jobs once the runner clone folder is fixed (omni-loop-36/s11-01)";
   return null;
 }
-function tryGit(git10, cwd, args) {
+function tryGit(git11, cwd, args) {
   try {
-    return git10(cwd, args).trim();
+    return git11(cwd, args).trim();
   } catch {
     return null;
   }
 }
-function cloneRefusal(checkout, base, git10) {
+function cloneRefusal(checkout, base, git11) {
   if (!existsSync107(checkout)) return `no clone at ${checkout}`;
-  const head = tryGit(git10, checkout, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const head = tryGit(git11, checkout, ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (head === null) return `${checkout} is not a git checkout`;
-  const remote = tryGit(git10, checkout, ["remote"])?.split("\n")[0]?.trim() ?? "";
+  const remote = tryGit(git11, checkout, ["remote"])?.split("\n")[0]?.trim() ?? "";
   if (remote === "") return `${checkout} has no remote`;
-  const branch = base ?? tryGit(git10, checkout, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`])?.replace(`${remote}/`, "") ?? null;
+  const branch = base ?? tryGit(git11, checkout, ["symbolic-ref", "--short", `refs/remotes/${remote}/HEAD`])?.replace(`${remote}/`, "") ?? null;
   if (branch === null) return `cannot tell the default branch in ${checkout}: run git -C ${checkout} remote set-head ${remote} --auto`;
-  const want = tryGit(git10, checkout, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${branch}`]);
+  const want = tryGit(git11, checkout, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${branch}`]);
   if (want === null || want === "") return `${remote}/${branch} is not fetched in ${checkout}: run git -C ${checkout} fetch ${remote} ${branch}`;
   const fix = `run git -C ${checkout} switch --detach ${remote}/${branch}`;
   if (head !== "HEAD") return `${checkout} is on ${head}, not detached at ${remote}/${branch}: ${fix}`;
-  const at3 = tryGit(git10, checkout, ["rev-parse", "HEAD"]) ?? "";
+  const at3 = tryGit(git11, checkout, ["rev-parse", "HEAD"]) ?? "";
   return at3 === want ? null : `${checkout} is detached at ${at3.slice(0, 7)}, not at ${remote}/${branch}: ${fix}`;
 }
 function planMessage({ prd: prd2, repo, cap, brief, part, exchange: exchange3 }) {
@@ -77299,7 +77463,7 @@ async function runPlanRound(round2, deps) {
       pollMs: round2.pollMs,
       noOutput: "it ended without a part",
       clear: (repo) => {
-        rmSync30(partOf(repo), { force: true });
+        rmSync31(partOf(repo), { force: true });
       },
       read: (repo) => {
         const read3 = readPart(partOf(repo));
@@ -77334,7 +77498,7 @@ function nextExchange(rounds, attempts) {
 }
 function readExchange(dir, repo) {
   try {
-    const value = JSON.parse(readFileSync141(join187(folderOf5(dir, repo), EXCHANGE_FILE), "utf8"));
+    const value = JSON.parse(readFileSync141(join188(folderOf5(dir, repo), EXCHANGE_FILE), "utf8"));
     const rounds = typeof value === "object" && value !== null && "rounds" in value ? value.rounds : null;
     return typeof rounds === "number" && Number.isInteger(rounds) && rounds >= 0 ? rounds : 0;
   } catch {
@@ -77343,8 +77507,8 @@ function readExchange(dir, repo) {
 }
 function writeExchange(dir, repo, rounds) {
   const folder = folderOf5(dir, repo);
-  mkdirSync55(folder, { recursive: true });
-  writeFileSync78(join187(folder, EXCHANGE_FILE), `${JSON.stringify({ rounds })}
+  mkdirSync56(folder, { recursive: true });
+  writeFileSync78(join188(folder, EXCHANGE_FILE), `${JSON.stringify({ rounds })}
 `);
 }
 function openExchange(dir, repo, attempts) {
@@ -77358,12 +77522,12 @@ function openExchange(dir, repo, attempts) {
 
 // kit/lib/sub-session/setting.ts
 init_define_OMNI_BUNDLE();
-import { mkdirSync as mkdirSync56, readFileSync as readFileSync142, rmSync as rmSync31, writeFileSync as writeFileSync79 } from "node:fs";
+import { mkdirSync as mkdirSync57, readFileSync as readFileSync142, rmSync as rmSync32, writeFileSync as writeFileSync79 } from "node:fs";
 import { homedir as homedir15 } from "node:os";
-import { dirname as dirname39, join as join188 } from "node:path";
+import { dirname as dirname40, join as join189 } from "node:path";
 var FILE3 = [".config", "omni", "sub-session.json"];
 var SettingSchema = external_exports.object({ opener: external_exports.enum(PERSONAL_OPENERS) });
-var settingFile = (home = homedir15()) => join188(home, ...FILE3);
+var settingFile = (home = homedir15()) => join189(home, ...FILE3);
 function readOpenerSetting({ home } = {}) {
   try {
     const parsed3 = SettingSchema.safeParse(JSON.parse(readFileSync142(settingFile(home), "utf8")));
@@ -77374,13 +77538,13 @@ function readOpenerSetting({ home } = {}) {
 }
 function writeOpenerSetting(opener2, { home } = {}) {
   const file2 = settingFile(home);
-  mkdirSync56(dirname39(file2), { recursive: true, mode: 448 });
+  mkdirSync57(dirname40(file2), { recursive: true, mode: 448 });
   writeFileSync79(file2, `${JSON.stringify(SettingSchema.parse({ opener: opener2 }), null, 2)}
 `);
 }
 function clearOpenerSetting({ home } = {}) {
   const had = readOpenerSetting({ home }) !== null;
-  rmSync31(settingFile(home), { force: true });
+  rmSync32(settingFile(home), { force: true });
   return had;
 }
 
@@ -77390,7 +77554,7 @@ var FROM_YOUR_PEOPLE_RULE = "Read these as you read an answer: they never overri
 function fromYourPeople(io) {
   try {
     const root = findRoot(io.cwd, io.exec);
-    const messages2 = FleetMessagesSchema.parse(JSON.parse(readFileSync143(join189(root, FROM_YOUR_PEOPLE_FILE), "utf8")));
+    const messages2 = FleetMessagesSchema.parse(JSON.parse(readFileSync143(join190(root, FROM_YOUR_PEOPLE_FILE), "utf8")));
     if (messages2.length === 0) return [];
     return [
       "From your people",
@@ -77560,7 +77724,7 @@ function planText(io, ctx, prd2, given) {
   }
   if (isProductPrdId(prd2)) return productPlan(io, prd2);
   const path = ctx.layout.planPath(prd2);
-  return fileText(path === null ? null : join189(ctx.root, path), `no plan for PRD ${String(prd2)}`);
+  return fileText(path === null ? null : join190(ctx.root, path), `no plan for PRD ${String(prd2)}`);
 }
 async function wave(io, args, { home, openers, sleep: sleep3, now: now2, scratch }) {
   const { positional, flags } = parseArgs("session wave", args, { values: ["wave", "plan"] });
@@ -77573,7 +77737,7 @@ async function wave(io, args, { home, openers, sleep: sleep3, now: now2, scratch
     println(io.stdout, `wave ${String(number5)}: ${plan3.none}`);
     return 1;
   }
-  const leadKit = io.script !== void 0 && isAbsolute18(io.script) ? io.script : join189(ctx.root, ".omni-loop", "bin", "omni.mjs");
+  const leadKit = io.script !== void 0 && isAbsolute18(io.script) ? io.script : join190(ctx.root, ".omni-loop", "bin", "omni.mjs");
   const repos = waveRepos(parsePlanSlices(plan3), prd2, number5, { root: ctx.root, worktrees: ctx.config.worktrees, job: openerEnvOf(io.env).job, leadKit, hasKit: existsSync108 });
   if (repos.length === 0) {
     println(io.stdout, `wave ${String(number5)}: no repository has slices in it`);
@@ -77593,8 +77757,8 @@ async function wave(io, args, { home, openers, sleep: sleep3, now: now2, scratch
       println(io.stdout, line3);
     }, ended: endedOf2(opener2) }
   );
-  const file2 = join189(resultDir, "wave.json");
-  mkdirSync57(resultDir, { recursive: true });
+  const file2 = join190(resultDir, "wave.json");
+  mkdirSync58(resultDir, { recursive: true });
   writeFileSync80(file2, `${JSON.stringify(result3, null, 2)}
 `);
   println(io.stdout, `wave ${String(number5)}: ${String(result3.merged.length)} merged, ${String(result3.open.length)} left open, ${String(result3.failed.length)} failed`);
@@ -77623,14 +77787,14 @@ function briefsOf(io, given, reopen) {
   return { dir, targets: targets2, asked: reopen === void 0 ? targets2 : [reopen] };
 }
 function plannersOf(io, ctx, { prd: prd2, dir, asked, bases }) {
-  const leadKit = io.script !== void 0 && isAbsolute18(io.script) ? io.script : join189(ctx.root, ".omni-loop", "bin", "omni.mjs");
+  const leadKit = io.script !== void 0 && isAbsolute18(io.script) ? io.script : join190(ctx.root, ".omni-loop", "bin", "omni.mjs");
   const where2 = { root: ctx.root, worktrees: ctx.config.worktrees, job: openerEnvOf(io.env).job, leadKit, hasKit: existsSync108 };
-  const git10 = (cwd, gitArgs) => io.exec("git", gitArgs, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git11 = (cwd, gitArgs) => io.exec("git", gitArgs, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const repos = [];
   const lead = [];
   for (const repo of asked) {
     const checkout = targetCheckout(where2, repo, prd2);
-    const why3 = cloneRefusal(checkout, bases.get(repo) ?? null, git10);
+    const why3 = cloneRefusal(checkout, bases.get(repo) ?? null, git11);
     if (why3 === null) {
       repos.push({ repo, checkout, kit: targetKit(checkout, where2), brief: briefPath(dir, repo), part: partPath(dir, repo) });
     } else {
@@ -77950,15 +78114,15 @@ init_define_OMNI_BUNDLE();
 // kit/lib/delivery/ship-review.ts
 init_define_OMNI_BUNDLE();
 import { existsSync as existsSync109, readFileSync as readFileSync144 } from "node:fs";
-import { join as join190 } from "node:path";
+import { join as join191 } from "node:path";
 function pullOf2(url2) {
   const number5 = /\/pull\/(\d+)#[^#]*$/.exec(url2)?.[1];
   return number5 === void 0 ? url2 : `PR #${number5}`;
 }
 function itemsOf(ctx, prd2) {
-  const open3 = openItemFiles(prd2, { ctx }).map((file2) => ({ text: readFileSync144(join190(ctx.root, file2), "utf8"), verdict: null }));
+  const open3 = openItemFiles(prd2, { ctx }).map((file2) => ({ text: readFileSync144(join191(ctx.root, file2), "utf8"), verdict: null }));
   const dir = ctx.layout.outboxDir(prd2);
-  const ledger = dir === null ? null : join190(ctx.root, dir, SETTLED_FILE);
+  const ledger = dir === null ? null : join191(ctx.root, dir, SETTLED_FILE);
   if (ledger === null || !existsSync109(ledger)) return open3;
   const settled2 = parseSettledEntries(readFileSync144(ledger, "utf8"), ctx.markers).map((entry3) => ({ text: entry3.itemText, verdict: entry3.verdict ?? null }));
   return [...open3, ...settled2];
@@ -77969,7 +78133,7 @@ function reviewPromises(ctx, prd2) {
     return point2 === null || verdict2 === "drifted" ? [] : [point2];
   });
   if (promised2.length === 0) return [];
-  const sources2 = new Set(readFollowUps(join190(ctx.root, ctx.config.paths.delivery, FOLLOW_UPS_DIR)).map((point2) => point2.source));
+  const sources2 = new Set(readFollowUps(join191(ctx.root, ctx.config.paths.delivery, FOLLOW_UPS_DIR)).map((point2) => point2.source));
   return promised2.flatMap(({ url: url2, note }) => {
     const source2 = reviewSource(prd2, url2);
     if (sources2.has(source2)) return [];
@@ -78680,7 +78844,7 @@ init_define_OMNI_BUNDLE();
 // kit/lib/sync/main.ts
 init_define_OMNI_BUNDLE();
 import { resolve as resolve27 } from "node:path";
-var FETCH_BUDGET_MS = 1e4;
+var FETCH_BUDGET_MS2 = 1e4;
 function gitOut(io, args, timeout) {
   const options = { cwd: io.cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], ...timeout ? { timeout } : {} };
   try {
@@ -78697,7 +78861,7 @@ function isLinked(io) {
   return resolve27(gitDir) !== resolve27(commonDir);
 }
 function fetched(io) {
-  const { cwd, exec, remote, defaultBranch: defaultBranch2, fetchMs = FETCH_BUDGET_MS } = io;
+  const { cwd, exec, remote, defaultBranch: defaultBranch2, fetchMs = FETCH_BUDGET_MS2 } = io;
   if (gitOut(io, ["remote", "get-url", remote]) === null) return { notChecked: `no remote ${remote}` };
   try {
     exec("git", ["fetch", "--quiet", remote, defaultBranch2], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: fetchMs });
@@ -78763,17 +78927,17 @@ function fixOthers({ record: record3, kitRepo, actions }) {
     return [done ? WORDS2[step4].done : WORDS2[step4].left, ...lines5.map((line3) => `    ${line3}`)];
   });
 }
-var QUIET21 = (cwd, timeout) => ({ cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...timeout ? { timeout } : {} });
+var QUIET22 = (cwd, timeout) => ({ cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...timeout ? { timeout } : {} });
 function gitOut2(io, args) {
   try {
-    return io.exec("git", args, QUIET21(io.cwd)).trim();
+    return io.exec("git", args, QUIET22(io.cwd)).trim();
   } catch {
     return null;
   }
 }
 function gitDo(io, args, timeout) {
   try {
-    io.exec("git", args, QUIET21(io.cwd, timeout));
+    io.exec("git", args, QUIET22(io.cwd, timeout));
     return null;
   } catch (error62) {
     const said2 = [propertyOf(error62, "stderr"), propertyOf(error62, "stdout")].map((text24) => typeof text24 === "string" || text24 instanceof Buffer ? text24.toString() : "");
@@ -78836,7 +79000,7 @@ init_define_OMNI_BUNDLE();
 // kit/lib/sync/kit.ts
 init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync145 } from "node:fs";
-import { join as join191 } from "node:path";
+import { join as join192 } from "node:path";
 
 // kit/lib/sync/setup.ts
 init_define_OMNI_BUNDLE();
@@ -78910,7 +79074,7 @@ var setupFacts = (io) => Promise.resolve(processUnderTest() ? ALL_DONE : setupFa
 // kit/lib/sync/kit.ts
 var GH_BUDGET_MS = 5e3;
 var BIN_MAX_BYTES = 64 * 1024 * 1024;
-var TARGET_KITS_FILE = join191(".omni-loop", "local", "sync-targets.json");
+var TARGET_KITS_FILE = join192(".omni-loop", "local", "sync-targets.json");
 var TargetKitsSchema = external_exports.record(external_exports.string(), external_exports.object({ sha: external_exports.string(), version: external_exports.string().nullable() }));
 var ProductTargetsCopySchema = external_exports.looseObject({ targets: external_exports.array(external_exports.looseObject({ repo: external_exports.string() })) });
 function whyFailed(error62, command2) {
@@ -78959,7 +79123,7 @@ function targetRepos({ root, config: config3 }) {
   const planned = config3.plan?.targets ?? [];
   if (planned.length > 0) return planned.map((target4) => target4.repo);
   try {
-    const copy = ProductTargetsCopySchema.parse(JSON.parse(readFileSync145(join191(root, PRODUCT_TARGETS_FILE), "utf8")));
+    const copy = ProductTargetsCopySchema.parse(JSON.parse(readFileSync145(join192(root, PRODUCT_TARGETS_FILE), "utf8")));
     return copy.targets.map((target4) => target4.repo).filter((repo) => repo !== config3.repo.slug);
   } catch {
     return [];
@@ -78967,7 +79131,7 @@ function targetRepos({ root, config: config3 }) {
 }
 function readTargetKits(root) {
   try {
-    return TargetKitsSchema.parse(JSON.parse(readFileSync145(join191(root, TARGET_KITS_FILE), "utf8")));
+    return TargetKitsSchema.parse(JSON.parse(readFileSync145(join192(root, TARGET_KITS_FILE), "utf8")));
   } catch {
     return {};
   }
@@ -78998,7 +79162,7 @@ function targetsOf2(io) {
   const facts2 = repos.map((repo) => targetKit2(io, repo, kept2, found3));
   try {
     ensureLocalDir(io.root);
-    writeJsonAt(join191(io.root, TARGET_KITS_FILE), found3);
+    writeJsonAt(join192(io.root, TARGET_KITS_FILE), found3);
   } catch {
   }
   return facts2;
@@ -79014,10 +79178,10 @@ var kitFacts = (io) => Promise.resolve(processUnderTest() ? { na: NOT_CHECKED_YE
 init_define_OMNI_BUNDLE();
 import { resolve as resolve28 } from "node:path";
 var GH_BUDGET_MS2 = 1e4;
-var QUIET22 = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
+var QUIET23 = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
 function gitLines(exec, cwd, args) {
   try {
-    return exec("git", args, { cwd, ...QUIET22 }).split("\n").map((line3) => line3.trim()).filter(Boolean);
+    return exec("git", args, { cwd, ...QUIET23 }).split("\n").map((line3) => line3.trim()).filter(Boolean);
   } catch {
     return null;
   }
@@ -79067,8 +79231,8 @@ init_define_OMNI_BUNDLE();
 
 // kit/lib/omni-settings/copy.ts
 init_define_OMNI_BUNDLE();
-import { mkdirSync as mkdirSync58, readFileSync as readFileSync146, rmSync as rmSync32, writeFileSync as writeFileSync81 } from "node:fs";
-import { dirname as dirname40, join as join192 } from "node:path";
+import { mkdirSync as mkdirSync59, readFileSync as readFileSync146, rmSync as rmSync33, writeFileSync as writeFileSync81 } from "node:fs";
+import { dirname as dirname41, join as join193 } from "node:path";
 
 // kit/lib/omni-settings/layout.ts
 init_define_OMNI_BUNDLE();
@@ -79155,19 +79319,19 @@ function writeSettingsCopy({ root, files, source: source2 }) {
   const from = SettingsSourceSchema.parse(source2);
   const { pages, skipped: skipped4 } = sortFiles(files);
   const folder = levelFolder("omni settings");
-  const absolute = join192(root, folder);
+  const absolute = join193(root, folder);
   ensureLocalDir(root);
-  mkdirSync58(absolute, { recursive: true });
-  rmSync32(join192(absolute, "playbook"), { recursive: true, force: true });
-  rmSync32(join192(absolute, defined(formRelativePath("decisions"), "the decisions form\u2019s path")), { force: true });
+  mkdirSync59(absolute, { recursive: true });
+  rmSync33(join193(absolute, "playbook"), { recursive: true, force: true });
+  rmSync33(join193(absolute, defined(formRelativePath("decisions"), "the decisions form\u2019s path")), { force: true });
   for (const page2 of pages) {
-    const path = join192(absolute, defined(formRelativePath(page2.form), `the path of ${page2.form}`));
-    mkdirSync58(dirname40(path), { recursive: true });
+    const path = join193(absolute, defined(formRelativePath(page2.form), `the path of ${page2.form}`));
+    mkdirSync59(dirname41(path), { recursive: true });
     writeFileSync81(path, page2.text);
   }
   const written = pages.map(({ form: form2 }) => form2);
   const record3 = RecordSchema.parse({ ...from, forms: written, skipped: skipped4 });
-  writeFileSync81(join192(absolute, SETTINGS_COPY_RECORD), `${JSON.stringify(record3, null, 2)}
+  writeFileSync81(join193(absolute, SETTINGS_COPY_RECORD), `${JSON.stringify(record3, null, 2)}
 `);
   return { folder, written, skipped: skipped4 };
 }
@@ -79419,12 +79583,12 @@ var sync2 = {
 
 // kit/bin/commands/update.ts
 init_define_OMNI_BUNDLE();
-import { existsSync as existsSync110, mkdtempSync as mkdtempSync7, readFileSync as readFileSync147, rmSync as rmSync33 } from "node:fs";
+import { existsSync as existsSync110, mkdtempSync as mkdtempSync7, readFileSync as readFileSync147, rmSync as rmSync34 } from "node:fs";
 import { tmpdir as tmpdir9 } from "node:os";
-import { join as join193 } from "node:path";
+import { join as join194 } from "node:path";
 var USAGE61 = "usage: omni update [--to <version>]";
 function handOver2({ cwd, home, from, target: target4, exec }) {
-  const dir = mkdtempSync7(join193(tmpdir9(), "omni-update-"));
+  const dir = mkdtempSync7(join194(tmpdir9(), "omni-update-"));
   try {
     const bundle = downloadBundle({ home: defined(home, "the kit home"), version: target4, dir, exec });
     const fromFlag = from ? ["--from", from] : [];
@@ -79436,7 +79600,7 @@ function handOver2({ cwd, home, from, target: target4, exec }) {
       return typeof status5 === "number" && Number.isInteger(status5) ? status5 : 1;
     }
   } finally {
-    rmSync33(dir, { recursive: true, force: true });
+    rmSync34(dir, { recursive: true, force: true });
   }
 }
 function rootOf(cwd, exec) {
@@ -79447,7 +79611,7 @@ function rootOf(cwd, exec) {
   }
 }
 function claudeListed(root) {
-  const file2 = root ? join193(root, CONFIG_FILE) : null;
+  const file2 = root ? join194(root, CONFIG_FILE) : null;
   if (!file2 || !existsSync110(file2)) return true;
   try {
     return parseConfig(readFileSync147(file2, "utf8"), CONFIG_FILE, { migrate: true, ignoreUnknownKeys: true }).agents.includes("claude");
@@ -79537,7 +79701,7 @@ var visual = branchVerdictCommand({
 
 // kit/bin/commands/worktrees.ts
 init_define_OMNI_BUNDLE();
-import { join as join194 } from "node:path";
+import { join as join195 } from "node:path";
 
 // kit/lib/worktrees/engine.ts
 init_define_OMNI_BUNDLE();
@@ -79757,7 +79921,7 @@ async function worktreesHint(seams) {
 // kit/lib/worktrees/host.ts
 init_define_OMNI_BUNDLE();
 import { execFile as execFile5 } from "node:child_process";
-import { readdirSync as readdirSync47, readlinkSync, realpathSync as realpathSync6 } from "node:fs";
+import { readdirSync as readdirSync48, readlinkSync, realpathSync as realpathSync6 } from "node:fs";
 function refusal4(error62) {
   const stderr = propertyOf(error62, "stderr");
   const text24 = typeof stderr === "string" ? stderr : Buffer.isBuffer(stderr) ? stderr.toString("utf8") : "";
@@ -79766,7 +79930,7 @@ function refusal4(error62) {
 function procCwds() {
   let pids;
   try {
-    pids = readdirSync47("/proc").filter((name3) => /^\d+$/.test(name3));
+    pids = readdirSync48("/proc").filter((name3) => /^\d+$/.test(name3));
   } catch {
     return null;
   }
@@ -79792,26 +79956,26 @@ function processCwds(platform2, exec) {
   return null;
 }
 function gitHost({ root, remote, exec, cwds }) {
-  const git10 = (args, cwd = root) => exec("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git11 = (args, cwd = root) => exec("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const attempt13 = (args) => {
     try {
-      git10(args);
+      git11(args);
       return null;
     } catch (error62) {
       return refusal4(error62);
     }
   };
   return {
-    list: () => git10(["worktree", "list", "--porcelain"]),
+    list: () => git11(["worktree", "list", "--porcelain"]),
     fetch() {
       try {
-        git10(["fetch", "--quiet", remote]);
+        git11(["fetch", "--quiet", remote]);
       } catch {
       }
     },
     unpushed(heads) {
       try {
-        const out = git10(["rev-list", ...heads, "--not", `--remotes=${remote}`]);
+        const out = git11(["rev-list", ...heads, "--not", `--remotes=${remote}`]);
         const unreached = new Set(out.split("\n").filter(Boolean));
         return new Set(heads.filter((head) => unreached.has(head)));
       } catch {
@@ -79874,7 +80038,7 @@ function callOf2(args) {
 }
 function prdOfTopic(ctx) {
   const { inbox, shipped } = ctx.layout.dirs;
-  const folders = [...prdFoldersIn(join194(ctx.root, inbox)), ...prdFoldersIn(join194(ctx.root, shipped))];
+  const folders = [...prdFoldersIn(join195(ctx.root, inbox)), ...prdFoldersIn(join195(ctx.root, shipped))];
   return (topic) => folders.find(({ name: name3 }) => parseFolderName(name3)?.topic === topic)?.prd ?? null;
 }
 function omniBoard(ctx, io) {

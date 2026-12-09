@@ -239,6 +239,62 @@ describe('before a job', () => {
   });
 });
 
+describe("a runner that runs from a clone of the kit (bug #3620)", () => {
+  /** A keeper whose kit gives `answer` for each version, and the versions it was asked for. */
+  function cloned(claude: { exec: ExecText }, answer: (version: string) => { dir: string } | { why: string }) {
+    const asked: string[] = [];
+    const printed: string[] = [];
+    const k = pluginKeeper({ exec: claude.exec, running: { version: null }, bundle: null, print: (line) => printed.push(line), pluginOf: (version) => {
+      asked.push(version);
+      return answer(version);
+    } });
+    return { keeper: k, asked, printed };
+  }
+
+  it('runs the plugin of the pinned omni: no claude call, whatever is installed, older or newer', async () => {
+    for (const installed of ['0.0.789', '0.0.800']) {
+      const claude = fakeClaude({ plugins: [{ id: ID, version: installed }] });
+      const k = cloned(claude, (version) => ({ dir: `/cache/v${version}/kit/plugin` }));
+      expect(await k.keeper.forJob(worktree('0.0.790'), 'acme/widgets')).toEqual({ note: 'omni plugin v0.0.790, as acme/widgets pins it', plugin: '/cache/v0.0.790/kit/plugin' });
+      expect(k.asked).toEqual(['0.0.790']);
+      expect(claude.calls).toEqual([]);
+    }
+  });
+
+  it('falls back on the installed plugin when the pinned one cannot be had, its log saying why', async () => {
+    const claude = fakeClaude({ plugins: [{ id: ID, version: '0.0.790' }] });
+    const k = cloned(claude, (version) => ({ why: `the runner's kit has no tag v${version}` }));
+    expect(await k.keeper.forJob(worktree('0.0.790'), 'acme/widgets')).toEqual({ note: "the installed omni plugin runs: the runner's kit has no tag v0.0.790" });
+    expect(claude.calls).toEqual(['plugin list --json']);
+  });
+
+  it('a fallback that still fails names why the pinned plugin could not be had', async () => {
+    const claude = fakeClaude({ plugins: [{ id: ID, version: '0.0.789' }], update: 'changes nothing' });
+    const k = cloned(claude, () => ({ why: 'kit/plugin at v0.0.790 could not be extracted' }));
+    expect(await k.keeper.forJob(worktree('0.0.790'), 'acme/widgets')).toEqual({
+      failed: "omni plugin v0.0.789 is older than acme/widgets's omni v0.0.790: claude plugin update failed: omni is up to date (the installed omni plugin runs: kit/plugin at v0.0.790 could not be extracted)",
+    });
+  });
+
+  it('a fallback whose list does not read keeps both reasons on its first line', async () => {
+    const claude = fakeClaude({ plugins: [], list: () => 'not json' });
+    const k = cloned(claude, () => ({ why: "the runner's kit has no tag v0.0.790" }));
+    expect(await k.keeper.forJob(worktree('0.0.790'), 'acme/widgets')).toEqual({ note: "the installed omni plugin runs: the runner's kit has no tag v0.0.790; omni plugin version not read: claude plugin list was unreadable" });
+  });
+
+  it("leaves the kit's own checkout on its own plugin, and a repository with no bin on none", async () => {
+    const claude = fakeClaude({ plugins: [{ id: ID, version: '0.0.745' }] });
+    const k = cloned(claude, (version) => ({ dir: `/cache/v${version}/kit/plugin` }));
+    const root = worktree('0.0.790');
+    mkdirSync(join(root, 'kit', 'plugin', '.claude-plugin'), { recursive: true });
+    writeFileSync(join(root, 'kit', 'plugin', '.claude-plugin', 'plugin.json'), '{"name":"omni","version":"0.0.791"}\n');
+    expect(await k.keeper.forJob(root, 'acme/kit')).toEqual({ note: "omni plugin v0.0.791 from this checkout's kit/plugin" });
+    expect(await k.keeper.forJob(worktree(false), 'acme/widgets')).toEqual({ note: null });
+    expect(k.asked).toEqual([]);
+    expect(claude.calls).toEqual([]);
+  });
+});
+
 describe('the sweep', () => {
   it('updates the plugin and prints the change', async () => {
     const claude = fakeClaude({ plugins: [{ id: ID, version: '0.0.440' }], latest: '0.0.451' });

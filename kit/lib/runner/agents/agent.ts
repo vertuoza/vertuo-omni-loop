@@ -19,8 +19,11 @@ import type { TokenCounts } from '../tokens.ts';
 /** One account as an agent sees it: its name, the model it runs (`null`: the agent's own), and its secret's value (`null`: none of its own). */
 export type AgentAccount = { id: string; model: string | null; secret: string | null };
 
-/** The job one run works on: its line (`/omni:yolo 7`, no trailing newline) and its worktree. */
-export type AgentJob = { line: string; cwd: string };
+/**
+ * The job one run works on: its line (`/omni:yolo 7`, no trailing newline), its worktree, and the folder of
+ * the Omni plugin of the omni its repository pins, when the runner gave one (bug #3620).
+ */
+export type AgentJob = { line: string; cwd: string; plugin?: string | undefined };
 
 /** One run's process: the program, its arguments, the variables it adds to the job's, and its standard input. */
 export type RunCommand = { file: string; args: readonly string[]; env: Readonly<Record<string, string>>; stdin: string };
