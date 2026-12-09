@@ -92,6 +92,49 @@ describe('proofFaults', () => {
     });
   });
 
+  describe("level A, the repository's own evidence", () => {
+    const A = '- **Proved on:** a preview environment';
+    const PREVIEW = '- **Preview:** https://pr-34.example · until the pull request closes';
+    const EVIDENCE = "- **Evidence:** [the repository's evidence](https://github.com/acme/app/pull/34#evidence)";
+
+    it('passes with no GIF: the Evidence, Proved on, Preview, Before and After lines', () => {
+      expect(faults('## Proof', EVIDENCE, A, PREVIEW, ...LINES)).toEqual([]);
+    });
+
+    it('counts as a produced proof, so a ready pull request keeps it', () => {
+      const body = ['## Proof', EVIDENCE, A, PREVIEW, ...LINES].join('\n');
+      expect(proofFaults({ kind: 'pull-request', body, pr: PR, isDraft: false }, ISSUE)).toEqual([]);
+    });
+
+    it('refuses a GIF beside it: one proof, never two', () => {
+      expect(faults('## Proof', IMAGE, EVIDENCE, A, PREVIEW, ...LINES)).toEqual([
+        "## Proof carries the repository's evidence and a GIF: one proof only, drop the GIF",
+      ]);
+    });
+
+    it('refuses an Evidence line at level B or C, or with no Proved on line', () => {
+      const alone = '## Proof\'s "Evidence" line is level A\'s alone: its "Proved on" line is "a preview environment"';
+      expect(faults('## Proof', EVIDENCE, PROVED, ...LINES)).toEqual([alone]);
+      expect(faults('## Proof', EVIDENCE, ...LINES)).toEqual([alone]);
+    });
+
+    it('still needs the Preview line and the Before and After lines', () => {
+      expect(faults('## Proof', EVIDENCE, A, ...LINES)).toEqual(['## Proof\'s "Proved on: a preview environment" has no "Preview" line']);
+      expect(faults('## Proof', EVIDENCE, A, PREVIEW, LINES[0] ?? '')).toEqual([
+        '## Proof\'s "Evidence" line has no "Before the fix" or "After the fix" line',
+        '## Proof\'s "After the fix" line cites no commit: write (green, <short sha>) of the head',
+      ]);
+    });
+
+    it('checks the cited commit against the head', () => {
+      const head: Head = { kind: 'read', sha: 'ffff000', commits: ['a1b2c3d', 'ffff000'], subject: "#34's head", of: '#34' };
+      const body = ['## Proof', EVIDENCE, A, PREVIEW, ...LINES].join('\n');
+      expect(proofFaults({ kind: 'file', body, head }, ISSUE)).toEqual([
+        "the proof cites green at a1b2c3d, but #34's head is ffff000 (1 commits later): run the reproduction again at the head and add a Re-proved line",
+      ]);
+    });
+  });
+
   describe('GIF not produced at level D', () => {
     it('refuses a level with no reason, each on its own line', () => {
       expect(faults('## Proof', 'GIF not produced - A: no hook; B: job story skipped')).toEqual(['## Proof\'s "GIF not produced" line has no reason for level C']);

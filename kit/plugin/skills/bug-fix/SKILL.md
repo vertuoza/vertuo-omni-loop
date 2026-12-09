@@ -760,7 +760,8 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    Keep the link it printed for the hand-off. Without the record the bug's page never exists, and
    every `proof push --kind bug` below answers `none`.
 4. **The proof ladder.** Take the proof from the first level that works, in this order, and keep each
-   level's reason when it does not. Each produced level films two files with
+   level's reason when it does not. A pull request carries one proof, never two: level A's is the
+   repository's own evidence, and levels B and C film the GIF. Levels B and C film two files with
    `node .omni-loop/bin/omni.mjs bug film <n> --before <red file> --after <green file> --out <folder>`,
    then sends them with `node .omni-loop/bin/omni.mjs dossier push <n> --kind bug` (a record that
    did not change adds nothing) followed by
@@ -776,11 +777,16 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    `<repo.slug>#<pr>`, `{reproduction}` the reproduction's path, `{out}` `<run folder>/preview/`. End
    each with `node .omni-loop/bin/omni.mjs flow verdict bug-fix.proof --from <file>`. Level A is
    reached when a hook ran, every verdict is `ok`, `{out}` holds a readable `before.*` and a readable
-   `after.*` (two `.webm`, or two `.txt`) and a hook printed `env: <url> · <lifetime>`: film those two
-   files with `omni.mjs bug film`, push them, and keep the `env:` line for the `Preview` line. The
-   hook builds the environment and says how long it lives; the repository's own CI removes it on
-   `pull_request: closed`. The skill never creates or deletes an environment. Anything else is level
-   A's reason, and the ladder goes on to B:
+   `after.*` (two `.webm`, or two `.txt`) and a hook printed `env: <url> · <lifetime>`. The proof is
+   then the repository's own: never run `omni.mjs bug film` or `omni proof push` at level A, and
+   embed no GIF. Keep the `env:` line for the `Preview` line, and the hook's
+   `evidence: <link>` line, when it printed one, for the `Evidence` line: the link is where the
+   repository's evidence lives (an `https://` link, or `#<anchor>` into the pull request's body).
+   With no `evidence:` line, the `Evidence` line reads `the repository's evidence in this pull request`.
+   Read the Before and After lines from `before.*` and `after.*`. The hook builds the environment and
+   says how long it lives; the repository's own CI removes it on `pull_request: closed`. The skill
+   never creates or deletes an environment. Anything else is level A's reason, and the ladder goes on
+   to B, whose GIF is then the only proof:
 
    | at level A | reason |
    |---|---|
@@ -846,8 +852,9 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    **The Proved on line.** A produced proof says where it comes from, on one line under the GIF:
 
-   - A: `- **Proved on:** a preview environment`, then `- **Preview:** <url> · <lifetime>` from the
-     hook's `env:` line;
+   - A: `- **Evidence:** <the hook's evidence: link>`, `- **Proved on:** a preview environment`,
+     then `- **Preview:** <url> · <lifetime>` from the hook's `env:` line, and no GIF: `omni bug <n>`
+     refuses a GIF beside an `Evidence` line;
    - B: `- **Proved on:** CI · reproduction test only, the screen was not filmed`, each of the two
      lines ending with its run's link;
    - C: `- **Proved on:** the machine that made the fix · reproduction test only, the screen was not filmed`;
@@ -867,7 +874,10 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    `## Proof` lines and leaves the pull request looking as if it never tried to prove the fix, so the
    body's `## Proof` is never the only place a level's outcome is written.
 5. **Write the body** of the pull request, shaped as below, to a file outside the repository
-   (`mktemp`), ending with the `omni sign footer` line (**Signing**).
+   (`mktemp`), ending with the `omni sign footer` line (**Signing**). At level A, read the body first
+   (`gh pr view <pr> --json body`) and copy every block a hook added, from its `<!-- <name>:start -->`
+   line to its `<!-- <name>:end -->` line, unchanged, after `## Risk and rollback`: rewriting the body
+   never drops the repository's evidence.
 6. **Put it on the pull request:** `gh pr edit <pr> --body-file <file>`, with
    `--title "<the commit's subject>"` when the draft's title differs.
 7. **Check it before ready:** `node .omni-loop/bin/omni.mjs bug <n>`, in the fix's worktree. It reads
@@ -945,7 +955,19 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    ```
 
    The `Clips:` line is for a component bug whose clips were filmed: any other body leaves it out.
-   The `Preview` line is level A's alone. When the clips were not filmed, `## Proof` gains
+   The `Preview` and `Evidence` lines are level A's alone, and at level A `## Proof` holds no image
+   and no `Clips:` line:
+
+   ```markdown
+   ## Proof
+
+   - **Evidence:** <the hook's evidence: link | the repository's evidence in this pull request>
+   - **Proved on:** a preview environment
+   - **Preview:** <url> · <lifetime>
+   - **Before the fix** (red): `<the failing line>`
+   - **After the fix** (green, `<short sha>`): `<the passing line>`
+   ```
+ When the clips were not filmed, `## Proof` gains
    `Storybook not filmed - <reason>` under the GIF instead. At level D, `## Proof` is the one line
    `GIF not produced - A: <why>; B: <why>; C: <why>`. The record line is a repository path, never a
    URL.

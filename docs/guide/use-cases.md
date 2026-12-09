@@ -173,8 +173,10 @@ no phase-0 pull request.
 **Where the proof comes from.** It takes the first of these that works:
 
 1. **A preview environment**, when your repository has a `bug-fix.proof` hook (see
-   [Flow](/docs/flow)): the hook builds the pull request's environment, films the bug before and after,
-   and says where the environment is and how long it lives.
+   [Flow](/docs/flow)): the hook builds the pull request's environment, captures the bug before and
+   after, and says where the environment is and how long it lives. That proof is your repository's
+   own: the **Proof** heading points at it with an **Evidence** line, and Omni adds no GIF beside it
+   ([one proof, never two](/docs/flow#one-proof-never-two)).
 2. **CI**: the run on the test alone failed, the run with the fix passed. The pull request links
    both runs.
 3. **The machine that made the fix**: a bug that shows in one component of a front end with

@@ -52,6 +52,7 @@ describe('the catalog of flow points', () => {
     expect(outputs).toContain('before.*');
     expect(outputs).toContain('after.*');
     expect(outputs).toContain('env:');
+    expect(outputs).toContain('evidence:');
     expect(outputs).toContain('the verdict line');
   });
 

@@ -139,3 +139,10 @@ Bug section are PRD 556's spec, carried whole.
   callers and writers of what it changes and calls what it adds (**Who else reads and writes it**). The
   body gains **Handed cause**, **Path**, **Callers and writers** and **Open pull requests** lines. Its
   tests are `kit/test/bug-fix-users-path.test.ts` and `kit/test/bug-fix-outcome-lines.test.ts`.
+- **One proof, never two**: at level A the proof is the repository's own. Step 12 films no GIF there
+  and pushes none; `## Proof` carries an `Evidence` line (the hook's `evidence:` line, or the
+  repository's evidence in the pull request) beside `Proved on` and `Preview`, and step 12.5 keeps
+  every `<!-- <name>:start -->` block a hook added when it rewrites the body. `omni bug` passes a level
+  A body with no image and refuses a GIF beside an `Evidence` line (`kit/lib/bug/proof-body.ts`).
+  Levels B and C keep the GIF, alone. Its tests are `kit/lib/bug/proof-body.test.ts` and
+  `kit/test/bug-fix-proof.test.ts`.
