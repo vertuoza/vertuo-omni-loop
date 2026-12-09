@@ -23,13 +23,19 @@
  *    (`./proof-body.ts`), one more line per fault. A record with a `## Fixes` section is graded the
  *    same way (PRD 2578): its pull request carries the one proof of a mega bug fix.
  *
+ * 9. When given a way to find it (PRD 3606), the reproduction commit, the oldest of the range that adds or
+ *    changes the reproduction file, changes test paths only (`./test-paths.ts`); the record's own
+ *    folder is not code, and a commit may carry it.
+ *
  * It runs no test: the reproduction going green is CI's job.
  */
 import { readFileSync, statSync } from 'node:fs';
-import { isAbsolute, join, normalize } from 'node:path';
+import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { fixVerdict, issuePrefix, numberedFolders } from '../fix-verdict.ts';
 import { boldField, fixesViolations } from './fixes.ts';
 import { stillOpenViolations } from './still-open.ts';
+import { isTestPath } from './test-paths.ts';
+import type { TestPathSettings } from './test-paths.ts';
 import type { FixesConfig } from './fixes.ts';
 import type { Commit } from '../fix-verdict.ts';
 import type { TrailerSignature } from '../signature.ts';
@@ -37,6 +43,12 @@ import type { IssueNumber } from '../ids.ts';
 
 /** What a bug verdict reads of the context: the root, where deliveries live and the signature. */
 type BugContext = { root: string; config: FixesConfig & { paths: { delivery: string }; signature: TrailerSignature | null } };
+
+/** The commit that first adds or changes the reproduction file (PRD 3606): its short sha and every path it changes. */
+type ReproductionCommit ={ sha: string; paths: readonly string[] };
+
+/** What the reproduction commit is graded with: how to find it, and the test-path settings. */
+type ReproductionCheck = { find: (file: string) => ReproductionCommit | undefined; settings: TestPathSettings };
 
 const RECORD = 'bug.md';
 
@@ -86,7 +98,16 @@ function triageViolations(record: string, body: string): string[] {
   return [`${record}: the Triage names risk "${risk.split(/\s/)[0]}"; it is one of critical, high, medium or low.`];
 }
 
-function reproductionViolations(ctx: { root: string }, record: string, body: string, changed: Set<string> | undefined): string[] {
+/** The paths the reproduction commit changes that are production code, one fault each (PRD 3606). */
+function reproductionCommitViolations(check: ReproductionCheck | undefined, path: string, record: string): string[] {
+  const commit = check?.find(path);
+  if (check === undefined || commit === undefined) return [];
+  return commit.paths
+    .filter((changed) => !changed.startsWith(`${dirname(record)}/`) && !isTestPath(changed, check.settings))
+    .map((changed) => `the reproduction commit ${commit.sha} changes ${changed}, which is not a test file: commit the reproduction alone, then the fix`);
+}
+
+function reproductionViolations(ctx: { root: string }, record: string, body: string, changed: Set<string> | undefined, check: ReproductionCheck | undefined): string[] {
   const violations: string[] = [];
   const file = boldField(body, 'File');
   if (file === undefined || file === '') {
@@ -97,6 +118,8 @@ function reproductionViolations(ctx: { root: string }, record: string, body: str
       violations.push(`${record}: the reproduction ${path} does not exist.`);
     } else if (changed !== undefined && !changed.has(path)) {
       violations.push(`${record}: the reproduction ${path} is not changed on this branch.`);
+    } else {
+      violations.push(...reproductionCommitViolations(check, path, record));
     }
   }
   const red = boldField(body, 'Red');
@@ -116,11 +139,11 @@ function sectionViolations(record: string, sections: ReadonlyMap<string, string>
  * The reproduction's failures. A record with `## Fixes` (PRD 1118) keeps its reproductions in the
  * targets, so its rows are checked instead of a **File:** this branch changes.
  */
-function reproductionsViolations(ctx: BugContext, record: string, sections: ReadonlyMap<string, string>, changed: Set<string> | undefined): string[] {
+function reproductionsViolations(ctx: BugContext, record: string, sections: ReadonlyMap<string, string>, changed: Set<string> | undefined, check: ReproductionCheck | undefined): string[] {
   const fixes = sections.get('Fixes');
   if (fixes !== undefined) return fixesViolations(ctx.config, sections, fixes).map((line) => `${record}: ${line}`);
   const reproduction = sections.get('Reproduction');
-  return reproduction ? reproductionViolations(ctx, record, reproduction, changed) : [];
+  return reproduction ? reproductionViolations(ctx, record, reproduction, changed, check) : [];
 }
 
 /** The record's sections, or `undefined` when the file is not there. */
@@ -128,14 +151,14 @@ function recordSections(ctx: { root: string }, record: string): ReadonlyMap<stri
   return isFile(ctx, record) ? parseSections(readFileSync(join(ctx.root, record), 'utf8')) : undefined;
 }
 
-function recordViolations(ctx: BugContext, record: string, changed: Set<string> | undefined, issue: IssueNumber): string[] {
+function recordViolations(ctx: BugContext, record: string, changed: Set<string> | undefined, issue: IssueNumber, check: ReproductionCheck | undefined): string[] {
   const sections = recordSections(ctx, record);
   if (sections === undefined) return [`${record}: missing.`];
   const triage = sections.get('Triage');
   return [
     ...sectionViolations(record, sections),
     ...(triage ? triageViolations(record, triage) : []),
-    ...reproductionsViolations(ctx, record, sections, changed),
+    ...reproductionsViolations(ctx, record, sections, changed, check),
     ...stillOpenViolations({
       record, body: sections.get('Still open'), source: `bug #${issue}`, deliveryDir: join(ctx.root, ctx.config.paths.delivery),
     }),
@@ -146,7 +169,7 @@ function recordViolations(ctx: BugContext, record: string, changed: Set<string> 
  * Grades one issue's bug fix on the working tree, the branch's changed files and its commits when
  * given.
  */
-export function bugVerdict({ ctx, issue, changed, commits, laws, proof }: {
+export function bugVerdict({ ctx, issue, changed, commits, laws, proof, reproduction }: {
   ctx: BugContext;
   issue: IssueNumber;
   changed?: Iterable<string> | undefined;
@@ -155,11 +178,13 @@ export function bugVerdict({ ctx, issue, changed, commits, laws, proof }: {
   laws?: ((folder: string) => string[]) | undefined;
   /** The faults of the pull request's proof (PRD 2100), one line each; a `## Fixes` record's included (PRD 2578). */
   proof?: ((record: { fixes: boolean }) => readonly string[]) | undefined;
+  /** PRD 3606: finds the reproduction commit of a file; the commit is refused when it changes a production path. */
+  reproduction?: ReproductionCheck | undefined;
 }): { ok: boolean; folder: string | null; failures: string[] } {
   const changedSet = changed === undefined ? undefined : new Set([...changed].map((path) => normalize(path)));
   const verdict = fixVerdict({
     ctx, number: issue, commits, root: bugRoot(ctx), prefix: issuePrefix(issue), folders: numberedFolders(ctx, bugRoot(ctx), issuePrefix(issue)),
-    grade: (folder) => [...recordViolations(ctx, `${folder}/${RECORD}`, changedSet, issue), ...(laws?.(folder) ?? [])],
+    grade: (folder) => [...recordViolations(ctx, `${folder}/${RECORD}`, changedSet, issue, reproduction), ...(laws?.(folder) ?? [])],
   });
   const fixes = verdict.folder !== null && recordSections(ctx, `${verdict.folder}/${RECORD}`)?.has('Fixes') === true;
   const failures = proof === undefined ? verdict.failures : [...verdict.failures, ...proof({ fixes })];
