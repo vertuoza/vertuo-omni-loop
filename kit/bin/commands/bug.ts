@@ -30,15 +30,18 @@ import { gradeBugFile, bugSeqArg, bugPushedLines, pushProductBug } from '../../l
 import type { PullRef } from '../../lib/bug/fixes.ts';
 import { z } from 'zod';
 import { fixesPulls, rowHeadFaults } from '../../lib/bug/fixes.ts';
+import { evidenceFaults } from '../../lib/bug/evidence.ts';
+import { openFixFaults, readOpenPulls, ticketKeys } from '../../lib/bug/open-fixes.ts';
+import { isTestPath } from '../../lib/bug/test-paths.ts';
 import { citedCommit, openPullRequest, proofFaults, proofSection } from '../../lib/bug/proof-body.ts';
 import type { Head, ProofSource } from '../../lib/bug/proof-body.ts';
-import { bugVerdict, parseSections } from '../../lib/bug/verdict.ts';
+import { bugRoot, bugVerdict, parseSections } from '../../lib/bug/verdict.ts';
 import { stillOpenBullets, stillOpenViolations } from '../../lib/bug/still-open.ts';
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
-import { parseIssue } from '../../lib/ids.ts';
+import { parseIssue, type IssueNumber } from '../../lib/ids.ts';
 import { isProductKey } from '../../lib/product/checkout.ts';
 import { issueArg, parseArgs, println, readUserFile, usageError } from '../args.ts';
-import { fixLaws, loggedPaths, rangeBase, rangeCommits } from '../branch-range.ts';
+import { branchPaths, fixLaws, loggedPaths, rangeBase, rangeCommits } from '../branch-range.ts';
 import { synchronous } from '../synchronous.ts';
 import { loadContext } from '../../lib/context.ts';
 import type { Context, ExecText } from '../../lib/context.ts';
@@ -77,6 +80,79 @@ function proofSource({ ctx, exec, written, base, fixes }: { ctx: Context; exec: 
   return source.kind === 'file' ? { ...source, head: localHead(ctx.root, base, exec) } : source;
 }
 
+/**
+ * The commit that first adds or changes `file` in the range, oldest first, with every path it changes
+ * (PRD 3606); `undefined` when no commit of the range touches it.
+ */
+function reproductionCommit(root: string, base: string, file: string, exec: ExecText): { sha: string; paths: string[] } | undefined {
+  const log = exec('git', ['log', '--reverse', '--no-merges', '--no-renames', '--format=%x1e%h', '--name-only', `${base}..HEAD`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const record of log.split('\x1e').filter((part) => part.trim() !== '')) {
+    const [sha = '', ...lines] = record.split('\n');
+    const paths = lines.map((line) => line.trim()).filter(Boolean);
+    if (paths.includes(file)) return { sha: sha.trim(), paths };
+  }
+  return undefined;
+}
+
+/**
+ * A reader of the files as the merge-base of `base` and `HEAD` holds them (PRD 3606, N-PRODUCT-14: the
+ * checks compare with the base branch): the file's text, `undefined` when git has no such file there.
+ */
+function baseReader(root: string, base: string, exec: ExecText): (file: string) => string | undefined {
+  const run = (args: string[]) => exec('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  let mergeBase = base;
+  try {
+    mergeBase = run(['merge-base', base, 'HEAD']).trim() || base;
+  } catch {
+    // no common ancestor: the base itself is what the fix is compared with
+  }
+  return (file) => {
+    try {
+      return run(['show', `${mergeBase}:${file}`]);
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+/**
+ * The faults of the **Open pull requests** line (PRD 3606): the open pull requests are listed again through
+ * `gh`, and every one that names the issue, names its ticket key or changes a production file of the fix
+ * must be named on the line. The key is read from the record's title and its **Ref** line.
+ */
+function openFixesFaults({ ctx, exec, base, issue, body, pull }: { ctx: Context; exec: ExecText; base: string; issue: IssueNumber; body: string; pull: number | undefined }): string[] {
+  const settings = { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths };
+  const run = (file: string, args: string[]) => exec(file, args, { cwd: ctx.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
+  const paths = branchPaths(ctx.root, base, exec);
+  const folder = `${bugRoot(ctx)}/`;
+  const record = paths.find((path) => path.startsWith(folder) && path.endsWith('/bug.md') && new RegExp(`^0*${issue}-`).test(path.slice(folder.length)));
+  let text = '';
+  try {
+    text = record === undefined ? '' : readFileSync(join(ctx.root, record), 'utf8');
+  } catch {
+    // no readable record: no key is searched for
+  }
+  const title = /^#\s+(.*)$/m.exec(text)?.[1] ?? '';
+  const ref = /^[ \t]*[-*][ \t]+\*\*Ref:?\*\*:?[ \t]*(.*)$/m.exec(text)?.[1] ?? '';
+  let branch: string | undefined;
+  try {
+    branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  } catch {
+    branch = undefined;
+  }
+  const opened = readOpenPulls(() => run('gh', ['pr', 'list', '--state', 'open', '--limit', '1000', '--json', 'number,title,body,headRefName,files']));
+  const delivery = `${ctx.config.paths.delivery}/`;
+  return openFixFaults({
+    body,
+    issue,
+    keys: ticketKeys(`${title}\n${ref}`),
+    changed: paths.filter((path) => !path.startsWith(delivery) && !isTestPath(path, settings)),
+    pull,
+    branch,
+    opened,
+  });
+}
+
 /** Grades the fix of issue `<n>` on the current branch; the exit code. */
 function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
   const { positional, flags } = parseArgs('bug', args, { values: ['base', 'body-file'] });
@@ -92,10 +168,21 @@ function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
     changed: loggedPaths(ctx.root, base, exec),
     commits: ctx.config.signature === null ? undefined : rangeCommits(ctx.root, base, exec),
     laws: fixLaws(ctx, issue, base, exec),
+    reproduction: {
+      find: (file) => reproductionCommit(ctx.root, base, file, exec),
+      settings: { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths },
+    },
     proof: ({ fixes }) => {
       const source = proofSource({ ctx, exec, written, base, fixes });
       Object.assign(graded, { source, fixes });
-      return proofFaults(source, issue);
+      // PRD 3606: the lines of a body that was read are read again; a `## Fixes` record's code is in its rows' pull requests.
+      const evidence = source.kind === 'none' || fixes
+        ? []
+        : evidenceFaults({ body: source.body, base, read: baseReader(ctx.root, base, exec), settings: { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths } });
+      const open = source.kind === 'none' || fixes
+        ? []
+        : openFixesFaults({ ctx, exec, base, issue, body: source.body, pull: source.kind === 'pull-request' ? source.pr : undefined });
+      return [...proofFaults(source, issue), ...evidence, ...open];
     },
   });
   const rows = graded.fixes === true && graded.source !== undefined ? rowsHeadFaults({ ctx, exec, source: graded.source, folder: verdict.folder }) : [];

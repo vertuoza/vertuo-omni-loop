@@ -643,6 +643,9 @@ export const ConfigSchema = z
         avoid: z.array(text).default([]),
       }),
     }),
+    // PRD 3606: `omni bug`'s test-path rule (`kit/lib/bug/test-paths.ts`). `testPaths` are globs, empty by
+    // default, for a repository whose tests live where the common shapes do not look.
+    bug: section({ testPaths: z.array(text).default([]) }),
     markers: section({ prefix: z.string().regex(/^[a-z][a-z0-9-]*$/, 'lowercase letters, digits and hyphens').default('omni-outbox') }),
     // Who co-signs the loop's commits, pull requests and issues (`kit/lib/signature.ts`). By
     // default the omni-loop GitHub App's bot account; `null` switches signing off. `footer` is a

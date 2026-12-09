@@ -1,0 +1,138 @@
+{
+  "rounds": [
+    {
+      "stage": "design",
+      "date": "2026-12-08",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "I fear a fix that only looks proven. A red that is a broken import refused, and a reproduction commit with tests only, is the kind of check I would do by hand.",
+          "citations": ["persona:F-E Developer"]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 2,
+          "reaction": "If the default branch moves between my search and the check, the count changes and my fix is refused for nothing.",
+          "citations": ["persona:B-E DEv"]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 3,
+          "reaction": "I want fixes out fast. A stricter gate slows one fix, and saves me the second fix on the same bug.",
+          "citations": ["persona:Paul - Product Manager"]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "Two agents opening two fixes for one defect breaks cohesion in my teams. A search the CLI runs itself is the first thing here I would rely on.",
+          "citations": ["persona:Lead Engineer"]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "I do not master the harness. A word that says a fix is already open tells me not to send the bug again.",
+          "citations": ["persona:Irisa"]
+        }
+      ],
+      "objection": {
+        "persona": "B-E DEv",
+        "text": "If the default branch moves between my search and the check, the count changes and my fix is refused for nothing.",
+        "citations": ["persona:B-E DEv"],
+        "settled": "accepted"
+      },
+      "fit": "fits persona:F-E Developer ✓ · persona:Lead Engineer ✓ · persona:Paul - Product Manager ~ · persona:Irisa ~ · persona:B-E DEv ✗ (accepted: the search runs on the pull request's head, and the fault gives both counts and the line to write again)"
+    },
+    {
+      "stage": "spec",
+      "date": "2026-12-08",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "Vitest and Jest are read, and a suite that did not load is no longer a red. A story's failure is still not read: that goes to level C, and the spec says it.",
+          "citations": ["persona:F-E Developer"]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "PHPUnit and Pest list no passing test by default, and the spec says so instead of guessing. No count is compared any more, so a moving branch refuses nothing.",
+          "citations": ["persona:B-E DEv"]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 3,
+          "reaction": "Each refusal names the line to write again, so a fix is not stuck for long. I would still like to know how often the rules were skipped before.",
+          "citations": ["persona:Paul - Product Manager"]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "The CLI runs no command it read in a pull request, and ten cases say what each check must answer. That is a gate I can explain to a team.",
+          "citations": ["persona:Lead Engineer"]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "Nothing changes on the screens I read. A word of its own for a fix already open is left for later.",
+          "citations": ["persona:Irisa"]
+        }
+      ],
+      "objection": null,
+      "fit": "fits persona:F-E Developer ✓ · persona:Lead Engineer ✓ · persona:B-E DEv ~ · persona:Paul - Product Manager ~ · persona:Irisa ~"
+    },
+    {
+      "stage": "shipped",
+      "date": "2026-12-09",
+      "personas": [
+        {
+          "name": "F-E Developer",
+          "stance": "skeptical",
+          "score": 4,
+          "reaction": "A red that is a broken import or a setup that throws is refused, and the reproduction commit must hold tests only. That is the check I did by hand.",
+          "citations": ["persona:F-E Developer"]
+        },
+        {
+          "name": "B-E DEv",
+          "stance": "skeptical",
+          "score": 3,
+          "reaction": "PHPUnit and Pest are read for the failure, and a log that lists no passing test says so instead of guessing. The cases are fictional, so the first real fixes will tell.",
+          "citations": ["persona:B-E DEv"]
+        },
+        {
+          "name": "Paul - Product Manager",
+          "stance": "enthusiastic",
+          "score": 3,
+          "reaction": "The note says what is checked in one sentence. A fix refused gets the line to write again, so it should not stay stuck long.",
+          "citations": ["persona:Paul - Product Manager"]
+        },
+        {
+          "name": "Lead Engineer",
+          "stance": "neutral",
+          "score": 4,
+          "reaction": "The search for an open fix is run by the CLI, not reported by the agent. That is what stops two fixes for one defect.",
+          "citations": ["persona:Lead Engineer"]
+        },
+        {
+          "name": "Irisa",
+          "stance": "neutral",
+          "score": 3,
+          "reaction": "I will not see these checks myself, but a fix that was already open is caught before it goes ready.",
+          "citations": ["persona:Irisa"]
+        }
+      ],
+      "objection": null,
+      "fit": "fits persona:F-E Developer ✓ · persona:Lead Engineer ✓ · persona:B-E DEv ~ · persona:Paul - Product Manager ~ · persona:Irisa ~"
+    }
+  ]
+}

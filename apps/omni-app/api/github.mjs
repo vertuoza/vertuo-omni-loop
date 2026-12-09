@@ -2292,6 +2292,9 @@ var ConfigSchema = z11.object({
       avoid: z11.array(text3).default([])
     })
   }),
+  // PRD 3606: `omni bug`'s test-path rule (`kit/lib/bug/test-paths.ts`). `testPaths` are globs, empty by
+  // default, for a repository whose tests live where the common shapes do not look.
+  bug: section({ testPaths: z11.array(text3).default([]) }),
   markers: section({ prefix: z11.string().regex(/^[a-z][a-z0-9-]*$/, "lowercase letters, digits and hyphens").default("omni-outbox") }),
   // Who co-signs the loop's commits, pull requests and issues (`kit/lib/signature.ts`). By
   // default the omni-loop GitHub App's bot account; `null` switches signing off. `footer` is a
@@ -2780,7 +2783,7 @@ function createContext(root, config) {
 
 // kit/lib/bug/verdict.ts
 import { readFileSync as readFileSync5, statSync as statSync2 } from "node:fs";
-import { isAbsolute, join as join10, normalize } from "node:path";
+import { dirname as dirname2, isAbsolute, join as join10, normalize } from "node:path";
 
 // kit/lib/fix-verdict.ts
 import { existsSync as existsSync5, readdirSync as readdirSync2 } from "node:fs";
@@ -2830,6 +2833,9 @@ import { join as join9 } from "node:path";
 // kit/lib/follow-ups/follow-ups.ts
 import { existsSync as existsSync6, mkdirSync as mkdirSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join8 } from "node:path";
+
+// kit/lib/design/glob.ts
+var WILDCARDS = Object.freeze({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]" });
 
 // kit/lib/bug/verdict.ts
 function bugRoot(ctx) {
@@ -3730,7 +3736,7 @@ function outboxItemFiles({ ctx }) {
 
 // kit/lib/outbox/settle.ts
 import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync8, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname2, isAbsolute as isAbsolute2, join as join14, relative } from "node:path";
+import { dirname as dirname3, isAbsolute as isAbsolute2, join as join14, relative } from "node:path";
 import { z as z14 } from "zod";
 function parseItem(text22, file) {
   return parseOutboxItem(text22, { file });
@@ -4098,7 +4104,7 @@ function adoptItem({
   }
   const { settledFile, absoluteSettled, existing, separator } = ledgerOf(ctx, item.prd);
   const entry = renderAdoptedEntry({ item, itemText, markers: ctx.markers });
-  mkdirSync3(dirname2(absoluteSettled), { recursive: true });
+  mkdirSync3(dirname3(absoluteSettled), { recursive: true });
   writeFileSync3(absoluteSettled, `${existing}${separator}${entry}`);
   return { ok: true, entry, settledFile, item };
 }
@@ -5390,7 +5396,7 @@ import { join as join22 } from "node:path";
 
 // kit/lib/inbox/check-inbox.ts
 import { existsSync as existsSync17, readdirSync as readdirSync8, statSync as statSync4 } from "node:fs";
-import { basename as basename4, dirname as dirname5, join as join21 } from "node:path";
+import { basename as basename4, dirname as dirname6, join as join21 } from "node:path";
 
 // kit/lib/design/words/product.ts
 import { readFileSync as readFileSync13 } from "node:fs";
@@ -5451,8 +5457,8 @@ var AskCallError = class extends Error {
 
 // kit/lib/ask/local-state.ts
 import { existsSync as existsSync14, mkdirSync as mkdirSync4, readdirSync as readdirSync7, readFileSync as readFileSync11, rmSync as rmSync3, statSync as statSync3, writeFileSync as writeFileSync5 } from "node:fs";
-import { dirname as dirname3, join as join16, resolve } from "node:path";
-var LOCAL_DIR = join16(dirname3(CONFIG_FILE), "local");
+import { dirname as dirname4, join as join16, resolve } from "node:path";
+var LOCAL_DIR = join16(dirname4(CONFIG_FILE), "local");
 var TERMINALS_DIR = "ask";
 var ROUNDS_DIR = join16(TERMINALS_DIR, "rounds");
 var SHOTS = "shots";
@@ -5826,7 +5832,7 @@ import { join as join20 } from "node:path";
 
 // kit/lib/inbox/inbox.ts
 import { existsSync as existsSync15 } from "node:fs";
-import { basename as basename3, dirname as dirname4, join as join19 } from "node:path";
+import { basename as basename3, dirname as dirname5, join as join19 } from "node:path";
 var FRONT_MATTER_BLOCK3 = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 var FORBIDDEN_STATUS_LIKE_FIELDS = ["status", "branch", "value", "priority"];
 function unrecognizedKeyMessage(key) {
@@ -6581,7 +6587,7 @@ function voiceViolations(file, ctx) {
   return parseVoice(readRepoFile(ctx, file)).errors.map((error) => `${file}: ${error}`);
 }
 function gradeFolder(specFile, ctx) {
-  const folder = basename4(dirname5(specFile));
+  const folder = basename4(dirname6(specFile));
   const violations = [];
   let record = null;
   if (!existsSync17(join21(ctx.root, specFile))) {
@@ -6592,16 +6598,16 @@ function gradeFolder(specFile, ctx) {
     violations.push(...graded.violations);
     if (graded.record) record = { ...graded.record, file: specFile, folder };
   }
-  const page = `${dirname5(specFile)}/before-after.html`;
+  const page = `${dirname6(specFile)}/before-after.html`;
   const beforeAfter = beforeAfterViolation(page, ctx);
   if (beforeAfter) violations.push(beforeAfter);
   violations.push(...pageViolations(page, folder, ctx));
-  violations.push(...voiceViolations(`${dirname5(specFile)}/${VOICE_FILE}`, ctx));
+  violations.push(...voiceViolations(`${dirname6(specFile)}/${VOICE_FILE}`, ctx));
   return { violations, record };
 }
 function inboxViolationsFor({ ctx, prd }) {
   const wanted = Number(prd);
-  const specFile = ctx.layout.specFiles().find((file) => parseFolderName(basename4(dirname5(file)))?.prd === wanted);
+  const specFile = ctx.layout.specFiles().find((file) => parseFolderName(basename4(dirname6(file)))?.prd === wanted);
   if (specFile === void 0) return [`PRD ${wanted} has no inbox folder.`];
   const { violations, record } = gradeFolder(specFile, ctx);
   return [...violations, ...blockedByViolations(record ? [record] : [], ctx)];
@@ -9625,7 +9631,7 @@ import { join as join31 } from "node:path";
 // kit/lib/ask/client-tokens.ts
 import { chmodSync, mkdirSync as mkdirSync5, readFileSync as readFileSync19, writeFileSync as writeFileSync7 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname as dirname6, join as join29 } from "node:path";
+import { dirname as dirname7, join as join29 } from "node:path";
 
 // kit/lib/env/read.ts
 import { z as z38 } from "zod";
@@ -10040,7 +10046,7 @@ import { join as join50 } from "node:path";
 
 // kit/lib/budgets/ceilings.ts
 import { existsSync as existsSync23, mkdirSync as mkdirSync6, readFileSync as readFileSync22, writeFileSync as writeFileSync9 } from "node:fs";
-import { dirname as dirname7, join as join33 } from "node:path";
+import { dirname as dirname8, join as join33 } from "node:path";
 import { z as z40 } from "zod";
 var CeilingsSchema = z40.record(z40.string().min(1), z40.number().int().nonnegative());
 function parseCeilings(text22, file) {
@@ -13326,7 +13332,7 @@ import { parse as parse3, stringify } from "yaml";
 // kit/lib/dossier/local.ts
 import { execFileSync as execFileSync6 } from "node:child_process";
 import { readFileSync as readFileSync36, realpathSync as realpathSync2, writeFileSync as writeFileSync13 } from "node:fs";
-import { basename as basename11, dirname as dirname8, join as join53, resolve as resolve2 } from "node:path";
+import { basename as basename11, dirname as dirname9, join as join53, resolve as resolve2 } from "node:path";
 import { z as z59 } from "zod";
 var DOSSIERS_FILE = join53(LOCAL_DIR, "dossiers.json");
 var QUIET = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
@@ -13346,7 +13352,7 @@ function mainCheckout(cwd, exec = execFileSync6) {
     return null;
   }
   const dir = resolve2(cwd, common);
-  if (basename11(dir) === ".git") return realpathSync2(dirname8(dir));
+  if (basename11(dir) === ".git") return realpathSync2(dirname9(dir));
   try {
     return realpathSync2(exec("git", ["rev-parse", "--show-toplevel"], { cwd, ...QUIET }).trim());
   } catch {
@@ -13357,7 +13363,7 @@ function mainCheckout(cwd, exec = execFileSync6) {
 // kit/lib/knowledge/packs/store.ts
 import { createHash as createHash4 } from "node:crypto";
 import { chmodSync as chmodSync3, existsSync as existsSync37, mkdirSync as mkdirSync9, readdirSync as readdirSync18, readFileSync as readFileSync37, renameSync as renameSync2, rmSync as rmSync12, statSync as statSync11, writeFileSync as writeFileSync14 } from "node:fs";
-import { dirname as dirname9, join as join54, posix as posix4 } from "node:path";
+import { dirname as dirname10, join as join54, posix as posix4 } from "node:path";
 import { z as z60 } from "zod";
 var PACKS_DIR = join54(LOCAL_DIR, "packs");
 var PACK_FILE = "pack.json";
@@ -15612,27 +15618,27 @@ import {
   writeFileSync as writeFileSync18
 } from "node:fs";
 import { tmpdir as tmpdir11 } from "node:os";
-import { dirname as dirname14, join as join70 } from "node:path";
+import { dirname as dirname15, join as join70 } from "node:path";
 import { z as z74 } from "zod";
 
 // kit/lib/delivery/ship.ts
 import { execFileSync as execFileSync7 } from "node:child_process";
 import { existsSync as existsSync44, readFileSync as readFileSync42, writeFileSync as writeFileSync15, mkdirSync as mkdirSync10 } from "node:fs";
-import { basename as basename12, join as join63, dirname as dirname11 } from "node:path";
+import { basename as basename12, join as join63, dirname as dirname12 } from "node:path";
 
 // kit/lib/releases/check-releases.ts
 import { existsSync as existsSync43, readFileSync as readFileSync41 } from "node:fs";
 import { join as join62 } from "node:path";
 
 // kit/lib/releases/note.ts
-import { dirname as dirname10 } from "node:path";
+import { dirname as dirname11 } from "node:path";
 var RELEASE_NOTE_FILE = "release.md";
 var INITIAL_VERSION = "0.0.1";
 var TITLE_MAX = 60;
 var DESCRIPTION_MAX = 280;
 var FIELDS = ["prd", "title", "version"];
 var REQUIRED = ["prd", "title"];
-var KIT_FOLDER = `${dirname10(CONFIG_FILE)}/`;
+var KIT_FOLDER = `${dirname11(CONFIG_FILE)}/`;
 var FRONT_MATTER_BLOCK5 = /^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/;
 var FIELD_LINE2 = /^([A-Za-z][\w-]*):(?:[ \t]+(.*))?$/;
 var PRD_NUMBER = /^[1-9]\d*$/;
@@ -16301,7 +16307,7 @@ function readLawChecks({ ctx, source = diskSource(ctx.root) }) {
 
 // kit/lib/codeowners-laws.ts
 import { existsSync as existsSync46, mkdirSync as mkdirSync11, readFileSync as readFileSync43, writeFileSync as writeFileSync16 } from "node:fs";
-import { dirname as dirname12, join as join65 } from "node:path";
+import { dirname as dirname13, join as join65 } from "node:path";
 var DEFAULT_CODEOWNERS = ".github/CODEOWNERS";
 function testPaths(enforcedBy2) {
   return enforcedBy2.split(",").map((part) => (part.replace(/`/g, "").trim().split("#")[0] ?? "").trim()).filter(Boolean);
@@ -17174,7 +17180,7 @@ function harvestCandidates({ ctx, prd }) {
 
 // kit/lib/knowledge/write.ts
 import { existsSync as existsSync50, mkdirSync as mkdirSync12, readFileSync as readFileSync47, writeFileSync as writeFileSync17 } from "node:fs";
-import { dirname as dirname13, join as join69 } from "node:path";
+import { dirname as dirname14, join as join69 } from "node:path";
 var KEPT_STATUSES = Object.freeze(["added", "modified", "renamed"]);
 var LAW_ISSUE_FIRST = "its law issue opens first";
 var CLASSIFIER = "classifier";
@@ -17601,11 +17607,11 @@ function filesUnder2(root, dir) {
 function applyHarvestEdits({ root, edits }) {
   for (const path of edits.deletes) rmSync15(join70(root, path), { force: true });
   for (const { from, to } of edits.moves) {
-    mkdirSync13(dirname14(join70(root, to)), { recursive: true });
+    mkdirSync13(dirname15(join70(root, to)), { recursive: true });
     renameSync3(join70(root, from), join70(root, to));
   }
   for (const { path, text: text22 } of edits.writes) {
-    mkdirSync13(dirname14(join70(root, path)), { recursive: true });
+    mkdirSync13(dirname15(join70(root, path)), { recursive: true });
     writeFileSync18(join70(root, path), text22);
   }
 }
