@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readRed } from './runners.ts';
+import { readGreen, readRed } from './runners.ts';
 
 // Every log below is fictional: an invented repository, invented symbols, invented lines. Each keeps the
 // shape its runner prints in a CI job, colours included where a runner sends them to a CI log.
@@ -352,5 +352,30 @@ describe('a log no entry reads', () => {
     const log = ['=== RUN   TestKeepsOneLine', '--- FAIL: TestKeepsOneLine (0.00s)', '    basket_test.go:14: got 2, want 1', 'FAIL', 'FAIL\tacme/widgets/basket\t0.012s'].join('\n');
     expect(read(log, 'TestKeepsOneLine')).toEqual({ kind: 'unknown' });
     expect(read('eslint: 3 problems', 'TestKeepsOneLine')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('readGreen — the log of a job that passed (PRD 3606, s5)', () => {
+  const green = (...lines: string[]) => lines;
+  it('says passed when Vitest lists the named test among the passed ones, and did not run when it lists others', () => {
+    const log = green('RUN  v2.1.0 /work', ' ✓ src/save.test.ts > saves once 2ms', ' ✓ src/save.test.ts > saves twice 3ms', ' Test Files  1 passed (1)');
+    expect(readGreen(log, 'saves once')).toBe('passed');
+    expect(readGreen(log, 'saves never')).toBe('did not run');
+  });
+
+  it('lists nothing for a Vitest default report, which prints a count of tests per file', () => {
+    expect(readGreen(green('RUN  v2.1.0 /work', ' ✓ src/save.test.ts (3 tests) 5ms', ' Test Files  1 passed (1)'), 'saves once')).toBe('unlisted');
+  });
+
+  it('reads a Pest listing, and PHPUnit as unlisted, since its default output lists no passing test', () => {
+    const pest = green('   PASS  Tests\\Unit\\BasketTest', '  ✓ it counts lines                                                     0.01s', '  Tests:    1 passed (1 assertions)');
+    expect(readGreen(pest, 'counts lines')).toBe('passed');
+    expect(readGreen(pest, 'keeps one line')).toBe('did not run');
+    expect(readGreen(green('PHPUnit 10.5.1 by Sebastian Bergmann and contributors.', '..', 'OK (2 tests, 2 assertions)'), 'testKeepsOneLine')).toBe('unlisted');
+  });
+
+  it('is unlisted for a log no entry reads, and for an empty one', () => {
+    expect(readGreen(green('ok  \tacme/widgets/basket\t0.012s'), 'TestKeepsOneLine')).toBe('unlisted');
+    expect(readGreen([], 'saves once')).toBe('unlisted');
   });
 });

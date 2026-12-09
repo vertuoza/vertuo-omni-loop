@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PrNumberSchema } from '../ids.ts';
-import { failedNames, finished, proveCi, proveRed, waitingLine } from './ci.ts';
+import { logNames, finished, proveCi, proveRed, waitingLine } from './ci.ts';
 import type { CiJob, CiSide } from './ci.ts';
 
 const TEST = 'saves once';
@@ -20,6 +20,9 @@ const job = (over: Partial<CiJob> = {}): CiJob => ({
 const red = (over: Partial<CiJob> = {}): CiJob =>
   job({ conclusion: 'failure', log: `stories\tRun tests\t2026-11-02T10:00:00.000Z ${HEADER}\nstories\tRun tests\t2026-11-02T10:00:01.000Z AssertionError: expected 2 to be 1\n`, ...over });
 const green = (over: Partial<CiJob> = {}): CiJob => job({ log: `✓ ${TEST}\n`, ...over });
+/** A Vitest log of a passing job that lists `title` among its passed tests. */
+const PASSED_LOG = (title: string): string => `RUN  v2.1.0 /home/runner/work/widgets\n ✓ src/save.test.ts > ${title} 2ms\n Test Files  1 passed (1)\n`;
+const UNLISTED = 'every check passed on 1111111: the logs do not list the tests that passed';
 const side = (sha: string, ...jobs: CiJob[]): CiSide => ({ sha, jobs });
 const prove = (reproduction: CiSide, fix: CiSide) => proveCi({ pr: PrNumberSchema.parse(34), test: TEST, reproduction, fix });
 
@@ -124,8 +127,30 @@ describe('proveCi — level B (PRD 2578)', () => {
     });
   });
 
-  it('says every check passed on the reproduction commit', () => {
-    expect(prove(side(RED_SHA, green()), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'every check passed on 1111111' });
+  it('says every check passed and the logs list no tests, when no runner lists the passing tests', () => {
+    expect(prove(side(RED_SHA, green()), side(GREEN_SHA, green()))).toEqual({ ok: false, line: UNLISTED });
+  });
+
+  it('says the named test passed on the reproduction commit when a passed job lists it as passed (PRD 3606)', () => {
+    const listed = job({ log: PASSED_LOG(TEST) });
+    expect(prove(side(RED_SHA, job({ name: 'lint' }), listed), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the named test passed on 1111111' });
+  });
+
+  it('says the named test did not run when the logs list tests and it is not among them', () => {
+    const other = job({ log: PASSED_LOG('saves twice') });
+    expect(prove(side(RED_SHA, job({ name: 'lint' }), other), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the named test did not run on 1111111' });
+  });
+
+  it('says the test passed when one job lists it, whatever the others show', () => {
+    const lines = [job({ name: 'lint' }), job({ name: 'a', log: PASSED_LOG('saves twice') }), job({ name: 'b', log: PASSED_LOG(TEST) })];
+    expect(prove(side(RED_SHA, ...lines), side(GREEN_SHA, green()))).toEqual({ ok: false, line: 'the named test passed on 1111111' });
+  });
+
+  it('never reads a passed job as the green of a commit with a failed one', () => {
+    expect(prove(side(RED_SHA, job({ log: PASSED_LOG(TEST) }), job({ name: 'lint', conclusion: 'failure' })), side(GREEN_SHA, green()))).toEqual({
+      ok: false,
+      line: `no failed log names ${TEST}`,
+    });
   });
 
   it('says the same job skipped, failed or did not run on the fix commit', () => {
@@ -141,7 +166,7 @@ describe('proveCi — level B (PRD 2578)', () => {
   });
 });
 
-describe('finished and failedNames', () => {
+describe('finished and logNames', () => {
   it('is finished only when there is a job and every one completed', () => {
     expect(finished(side(RED_SHA))).toBe(false);
     expect(finished(side(RED_SHA, green(), job({ status: 'in_progress', conclusion: '' })))).toBe(false);
@@ -149,7 +174,11 @@ describe('finished and failedNames', () => {
   });
 
   it('names the failed jobs only', () => {
-    expect(failedNames(side(RED_SHA, green({ name: 'lint' }), red()))).toEqual(['stories']);
+    expect(logNames(side(RED_SHA, green({ name: 'lint' }), red()))).toEqual(['stories']);
+  });
+
+  it('names the passed jobs when none failed, whose logs say whether the test ran', () => {
+    expect(logNames(side(RED_SHA, green({ name: 'lint' }), green()))).toEqual(['lint', 'stories']);
   });
 });
 
@@ -169,7 +198,7 @@ describe('waitingLine and proveRed — the park (PRD 3480)', () => {
       red: '#34 · 1111111 · job stories\nFAIL  src/save.test.ts > saves once\nAssertionError: expected 2 to be 1\nRun: https://github.com/acme/widgets/actions/runs/7/job/70\n',
     });
     expect(proveRed({ ...asked, reproduction: side(RED_SHA, job({ conclusion: 'skipped' })) })).toEqual({ ok: false, line: 'job stories skipped' });
-    expect(proveRed({ ...asked, reproduction: side(RED_SHA, green()) })).toEqual({ ok: false, line: 'every check passed on 1111111' });
+    expect(proveRed({ ...asked, reproduction: side(RED_SHA, green()) })).toEqual({ ok: false, line: UNLISTED });
     expect(proveRed({ ...asked, reproduction: side(RED_SHA, job({ conclusion: 'cancelled' })) })).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
   });
 });

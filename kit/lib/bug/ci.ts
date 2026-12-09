@@ -12,7 +12,8 @@
  */
 import type { PrNumber } from '../ids.ts';
 import { maskSecrets } from '../openrouter.ts';
-import { readRed } from './runners.ts';
+import { readGreen, readRed } from './runners.ts';
+import type { GreenReading } from './runners.ts';
 
 /** One job of a run, as `gh run view --json jobs` lists it, with its `log` when the caller loaded it. */
 export type CiJob = { name: string; status: string; conclusion: string; url: string; log: string };
@@ -88,7 +89,19 @@ function redJob(side: CiSide, test: string): { job: CiJob } | { line: string } {
   const idle = side.jobs.find(skipped);
   if (idle) return { line: `job ${idle.name} skipped` };
   if (side.jobs.some(failed)) return { line: `no failed log names ${test}` };
-  return { line: `every check passed on ${short(side.sha)}` };
+  return { line: allGreen(side, test) };
+}
+
+/** The reading that says the most: the test passed, else it did not run, else the logs list no tests. */
+const ORDER: readonly GreenReading[] = ['passed', 'did not run', 'unlisted'];
+
+/** The line of a commit where every check passed (PRD 3606): whether the named test passed, did not run, or cannot be told. */
+function allGreen(side: CiSide, test: string): string {
+  const readings = side.jobs.filter((job) => job.conclusion === 'success').map((job) => readGreen(logLines(job.log), test));
+  const reading = ORDER.find((candidate) => readings.includes(candidate)) ?? 'unlisted';
+  if (reading === 'passed') return `the named test passed on ${short(side.sha)}`;
+  if (reading === 'did not run') return `the named test did not run on ${short(side.sha)}`;
+  return `every check passed on ${short(side.sha)}: the logs do not list the tests that passed`;
 }
 
 /** The same job on the fix commit when it passed; else why not. */
@@ -127,5 +140,11 @@ export function proveRed({ pr, test, reproduction }: { pr: PrNumber; test: strin
   return 'line' in red ? { ok: false, line: red.line } : { ok: true, red: excerpt(pr, reproduction, red.job, test) };
 }
 
-/** The names of the jobs that failed on a side: the ones whose logs the red may need. */
-export const failedNames = (side: CiSide): string[] => side.jobs.filter(failed).map((job) => job.name);
+/**
+ * The names of the jobs whose logs a side needs: the ones that failed (the red may be in them), or, when
+ * none failed, the ones that passed (the named test may be listed in them, PRD 3606).
+ */
+export function logNames(side: CiSide): string[] {
+  const names = side.jobs.filter(failed).map((job) => job.name);
+  return names.length > 0 ? names : side.jobs.filter((job) => job.conclusion === 'success').map((job) => job.name);
+}

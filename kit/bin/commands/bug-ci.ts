@@ -8,14 +8,15 @@
 // reports the named test failed on its own (`../../lib/bug/runners.ts`, PRD 3606). Otherwise it prints why
 // on one line to stderr and exits 1: `the named test failed before its assertion on <short sha>: <class>`
 // (suite did not load, missing symbol, fatal error or setup failed), `no known test runner in the failed
-// log of <job>`, `job <name> skipped`, `no failed log names <test>`, `every check passed on
-// <commit>`, `the reproduction run was cancelled`, `the runs did not finish within <wait>`, or `gh failed: <its last line>`. With `--once` it reads the runs once and, when a side has not finished, prints `waiting: <short sha>…` to
+// log of <job>`, `job <name> skipped`, `no failed log names <test>`, `the named test passed
+// on <short sha>`, `the named test did not run on <short sha>`, `every check passed on <short sha>: the logs do not list the tests
+// that passed` (a commit where every check passed: the logs of the jobs that passed are read, PRD 3606), `the reproduction run was cancelled`, `the runs did not finish within <wait>`, or `gh failed: <its last line>`. With `--once` it reads the runs once and, when a side has not finished, prints `waiting: <short sha>…` to
 // stdout and exits 3 without sleeping; `--fix none` reads the reproduction's side alone and writes `red.txt` only
 // (PRD 3480). Exit 2: a usage error.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { failedNames, finished, needsRerun, proveCi, proveRed, waitingLine } from '../../lib/bug/ci.ts';
+import { finished, logNames, needsRerun, proveCi, proveRed, waitingLine } from '../../lib/bug/ci.ts';
 import type { CiJob, CiSide } from '../../lib/bug/ci.ts';
 import { PrNumberSchema, type PrNumber } from '../../lib/ids.ts';
 import { errorMessage, issueArg, parseArgs, positiveInt, println, usageError } from '../args.ts';
@@ -201,7 +202,7 @@ async function finishedSides(exec: Exec, cwd: string, ask: Ask, { sleep = wait, 
 
 /** The files of the proof (`red.txt`, and `green.txt` with a fix), or the one line saying why there is none. */
 function proofFiles(exec: Exec, cwd: string, ask: Ask, sides: Sides): { files: Record<string, string> } | { line: string } {
-  const names = failedNames({ sha: ask.reproduction, jobs: sides.reproduction });
+  const names = logNames({ sha: ask.reproduction, jobs: sides.reproduction });
   const reproduction: CiSide = { sha: ask.reproduction, jobs: withLogs(exec, cwd, sides.reproduction, names) };
   if (ask.fix === null || sides.fix === null) {
     const proof = proveRed({ pr: ask.pr, test: ask.test, reproduction });

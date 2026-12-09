@@ -68,7 +68,9 @@ const ANY_LEVEL = [/^the pinned omni is too old\b/, /^could not write \S/, /^pro
 const LEVEL_B = [
   /^job .+ (skipped|did not run on \S+|did not pass on \S+)$/,
   /^no failed log names \S/,
-  /^every check passed on \S/,
+  // A commit where every check passed (PRD 3606): the test did not run, or the logs list no tests. `the named test passed on <sha>` is no reason: it reads as It passes.
+  /^the named test did not run on \S+$/,
+  /^every check passed on \S+: the logs do not list the tests that passed$/,
   /^the reproduction run was cancelled$/,
   /^the runs did not finish within \d/,
   /^gh failed: \S/,
