@@ -436,9 +436,10 @@ here runs and step 8 follows the draft, after **A red only CI sees** when red wa
 **A red only CI sees.** When red was not proven here, no fix is written before CI's red is read: on a
 runner through **Park `red`**; in a terminal, the same command without `--once` (it waits), its exits
 read as **Park `red`** reads exit 0 and 1. `red.txt` counts only as **On the user's path** says; a
-mended reproduction is pushed and read again (on a runner, parked again as `wait red`). `every check
-passed on <reproduction sha>` while the run's log shows the reproduction's test passing (`gh run view
-<run> --log`, searched for `<test>`) is **It passes**, never level B's reason.
+mended reproduction is pushed and read again (on a runner, parked again as `wait red`).
+`the named test failed before its assertion on <reproduction sha>: <class>` and `no known test runner
+in the failed log of <job>` are level B's reasons: the red is not proven. `the named test passed on
+<reproduction sha>` is **It passes**, never level B's reason.
 
 **The red on the reproduction counts no attempt.** A check that fails on this commit is level B's red,
 the one the draft was opened to show: it counts nothing against `limits.attempts` (stop rule 5), and
@@ -798,7 +799,9 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    them with `omni.mjs bug film`, push them. Exit 1 prints level B's reason on one line:
    `job <name> skipped` (a CI condition skipped the reproduction's job on the draft: the reason names
    the job, so a person can change that condition), `no failed log names <test>`,
-   `every check passed on <commit>`, `the reproduction run was cancelled` (a CI with `cancel-in-progress`
+   `the named test failed before its assertion on <commit>: <class>`, `no known test runner in the failed log
+   of <job>`, `the named test did not run on <commit>`,
+   `every check passed on <commit>: the logs do not list the tests that passed`, `the reproduction run was cancelled` (a CI with `cancel-in-progress`
    cancelled it when the fix was pushed, and `gh run rerun` could not bring it back, or its rerun was
    cancelled again),
    `the runs did not finish within <wait> minutes` or `gh failed: <its last line>`. The skill never
@@ -877,7 +880,7 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    | exit | what you do |
    |---|---|
    | `0` | `ok`: carry on. |
-   | `1` | `not ok`, one line per failed check. A proof line (`no ## Proof section`, `## Proof has no image and no "GIF not produced - <reason>" line`, `## Proof's image has no "Before the fix" or "After the fix" line`, `## Proof has no "Proved on" line`, a `Proved on` line missing its `Preview` line, its mention or its `Clips:` line, a `GIF not produced` line missing a level's reason, or giving level B a reason `omni bug ci` does not print, or level C a reason it does not have (film `red.txt` and `green.txt` at level C instead), `the proof was not produced but #<pr> is not a draft: gh pr ready <pr> --undo`) is mended in the body file and put on the pull request again: no commit. `no pull request body to check` means `gh` could not read it: sign in and rerun. Any other (a second folder, a missing or empty section, a risk outside the four levels, a reproduction the branch does not change, an empty red line, an unsigned commit) is fixed on the branch: commit, push again, and send the record again when it changed. A line naming `law-proof`, `law-text`, `test-removed`, `law-demoted` or `briefing-text` follows **A change to a law**. Then rerun. |
+   | `1` | `not ok`, one line per failed check. A proof line (`no ## Proof section`, `## Proof has no image and no "GIF not produced - <reason>" line`, `## Proof's image has no "Before the fix" or "After the fix" line`, `## Proof has no "Proved on" line`, a `Proved on` line missing its `Preview` line, its mention or its `Clips:` line, a `GIF not produced` line missing a level's reason, or giving level B a reason `omni bug ci` does not print, or level C a reason it does not have (film `red.txt` and `green.txt` at level C instead), `the proof was not produced but #<pr> is not a draft: gh pr ready <pr> --undo`) is mended in the body file and put on the pull request again: no commit. `no pull request body to check` means `gh` could not read it: sign in and rerun. Any other (a second folder, a missing or empty section, a risk outside the four levels, a reproduction the branch does not change, an empty red line, an unsigned commit) is fixed on the branch: commit, push again, and send the record again when it changed. A line naming a reproduction commit that changes a file that is not a test, a **Path** or **Handed cause** the merge-base does not hold, or an **Open pull requests** line that misses an open pull request or was not judged is mended from what the code or that pull request shows: the first on the branch, the others in the body file. A line naming `law-proof`, `law-text`, `test-removed`, `law-demoted` or `briefing-text` follows **A change to a law**. Then rerun. |
    | `2` | The kit is not installed here, its config does not read, or `--base` does not resolve: say so and stop. |
 
 8. **Watch it through `/omni:pr`** as a standalone PR: its watch starts now, once the fix is pushed,
@@ -1162,9 +1165,10 @@ from the park:
 - **After `wait red`.** Read the reproduction again:
   `omni bug ci <n> --once --pr <pr> --reproduction <reproduction> --fix none --test <test> --out <run folder>/ci/`.
   Exit 0, red proven: go on to step 8, as written, once `red.txt` passes step 7's **A red only CI
-  sees**; `every check passed on <commit>` with the test passing in the log is **It passes**, as there.
-  Any other reason (`job <name> skipped`,
-  `every check passed on <commit>`, `no failed log names <test>`, `the reproduction run was cancelled`, or `exit 3` after the two hours, whose
+  sees**; `the named test passed on <commit>` is **It passes**, as there.
+  Any other reason (`job <name> skipped`, `the named test failed before its assertion on <commit>: <class>`,
+  `no known test runner in the failed log of <job>`, `the named test did not run on <commit>`,
+  `every check passed on <commit>: the logs do not list the tests that passed`, `no failed log names <test>`, `the reproduction run was cancelled`, or `exit 3` after the two hours, whose
   reason is `the runs did not finish within 120 minutes`): keep it as level B's reason, write the fix
   (steps 8 to 11), and at step 12 go **straight to level C**. **Never park a second time on a red CI
   cannot see**: level B is not read again and the job ends at level C or D, never on a second
