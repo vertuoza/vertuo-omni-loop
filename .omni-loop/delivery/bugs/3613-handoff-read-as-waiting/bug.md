@@ -22,4 +22,4 @@ The cause, from the failed job's own log: the session wrote its park hand-off (`
 
 ## Mutation
 
-Mutation: not set here — `kit/lib/runner/` is outside the delivery core `stryker.config.ts` mutates; `pnpm mutation:changed` mutates no file of this change.
+mutation: no changed core file against origin/main (26209f6b): nothing to mutate
