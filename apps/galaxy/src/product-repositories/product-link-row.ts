@@ -10,4 +10,6 @@ export const StoredLinkFields = z.object({
   read_at: z.string().nullable(),
   read_only: z.boolean(),
   consumes: z.array(z.string()),
+  // PRD 3594: one line about what the repository does (null when unset); a `tool` link always has one.
+  description: z.string().nullable(),
 });

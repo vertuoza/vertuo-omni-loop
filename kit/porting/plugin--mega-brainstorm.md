@@ -10,6 +10,13 @@ commit of step 7, under the same three conditions and with the same skip. The sk
 page is not to be published as a claude.ai artifact: it says never as the copy others read. Tested in
 `kit/test/before-after-skills.test.ts`.
 
+## PRD 3594, slice s4 — a tool target is outside the product
+
+Not a re-port: kit-local prose. Step 1's survey prints each target's `description` beside its row,
+and says a `tool` target is outside the product: its change is written for the team that uses it,
+and the alignments it asks for are ordinary slices in the product's repositories. Step 3's briefs carry
+the description beside the role. The skills' kit tests (`kit/test/`) pass.
+
 ## PRD 3447, slice s6 — units counted per repository, one hand-off line each past four
 
 Not a re-port: kit-local prose. Step 6 says the count of `/omni:brainstorm` step 5 is taken per

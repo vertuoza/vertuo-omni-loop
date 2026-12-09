@@ -18,9 +18,9 @@ const REPLY = {
   ],
 };
 const TARGETS = [
-  { repo: 'acme/api', role: 'api', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: [] },
-  { repo: 'acme/app', role: 'mobile', knowledge: 'own', readAt: null, readOnly: false, consumes: ['api'] },
-  { repo: 'acme/docs', role: 'docs', knowledge: 'none', readAt: null, readOnly: true, consumes: [] },
+  { repo: 'acme/api', role: 'api', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: [], description: null },
+  { repo: 'acme/app', role: 'mobile', knowledge: 'own', readAt: null, readOnly: false, consumes: ['api'], description: null },
+  { repo: 'acme/docs', role: 'docs', knowledge: 'none', readAt: null, readOnly: true, consumes: [], description: null },
 ];
 const NOW = new Date('2026-10-10T09:30:12Z');
 
@@ -38,6 +38,26 @@ const failMessage = async (promise: Promise<unknown>): Promise<string> => {
 describe('targetsOfProduct', () => {
   it("reads each link as a plan target, in the server's order, consumes as short names", () => {
     expect(targetsOfProduct(REPLY, 'Mobile')).toEqual(TARGETS);
+  });
+
+  it('AC-5: reads a link\'s description into the target, and a reply without it as null (PRD 3594)', () => {
+    const bot = { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', readAt: null, readOnly: false, consumes: [], description: 'Reviews pull requests with AI' };
+    const read = targetsOfProduct({ ...REPLY, targets: [REPLY.targets[0], bot] }, 'Mobile');
+    expect(read[0]?.description).toBeNull();
+    expect(read[1]).toEqual({ ...bot });
+  });
+
+  it('AC-5: keeps the description in the local copy, and reads a copy from before it as null (PRD 3594)', async () => {
+    const dir = root();
+    const bot = { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', readAt: null, readOnly: false, consumes: [], description: 'Reviews pull requests with AI' };
+    const reply = { ...REPLY, targets: [bot] };
+    await productTargets({ product: 'Mobile', root: dir, now: () => NOW, fetchTargets: () => Promise.resolve(reply) });
+    expect(JSON.parse(readFileSync(join(dir, PRODUCT_TARGETS_FILE), 'utf8'))).toMatchObject({ targets: [{ repo: 'acme/review-bot', description: 'Reviews pull requests with AI' }] });
+    const kept = await productTargets({ product: 'Mobile', root: dir, now: () => NOW, fetchTargets: unreachable });
+    expect(kept).toMatchObject({ from: 'copy', targets: [{ description: 'Reviews pull requests with AI' }] });
+    const old = { product: 'Mobile', readAt: NOW.toISOString(), targets: [{ repo: 'acme/api', role: 'api', knowledge: 'none', readAt: null, readOnly: false, consumes: [] }] };
+    writeFileSync(join(dir, PRODUCT_TARGETS_FILE), JSON.stringify(old));
+    expect(await productTargets({ product: 'Mobile', root: dir, now: () => NOW, fetchTargets: unreachable })).toMatchObject({ targets: [{ description: null }] });
   });
 
   it('refuses a link with no role, by name', () => {
@@ -129,10 +149,11 @@ describe('roleFlag (PRD 2346)', () => {
   it('says nothing of a canonical role', () => {
     expect(roleFlag('api')).toBeNull();
     expect(roleFlag('monorepo')).toBeNull();
+    expect(roleFlag('tool')).toBeNull();
   });
 
-  it('names a role outside the nine and the nine, an alias included', () => {
-    expect(roleFlag('back-end')).toBe('role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo');
+  it('names a role outside the ten and the ten, an alias included', () => {
+    expect(roleFlag('back-end')).toBe('role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo, tool');
     expect(roleFlag('widget')).toContain('role widget is not a role');
   });
 });

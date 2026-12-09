@@ -66,7 +66,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIGNED_OUT = 'Sign in first to change this product.';
 const NO_PRODUCT = 'No such product.';
-const MALFORMED_LINK = 'The body must be {"repo": "owner/name", "role", "knowledge", "readAt", "readOnly", "consumes"}.';
+const MALFORMED_LINK = 'The body must be {"repo": "owner/name", "role", "knowledge", "readAt", "readOnly", "consumes", "description"}.';
 const MALFORMED_APPROVER = 'The body must be {"member": "<id>", "state": "asked" | "skipped"}.';
 const MALFORMED_REPO = 'Name the repository: ?repo=owner/name.';
 const MALFORMED_MEMBER = 'Name the member: ?member=<id>.';

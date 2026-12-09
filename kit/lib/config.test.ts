@@ -857,6 +857,44 @@ describe('the plan section and branches.megaInvade (PRD 522)', () => {
   });
 });
 
+describe('description on a target (PRD 3594)', () => {
+  const target = (fields: Record<string, string>) =>
+    Object.entries(fields).map(([key, value], index) => `${index === 0 ? '    - ' : '      '}${key}: ${value}`).join('\n');
+  const plan = (targets: Array<Record<string, string>>) => `kit: 1\nplan:\n  guide: null\n  targets:\n${targets.map(target).join('\n')}\n`;
+  const BOT = { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', description: 'Reviews pull requests with AI' };
+  const API = { repo: 'acme/shop-api', role: 'api', knowledge: 'none' };
+  const firstLine = (source: string) => {
+    try {
+      parseConfig(source, 'c.yml');
+    } catch (error) {
+      return messageOf(error).split('\n')[0];
+    }
+    return 'parsed';
+  };
+
+  it('parses a description, and leaves a target without one with no description key', () => {
+    const parsed = parseConfig(plan([API, BOT])).plan;
+    assertDefined(parsed, 'the plan');
+    expect(Object.hasOwn(parsed.targets[0] ?? {}, 'description')).toBe(false);
+    expect(parsed.targets[1]?.description).toBe('Reviews pull requests with AI');
+    expect(parseConfig(plan([{ ...API, description: 'The shop API' }])).plan?.targets[0]?.description).toBe('The shop API');
+  });
+
+  it('AC-2: refuses a tool target without a description, naming the target', () => {
+    const { description, ...bare } = BOT;
+    expect(description).toBeTruthy();
+    expect(firstLine(plan([bare]))).toBe('c.yml is not a valid Omni Loop config: plan.targets.0.description: required for a tool target');
+    expect(firstLine(plan([API, bare]))).toMatch(/: plan\.targets\.1\.description: required for a tool target$/);
+  });
+
+  it('AC-3: refuses a description with a line break, an empty one, or one over 200 characters, naming it', () => {
+    expect(firstLine(plan([{ ...API, description: '"two\\nlines"' }]))).toMatch(/: plan\.targets\.0\.description: one line/);
+    expect(firstLine(plan([{ ...API, description: '""' }]))).toMatch(/: plan\.targets\.0\.description: /);
+    expect(firstLine(plan([{ ...API, description: 'x'.repeat(201) }]))).toMatch(/: plan\.targets\.0\.description: at most 200 characters/);
+    expect(firstLine(plan([{ ...API, description: 'x'.repeat(200) }]))).toBe('parsed');
+  });
+});
+
 describe('the proof section (PRD 798)', () => {
   const firstLine = (source: string) => {
     try { parseConfig(source, 'c.yml'); } catch (error) { return messageOf(error).split('\n')[0]; }

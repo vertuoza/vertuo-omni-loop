@@ -10,8 +10,8 @@ import { repositoriesTabService } from './repositories-tab.service';
 
 const ACME = 'w-acme';
 const MOBILE: StoredTabProduct = { id: 'p-mobile', workspace_id: ACME, name: 'Mobile', plan_repository: null };
-const API: StoredTabLink = { repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], added_by: 'person', ladder_step: 5 };
-const APP: StoredTabLink = { repository: 'acme/app', role: null, knowledge: 'own', read_at: null, read_only: true, consumes: ['acme/api'], added_by: 'prd', ladder_step: 5 };
+const API: StoredTabLink = { repository: 'acme/api', role: 'api', knowledge: 'own', read_at: null, read_only: false, consumes: [], description: null, added_by: 'person', ladder_step: 5 };
+const APP: StoredTabLink = { repository: 'acme/app', role: null, knowledge: 'own', read_at: null, read_only: true, consumes: ['acme/api'], description: null, added_by: 'prd', ladder_step: 5 };
 const ROSTER = [
   { user_id: 'u-ada', name: 'Ada', github_login: 'ada', avatar_url: null, fleet: null },
   { user_id: 'u-bo', name: null, github_login: 'bo', avatar_url: null, fleet: null },
@@ -45,8 +45,8 @@ describe('the tab', () => {
       product: { id: MOBILE.id, name: 'Mobile' },
       owner: true,
       links: [
-        { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [], addedBy: 'person', ladderStep: 5 },
-        { repo: 'acme/app', role: null, knowledge: 'own', readAt: null, readOnly: true, consumes: ['acme/api'], addedBy: 'prd', ladderStep: 5 },
+        { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [], description: null, addedBy: 'person', ladderStep: 5 },
+        { repo: 'acme/app', role: null, knowledge: 'own', readAt: null, readOnly: true, consumes: ['acme/api'], description: null, addedBy: 'prd', ladderStep: 5 },
       ],
       addable: ['acme/billing', 'acme/web'],
       repositories: ['acme/api', 'acme/app', 'acme/billing', 'acme/web'],
@@ -82,16 +82,31 @@ describe('the tab', () => {
 });
 
 describe('the changes', () => {
-  const write = { repo: 'Acme/Web', role: ' web ', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: ['acme/api'] };
+  const write = { repo: 'Acme/Web', role: ' web ', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: ['acme/api'], description: null };
 
   it('writes a link with every field, the repository in lower case and an empty role as none', async () => {
     const { service, calls } = store();
     expect(await service.saveLink(MOBILE.id, write)).toEqual({
       ok: true,
-      value: { link: { repo: 'acme/web', role: 'web', knowledge: 'own', readAt: null, readOnly: false, consumes: ['acme/api'], addedBy: 'person', ladderStep: 1 } },
+      value: { link: { repo: 'acme/web', role: 'web', knowledge: 'own', readAt: null, readOnly: false, consumes: ['acme/api'], description: null, addedBy: 'person', ladderStep: 1 } },
     });
     expect(calls).toEqual([`link ${MOBILE.id} acme/web`]);
     expect(await service.saveLink(MOBILE.id, { ...write, role: '  ' })).toMatchObject({ ok: true, value: { link: { role: null } } });
+  });
+
+  it('AC-7: sends a tool with its description, trimmed, and an empty description as none (PRD 3594)', async () => {
+    const sent: unknown[] = [];
+    const { service } = store({ link: (_product, link) => { sent.push(link); return Promise.resolve({ ok: true as const, link: { ...link, added_by: 'person' as const, ladder_step: 1 } }); } });
+    const saved = await service.saveLink(MOBILE.id, { ...write, role: 'tool', description: '  Reviews pull requests with AI  ' });
+    expect(saved).toMatchObject({ ok: true, value: { link: { role: 'tool', description: 'Reviews pull requests with AI' } } });
+    expect(sent[0]).toMatchObject({ role: 'tool', description: 'Reviews pull requests with AI' });
+    expect(await service.saveLink(MOBILE.id, { ...write, description: '   ' })).toMatchObject({ ok: true, value: { link: { description: null } } });
+  });
+
+  it("shows the database's words for a tool with no description", async () => {
+    const words = 'Description: a tool says what it does, in one line.';
+    const refusing = store({ link: () => Promise.resolve({ ok: false as const, code: '22023', message: words }) }).service;
+    expect(await refusing.saveLink(MOBILE.id, { ...write, role: 'tool' })).toEqual({ ok: false, kind: 'refused', error: words });
   });
 
   it('refuses a link write by kind, in the database\'s own words', async () => {

@@ -26,8 +26,8 @@ export function demoRepositoriesTab(id: string): RepositoriesTab | null {
     product: { id, name: 'Widgets' },
     owner: true,
     links: [
-      { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: true, consumes: [], addedBy: 'person', ladderStep: 5 },
-      { repo: 'acme/widgets', role: 'web', knowledge: 'own', readAt: null, readOnly: false, consumes: ['acme/api'], addedBy: 'prd', ladderStep: 3 },
+      { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: true, consumes: [], description: null, addedBy: 'person', ladderStep: 5 },
+      { repo: 'acme/widgets', role: 'web', knowledge: 'own', readAt: null, readOnly: false, consumes: ['acme/api'], description: null, addedBy: 'prd', ladderStep: 3 },
     ],
     addable: ['acme/scripts'],
     repositories: ['acme/api', 'acme/plan', 'acme/scripts', 'acme/widgets'],

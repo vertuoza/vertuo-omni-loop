@@ -50,14 +50,22 @@ describe('an owner\'s tab', () => {
     expect(rowOf(html, 'acme/api')).toMatch(/<input type="checkbox" checked=""[^>]*\/?>\s*<span>Read only<\/span>/);
   });
 
-  it('shows the saved role on a Select (PRD 2346); the nine roles are in the pick test', () => {
+  it('AC-7: offers a Description field beside the role, empty for a link with none (PRD 3594)', () => {
+    const owned = render(live({ ...TAB, links: [{ ...TAB.links[0] as RepositoriesTab['links'][number], repo: 'acme/bot', role: 'tool', description: 'Reviews pull requests with AI' }, ...TAB.links.slice(1)] }));
+    expect(rowOf(owned, 'acme/bot')).toContain('value="Reviews pull requests with AI"');
+    expect(text(rowOf(owned, 'acme/bot'))).toContain('Description');
+    expect(rowOf(html, 'acme/widgets')).toContain('placeholder="what it does, in one line"');
+  });
+
+  it('shows the saved role on a Select (PRD 2346); the ten roles, tool among them, are the kit list', () => {
     const widgets = rowOf(html, 'acme/widgets');
     expect(picks(widgets)).toContainEqual({ label: 'Role', shown: 'web', value: 'web' });
     expect(widgets).not.toContain('is not a role');
     expect([...ROLES]).toEqual(Object.keys(CANONICAL_ROLES));
+    expect(ROLES).toContain('tool');
   });
 
-  it('shows a saved role that is not one of the nine on the Select, flagged under the row', () => {
+  it('shows a saved role that is not one of the ten on the Select, flagged under the row', () => {
     const old = render(live({ ...TAB, links: [{ ...(TAB.links[0] as RepositoriesTab['links'][number]), repo: 'acme/old', role: 'back-end' }] }));
     const row = rowOf(old, 'acme/old');
     expect(picks(row)).toContainEqual({ label: 'Role', shown: 'back-end (not a role)', value: 'back-end' });
@@ -93,8 +101,15 @@ describe('a member\'s tab', () => {
     expect(text(html)).toContain(APPROVERS_READ_ONLY);
   });
 
+  it('AC-7: reads a link\'s description under the repository\'s line, and draws nothing for a link with none (PRD 3594)', () => {
+    const tool = { ...TAB.links[0] as RepositoriesTab['links'][number], repo: 'acme/bot', role: 'tool', description: 'Reviews pull requests with AI' };
+    const read = render(live({ ...TAB, owner: false, links: [tool] }));
+    expect(text(rowOf(read, 'acme/bot'))).toBe('acme/bot role tool · knowledge: its own · read only · added by a person Reviews pull requests with AI');
+    expect(rowOf(html, 'acme/widgets')).not.toContain('links-description');
+  });
+
   it('names an imported knowledge base by its commit, and a link with no role', () => {
-    const imported = render(live({ ...TAB, owner: false, links: [{ repo: 'acme/api', role: null, knowledge: 'imported', readAt: '3f2a9c1e0b7d4c5a8e6f1d2c3b4a5968778695a4', readOnly: false, consumes: [], addedBy: 'person', ladderStep: 1 }] }));
+    const imported = render(live({ ...TAB, owner: false, links: [{ repo: 'acme/api', role: null, knowledge: 'imported', readAt: '3f2a9c1e0b7d4c5a8e6f1d2c3b4a5968778695a4', readOnly: false, consumes: [], description: null, addedBy: 'person', ladderStep: 1 }] }));
     expect(text(rowOf(imported, 'acme/api'))).toBe('acme/api no role yet · knowledge imported at 3f2a9c1 · added by a person');
   });
 });

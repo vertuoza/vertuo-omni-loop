@@ -84,11 +84,11 @@ describe('omni targets', () => {
     expect(code).toBe(0);
   });
 
-  it('flags a target whose role is not one of the nine, naming it, and exits 1 (PRD 2346)', async () => {
+  it('flags a target whose role is not one of the ten, naming it, and exits 1 (PRD 2346)', async () => {
     const config = PLAN.replace('role: doc', 'role: back-end');
     const { code, out, err } = await targets([], { config, world: ALL_OK });
     expect(err).toBe('');
-    expect(out.split('\n')[2]).toBe('acme/legacy  back-end  none       not installed  drifted (role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo)');
+    expect(out.split('\n')[2]).toBe('acme/legacy  back-end  none       not installed  drifted (role back-end is not a role: pick one of api, web, mobile, ui, library, infra, plan, doc, monorepo, tool)');
     expect(out.split('\n')[1]).toMatch(/^acme\/front\s+web\s+own\s+v0\.0\.40\s+ok$/);
     expect(code).toBe(1);
   });
@@ -102,11 +102,35 @@ describe('omni targets', () => {
   it('prints the same rows as JSON with --json', async () => {
     const { code, out } = await targets(['--json'], { config: WITH_TYPO, world: ALL_OK });
     expect(JSON.parse(out)).toEqual([
-      { repo: 'acme/front', role: 'web', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null },
-      { repo: 'acme/legacy', role: 'doc', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null },
-      { repo: 'acme/typo', role: 'web', knowledge: 'own', loop: '—', state: 'unreachable', detail: 'gh: Not Found (HTTP 404)' },
+      { repo: 'acme/front', role: 'web', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null, description: null },
+      { repo: 'acme/legacy', role: 'doc', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null, description: null },
+      { repo: 'acme/typo', role: 'web', knowledge: 'own', loop: '—', state: 'unreachable', detail: 'gh: Not Found (HTTP 404)', description: null },
     ]);
     expect(code).toBe(1);
+  });
+
+  it('AC-4: carries each target\'s description, null when unset, reads a tool ok and keeps the printed columns (PRD 3594)', async () => {
+    const config = `${PLAN}    - repo: acme/review-bot
+      role: tool
+      knowledge: none
+      description: Reviews pull requests with AI
+`;
+    const world = { ...ALL_OK, 'acme/review-bot': { 'README.md': 'hi' } };
+    const json = await targets(['--json'], { config, world });
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.out)).toEqual([
+      { repo: 'acme/front', role: 'web', knowledge: 'own', loop: 'v0.0.40', state: 'ok', detail: null, description: null },
+      { repo: 'acme/legacy', role: 'doc', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null, description: null },
+      { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', loop: 'not installed', state: 'ok', detail: null, description: 'Reviews pull requests with AI' },
+    ]);
+    const table = await targets([], { config, world });
+    expect(table.out).toBe([
+      'repo             role  knowledge  loop           state',
+      'acme/front       web   own        v0.0.40        ok',
+      'acme/legacy      doc   none       not installed  ok',
+      'acme/review-bot  tool  none       not installed  ok',
+      '',
+    ].join('\n'));
   });
 
   it('reads an imported target stale when its head changed an evidence file of its copy', async () => {
@@ -135,7 +159,7 @@ describe('omni targets', () => {
     const out: string[] = [];
     const code = await main(['targets', '--json'], { cwd: root, exec: faked, env: {}, stdout: { write: (s) => out.push(s) }, stderr: { write: () => {} } });
     expect(dig(JSON.parse(out.join('')), 2)).toEqual({
-      repo: 'acme/back', role: 'api', knowledge: 'imported', loop: 'not installed', state: 'stale', detail: '3 commits, 1 evidence file changed',
+      repo: 'acme/back', role: 'api', knowledge: 'imported', loop: 'not installed', state: 'stale', detail: '3 commits, 1 evidence file changed', description: null,
     });
     expect(code).toBe(1);
   });

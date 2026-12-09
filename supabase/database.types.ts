@@ -4409,6 +4409,7 @@ export type Database = {
           added_at: string
           added_by: string
           consumes: string[]
+          description: string | null
           knowledge: string
           ladder_step: number
           product_id: string
@@ -4422,6 +4423,7 @@ export type Database = {
           added_at?: string
           added_by: string
           consumes?: string[]
+          description?: string | null
           knowledge?: string
           ladder_step?: number
           product_id: string
@@ -4435,6 +4437,7 @@ export type Database = {
           added_at?: string
           added_by?: string
           consumes?: string[]
+          description?: string | null
           knowledge?: string
           ladder_step?: number
           product_id?: string
@@ -9620,6 +9623,7 @@ export type Database = {
       product_repository_link: {
         Args: {
           p_consumes?: string[]
+          p_description?: string
           p_knowledge?: string
           p_product: string
           p_read_at?: string
@@ -9631,6 +9635,7 @@ export type Database = {
           added_at: string
           added_by: string
           consumes: string[]
+          description: string | null
           knowledge: string
           ladder_step: number
           product_id: string
@@ -9682,6 +9687,7 @@ export type Database = {
           added_at: string
           added_by: string
           consumes: string[]
+          description: string | null
           knowledge: string
           ladder_step: number
           product_id: string

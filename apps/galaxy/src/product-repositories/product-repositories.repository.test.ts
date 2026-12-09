@@ -32,7 +32,7 @@ function stub(answers: Record<string, Raw>) {
   return { db: client as unknown as Pick<SupabaseClient, 'from' | 'rpc'>, reads };
 }
 
-const LINK = { repository: 'acme/api', role: 'api', knowledge: 'own' as const, read_at: null, read_only: false, consumes: [] };
+const LINK = { repository: 'acme/api', role: 'api', knowledge: 'own' as const, read_at: null, read_only: false, consumes: [], description: null };
 
 describe('productRepositoriesRepository', () => {
   it('reads the workspaces listing a repository, their products and one product’s links', async () => {
@@ -48,7 +48,7 @@ describe('productRepositoriesRepository', () => {
     expect(s.reads).toEqual([
       'repositories · select workspace_id · full_name=acme/plan',
       'products · select id, workspace_id, name · workspace_id in w1 · archived_at is null',
-      'product_repositories · select repository, role, knowledge, read_at, read_only, consumes · product_id=p1 · order repository',
+      'product_repositories · select repository, role, knowledge, read_at, read_only, consumes, description · product_id=p1 · order repository',
     ]);
   });
 

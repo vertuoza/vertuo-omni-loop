@@ -7,7 +7,7 @@ import { demoTabPort, draftOf, initialLinksForm, initialPlanForm, ladderHolds, l
 // and the demo's port, which keeps the database's rules in memory.
 
 const SHA = '3f2a9c1e0b7d4c5a8e6f1d2c3b4a5968778695a4';
-const link = (repo: string, over: Partial<Link> = {}): Link => ({ repo, role: null, knowledge: 'own', readAt: null, readOnly: false, consumes: [], addedBy: 'person', ladderStep: 1, ...over });
+const link = (repo: string, over: Partial<Link> = {}): Link => ({ repo, role: null, knowledge: 'own', readAt: null, readOnly: false, consumes: [], description: null, addedBy: 'person', ladderStep: 1, ...over });
 
 describe('the list', () => {
   const start = () => initialLinksForm({ links: [link('acme/web'), link('acme/api')], addable: ['acme/zed', 'acme/billing'] });
@@ -37,13 +37,21 @@ describe('the list', () => {
 describe('a draft', () => {
   it('sends every field, empty text as none, a read-at only for an imported base, consumes sorted', () => {
     const draft = draftOf(link('acme/web', { role: 'web', knowledge: 'imported', readAt: SHA, consumes: ['acme/b', 'acme/a'] }));
-    expect(writeOf('acme/web', draft)).toEqual({ repo: 'acme/web', role: 'web', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: ['acme/a', 'acme/b'] });
+    expect(writeOf('acme/web', draft)).toEqual({ repo: 'acme/web', role: 'web', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: ['acme/a', 'acme/b'], description: null });
     expect(writeOf('acme/web', { ...draft, role: '  ', knowledge: 'own' })).toMatchObject({ role: null, readAt: null });
     expect(writeOf('acme/web', { ...draft, readAt: ' ' })).toMatchObject({ readAt: null });
   });
 
+  it('AC-7: sends a description trimmed, an empty one as none, and holds a saved one in the draft', () => {
+    const draft = draftOf(link('acme/bot', { role: 'tool', description: 'Reviews pull requests with AI' }));
+    expect(draft.description).toBe('Reviews pull requests with AI');
+    expect(writeOf('acme/bot', { ...draft, description: '  Checks the build  ' })).toMatchObject({ role: 'tool', description: 'Checks the build' });
+    expect(writeOf('acme/bot', { ...draft, description: ' ' })).toMatchObject({ description: null });
+    expect(draftOf(link('acme/web')).description).toBe('');
+  });
+
   it('adds a new repository with no role, its own knowledge, consuming nothing', () => {
-    expect(newLinkWrite('acme/web')).toEqual({ repo: 'acme/web', role: null, knowledge: 'own', readAt: null, readOnly: false, consumes: [] });
+    expect(newLinkWrite('acme/web')).toEqual({ repo: 'acme/web', role: null, knowledge: 'own', readAt: null, readOnly: false, consumes: [], description: null });
   });
 });
 
@@ -71,7 +79,7 @@ describe('the plan repository', () => {
 describe('the demo\'s port', () => {
   it('keeps the database\'s rules on a link', async () => {
     const port = demoTabPort([link('acme/api', { addedBy: 'prd' })], []);
-    expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'Web App' })).toEqual({ ok: false, message: 'Role: Web App is not a role: api, web, mobile, ui, library, infra, plan, doc or monorepo.' });
+    expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'Web App' })).toEqual({ ok: false, message: 'Role: Web App is not a role: api, web, mobile, ui, library, infra, plan, doc, monorepo or tool.' });
     expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'back-end' })).toMatchObject({ ok: false, message: expect.stringContaining('Role: back-end is not a role') as unknown });
     expect(await port.saveLink({ ...newLinkWrite('acme/web'), knowledge: 'imported' })).toEqual({ ok: false, message: 'Read at: an imported knowledge base names the commit it was read at.' });
     expect(await port.saveLink({ ...newLinkWrite('acme/web'), readAt: 'abc' })).toMatchObject({ ok: false, message: 'Read at: abc is not a 40-hex commit.' });
@@ -81,7 +89,16 @@ describe('the demo\'s port', () => {
     expect(await port.saveLink({ ...newLinkWrite('acme/api'), role: 'api' })).toEqual({ ok: true, link: link('acme/api', { role: 'api', addedBy: 'prd' }) });
   });
 
-  it('keeps a link\'s own old role editable, and flags it until it is one of the nine', async () => {
+  it('refuses a tool with no description, a line break or a description past 200 characters, and takes a tool with one (PRD 3594)', async () => {
+    const port = demoTabPort([], []);
+    expect(await port.saveLink({ ...newLinkWrite('acme/bot'), role: 'tool' })).toEqual({ ok: false, message: 'Description: a tool says what it does, in one line.' });
+    expect(await port.saveLink({ ...newLinkWrite('acme/bot'), role: 'tool', description: 'one\ntwo' })).toEqual({ ok: false, message: 'Description: one line, with no line break.' });
+    expect(await port.saveLink({ ...newLinkWrite('acme/bot'), role: 'tool', description: 'x'.repeat(201) })).toMatchObject({ ok: false, message: expect.stringContaining('at most 200') as unknown });
+    expect(await port.saveLink({ ...newLinkWrite('acme/bot'), role: 'tool', description: 'Reviews pull requests with AI' })).toEqual({ ok: true, link: link('acme/bot', { role: 'tool', description: 'Reviews pull requests with AI' }) });
+    expect(await port.saveLink({ ...newLinkWrite('acme/web'), role: 'web' })).toMatchObject({ ok: true });
+  });
+
+  it('keeps a link\'s own old role editable, and flags it until it is one of the ten', async () => {
     const port = demoTabPort([link('acme/api', { role: 'back-end' })], []);
     expect(roleFlag('back-end')).toBe('back-end is not a role: pick one');
     expect(roleFlag('api')).toBeNull();

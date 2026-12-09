@@ -15,15 +15,15 @@ const MOBILE: StoredProductRow = { id: 'p-mobile', workspace_id: ACME, name: 'Mo
 const ESTIMATES: StoredProductRow = { id: 'p-estimates', workspace_id: ACME, name: 'Estimates' };
 const LINKS: Record<string, StoredLinkRow[]> = {
   'p-mobile': [
-    { repository: 'acme/api', role: 'api', knowledge: 'imported', read_at: SHA, read_only: false, consumes: [] },
-    { repository: 'acme/app', role: null, knowledge: 'own', read_at: null, read_only: true, consumes: ['acme/api'] },
+    { repository: 'acme/api', role: 'api', knowledge: 'imported', read_at: SHA, read_only: false, consumes: [], description: null },
+    { repository: 'acme/app', role: null, knowledge: 'own', read_at: null, read_only: true, consumes: ['acme/api'], description: null },
   ],
   'p-estimates': [],
 };
 
-type World = { listings?: Record<string, string[]>; products?: StoredProductRow[]; failing?: boolean; refusal?: { code: string | null; message: string } };
+type World = { links?: Record<string, StoredLinkRow[]>; listings?: Record<string, string[]>; products?: StoredProductRow[]; failing?: boolean; refusal?: { code: string | null; message: string } };
 
-function world({ listings = { 'acme/plan': [ACME] }, products = [MOBILE, ESTIMATES], failing = false, refusal }: World = {}, database = true) {
+function world({ links = LINKS, listings = { 'acme/plan': [ACME] }, products = [MOBILE, ESTIMATES], failing = false, refusal }: World = {}, database = true) {
   const reads: string[] = [];
   const logged: string[] = [];
   const store = {
@@ -37,11 +37,11 @@ function world({ listings = { 'acme/plan': [ACME] }, products = [MOBILE, ESTIMAT
     },
     links: (product: string) => {
       reads.push(`links ${product}`);
-      return Promise.resolve(LINKS[product] ?? []);
+      return Promise.resolve(links[product] ?? []);
     },
     productsLinking: (repo: string) => {
       reads.push(`linking ${repo}`);
-      return Promise.resolve(Object.entries(LINKS).filter(([, rows]) => rows.some((row) => row.repository === repo)).map(([id]) => id));
+      return Promise.resolve(Object.entries(links).filter(([, rows]) => rows.some((row) => row.repository === repo)).map(([id]) => id));
     },
     link: (product: string, link: StoredLinkRow) => {
       reads.push(`link ${product} ${link.repository}`);
@@ -85,13 +85,24 @@ describe('GET /api/products/targets', () => {
       body: {
         product: { name: 'Mobile' },
         targets: [
-          { repo: 'acme/api', role: 'api', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: [] },
-          { repo: 'acme/app', role: null, knowledge: 'own', readAt: null, readOnly: true, consumes: ['acme/api'] },
+          { repo: 'acme/api', role: 'api', knowledge: 'imported', readAt: SHA, readOnly: false, consumes: [], description: null },
+          { repo: 'acme/app', role: null, knowledge: 'own', readAt: null, readOnly: true, consumes: ['acme/api'], description: null },
         ],
       },
     });
     expect(ProductTargetsSchema.safeParse(answer.body).success).toBe(true);
     expect(w.reads).toEqual(['listing acme/plan', `products ${ACME}`, 'links p-mobile']);
+  });
+
+  it('answers each target\'s description, a tool\'s line included (PRD 3594)', async () => {
+    const bot = { repository: 'acme/bot', role: 'tool', knowledge: 'none' as const, read_at: null, read_only: false, consumes: [], description: 'Reviews pull requests with AI' };
+    const w = world({ links: { 'p-mobile': [bot] } });
+    const answer = await w.get('?repo=acme/plan&product=Mobile');
+    expect(answer.body).toEqual({
+      product: { name: 'Mobile' },
+      targets: [{ repo: 'acme/bot', role: 'tool', knowledge: 'none', readAt: null, readOnly: false, consumes: [], description: 'Reviews pull requests with AI' }],
+    });
+    expect(ProductTargetsSchema.safeParse(answer.body).success).toBe(true);
   });
 
   it('matches the product name without case, the repository in lower case, and answers an empty product', async () => {
@@ -142,7 +153,7 @@ describe('POST /api/products/import', () => {
     product: 'Mobile',
     targets: [
       { repo: 'acme/api', role: 'api', knowledge: 'own', readAt: null, readOnly: false, consumes: [] },
-      { repo: 'acme/web', role: 'web', knowledge: 'none', readAt: null, readOnly: true, consumes: ['acme/api'] },
+      { repo: 'acme/web', role: 'web', knowledge: 'none', readAt: null, readOnly: true, consumes: ['acme/api'], description: null },
     ],
   };
 

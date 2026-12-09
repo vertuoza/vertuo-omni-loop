@@ -6,7 +6,7 @@ import { draftOf, KNOWLEDGE_LABELS, newLinkWrite, roleFlag, writeOf, type LinkDr
 
 // The Repositories & approvers tab's links, drawn (PRD 1364 s11, acceptance 11): each repository of the
 // product with its role, knowledge base (its own, imported at a commit, or none), whether the product
-// only reads it, what it consumes among the product's other repositories, and who added it. A workspace
+// only reads it, what it consumes among the product's other repositories, a one-line description (required for a tool) and who added it. A workspace
 // owner edits each field and saves the link whole, removes a repository, and adds one of the workspace's
 // other repositories with Add a repository; any other member reads the same list as text. Drawn on the
 // server first; RepositoriesTabPage.tsx wires it.
@@ -42,6 +42,7 @@ function ReadRow({ link }: { link: Link }) {
     <li className="links-row" data-repo={link.repo}>
       <strong>{link.repo}</strong>
       <span className="ask-muted links-facts">{facts(link).join(' · ')}</span>
+      {link.description ? <span className="links-description">{link.description}</span> : null}
     </li>
   );
 }
@@ -89,6 +90,11 @@ function OwnedRow({ link, others, busy, on }: { link: Link; others: string[]; bu
               onChange={(e) => { edit({ readAt: e.currentTarget.value }); }} />
           </label>
         )}
+        <label className="links-field" htmlFor={id('description')}>
+          <span>Description</span>
+          <input id={id('description')} className="links-input" value={draft.description} placeholder="what it does, in one line" disabled={busy} maxLength={200}
+            onChange={(e) => { edit({ description: e.currentTarget.value }); }} />
+        </label>
         <label className="links-check">
           <input type="checkbox" checked={draft.readOnly} disabled={busy} onChange={(e) => { edit({ readOnly: e.currentTarget.checked }); }} />
           <span>Read only</span>

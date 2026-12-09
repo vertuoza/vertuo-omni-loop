@@ -13,11 +13,22 @@ const TARGETS = [
 describe('linksOfTargets', () => {
   it('sends each target as a link, in config order, consumes as the slugs of the targets they name', () => {
     expect(linksOfTargets(TARGETS)).toEqual([
-      TARGETS[0],
-      { ...TARGETS[1], consumes: ['acme/api', 'beta/docs'] },
-      TARGETS[2],
+      { ...TARGETS[0], description: null },
+      { ...TARGETS[1], consumes: ['acme/api', 'beta/docs'], description: null },
+      { ...TARGETS[2], description: null },
     ]);
     expect(ProductImportRequestSchema.safeParse({ repo: 'acme/plan', product: 'Mobile', targets: linksOfTargets(TARGETS) }).success).toBe(true);
+  });
+
+  it('sends each target\'s description, null when it has none, so a tool target is imported with its line (PRD 3594)', () => {
+    const bot = { repo: 'acme/review-bot', role: 'tool', knowledge: 'none' as const, readAt: null, readOnly: false, consumes: [], description: 'Reviews pull requests with AI' };
+    const api = { repo: 'acme/api', role: 'api', knowledge: 'own' as const, readAt: null, readOnly: false, consumes: [] };
+    const links = linksOfTargets([api, bot]);
+    expect(links.map(({ repo, description }) => ({ repo, description }))).toEqual([
+      { repo: 'acme/api', description: null },
+      { repo: 'acme/review-bot', description: 'Reviews pull requests with AI' },
+    ]);
+    expect(ProductImportRequestSchema.safeParse({ repo: 'acme/plan', product: 'Mobile', targets: links }).success).toBe(true);
   });
 });
 
