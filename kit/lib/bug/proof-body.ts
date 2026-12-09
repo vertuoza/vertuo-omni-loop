@@ -22,6 +22,10 @@
  * machine that made the fix` (level C) with `reproduction test only, the screen was not filmed`, or,
  * at level C, `the component filmed in Storybook` beside a `Clips:` line.
  *
+ * Level A carries one proof, the repository's own: no image, an `- **Evidence:** <where>` line
+ * pointing at what the `bug-fix.proof` hook added, its `Proved on` and `Preview` lines, and the
+ * Before and After lines. The repository's evidence beside a GIF is two proofs, one fault.
+ *
  * A proof that was not produced belongs to a draft: read from an open pull request that is not one,
  * it is one more fault. A record with a `## Fixes` section is never checked here (the caller skips it).
  */
@@ -57,6 +61,8 @@ const RE_PROVED = /^[ \t]*- \*\*Re-proved\*\*[ \t]*\(green,[ \t]*`([0-9a-f]{7,40
 const PROVED_ON = /^[ \t]*- \*\*Proved on:?\*\*:?[ \t]*(.*)$/m;
 const PREVIEW_LINE = /^[ \t]*- \*\*Preview:?\*\*:?[ \t]*\S/m;
 const CLIPS_LINE = /^[ \t]*Clips:[ \t]*\S/m;
+const EVIDENCE_LINE = /^[ \t]*- \*\*Evidence:?\*\*:?[ \t]*\S/m;
+const LEVEL_A = 'a preview environment';
 const LEVEL_BC = /^(CI|the machine that made the fix)/;
 const NOT_FILMED = 'reproduction test only, the screen was not filmed';
 const STORYBOOK = 'the component filmed in Storybook';
@@ -150,7 +156,7 @@ function provedOnFaults(section: string): string[] {
   const proved = PROVED_ON.exec(section);
   if (proved === null) return ['## Proof has no "Proved on" line'];
   const value = (proved[1] ?? '').trim();
-  if (value.startsWith('a preview environment')) {
+  if (value.startsWith(LEVEL_A)) {
     return PREVIEW_LINE.test(section) ? [] : ['## Proof\'s "Proved on: a preview environment" has no "Preview" line'];
   }
   if (LEVEL_BC.test(value)) return reproductionFaults(value, section);
@@ -183,22 +189,40 @@ function headFaults(section: string, head: Head | undefined): string[] {
   return [`the proof cites green at ${cited}, but ${head.subject} is ${head.sha.slice(0, 7)} (${why}): ${hint}`];
 }
 
+/** The faults of a level A proof that is the repository's evidence: no GIF beside it, `Proved on` level A's. */
+function repositoryProofFaults(section: string, hasImage: boolean, lines: boolean): string[] {
+  const faults: string[] = [];
+  if (hasImage) faults.push("## Proof carries the repository's evidence and a GIF: one proof only, drop the GIF");
+  if (!lines) faults.push('## Proof\'s "Evidence" line has no "Before the fix" or "After the fix" line');
+  const value = (PROVED_ON.exec(section)?.[1] ?? '').trim();
+  if (value.startsWith(LEVEL_A)) faults.push(...provedOnFaults(section));
+  else faults.push(`## Proof's "Evidence" line is level A's alone: its "Proved on" line is "${LEVEL_A}"`);
+  return faults;
+}
+
 /** The faults of a body's `## Proof`, and whether the proof it holds is a produced one. */
 function bodyFaults(body: string, head?: Head): { faults: string[]; produced: boolean } {
   const section = proofSection(body);
   if (section === undefined) return { faults: ['no ## Proof section'], produced: false };
   const hasImage = IMAGE.test(section);
   const imageLines = BEFORE_LINE.test(section) && AFTER_LINE.test(section);
+  if (EVIDENCE_LINE.test(section)) {
+    return { faults: [...repositoryProofFaults(section, hasImage, imageLines), ...headFaults(section, head)], produced: true };
+  }
   if (hasImage && imageLines) return { faults: [...provedOnFaults(section), ...headFaults(section, head)], produced: true };
+  return { faults: notProducedFaults(section, hasImage), produced: false };
+}
+
+/** The faults of a `## Proof` that holds no produced proof: its `GIF not produced` line's, or what is missing. */
+function notProducedFaults(section: string, hasImage: boolean): string[] {
   const reasons = notProducedReasons(section);
   if (reasons.length > 0) {
     const whole = reasons.find((reason) => levelsWithoutReason(reason).length === 0);
-    if (whole !== undefined) return { faults: reasonFaults(whole), produced: false };
-    const missing = levelsWithoutReason(reasons[0] ?? '');
-    return { faults: missing.map((level) => `## Proof's "GIF not produced" line has no reason for level ${level}`), produced: false };
+    if (whole !== undefined) return reasonFaults(whole);
+    return levelsWithoutReason(reasons[0] ?? '').map((level) => `## Proof's "GIF not produced" line has no reason for level ${level}`);
   }
-  if (!hasImage) return { faults: ['## Proof has no image and no "GIF not produced - <reason>" line'], produced: false };
-  return { faults: ['## Proof\'s image has no "Before the fix" or "After the fix" line'], produced: false };
+  if (!hasImage) return ['## Proof has no image and no "GIF not produced - <reason>" line'];
+  return ['## Proof\'s image has no "Before the fix" or "After the fix" line'];
 }
 
 /** What `omni bug <n>` says when it has no body to check, and how to get one. */

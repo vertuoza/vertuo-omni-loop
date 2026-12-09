@@ -402,7 +402,7 @@ keeps every skill it names calling `omni flow show` there.
 | `wave.merge` | `/omni:wave`, `/omni:ultra-wave`, after an `ok` gate | ✓ | ✓ | the merged PR's number in the verdict |
 | `bug-fix.reproduce` | `/omni:bug-fix` step 7 before the reproduction is written, and `/omni:mega-bug-fix` in each target; handed `{issue}`, `{branch}`, `{suspect}`, `{boundary}` | ✓ | — | — |
 | `bug-fix.review` | `/omni:bug-fix` after the guard and before mutation, and `/omni:mega-bug-fix` in each target; handed `{issue}`, `{branch}`, `{base}` | ✓ | — | — |
-| `bug-fix.proof` | `/omni:bug-fix` step 12, once the draft pull request holds the fix, and `/omni:mega-bug-fix` once, in the target where the bug shows, after every target's pull request holds its fix (`{targets}` hands it all of them, and the record's pull request carries the proof); handed `{issue}`, `{base}`, `{head}`, `{pr}`, `{targets}`, `{reproduction}`, `{out}` | ✓ | ✓ | `before.*` and `after.*` in `{out}`, an `env:` line, the verdict line |
+| `bug-fix.proof` | `/omni:bug-fix` step 12, once the draft pull request holds the fix, and `/omni:mega-bug-fix` once, in the target where the bug shows, after every target's pull request holds its fix (`{targets}` hands it all of them, and the record's pull request carries the proof); handed `{issue}`, `{base}`, `{head}`, `{pr}`, `{targets}`, `{reproduction}`, `{out}` | ✓ | ✓ | `before.*` and `after.*` in `{out}`, an `env:` line, optionally an `evidence:` line, the verdict line ([one proof](#one-proof-never-two)) |
 | `yolo.ready` | `/omni:yolo`, `/omni:ultra-yolo`, before the feature PR is marked ready | ✓ | — | — |
 | `merge-after.served` | declared in a **provider** repository's config, in its default area; `omni hold` names its hook for a merged provider and the skills that would mark a consumer ready (`/omni:pr`, `/omni:ultra-yolo`, `/omni:mega-bug-fix`, `/omni:mega-pr-care`) follow it; handed `{provider}`, `{pr}`, `{merge-sha}`, `{consumer}` | — | ✓ | `omni-hook merge-after.served: pass`, `wait <why>` or `fail <why>` |
 
@@ -426,6 +426,37 @@ and so do `before` and `after` hooks. A `replace` hook takes the kit's act at th
 points the catalog allows, and nothing more. These run whatever the hooks say: signing,
 labels, the PR links, the base check (never into the default branch), the territory check,
 `omni plan check`, the slice's preflight before it ships, and the merge gate.
+
+### One proof, never two
+
+A bug fix's pull request carries one proof. When a `bug-fix.proof` hook reaches level A (every
+verdict `ok`, a readable `before.*` and `after.*` in `{out}`, an `env: <url> · <lifetime>` line),
+the proof is the repository's own: `/omni:bug-fix` films no GIF, and its `## Proof` points at the
+hook's evidence:
+
+```markdown github
+## Proof
+
+- **Evidence:** <the evidence: link>
+- **Proved on:** a preview environment
+- **Preview:** <url> · <lifetime>
+- **Before the fix** (red): `<the failing line>`
+- **After the fix** (green, `<short sha>`): `<the passing line>`
+```
+
+The hook says where its evidence is by printing one line, beside `env:`:
+
+```text terminal
+evidence: https://github.com/acme/app/pull/34#evidence
+```
+
+an `https://` link, or `#<anchor>` into the pull request's body. Without it, the `Evidence` line
+reads `the repository's evidence in this pull request`. A hook that writes into the pull request's
+body wraps what it adds in `<!-- <name>:start -->` and `<!-- <name>:end -->` lines: the skill keeps
+every such block when it rewrites the body. `omni bug <n>` refuses a GIF beside an `Evidence` line.
+
+When no hook applies, or level A fails, the Omni GIF (CI's logs, or the machine that made the fix,
+filmed by `omni bug film`) is the proof, alone.
 
 ### A hook file
 

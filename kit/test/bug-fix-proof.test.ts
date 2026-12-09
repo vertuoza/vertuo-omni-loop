@@ -190,10 +190,22 @@ describe('step 12 takes the proof from the first level of the ladder that works'
       '`node .omni-loop/bin/omni.mjs flow verdict bug-fix.proof --from <file>`',
       '`before.*` and a readable `after.*`',
       '`env: <url> · <lifetime>`',
-      'omni.mjs bug film',
+      'never run `omni.mjs bug film` or `omni proof push` at level A',
+      '`evidence: <link>`',
       'Anything else is level A\'s reason',
       '**Level B, CI.**',
     ])).toEqual([]);
+  });
+
+  it('level A carries the repository\'s evidence alone, and B or C the GIF alone: one proof, never two', () => {
+    const step = skillSection(read('bug-fix'), '12.');
+    expect(gaps(step, [
+      'A pull request carries one proof, never two',
+      '`- **Evidence:** <the hook\'s evidence: link>`',
+      '`omni bug <n>` refuses a GIF beside an `Evidence` line',
+    ])).toEqual([]);
+    expect(flat(step)).toContain('copy every block a hook added, from its `<!-- <name>:start -->`');
+    expect(flat(step)).toContain('at level A `## Proof` holds no image');
   });
 
   it('level A\'s reasons name no hook, a failed hook, a missing file and a missing env: line', () => {

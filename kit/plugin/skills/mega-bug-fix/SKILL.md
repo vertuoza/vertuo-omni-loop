@@ -393,8 +393,10 @@ fix PR of that target). It is `/omni:bug-fix` step 12.4's ladder, taken once:
    request, one `<slug>#<pr>` per line, in the fix plan's order, so the hook can build one
    environment holding them all, `{reproduction}` that target's reproduction path and `{out}`
    `<run folder>/preview/`. Level A is reached as `/omni:bug-fix` step 12.4 says (a verdict `ok`, two
-   readable files, an `env:` line): `omni bug film`, `omni proof push --kind bug`, and the
-   `Preview` line. Anything else is level A's reason. The kit never creates or deletes an
+   readable files, an `env:` line), and its proof is the repository's own: no `omni bug film`, no `omni proof push --kind bug`, no
+   GIF, the `Evidence` line from the hook's `evidence:` line beside the `Proved on` and `Preview`
+   lines, and every `<!-- <name>:start -->` block a hook added kept when the body is rewritten.
+   Anything else is level A's reason. The kit never creates or deletes an
    environment.
 2. **No hook in that target** (`flow show` prints `hooks none`), or a level A that fell through:
    each target keeps **today's CI red** (step 7), and level B is

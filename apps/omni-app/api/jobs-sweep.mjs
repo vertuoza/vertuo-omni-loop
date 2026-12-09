@@ -1522,7 +1522,7 @@ var FLOW_POINTS = Object.freeze([
     skills: ["bug-fix", "mega-bug-fix"],
     modes: ANY,
     inputs: ["issue", "base", "head", "pr", "targets", "reproduction", "out"],
-    outputs: ["before.* and after.* in {out}, the two recordings omni bug film reads", "an env: line, the preview environment's URL and lifetime", "the verdict line"]
+    outputs: ["before.* and after.* in {out}, the two recordings omni bug film reads", "an env: line, the preview environment's URL and lifetime", "optionally an evidence: line, where the repository's own evidence is", "the verdict line"]
   },
   { point: "yolo.ready", skills: ["yolo", "ultra-yolo"], modes: EXTEND, inputs: ["prd", "pr"], outputs: [] },
   {
