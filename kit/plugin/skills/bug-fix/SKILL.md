@@ -133,6 +133,13 @@ Establish, with evidence you can cite, the risk levels and the regression eviden
   repos/<repo.slug>/deployments`) when it has them. The deployed version is the last one published, or
   deployed, before it. When the tracker gives the stack unminified, cite its top frame as
   `<file>:<line>`.
+- **Handed cause:** only when the issue offers a cause as a guess (a section titled `Cause supposée`,
+  or a cause called suspected or supposed). It is a lead, never the triage: reach your own diagnosis
+  from the code on `<remote>/<base>` first, then compare it with the lead and with the issue's own
+  example (the steps, values or records it names). Write `agrees — <file>:<line>`,
+  `differs — <what the code shows instead>` or `not checked — <why>`, then, apart,
+  `example: <what was checked | not checked — <why>>`. When they differ, the reproduction and the fix
+  follow the code, not the lead.
 
 **Ask Jev about the risk.** Once you have set the risk level and its sentence yourself, and before
 you post the comment, write the bug's state to a scratch file (never in the repository):
@@ -183,16 +190,37 @@ gh api -X PATCH repos/<repo.slug>/issues/comments/<id> -F body=@<file>          
 - **Regression:** yes — <culprit PR or commit | green run → red run | the report's "last worked">
   | <previous tag>..<tag> (first seen <time> UTC, none before) | new bug — no evidence this ever worked
 - **Production:** <deployed version> · first seen <YYYY-MM-DD HH:MM> UTC (<source>) · <count> occurrences
+- **Handed cause:** <agrees — <file>:<line> | differs — <what the code shows> | not checked — <why>> · example: <what was checked | not checked — <why>>
 - **Reproduction:** pending
 - **Branch:** pending
 ```
 
-The **Production** line is there only when the report comes from production.
+The **Production** line is there only when the report comes from production, the **Handed cause**
+line only when the issue offers a cause as a guess.
 
 Then label the issue with the label of the risk that counted, Jev's or yours (`labels.riskCritical`, `labels.riskHigh`,
 `labels.riskMedium` or `labels.riskLow`) and, for a regression only, `labels.regression`:
 `gh issue edit <n> --add-label "<risk label>[,<labels.regression>]"`. A label that could not be
 added is one more line in the comment.
+
+**Open fixes.** Before the branch, look for an open pull request already on this defect. The suspect
+is the file and function where your own reading of the code puts the cause:
+
+```bash
+gh pr list --state open --search "<n>" --json number,url,title       # names this issue
+gh pr list --state open --search "<key>" --json number,url,title     # names its ticket, when the Ref line or the title has a key
+gh pr list --state open --limit 200 --json url,files \
+  -q '.[] | select([.files[].path] | index("<file>")) | .url'        # once per suspect file
+```
+
+Read each hit's body and its patch of the suspect files only (`gh api
+repos/<repo.slug>/pulls/<m>/files -q '.[] | select(.filename == "<file>") | .patch'`). Stop rule 9 is
+a hit whose body or title names this issue or its ticket and that changes any production code, or a
+hit found by file that changes the suspect function for the same behaviour: comment on the issue with
+its link, what it covers or lacks, and that closing it lets a new run start; open no branch and no pull
+request. Any other hit is a line of the body's **Open pull requests** (step 12), with why it is not the
+same defect. Before step 12 pushes the fix, run the third command again on the files the fix changed
+and judge each new hit the same way. The pull request this run opened, or resumes, never counts.
 
 ## 4. The boundary
 
@@ -272,6 +300,19 @@ Write the reproduction, in the domain's words:
 - an acceptance scenario under `acceptance.dir` when `acceptance.enabled` is true and the harness
   (`acceptance.run`) can observe the bug;
 - otherwise an ordinary test, at the level `omni kb show testing` picks.
+
+**On the user's path.** The reproduction calls code already on `<base>` that the user's request runs:
+the entry the issue's example goes through, or the function on that path where the cause sits. It never
+calls a function, class, file or parameter the fix will add, and its commit holds test files only
+(tests, fixtures, stories, the glossary; `git show --stat <reproduction sha>`), with no stub written to
+fail. Its red is its own assertion about the value or state the issue says is wrong, or the error the
+user meets thrown from production code it calls; a symbol the test names that `<base>` lacks, an import
+error in the test or an error in its own setup is no red, here or in CI's `red.txt`. Mend the test and
+run it again, at most `limits.attempts` times, then stop rule 5. When no test the repository runs can
+reach that path, say so on the body's **Path** line (step 12) and move up to the smoke level, as under
+the third reading. A reproduction that turns an existing assertion around names it and the commit that
+wrote it (`git log -S`) on the **Path** line: that is a product decision (step 4) unless a spec, a
+knowledge register or a person's comment on the issue, not the report itself, says it is wrong.
 
 Run it **before any fix**:
 
@@ -390,7 +431,14 @@ Exit 3 (it printed `waiting: <sha>`): the job writes **no fix**: it ends on the 
 for CI** with `wait red` and `fix none`. Exit 0 (the reproduction's red is proven, `red.txt` written) or
 exit 1 (level B's reason): go on to step 8 in this same job, as today. `gh failed: <its last line>` is no
 park: step 8 goes on and the ladder reads it as level B's reason. With `OMNI_UNATTENDED` unset, nothing
-here runs and step 8 follows the draft.
+here runs and step 8 follows the draft, after **A red only CI sees** when red was not proven here.
+
+**A red only CI sees.** When red was not proven here, no fix is written before CI's red is read: on a
+runner through **Park `red`**; in a terminal, the same command without `--once` (it waits), its exits
+read as **Park `red`** reads exit 0 and 1. `red.txt` counts only as **On the user's path** says; a
+mended reproduction is pushed and read again (on a runner, parked again as `wait red`). `every check
+passed on <reproduction sha>` while the run's log shows the reproduction's test passing (`gh run view
+<run> --log`, searched for `<test>`) is **It passes**, never level B's reason.
 
 **The red on the reproduction counts no attempt.** A check that fails on this commit is level B's red,
 the one the draft was opened to show: it counts nothing against `limits.attempts` (stop rule 5), and
@@ -483,10 +531,23 @@ entries included; then it counts the locked laws of other areas. The fix keeps e
 prints true. A fix
 that would change a locked law follows **A change to a law**, and its PR waits for that person.
 
+**Who else reads and writes it.** Before changing a line, search the other callers and writers of each
+function, method, query, field or stored state the fix will change (`git grep -n <name>`; for a field or
+a stored state, its column or table name too). A caller whose result changes, in any branch or mode (a
+loop, an aggregate, another period), is followed once more to its own callers. Each one whose result
+the fix changes is the reproduction's own branch or gets a test case in the fix commit (three at most;
+the rest listed with why their new result is right); a caller the fix would make wrong means a narrower
+fix; one that shares the bug and stays outside the fix is a `Follow-up:` line (step 13). A function,
+method or class the fix adds is called from the diff, and a test reaches it through that call. Each
+place the issue or its handed cause names is changed, or listed with why not. The body's **Callers and
+writers** gives each search, its count and each hit's verdict; above twenty hits, the count and the
+hits whose result changes.
+
 Test-first, the smallest change that turns the reproduction green, in the repository's own patterns
 (`node .omni-loop/bin/omni.mjs kb show conventions`). Where the cause is unit-testable, write the
-failing unit test first, watch it fail, then make it pass. **Never edit the reproduction to make it
-pass.** Then run `commands.preflight` until it is green, its output read from the run folder
+failing unit test first, watch it fail, then make it pass: a test of a function the fix adds sits
+beside the reproduction, never in its place. **Never edit the reproduction to make it pass.** Then
+run `commands.preflight` until it is green, its output read from the run folder
 (**The preflight's output**, step 7); when it is null, say so, and name it in the
 PR's **Verified** section. Each red run of the fix counts as an attempt (stop rule 5).
 
@@ -857,6 +918,8 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    - **Issue:** #<n>
    - **Triage:** <domain> · <risk> · <regression — <evidence> | new bug — no evidence it ever worked>
+   - **Handed cause:** <the triage's **Handed cause** line | none offered>
+   - **Path:** the reproduction enters at `<symbol>` (`<file>`), on `<base>` before the fix[; reverses `<assertion>` written by <commit>]
    - **Red proven:** <the failing line | Red not proven here — <why>; CI is the proof>
    - **Guard:** <what it is and what it catches | none — <reason>>
    - **Mutation:** <the last line | not set here | not run — <why>>
@@ -873,7 +936,10 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    ## Risk and rollback
 
-   <what else shares the changed code>; roll back by reverting this PR.
+   - **Callers and writers:** one line per search, `<the search run>` — <count>: <each `<file>:<line>`: the bug's path | kept | tested by `<test>` | why its new result is right | follow-up | named by the issue, not changed — <why>>
+   - **Open pull requests:** <none | #<m> — why it is not the same defect>
+
+   Roll back by reverting this PR.
 
    <the line `omni sign footer` prints>
    ```
@@ -1095,7 +1161,9 @@ from the park:
 
 - **After `wait red`.** Read the reproduction again:
   `omni bug ci <n> --once --pr <pr> --reproduction <reproduction> --fix none --test <test> --out <run folder>/ci/`.
-  Exit 0, red proven: go on to step 8, as written. Any other reason (`job <name> skipped`,
+  Exit 0, red proven: go on to step 8, as written, once `red.txt` passes step 7's **A red only CI
+  sees**; `every check passed on <commit>` with the test passing in the log is **It passes**, as there.
+  Any other reason (`job <name> skipped`,
   `every check passed on <commit>`, `no failed log names <test>`, `the reproduction run was cancelled`, or `exit 3` after the two hours, whose
   reason is `the runs did not finish within 120 minutes`): keep it as level B's reason, write the fix
   (steps 8 to 11), and at step 12 go **straight to level C**. **Never park a second time on a red CI
@@ -1129,6 +1197,7 @@ never another.
 | `not-a-bug` | at stop rule 1 |
 | `stuck` | at stop rule 5 |
 | `blocked` | at stop rule 6 or 7, or at stop rule 8 when no one was asked |
+| `blocked` | at stop rule 9: another open pull request is already on this defect |
 | `waiting-ci` | at a park of **Parking for CI**, on a runner only: it writes the `Waiting for CI:` line after it |
 
 Stop rule 3 adds one line after it, `Fixed by: <PR URL>`, and only for a pull request **Who fixed it**
@@ -1165,13 +1234,14 @@ carries (**The outcome line**):
 2. A term cannot be defined without inventing behaviour: stop and ask: `Outcome: need-human`.
 3. The reproduction passes before the fix (a unit-level pass alone never reaches this rule while the third reading applies): stop, comment on the issue, with `Fixed by #<n>` (or `Fixed by <PR URL>`) only for a pull request proven red at its merge's first parent and green at its merge (**Who fixed it**), else `Maybe:` lines. Never close the issue. With no proven pull request and the exact steps missing (**Missing steps**), the comment asks for them instead (on a runner, ask first: **Asking on a runner**): `Outcome: need-human`, never already-fixed. Otherwise the hand-off: `Outcome: already-fixed`, then `Fixed by: <PR URL>` for that proven pull request only.
 4. The boundary is crossed: stop, comment with the `/omni:brainstorm` line (on a runner, ask first: **Asking on a runner**): `Outcome: needs-brainstorm`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
-5. `limits.attempts` red attempts at the fix, or at CI on the fix commit (a check failing on the reproduction commit is never one): the PR stays draft, labelled
+5. `limits.attempts` red attempts at the fix, or at CI on the fix commit (a check failing on the reproduction commit is never one), or mends of a reproduction whose red is not yet the issue's (step 7, **On the user's path**): the PR stays draft, labelled
    `labels.needsFix`, with a comment saying what is stuck, and the issue gets a comment linking it:
    `Outcome: stuck`.
 6. `--answers <job>` whose answers `omni runner answers` cannot read, or reads empty, or `--ci <job>` whose park `omni runner ci` cannot read: stop with its
    line and touch nothing: `Outcome: blocked`.
-7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. `Outcome: blocked`.
+7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. The same when no test the repository runs reaches the bug's path (step 7, **On the user's path**) and no `commands.smoke` can run. `Outcome: blocked`.
 8. A git hook refuses a commit or a push because this machine cannot run its check (a tool it lacks or has at another version, a registry that refuses it), not because of the change: never pass its escape hatch on your own. A hook that refuses the change itself (a finding, a red test) is no stop: fix the cause (the briefing's **Hooks**). Keep the work on the fix branch, and comment on the issue, and on the draft pull request when it is open, with the hook, why it refused and the escape hatch it names (on a runner, ask first: **Asking on a runner**; in a terminal, ask in the chat, and carry on from the answer as **Resuming with answers** does after stop rule 8): `Outcome: blocked`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
+9. Another open pull request names this issue or its ticket and changes production code, or changes the suspect function for the same behaviour (**Open fixes**, step 3, before the branch or before the fix is pushed): stop, comment on the issue with its link, open nothing new (a draft already open stays a draft): `Outcome: blocked`.
 
 For rules 3, 4 and 7, the reproduction is committed alone on the fix branch and the branch is pushed
 (step 7, **A stop keeps the reproduction**).
@@ -1187,6 +1257,8 @@ comment on the issue with the PR's link.
 - **Never fix before red.** The reproduction runs, and fails, before any fix, or says it could not
   run.
 - **Never edit the reproduction to make it pass.**
+- **Never reproduce through code the fix adds**, nor commit production code with the reproduction, nor
+  count a setup error or a symbol the test names that `<base>` lacks as its red.
 - **Never delete the reproduction, its branch or its worktree on a stop.**
 - **Never edit a repository's CI workflows**, and never run a build script or a probe of your own:
   the build level is reached only through `commands.smoke`.
