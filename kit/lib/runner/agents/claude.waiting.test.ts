@@ -56,6 +56,8 @@ describe('the claude adapter: waiting (bug 3288)', () => {
   it('never takes an Outcome line a tool printed, or one inside a sentence, for the hand-off', () => {
     expect(waiting([toolResult('Outcome: waiting-ci'), result("Waiting on the background lint; I'll continue when it notifies.")])).toBe(true);
     expect(waiting([result("The skill ends on Outcome: pr-opened, but I'm waiting on the background lint first.")])).toBe(true);
+    const skillText = { type: 'user', message: { content: [{ type: 'text', text: '```text\nOutcome: waiting-ci\nWaiting for CI: <owner/repo>#<pr>\n```' }] } };
+    expect(waiting([skillText, result("Waiting on the background lint; I'll continue when it notifies.")])).toBe(true);
   });
 
   it('reads the last thing said when the run printed no result', () => {

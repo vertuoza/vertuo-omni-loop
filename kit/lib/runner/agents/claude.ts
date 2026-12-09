@@ -25,7 +25,8 @@
 // - a run that exited 0 is waiting (bug 3288) when its last words (the `result`'s text, else the last
 //   thing it said) say it waits and name its background work or a notification, or say it waits while
 //   a command it sent to the background (a tool result naming its ID, or a backgrounded `task_started`)
-//   never reported its end (a `task_notification`, or a `<task-notification>` naming its ID).
+//   never reported its end (a `task_notification`, or a `<task-notification>` naming its ID); a run that
+//   said its skill's hand-off (an `Outcome:` line of its own) ended its job and never waits (bug 3613).
 // A line that does not parse is a readable line as it is and counts for nothing else.
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -76,6 +77,9 @@ const WAITS = /\b(?:wait(?:s|ing)?|continue when|carry on when)\b/i;
 
 /** Last words naming what they wait on as the run's own background work, or its notification. */
 const ON_BACKGROUND = /\b(?:background|notif(?:y|ies|ied|ication))\b/i;
+
+/** The hand-off's `Outcome: <word>` line, standing alone on its line: the skill ended the job (bug 3613). */
+const HANDOFF = /^Outcome: \S+\s*$/m;
 
 /** The ID of a command a tool result says went to the background, past its timeout or from the start. */
 const SENT_BACK = /(?:moved to the background \(ID: |running in background with ID: )([\w-]+)/g;
@@ -165,11 +169,18 @@ function backgroundLeft(events: readonly Event[]): boolean {
   return events.flatMap(sentBack).some((id) => !ended.has(id));
 }
 
+/** Whether the run itself said its hand-off, in a `result` or a message of its own, never in text it was given. */
+function saidHandoff(event: Event): boolean {
+  if (kind(event) === 'result') return HANDOFF.test(textOf(field(event, 'result')));
+  return kind(event) === 'assistant' && HANDOFF.test(saidBy(event));
+}
+
 /** Whether a run that exited 0 ended with its last turn waiting on its own background work (bug 3288). */
 function endedWaiting(run: Run): boolean {
   if (run.exit !== 0) return false;
   const events = eventsOf(run);
   if (events.some((event) => kind(event) === 'result' && field(event, 'is_error') === true)) return false;
+  if (events.some(saidHandoff)) return false;
   const words = lastWords(events);
   return WAITS.test(words) && (ON_BACKGROUND.test(words) || backgroundLeft(events));
 }

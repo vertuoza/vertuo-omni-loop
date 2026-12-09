@@ -70987,6 +70987,7 @@ var SYNTHETIC = "<synthetic>";
 var LIMIT_WORDS = /usage limit reached|hit your (?:usage )?limit|\b(?:5-hour|five-hour|weekly|session|opus|sonnet) limit reached/i;
 var WAITS = /\b(?:wait(?:s|ing)?|continue when|carry on when)\b/i;
 var ON_BACKGROUND = /\b(?:background|notif(?:y|ies|ied|ication))\b/i;
+var HANDOFF = /^Outcome: \S+\s*$/m;
 var SENT_BACK = /(?:moved to the background \(ID: |running in background with ID: )([\w-]+)/g;
 var NOTIFIED = /<task-id>([\w-]+)<\/task-id>/g;
 var LIMIT_EPOCH = /\|(\d{10,13})\s*$/;
@@ -71042,10 +71043,15 @@ function backgroundLeft(events) {
   const ended2 = new Set(events.flatMap(endedTasks));
   return events.flatMap(sentBack).some((id) => !ended2.has(id));
 }
+function saidHandoff(event) {
+  if (kind(event) === "result") return HANDOFF.test(textOf11(field(event, "result")));
+  return kind(event) === "assistant" && HANDOFF.test(saidBy(event));
+}
 function endedWaiting(run2) {
   if (run2.exit !== 0) return false;
   const events = eventsOf(run2);
   if (events.some((event) => kind(event) === "result" && field(event, "is_error") === true)) return false;
+  if (events.some(saidHandoff)) return false;
   const words6 = lastWords(events);
   return WAITS.test(words6) && (ON_BACKGROUND.test(words6) || backgroundLeft(events));
 }

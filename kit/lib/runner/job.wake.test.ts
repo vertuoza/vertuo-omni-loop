@@ -34,6 +34,18 @@ const ASKED = [
   { type: 'result', subtype: 'success', is_error: false, session_id: SESSION, num_turns: 9, total_cost_usd: 0.9, duration_ms: 90_000, result: 'This is more than a bug fix.\n\nWaiting for an answer on Omni: https://omni.example/runners?answer=7\n\nOutcome: need-human' },
 ];
 
+/**
+ * The stream of a bug fix that parked on its CI (bug 3613): it wrote its hand-off, then the background lint it
+ * had started notified, and the turn that woke said "wait" and "notification". It ended its job: never resumed.
+ */
+const PARKED = [
+  { type: 'system', subtype: 'init', session_id: SESSION, model: 'claude-opus-5-5' },
+  { type: 'user', session_id: SESSION, message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'Command running in background with ID: lint7. Output is being written to: /tmp/tasks/lint7.output.' }] } },
+  { type: 'result', subtype: 'success', is_error: false, session_id: SESSION, num_turns: 21, total_cost_usd: 0.54, duration_ms: 347_000, result: "I parked this bug fix on the reproduction's red.\n\nOutcome: waiting-ci\nWaiting for CI: acme/widgets#41 · wait red · reproduction d2c12b3 · fix none · test testFoldsLigatures · attempt 0" },
+  { type: 'user', session_id: SESSION, message: { content: '<task-notification>\n<task-id>lint7</task-id>\n<status>completed</status>\n</task-notification>' } },
+  { type: 'result', subtype: 'success', is_error: false, session_id: SESSION, num_turns: 1, total_cost_usd: 0.01, duration_ms: 2_000, result: "That notification is just the lint wait finishing; it changes nothing. The job is still parked on the reproduction's red." },
+];
+
 const jsonl = (events: readonly object[]): string => `${events.map((event) => JSON.stringify(event)).join('\n')}\n`;
 
 /**
@@ -97,6 +109,15 @@ describe('runJobProcess, a session that ends waiting on its background work (bug
     expect(log).toMatch(/^↻ the session ended waiting on its background work: resumed, 3 of 3$/m);
     const parts = JSON.parse(readFileSync(partsPath(f.files.log), 'utf8')) as { reason: string | null };
     expect(parts.reason).toBe('the session still waited on its background work after 3 resumes');
+  });
+
+  it('ends a bug fix that parked on its CI as it ended, never resumed, whatever its notification turn says (bug 3613)', async () => {
+    const f = fixture(PARKED, WAITING);
+    expect(await runJobProcess({ cwd: f.cwd, files: f.files, out: f.out, env: f.env })).toBe(0);
+    expect(f.runs()).toHaveLength(1);
+    const log = readFileSync(f.files.log, 'utf8');
+    expect(log).not.toContain('↻');
+    expect(log).toMatch(/^(?:\d\d:\d\d:\d\d )?Waiting for CI: acme\/widgets#41 · wait red/m);
   });
 
   it('ends a session that waits on a person as it ended, never resumed', async () => {
