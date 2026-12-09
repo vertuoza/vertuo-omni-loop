@@ -1012,12 +1012,14 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
   const RED_SHA = 'aaaaaaa1111';
   const FIX_SHA = 'bbbbbbb2222';
   const TEST_NAME = 'saves once';
+  /** Vitest's header of the named test's failure: a red is read through the runner that wrote the log (PRD 3606). */
+  const FAIL_LINE = `FAIL  ${REPRO} > ${TEST_NAME}`;
   type Job = { databaseId: number; name: string; status: string; conclusion: string | null; url: string };
   type Commit = { runs: number[]; jobs: Record<number, Job[]> };
   const link = (id: number) => `https://github.com/acme/widgets/actions/runs/1/job/${id}`;
   const done = (id: number, name: string, conclusion: string): Job => ({ databaseId: id, name, status: 'completed', conclusion, url: link(id) });
   const LOGS: Record<number, string> = {
-    10: `stories\tRun\t2026-11-02T10:00:00.000Z FAIL ${TEST_NAME}\nstories\tRun\t2026-11-02T10:00:01.000Z token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}\n`,
+    10: `stories\tRun\t2026-11-02T10:00:00.000Z ${FAIL_LINE}\nstories\tRun\t2026-11-02T10:00:01.000Z token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}\n`,
     20: `stories\tRun\t2026-11-02T10:05:00.000Z ok ${TEST_NAME}\n`,
   };
   /** A check run a workflow declares through the API: listed among the jobs, with no log for gh to find. */
@@ -1074,7 +1076,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     expect(stderr).toBe('');
     expect(code).toBe(0);
     expect(stdout).toBe(out);
-    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\nFAIL ${TEST_NAME}\ntoken [masked]\nRun: ${link(10)}\n`);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\n${FAIL_LINE}\ntoken [masked]\nRun: ${link(10)}\n`);
     expect(readFileSync(join(out, 'green.txt'), 'utf8')).toBe(`#34 · bbbbbbb · job stories\nok ${TEST_NAME}\nRun: ${link(20)}\n`);
   });
 
@@ -1113,7 +1115,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     const { code, out, stderr } = await ci({ [RED_SHA]: red, [FIX_SHA]: fix });
     expect(stderr).toBe('');
     expect(code).toBe(0);
-    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
   });
 
   it('waits for runs still going, then reads them', async () => {
@@ -1198,7 +1200,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
       const { code, out, calls, stdout } = await ci({ [RED_SHA]: RED_COMMIT }, ['--once', '--fix', 'none'], { sleep: noSleep });
       expect(code).toBe(0);
       expect(stdout).toBe(out);
-      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\nFAIL ${TEST_NAME}\ntoken [masked]\nRun: ${link(10)}\n`);
+      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toBe(`#34 · aaaaaaa · job stories\n${FAIL_LINE}\ntoken [masked]\nRun: ${link(10)}\n`);
       expect(existsSync(join(out, 'green.txt'))).toBe(false);
       expect(calls.some((args) => args.includes('none'))).toBe(false);
     });
@@ -1243,7 +1245,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
       expect(stderr).toBe('');
       expect(code).toBe(0);
       expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
-      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+      expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
     });
 
     it('waits for the rerun within the wait budget, and is rerun only once', async () => {
@@ -1319,7 +1321,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     // A real child process prints the log, under the options bug ci passes to gh: Node itself refuses an
     // output over the buffer, as it did on a red job that logged 2.9 MB.
     const filler = JSON.stringify('stories\tRun\t2026-11-02T10:00:00.000Z step output\n');
-    const tail = JSON.stringify(`stories\tRun\t2026-11-02T10:00:01.000Z FAIL ${TEST_NAME}\n`);
+    const tail = JSON.stringify(`stories\tRun\t2026-11-02T10:00:01.000Z ${FAIL_LINE}\n`);
     const print = `const log = ${filler}.repeat(64000) + ${tail}; if (log.length < 2.9 * 1024 * 1024) throw new Error('short'); process.stdout.write(log);`;
     const { root } = setup(SLUG);
     const s = io();
@@ -1335,7 +1337,7 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     );
     expect(s.err.join('').trim()).toBe('');
     expect(code).toBe(0);
-    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(`FAIL ${TEST_NAME}`);
+    expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
   });
 
   it('names ENOBUFS when gh prints more than the buffer holds, never "no output" (#3587)', async () => {

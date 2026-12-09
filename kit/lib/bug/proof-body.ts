@@ -72,6 +72,9 @@ const LEVEL_B = [
   /^the reproduction run was cancelled$/,
   /^the runs did not finish within \d/,
   /^gh failed: \S/,
+  // A red the runner reports before the test's assertion, or a log no runner reads (PRD 3606): level C runs the test here.
+  /^the named test failed before its assertion on \S+: (suite did not load|missing symbol|fatal error|setup failed)$/,
+  /^no known test runner in the failed log of \S/,
 ];
 /** Level C's reason of its own: red not seen in this session. */
 const LEVEL_C = [/^red not proven here\b/i];

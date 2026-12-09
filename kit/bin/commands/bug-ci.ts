@@ -4,8 +4,11 @@
 // the runs of the reproduction commit and of the fix commit, waits until both finished (`--wait`, 30
 // minutes by default, polled every 30 seconds), then applies `../../lib/bug/ci.ts`. It writes `red.txt`
 // and `green.txt` in `--out` — the log lines around the test, masked, and the run's link — which
-// `omni bug film` turns into the GIF, and prints the folder's path. Otherwise it prints why on one line
-// to stderr and exits 1: `job <name> skipped`, `no failed log names <test>`, `every check passed on
+// `omni bug film` turns into the GIF, and prints the folder's path. A red is a failed job whose runner
+// reports the named test failed on its own (`../../lib/bug/runners.ts`, PRD 3606). Otherwise it prints why
+// on one line to stderr and exits 1: `the named test failed before its assertion on <short sha>: <class>`
+// (suite did not load, missing symbol, fatal error or setup failed), `no known test runner in the failed
+// log of <job>`, `job <name> skipped`, `no failed log names <test>`, `every check passed on
 // <commit>`, `the reproduction run was cancelled`, `the runs did not finish within <wait>`, or `gh failed: <its last line>`. With `--once` it reads the runs once and, when a side has not finished, prints `waiting: <short sha>…` to
 // stdout and exits 3 without sleeping; `--fix none` reads the reproduction's side alone and writes `red.txt` only
 // (PRD 3480). Exit 2: a usage error.

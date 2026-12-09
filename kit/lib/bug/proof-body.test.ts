@@ -135,6 +135,32 @@ describe('proofFaults', () => {
       }
     });
 
+    it('takes a red refused before its assertion, for each class, and a log no runner reads as level B\'s reason (part of AC-13)', () => {
+      for (const why of [
+        'the named test failed before its assertion on a1b2c3d: suite did not load',
+        'the named test failed before its assertion on a1b2c3d: missing symbol',
+        'the named test failed before its assertion on a1b2c3d: fatal error',
+        'the named test failed before its assertion on a1b2c3d: setup failed',
+        'no known test runner in the failed log of unit tests',
+      ]) {
+        expect(faults('## Proof', `GIF not produced - A: no bug-fix.proof hook; B: ${why}; C: red not proven here`), why).toEqual([]);
+      }
+    });
+
+    it('refuses a reason near the two, which omni bug ci never prints (part of AC-13)', () => {
+      for (const why of [
+        'the named test failed before its assertion on a1b2c3d: timeout',
+        'the named test failed before its assertion on a1b2c3d',
+        'the named test failed before its assertion: missing symbol',
+        'the named test failed on a1b2c3d: missing symbol',
+        'no known test runner',
+        'no known test runner in the failed log of',
+        'no test runner in the failed log of unit',
+      ]) {
+        expect(faults('## Proof', `GIF not produced - A: no bug-fix.proof hook; B: ${why}; C: red not proven here`), why).toEqual([B_FAULT(why)]);
+      }
+    });
+
     it('takes red not proven here, an old omni, a film or a proof push line as level C\'s reason', () => {
       for (const why of [
         'red not proven here',
