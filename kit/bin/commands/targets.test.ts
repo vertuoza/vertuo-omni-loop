@@ -109,7 +109,7 @@ describe('omni targets', () => {
     expect(code).toBe(1);
   });
 
-  it('carries each target\'s description, null when unset, reads a tool ok and keeps the printed columns (PRD 3594, AC-4)', async () => {
+  it('AC-4: carries each target\'s description, null when unset, reads a tool ok and keeps the printed columns (PRD 3594)', async () => {
     const config = `${PLAN}    - repo: acme/review-bot
       role: tool
       knowledge: none

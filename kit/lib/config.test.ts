@@ -880,14 +880,14 @@ describe('description on a target (PRD 3594)', () => {
     expect(parseConfig(plan([{ ...API, description: 'The shop API' }])).plan?.targets[0]?.description).toBe('The shop API');
   });
 
-  it('refuses a tool target without a description, naming the target (AC-2)', () => {
+  it('AC-2: refuses a tool target without a description, naming the target', () => {
     const { description, ...bare } = BOT;
     expect(description).toBeTruthy();
     expect(firstLine(plan([bare]))).toBe('c.yml is not a valid Omni Loop config: plan.targets.0.description: required for a tool target');
     expect(firstLine(plan([API, bare]))).toMatch(/: plan\.targets\.1\.description: required for a tool target$/);
   });
 
-  it('refuses a description with a line break, an empty one, or one over 200 characters, naming it (AC-3)', () => {
+  it('AC-3: refuses a description with a line break, an empty one, or one over 200 characters, naming it', () => {
     expect(firstLine(plan([{ ...API, description: '"two\\nlines"' }]))).toMatch(/: plan\.targets\.0\.description: one line/);
     expect(firstLine(plan([{ ...API, description: '""' }]))).toMatch(/: plan\.targets\.0\.description: /);
     expect(firstLine(plan([{ ...API, description: 'x'.repeat(201) }]))).toMatch(/: plan\.targets\.0\.description: at most 200 characters/);

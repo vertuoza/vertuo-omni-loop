@@ -40,14 +40,14 @@ describe('targetsOfProduct', () => {
     expect(targetsOfProduct(REPLY, 'Mobile')).toEqual(TARGETS);
   });
 
-  it('reads a link\'s description into the target, and a reply without it as null (PRD 3594, AC-5)', () => {
+  it('AC-5: reads a link\'s description into the target, and a reply without it as null (PRD 3594)', () => {
     const bot = { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', readAt: null, readOnly: false, consumes: [], description: 'Reviews pull requests with AI' };
     const read = targetsOfProduct({ ...REPLY, targets: [REPLY.targets[0], bot] }, 'Mobile');
     expect(read[0]?.description).toBeNull();
     expect(read[1]).toEqual({ ...bot });
   });
 
-  it('keeps the description in the local copy, and reads a copy from before it as null (PRD 3594, AC-5)', async () => {
+  it('AC-5: keeps the description in the local copy, and reads a copy from before it as null (PRD 3594)', async () => {
     const dir = root();
     const bot = { repo: 'acme/review-bot', role: 'tool', knowledge: 'none', readAt: null, readOnly: false, consumes: [], description: 'Reviews pull requests with AI' };
     const reply = { ...REPLY, targets: [bot] };

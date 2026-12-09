@@ -39,7 +39,7 @@ describe('the tool role migration (PRD 3594)', () => {
     expect(sql).toContain("One of api, web, mobile, ui, library, infra, plan, doc, monorepo, tool, or null");
   });
 
-  it('adds a one-line description of at most 200 characters, and refuses a tool without one (22023, hint description)', () => {
+  it('AC-6: adds a one-line description of at most 200 characters, saves a tool with it, and refuses a tool without one (22023, hint description)', () => {
     expect(sql).toContain('add column description text');
     expect(sql).toContain("char_length(description) between 1 and 200 and description !~ '[\\r\\n]'");
     expect(sql).toContain('p_description text default null');
