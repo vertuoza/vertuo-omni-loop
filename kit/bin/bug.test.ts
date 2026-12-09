@@ -21,6 +21,10 @@ const REPRO = 'app/save.test.mjs';
 const TRAILER = 'Co-authored-by: Omni-man <333776611+omni-loop-invader[bot]@users.noreply.github.com>';
 const CLAUDE = 'Co-Authored-By: Claude <noreply@anthropic.com>';
 
+/** The production file the reproduction enters by: on the base branch, before any fix (PRD 3606). */
+const SAVE_SOURCE = ['export function save(rows, row) {', '  rows.push(row);', '  return rows;', '}', ''].join('\n');
+const PATH_LINE = '- **Path:** the reproduction enters at `save` (`app/save.mjs`), on origin/main before the fix';
+
 const SECTIONS = {
   Triage: [
     '- **Domain:** saving',
@@ -54,7 +58,7 @@ function commit(root: string, message: string, { signed = true } = {}) {
 
 /** A repository whose config is already committed (`base`), standing in for the default branch. */
 function setup(configText = CONFIG_TEXT, files = {}) {
-  const { root, write } = makeRepo({ git: true, files: { '.omni-loop/config.yml': configText, ...files } });
+  const { root, write } = makeRepo({ git: true, files: { '.omni-loop/config.yml': configText, 'app/save.mjs': SAVE_SOURCE, ...files } });
   const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   return { root, write, base };
 }
@@ -76,12 +80,13 @@ const PROOF = [
   '- **After the fix** (green, `a1b2c3d`): `✓ saves once`',
   '- **Proved on:** the machine that made the fix · reproduction test only, the screen was not filmed',
 ].join('\n');
+const NO_PATH = '- the body has no **Path** line';
 const NOT_FILMED_LEVELS = 'A: no bug-fix.proof hook; B: job e2e skipped; C: red not proven here';
 
 /** A pull request body in the skill's shape, its `## Proof` section replaced (a string) or left out (`null`). */
 function prBody(proof: string | null = PROOF) {
   const proofSection = proof === null ? [] : ['## Proof', '', proof, ''];
-  return ['Closes #12', '', '## What was wrong', '', 'Saving twice wrote two rows.', '', ...proofSection, '## Bug', '', '- **Issue:** #12', ''].join('\n');
+  return ['Closes #12', '', '## What was wrong', '', 'Saving twice wrote two rows.', '', ...proofSection, '## Bug', '', '- **Issue:** #12', PATH_LINE, ''].join('\n');
 }
 
 const bodies = mkdtempSync(join(tmpdir(), 'omni-bug-body-'));
@@ -623,9 +628,9 @@ describe('omni bug — the pull request carries its proof (PRD 2100)', () => {
     });
 
     it('reads a ## Proof that runs to the end of the body, with CRLF line ends and a ### inside it', async () => {
-      const crlf = ['Closes #12', '', '## Proof', '', '### The GIF', '', PROOF, ''].join('\r\n');
+      const crlf = ['Closes #12', '', '## Proof', '', '### The GIF', '', PROOF, '', PATH_LINE, ''].join('\r\n');
       expect((await fromFile(crlf)).code).toBe(0);
-      expect((await fromFile(['## Proof', `GIF not produced - ${NOT_FILMED_LEVELS}`, ''].join('\r\n'))).code).toBe(0);
+      expect((await fromFile(['## Proof', `GIF not produced - ${NOT_FILMED_LEVELS}`, '', PATH_LINE, ''].join('\r\n'))).code).toBe(0);
     });
 
     it('grades the first ## Proof when the body has two', async () => {
@@ -674,8 +679,8 @@ describe('omni bug — the pull request carries its proof (PRD 2100)', () => {
     });
 
     it('reads a pull request with no body as one with no ## Proof', async () => {
-      expect(failures((await check([], viewed({ body: null }))).out)).toEqual([NO_PROOF]);
-      expect(failures((await check([], viewed({ body: '' }))).out)).toEqual([NO_PROOF]);
+      expect(failures((await check([], viewed({ body: null }))).out)).toEqual([NO_PROOF, NO_PATH]);
+      expect(failures((await check([], viewed({ body: '' }))).out)).toEqual([NO_PROOF, NO_PATH]);
     });
 
     it('is not ok, asking for a draft, for a proof not produced on a pull request that is not one', async () => {
@@ -1419,5 +1424,69 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
     const { exec, calls } = fake({});
     expect(await main(argv, { cwd: root, exec, ...s })).toBe(2);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('omni bug — the body\'s Path and Handed cause lines are read again on the merge-base (PRD 3606)', () => {
+  /** `bug` run on a fix branch with `lines` as the body's **Bug** lines; the failure lines. */
+  async function graded(lines: string[], configText = CONFIG_TEXT) {
+    const { root, base } = fixBranch({ configText });
+    const body = prBody().replace(PATH_LINE, lines.join('\n'));
+    const { code, out } = await run(root, base, ISSUE, ['--body-file', bodyFile(headed(body, root))]);
+    return { code, faults: failures(out), base };
+  }
+
+  it('AC-3: refuses a Path symbol the base does not hold in the named file', async () => {
+    const { code, faults, base } = await graded(['- **Path:** the reproduction enters at `saveOnce` (`app/save.mjs`), on origin/main before the fix']);
+    expect(code).toBe(1);
+    expect(faults).toEqual([`- **Path** names saveOnce in app/save.mjs, which ${base} does not hold: the reproduction must enter by code the user's request already runs`]);
+  });
+
+  it('refuses a Path file the base does not hold, and a test file given as the entry', async () => {
+    expect(
+      (await graded(['- **Path:** the reproduction enters at `save` (`app/new.mjs`), on origin/main before the fix'])).faults,
+    ).toHaveLength(1);
+    expect(
+      (await graded(['- **Path:** the reproduction enters at `it` (`app/save.test.mjs`), on origin/main before the fix'])).faults,
+    ).toHaveLength(1);
+  });
+
+  it('reads the symbol by its last name, as a whole word', async () => {
+    expect((await graded(['- **Path:** the reproduction enters at `Rows::save` (`app/save.mjs`), on origin/main before the fix'])).faults).toEqual([]);
+    expect((await graded(['- **Path:** the reproduction enters at `Rows#sav` (`app/save.mjs`), on origin/main before the fix'])).faults).toHaveLength(1);
+  });
+
+  it('reads the other form of the line, when no test reaches the symbol', async () => {
+    const line = '- **Path:** no test reaches `save` (`app/save.mjs`); the smoke does, on origin/main before the fix';
+    expect((await graded([line])).faults).toEqual([]);
+  });
+
+  it('AC-4: refuses a body without a Path line', async () => {
+    const { code, faults } = await graded([]);
+    expect(code).toBe(1);
+    expect(faults).toEqual(['- the body has no **Path** line']);
+  });
+
+  it('AC-5: passes the lines that hold', async () => {
+    const { code, faults } = await graded([PATH_LINE, '- **Handed cause:** agrees — app/save.mjs:2']);
+    expect(faults).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('refuses an agrees cause whose file is missing or shorter than its line', async () => {
+    const gone = await graded([PATH_LINE, '- **Handed cause:** agrees — app/gone.mjs:3']);
+    expect(gone.faults).toEqual([`- **Handed cause** agrees at app/gone.mjs:3, but ${gone.base} does not hold app/gone.mjs`]);
+    const short = await graded([PATH_LINE, '- **Handed cause:** agrees — `app/save.mjs:40`']);
+    expect(short.faults).toEqual([`- **Handed cause** agrees at app/save.mjs:40, but app/save.mjs on ${short.base} has 4 lines`]);
+  });
+
+  it.each(['differs — the code shows another handler', 'not checked — the issue gave no cause', 'none offered'])('adds no fault for a Handed cause that reads "%s"', async (cause) => {
+    expect((await graded([PATH_LINE, `- **Handed cause:** ${cause}`])).faults).toEqual([]);
+  });
+
+  it('grades nothing of the lines when no body is read', async () => {
+    const { root, base } = fixBranch();
+    const { out } = await run(root, base, ISSUE, ['--body-file', bodyFile(headed(prBody(null).replace(PATH_LINE, ''), root))]);
+    expect(failures(out)).toEqual(['- no ## Proof section', NO_PATH]);
   });
 });

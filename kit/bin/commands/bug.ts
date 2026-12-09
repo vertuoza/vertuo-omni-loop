@@ -30,6 +30,7 @@ import { gradeBugFile, bugSeqArg, bugPushedLines, pushProductBug } from '../../l
 import type { PullRef } from '../../lib/bug/fixes.ts';
 import { z } from 'zod';
 import { fixesPulls, rowHeadFaults } from '../../lib/bug/fixes.ts';
+import { evidenceFaults } from '../../lib/bug/evidence.ts';
 import { citedCommit, openPullRequest, proofFaults, proofSection } from '../../lib/bug/proof-body.ts';
 import type { Head, ProofSource } from '../../lib/bug/proof-body.ts';
 import { bugVerdict, parseSections } from '../../lib/bug/verdict.ts';
@@ -91,6 +92,27 @@ function reproductionCommit(root: string, base: string, file: string, exec: Exec
   return undefined;
 }
 
+/**
+ * A reader of the files as the merge-base of `base` and `HEAD` holds them (PRD 3606, N-PRODUCT-14: the
+ * checks compare with the base branch): the file's text, `undefined` when git has no such file there.
+ */
+function baseReader(root: string, base: string, exec: ExecText): (file: string) => string | undefined {
+  const run = (args: string[]) => exec('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  let mergeBase = base;
+  try {
+    mergeBase = run(['merge-base', base, 'HEAD']).trim() || base;
+  } catch {
+    // no common ancestor: the base itself is what the fix is compared with
+  }
+  return (file) => {
+    try {
+      return run(['show', `${mergeBase}:${file}`]);
+    } catch {
+      return undefined;
+    }
+  };
+}
+
 /** Grades the fix of issue `<n>` on the current branch; the exit code. */
 function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
   const { positional, flags } = parseArgs('bug', args, { values: ['base', 'body-file'] });
@@ -113,7 +135,11 @@ function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
     proof: ({ fixes }) => {
       const source = proofSource({ ctx, exec, written, base, fixes });
       Object.assign(graded, { source, fixes });
-      return proofFaults(source, issue);
+      // PRD 3606: the lines of a body that was read are read again; a `## Fixes` record's code is in its rows' pull requests.
+      const evidence = source.kind === 'none' || fixes
+        ? []
+        : evidenceFaults({ body: source.body, base, read: baseReader(ctx.root, base, exec), settings: { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths } });
+      return [...proofFaults(source, issue), ...evidence];
     },
   });
   const rows = graded.fixes === true && graded.source !== undefined ? rowsHeadFaults({ ctx, exec, source: graded.source, folder: verdict.folder }) : [];
