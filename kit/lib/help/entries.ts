@@ -1303,9 +1303,12 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "never changes the pull request's draft state), waits for them up to --wait minutes (30 by " +
       'default), and writes red.txt and green.txt in --out (the log lines around the test, masked, and ' +
       "each run's link) for omni bug film, printing that folder. It proves the red when a check failed " +
-      'on the reproduction commit with a log naming the test, and the green when that same check passed ' +
-      'on the fix commit. Otherwise it prints why on one line and exits 1: job <name> skipped, no ' +
-      'failed log names <test>, every check passed on <commit>, the reproduction run was cancelled ' +
+      'on the reproduction commit and the test runner that wrote its log (Vitest or Jest, PHPUnit, Pest) ' +
+      'reports the named test failing while it ran, and the green when that same check passed on the fix ' +
+      'commit. Otherwise it prints why on one line and exits 1: job <name> skipped, no failed log names ' +
+      '<test>, the named test failed before its assertion on <commit>: <class>, no known test runner in ' +
+      'the failed log of <job>, the named test passed on <commit>, the named test did not run on <commit>, ' +
+      'every check passed on <commit>: the logs do not list the tests that passed, the reproduction run was cancelled ' +
       '(a run a CI cancelled is rerun once with gh run rerun, then read), or the runs did not finish within ' +
       '<wait>.',
   },
