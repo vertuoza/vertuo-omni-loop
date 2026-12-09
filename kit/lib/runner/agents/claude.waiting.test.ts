@@ -45,6 +45,21 @@ describe('the claude adapter: waiting (bug 3288)', () => {
     expect(waiting([movedBack('b7k2x9'), result('Wave 2 merged.\n\nOutcome: ready')])).toBe(false);
   });
 
+  it('reads a run that wrote its hand-off as finished, whatever a later turn says of a notification or the background (#3613)', () => {
+    const park = 'Outcome: waiting-ci\nWaiting for CI: acme/widgets#41 · wait red · reproduction d2c12b3 · fix none · test testFoldsLigatures · attempt 0';
+    const parked = result(`I parked this bug fix on the reproduction's red.\n\n${park}`);
+    expect(waiting([startedBack('lint7'), parked, notified('lint7'), result("That notification is just the lint wait finishing; it changes nothing. The job is still parked on the reproduction's red.")])).toBe(false);
+    expect(waiting([result(`Nothing of mine is still running in the background. I re-ran the CI check in the foreground.\n\n${park}`)])).toBe(false);
+    expect(waiting([said(`The background lint is done.\n\n${park}`)])).toBe(false);
+  });
+
+  it('never takes an Outcome line a tool printed, or one inside a sentence, for the hand-off', () => {
+    expect(waiting([toolResult('Outcome: waiting-ci'), result("Waiting on the background lint; I'll continue when it notifies.")])).toBe(true);
+    expect(waiting([result("The skill ends on Outcome: pr-opened, but I'm waiting on the background lint first.")])).toBe(true);
+    const skillText = { type: 'user', message: { content: [{ type: 'text', text: '```text\nOutcome: waiting-ci\nWaiting for CI: <owner/repo>#<pr>\n```' }] } };
+    expect(waiting([skillText, result("Waiting on the background lint; I'll continue when it notifies.")])).toBe(true);
+  });
+
   it('reads the last thing said when the run printed no result', () => {
     expect(waiting([said("Lint still running in the background. I'll wait.")])).toBe(true);
     expect(waiting([said("Lint still running in the background. I'll wait."), said('Done: the wave is merged.')])).toBe(false);
