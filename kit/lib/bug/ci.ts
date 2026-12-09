@@ -3,13 +3,16 @@
  *
  * `omni bug ci <n>` reads the checks of two commits through `gh`: the reproduction commit (red) and the
  * fix commit (green). This module is the pure rule over what it read. The red is proven when a job
- * failed on the reproduction commit and its log names the test; the green when that same job passed on
- * the fix commit. The two excerpts (`red.txt` and `green.txt`, the inputs of `omni bug film`) are the
+ * failed on the reproduction commit and the runner that wrote its log reports the named test failed on
+ * its own, on an assertion or an error its body threw (`./runners.ts`, PRD 3606): a failure before the
+ * assertion, or a log no runner reads, is a reason, never a red. The green is proven when that same job
+ * passed on the fix commit. The two excerpts (`red.txt` and `green.txt`, the inputs of `omni bug film`) are the
  * log lines around the test, masked as every excerpt the kit writes (L-GDPR-2), then the run's link.
  * Anything else is one line saying why, never a guess.
  */
 import type { PrNumber } from '../ids.ts';
 import { maskSecrets } from '../openrouter.ts';
+import { readRed } from './runners.ts';
 
 /** One job of a run, as `gh run view --json jobs` lists it, with its `log` when the caller loaded it. */
 export type CiJob = { name: string; status: string; conclusion: string; url: string; log: string };
@@ -66,13 +69,21 @@ function excerpt(pr: PrNumber, side: CiSide, job: CiJob, test: string): string {
 }
 
 /**
- * The job that proves the red: failed on the reproduction commit with a log naming the test; else why not.
- * A cancelled run comes before a skipped job: it hides whether the test fails, and a CI may skip a job on
- * every pull request (a deploy job), which would send the person to a condition that is not the cause (#3579).
+ * The job that proves the red: failed on the reproduction commit, its runner reporting the named test
+ * failed on its own (`./runners.ts`, PRD 3606); else why not. A failure before the assertion, then a log
+ * no runner reads, come before the other reasons: each names what the log showed of the test. A cancelled
+ * run comes before a skipped job: it hides whether the test fails, and a CI may skip a job on every pull
+ * request (a deploy job), which would send the person to a condition that is not the cause (#3579).
  */
 function redJob(side: CiSide, test: string): { job: CiJob } | { line: string } {
-  const named = side.jobs.find((job) => failed(job) && job.log.includes(test));
-  if (named) return { job: named };
+  const read = side.jobs.filter(failed).map((job) => ({ job, reading: readRed(logLines(job.log), test) }));
+  const red = read.find(({ reading }) => reading.kind === 'red');
+  if (red) return { job: red.job };
+  for (const { reading } of read) {
+    if (reading.kind === 'before') return { line: `the named test failed before its assertion on ${short(side.sha)}: ${reading.class}` };
+  }
+  const unread = read.find(({ reading }) => reading.kind === 'unknown');
+  if (unread) return { line: `no known test runner in the failed log of ${unread.job.name}` };
   if (side.jobs.some(cancelled)) return { line: 'the reproduction run was cancelled' };
   const idle = side.jobs.find(skipped);
   if (idle) return { line: `job ${idle.name} skipped` };
