@@ -1065,6 +1065,8 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
   const LOGS: Record<number, string> = {
     10: `stories\tRun\t2026-11-02T10:00:00.000Z ${FAIL_LINE}\nstories\tRun\t2026-11-02T10:00:01.000Z token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}\n`,
     20: `stories\tRun\t2026-11-02T10:05:00.000Z ok ${TEST_NAME}\n`,
+    30: `unit\tRun\t2026-11-02T10:00:00.000Z RUN  v2.1.0 /work\nunit\tRun\t2026-11-02T10:00:01.000Z ✓ ${REPRO} > ${TEST_NAME} 2ms\n`,
+    31: `unit\tRun\t2026-11-02T10:00:00.000Z RUN  v2.1.0 /work\nunit\tRun\t2026-11-02T10:00:01.000Z ✓ ${REPRO} > saves twice 2ms\n`,
   };
   /** A check run a workflow declares through the API: listed among the jobs, with no log for gh to find. */
   const NO_LOG = new Set([12]);
@@ -1144,7 +1146,9 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
   it.each([
     ['a skipped job, by name', { runs: [1], jobs: { 1: [done(10, 'stories', 'skipped')] } }, 'job stories skipped'],
     ['no failed log naming the test', { runs: [1], jobs: { 1: [done(11, 'lint', 'failure')] } }, `no failed log names ${TEST_NAME}`],
-    ['every check green on the reproduction commit', { runs: [1], jobs: { 1: [done(11, 'lint', 'success')] } }, 'every check passed on aaaaaaa'],
+    ['every check green and no log listing tests', { runs: [1], jobs: { 1: [done(11, 'lint', 'success')] } }, 'every check passed on aaaaaaa: the logs do not list the tests that passed'],
+    ['every check green and the log listing the named test as passed', { runs: [1], jobs: { 1: [done(30, 'unit', 'success')] } }, 'the named test passed on aaaaaaa'],
+    ['every check green and the log listing other tests only', { runs: [1], jobs: { 1: [done(31, 'unit', 'success')] } }, 'the named test did not run on aaaaaaa'],
   ])('prints one line on stderr and exits 1 for %s, writing nothing', async (_name: string, red: Commit, line: string) => {
     const { code, stderr, stdout, out } = await ci({ [RED_SHA]: red, [FIX_SHA]: FIX_COMMIT });
     expect(code).toBe(1);

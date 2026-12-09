@@ -16,11 +16,16 @@
  * - `unknown`: no entry reads the log, and the log names the test. Any other runner's red is never read
  *   as a red: one more runner is one more entry of the table, with its test.
  * - `none`: the log says nothing of the named test.
+ *
+ * On a commit where every check passed (PRD 3606, slice s5), `readGreen` reads the log of a job that passed:
+ * the named test is listed as passed, is not among the tests the log lists, or the log lists none.
  */
 
 export type BeforeClass = 'suite did not load' | 'missing symbol' | 'fatal error' | 'setup failed';
 
 export type RunnerName = 'vitest' | 'phpunit' | 'pest';
+
+export type GreenReading = 'passed' | 'did not run' | 'unlisted';
 
 export type RedReading =
   | { kind: 'red'; runner: RunnerName }
@@ -39,8 +44,8 @@ type Runner = {
   /** Whether the log is this runner's: a banner, a header or a summary only it prints. */
   reads(lines: readonly string[]): boolean;
   failures(lines: readonly string[]): Failure[];
-  /** Whether the log lists `test` among the tests that passed. */
-  passed(lines: readonly string[], test: string): boolean;
+  /** The titles of the tests the log lists as passed: none when the runner's output lists none. */
+  passedTitles(lines: readonly string[]): string[];
 };
 
 /** The colour sequences a runner leaves in a CI log, the escape character built so no pattern holds it. */
@@ -173,11 +178,15 @@ function blocks(
   return found;
 }
 
+/** A passing file's line, `✓ src/a.test.ts (3 tests) 5ms`: a count of tests, not a test. */
+const FILE_LINE = /\(\d+ tests?[^)]*\)$/;
+
 /** A passing test's line, `✓ title 2ms` or `✓ title (2 ms)`: its title. */
 function passedTitles(lines: readonly string[], mark: RegExp, duration: RegExp): string[] {
   return lines.flatMap((line) => {
     const match = mark.exec(line);
-    return match ? [(match[1] ?? '').replace(duration, '').trim()] : [];
+    const title = match ? (match[1] ?? '').replace(duration, '').trim() : '';
+    return title === '' || FILE_LINE.test(title) ? [] : [title];
   });
 }
 
@@ -214,7 +223,7 @@ const vitest: Runner = {
       (line) => SEPARATOR.test(line) || VITEST_SECTION.test(line) || /^\s*(Test Files|Test Suites:)\s/.test(line) || /^\s*(FAIL|PASS) \S+\s*$/.test(line),
     );
   },
-  passed: (lines, test) => passedTitles(lines, /^\s*[✓√]\s+(.+)$/, /\s+(\d+(\.\d+)?\s*m?s|\(\d+(\.\d+)?\s*m?s\))$/).some((title) => namesTest(title, test)),
+  passedTitles: (lines) => passedTitles(lines, /^\s*[✓√]\s+(.+)$/, /\s+(\d+(\.\d+)?\s*m?s|\(\d+(\.\d+)?\s*m?s\))$/),
 };
 
 /** A fatal error PHP printed outside every failure block: the run died before it could report one. */
@@ -245,7 +254,7 @@ const phpunit: Runner = {
     );
   },
   // PHPUnit's default output lists no test that passed.
-  passed: () => false,
+  passedTitles: () => [],
 };
 
 /** Collision's header of a failure, `FAILED  Tests\Unit\BasketTest > it saves   RuntimeException`. */
@@ -266,7 +275,7 @@ const pest: Runner = {
       (line) => /^\s*Tests:\s/.test(line) || /^\s*(FAIL|PASS)\s{2}\S/.test(line),
       phpDied,
     ),
-  passed: (lines, test) => passedTitles(lines, /^\s*[✓✔]\s+(.+)$/, /\s+\d+(\.\d+)?s$/).some((title) => namesTest(title, test)),
+  passedTitles: (lines) => passedTitles(lines, /^\s*[✓✔]\s+(.+)$/, /\s+\d+(\.\d+)?s$/),
 };
 
 /** The runners a log is read by, in the order they are tried. */
@@ -283,7 +292,20 @@ export function readRed(lines: readonly string[], test: string): RedReading {
   if (classes.includes(null)) return { kind: 'red', runner: runner.name };
   const first = classes[0];
   if (first) return { kind: 'before', runner: runner.name, class: first };
-  if (runner.passed(plain, test)) return { kind: 'none' };
+  if (runner.passedTitles(plain).some((title) => namesTest(title, test))) return { kind: 'none' };
   const around = failures.find((failure) => failure.scope !== 'test');
   return around ? { kind: 'before', runner: runner.name, class: classify(around) ?? 'suite did not load' } : { kind: 'none' };
+}
+
+/**
+ * The reading of a passed job's log `lines` for `test`: `passed` when the runner lists the named test among
+ * the tests that passed, `did not run` when it lists tests and the named one is not among them, `unlisted`
+ * when no entry reads the log or its output lists no passing test (PHPUnit's default). Said, never guessed.
+ */
+export function readGreen(lines: readonly string[], test: string): GreenReading {
+  const plain = lines.map((line) => line.replace(ANSI, ''));
+  const runner = RUNNERS.find((candidate) => candidate.reads(plain));
+  const titles = runner ? runner.passedTitles(plain) : [];
+  if (titles.length === 0) return 'unlisted';
+  return titles.some((title) => namesTest(title, test)) ? 'passed' : 'did not run';
 }
