@@ -434,7 +434,7 @@ verdict `ok`, a readable `before.*` and `after.*` in `{out}`, an `env: <url> · 
 the proof is the repository's own: `/omni:bug-fix` films no GIF, and its `## Proof` points at the
 hook's evidence:
 
-```markdown
+```markdown github
 ## Proof
 
 - **Evidence:** <the evidence: link>
@@ -446,7 +446,7 @@ hook's evidence:
 
 The hook says where its evidence is by printing one line, beside `env:`:
 
-```
+```text terminal
 evidence: https://github.com/acme/app/pull/34#evidence
 ```
 
