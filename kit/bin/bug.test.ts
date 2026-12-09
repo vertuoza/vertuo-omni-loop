@@ -107,13 +107,17 @@ function headed(text: string, root: string) {
   return text.replaceAll('a1b2c3d', full.slice(0, 7)).replaceAll('HEAD_SHA', full);
 }
 
+/** The open pull requests `omni bug` lists again (PRD 3606): none, unless a test says otherwise. */
+const isPullList = (file: string, args: readonly string[]) => file === 'gh' && args[0] === 'pr' && args[1] === 'list';
+
 async function run(root: string, base: string, issue: number | string = ISSUE, given?: string[]) {
   // By default the body proven at the branch's head, so that tests grade the branch and not the proof.
   const extra = given ?? ['--body-file', bodyFile(headed(prBody(), root))];
   const s = io();
-  // A `## Fixes` row's pull request (PRD 2741) is at the local HEAD; any other gh call fails.
+  // A `## Fixes` row's pull request (PRD 2741) is at the local HEAD; the open pull requests are none; any other gh call fails.
   const exec = ((file: string, args: readonly string[], options?: unknown) => {
     if (file !== 'gh') return execFileSync(file, args, options as never);
+    if (isPullList(file, args)) return '[]';
     if (!args.includes('--repo')) throw new Error('gh must not be asked');
     return JSON.stringify({ headRefOid: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() });
   }) as never;
@@ -560,10 +564,14 @@ describe('omni bug — the pull request carries its proof (PRD 2100)', () => {
   const NOT_PRODUCED = prBody(`GIF not produced - ${NOT_FILMED_LEVELS}`);
 
   /** A fake process runner: git is real; `gh` answers as told, and its calls are recorded. */
-  function withGh(given: string | Error | ((args: string[]) => string | Error)) {
+  function withGh(given: string | Error | ((args: string[]) => string | Error), listed: string | Error = '[]') {
     const calls: { args: string[]; cwd: unknown }[] = [];
     const exec = ((file: string, args: readonly string[], options?: { cwd?: unknown }) => {
       if (file !== 'gh') return execFileSync(file, args, options as never);
+      if (isPullList(file, args)) {
+        if (listed instanceof Error) throw listed;
+        return listed;
+      }
       calls.push({ args: [...args], cwd: options?.cwd });
       const answer = typeof given === 'function' ? given([...args]) : given;
       if (answer instanceof Error) throw answer;
@@ -1492,5 +1500,118 @@ describe('omni bug — the body\'s Path and Handed cause lines are read again on
     const { root, base } = fixBranch();
     const { out } = await run(root, base, ISSUE, ['--body-file', bodyFile(headed(prBody(null).replace(PATH_LINE, ''), root))]);
     expect(failures(out)).toEqual(['- no ## Proof section', NO_PATH]);
+  });
+});
+
+describe('omni bug — the open pull requests are searched again (PRD 3606)', () => {
+  /** An open pull request as `gh pr list --json` prints it; every one here is fictional. */
+  const pull = (number: number, over: Record<string, unknown> = {}) => ({ number, title: `Unrelated change ${number}`, body: '', headRefName: `feat/other-${number}`, files: [{ path: 'docs/readme.md' }], ...over });
+
+  /** A fix branch whose reproduction is one commit of tests and whose fix changes `app/save.mjs`. */
+  function fixed(title = 'saving twice duplicates the row') {
+    const { root, write, base } = setup();
+    write(REPRO, "it('saves once', () => {});\n");
+    write(RECORD, record().replace('saving twice duplicates the row', title));
+    commit(root, 'test(app): saving twice keeps one row (#12)');
+    write('app/save.mjs', `${SAVE_SOURCE}// fixed\n`);
+    commit(root, 'fix(app): saving twice keeps one row (#12)');
+    return { root, base };
+  }
+
+  /** `omni bug 12` with `listed` as what `gh pr list` answers (and `viewed` for any other gh call); the faults and the gh calls. */
+  async function searched({ listed, line = '- **Open pull requests:** none', title, viewed }: { listed: unknown[] | string | Error; line?: string; title?: string; viewed?: string }) {
+    const { root, base } = fixed(title);
+    const body = headed(prBody().replace(PATH_LINE, `${PATH_LINE}\n${line}`), root);
+    const calls: string[][] = [];
+    const exec = ((file: string, args: readonly string[], options?: unknown) => {
+      if (file !== 'gh') return execFileSync(file, args, options as never);
+      if (!isPullList(file, args)) return headed(viewed ?? 'gh must not be asked', root);
+      calls.push([...args]);
+      if (listed instanceof Error) throw listed;
+      return typeof listed === 'string' ? listed : JSON.stringify(listed);
+    }) as never;
+    const s = io();
+    const code = await main(['bug', String(ISSUE), '--base', base, ...(viewed === undefined ? ['--body-file', bodyFile(body)] : [])], { cwd: root, exec, ...s });
+    return { code, faults: failures(s.out.join('')), calls, root };
+  }
+  const own = (faults: string[]) => faults.filter((fault) => fault.includes('Open pull requests'));
+
+  it('lists the open pull requests once, with their files, and passes when none is on this defect', async () => {
+    const { code, faults, calls } = await searched({ listed: [pull(5), pull(6)] });
+    expect(faults).toEqual([]);
+    expect(code).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual(expect.arrayContaining(['pr', 'list', '--state', 'open']));
+    expect(calls[0]?.join(' ')).toContain('files');
+  });
+
+  it('AC-6: finds an open pull request that changes a production file of the fix and is not named', async () => {
+    const { code, faults } = await searched({ listed: [pull(7, { title: 'Rework saving', files: [{ path: 'app/save.mjs' }] })] });
+    expect(code).toBe(1);
+    expect(faults).toEqual(['- **Open pull requests** does not name #7 (Rework saving), an open pull request that changes app/save.mjs: read it, then stop on stop rule 9 or say on the line why it is not the same defect']);
+  });
+
+  it('passes the same pull request once the line names it as #<m>', async () => {
+    const { faults } = await searched({ listed: [pull(7, { files: [{ path: 'app/save.mjs' }] })], line: '- **Open pull requests:** #7 changes the same file, for the export, not this defect' });
+    expect(faults).toEqual([]);
+  });
+
+  it('does not count a test file, or the fix\'s own record, as a file the fix changes', async () => {
+    const { faults } = await searched({ listed: [pull(15, { files: [{ path: REPRO }, { path: RECORD }] })] });
+    expect(faults).toEqual([]);
+  });
+
+  it('finds a pull request that names this issue, by its title or its body', async () => {
+    const { faults } = await searched({ listed: [pull(8, { body: 'Closes #12' }), pull(9, { title: 'Dedupe rows (#12)' }), pull(10, { body: 'Closes #123' })] });
+    expect(faults.map((fault) => /#\d+ /.exec(fault)?.[0])).toEqual(['#8 ', '#9 ']);
+    expect(faults[0]).toContain('names this issue');
+  });
+
+  it('finds a pull request that names the ticket key of the record\'s title', async () => {
+    const { faults } = await searched({ title: 'PAY-77 saving twice duplicates the row', listed: [pull(11, { title: 'PAY-77: guard saving' }), pull(12, { title: 'PAY-770 other' })] });
+    expect(faults).toEqual(['- **Open pull requests** does not name #11 (PAY-77: guard saving), an open pull request that names PAY-77: read it, then stop on stop rule 9 or say on the line why it is not the same defect']);
+  });
+
+  it('searches no key when the title and the Ref line hold none', async () => {
+    const { faults } = await searched({ listed: [pull(13, { title: 'PAY-77: guard saving' })] });
+    expect(faults).toEqual([]);
+  });
+
+  it('never counts a pull request whose head is the current branch', async () => {
+    const { root, base } = fixed();
+    const head = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const exec = ((file: string, args: readonly string[], options?: unknown) =>
+      file === 'gh' ? JSON.stringify([pull(14, { headRefName: head, body: 'Closes #12', files: [{ path: 'app/save.mjs' }] })]) : execFileSync(file, args, options as never)) as never;
+    const s = io();
+    await main(['bug', String(ISSUE), '--base', base, '--body-file', bodyFile(headed(prBody(), root))], { cwd: root, exec, ...s });
+    expect(own(failures(s.out.join('')))).toEqual([]);
+  });
+
+  it('never counts the pull request being graded', async () => {
+    const { root, base } = fixed();
+    const full = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const viewed = JSON.stringify({ body: headed(prBody(), root), isDraft: false, state: 'OPEN', number: 34, headRefOid: full, commits: [{ oid: full }] });
+    const exec = ((file: string, args: readonly string[], options?: unknown) => {
+      if (file !== 'gh') return execFileSync(file, args, options as never);
+      return isPullList(file, args) ? JSON.stringify([pull(34, { headRefName: 'elsewhere', body: 'Closes #12' })]) : viewed;
+    }) as never;
+    const s = io();
+    await main(['bug', String(ISSUE), '--base', base], { cwd: root, exec, ...s });
+    expect(own(failures(s.out.join('')))).toEqual([]);
+  });
+
+  it.each([
+    ['gh failing', new Error('gh: authentication required'), 'gh failed: gh: authentication required'],
+    ['an answer that is not JSON', 'to get started, run gh auth login', 'gh failed: its answer was not JSON'],
+    ['an answer that is not a list', '{"message":"rate limited"}', 'gh failed: its answer was not a list of pull requests'],
+  ])('AC-7: is not judged, exit 1, for %s', async (_name: string, listed: string | Error, why: string) => {
+    const { code, faults } = await searched({ listed });
+    expect(code).toBe(1);
+    expect(faults).toEqual([`- **Open pull requests** was not judged: ${why}`]);
+  });
+
+  it('is not judged when one read returns as many pull requests as it can', async () => {
+    const { faults } = await searched({ listed: Array.from({ length: 1000 }, (_unused, index) => pull(index + 100)) });
+    expect(faults).toEqual(['- **Open pull requests** was not judged: more than 999 open pull requests: one read returns at most 1000']);
   });
 });

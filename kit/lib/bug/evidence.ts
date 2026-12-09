@@ -13,7 +13,7 @@ export type BaseReader = (file: string) => string | undefined;
 export type EvidenceInput = { body: string; base: string; read: BaseReader; settings: TestPathSettings };
 
 /** The text of the bullet `**<name>:**` (or `**<name>**:`) of the body, `undefined` when no line carries it. */
-function bodyLine(body: string, name: string): string | undefined {
+export function bodyLine(body: string, name: string): string | undefined {
   const line = new RegExp(`^[ \\t]*(?:[-*][ \\t]+)?\\*\\*${name}:?\\*\\*:?[ \\t]*(.*)$`, 'm').exec(body);
   return line?.[1]?.trim();
 }
