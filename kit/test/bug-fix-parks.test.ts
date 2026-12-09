@@ -83,11 +83,24 @@ describe('the bug fix parks for CI (PRD 3480, s5)', () => {
 
   it('AC-11: a red CI cannot see sends step 12 straight to level C, and never parks twice', () => {
     const afterRed = resuming.slice(resuming.indexOf('**After `wait red`.**'), resuming.indexOf('**After `wait green`.**'));
-    for (const reason of ['`job <name> skipped`', '`every check passed on <commit>`', '`no failed log names <test>`', '`the runs did not finish within 120 minutes`']) expect(afterRed).toContain(reason);
+    for (const reason of ['`job <name> skipped`', '`the named test did not run on <commit>`', '`every check passed on <commit>: the logs do not list the tests that passed`', '`the named test failed before its assertion on <commit>: <class>`', '`no known test runner in the failed log of <job>`', '`no failed log names <test>`', '`the runs did not finish within 120 minutes`']) expect(afterRed).toContain(reason);
+    expect(afterRed).toContain('`the named test passed on <commit>` is **It passes**');
     expect(afterRed).toContain('go **straight to level C**');
     expect(afterRed).toContain('**Never park a second time on a red CI cannot see**');
     expect(afterRed).toContain('never on a second `waiting-ci`');
     expect(afterRed).toContain('Exit 0, red proven: go on to step 8, as written');
+  });
+
+  it('AC-13: in a terminal, a red only CI sees waits for CI before any fix, and reads the new lines as level B reasons or It passes', () => {
+    const red = step7.slice(step7.indexOf('**A red only CI sees.**'), step7.indexOf('**The red on the reproduction counts no attempt.**'));
+    expect(red).toContain('no fix is written before CI\'s red is read');
+    expect(red).toContain('in a terminal, the same command without `--once` (it waits)');
+    expect(red).not.toMatch(/bug ci [^`]*--once[^`]*in a terminal/);
+    expect(red).toContain('`the named test failed before its assertion on <reproduction sha>: <class>` and `no known test runner in the failed log of <job>` are level B\'s reasons');
+    expect(red).toContain('`the named test passed on <reproduction sha>` is **It passes**, never level B\'s reason');
+    expect(red).not.toContain('every check passed on <reproduction sha>');
+    expect(step12).toContain('a **Path** or **Handed cause** the merge-base does not hold');
+    expect(step12).toContain('an **Open pull requests** line that misses an open pull request');
   });
 
   it('resumes with --ci <job> through omni runner ci, and stops on a park it cannot read', () => {
