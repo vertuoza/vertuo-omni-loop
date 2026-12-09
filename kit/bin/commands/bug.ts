@@ -77,6 +77,20 @@ function proofSource({ ctx, exec, written, base, fixes }: { ctx: Context; exec: 
   return source.kind === 'file' ? { ...source, head: localHead(ctx.root, base, exec) } : source;
 }
 
+/**
+ * The commit that first adds or changes `file` in the range, oldest first, with every path it changes
+ * (PRD 3606); `undefined` when no commit of the range touches it.
+ */
+function reproductionCommit(root: string, base: string, file: string, exec: ExecText): { sha: string; paths: string[] } | undefined {
+  const log = exec('git', ['log', '--reverse', '--no-merges', '--no-renames', '--format=%x1e%h', '--name-only', `${base}..HEAD`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const record of log.split('\x1e').filter((part) => part.trim() !== '')) {
+    const [sha = '', ...lines] = record.split('\n');
+    const paths = lines.map((line) => line.trim()).filter(Boolean);
+    if (paths.includes(file)) return { sha: sha.trim(), paths };
+  }
+  return undefined;
+}
+
 /** Grades the fix of issue `<n>` on the current branch; the exit code. */
 function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
   const { positional, flags } = parseArgs('bug', args, { values: ['base', 'body-file'] });
@@ -92,6 +106,10 @@ function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
     changed: loggedPaths(ctx.root, base, exec),
     commits: ctx.config.signature === null ? undefined : rangeCommits(ctx.root, base, exec),
     laws: fixLaws(ctx, issue, base, exec),
+    reproduction: {
+      find: (file) => reproductionCommit(ctx.root, base, file, exec),
+      settings: { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths },
+    },
     proof: ({ fixes }) => {
       const source = proofSource({ ctx, exec, written, base, fixes });
       Object.assign(graded, { source, fixes });

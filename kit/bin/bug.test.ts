@@ -356,6 +356,49 @@ async function allFailures(root: string, base: string) {
   return failures(out);
 }
 
+describe('omni bug — the reproduction commit holds tests only (PRD 3606)', () => {
+  /** A branch whose reproduction commit adds the reproduction and `extra`, then a commit holding the record. */
+  function withReproduction(extra: Record<string, string>, configText = CONFIG_TEXT) {
+    const repo = setup(configText);
+    repo.write(REPRO, "it('saves once', () => {});\n");
+    for (const [path, text] of Object.entries(extra)) repo.write(path, text);
+    const sha = commit(repo.root, 'test(app): reproduce saving twice (#12)');
+    repo.write(RECORD, record());
+    commit(repo.root, 'fix(app): saving twice keeps one row (#12)');
+    return { ...repo, sha };
+  }
+
+  it('AC-1: refuses a reproduction commit that also changes a production file', async () => {
+    const { root, base, sha } = withReproduction({ 'app/save.mjs': 'export const save = () => {};\n' });
+    const { code, out } = await run(root, base);
+    expect(code).toBe(1);
+    expect(out).toMatch(/^not ok$/m);
+    expect(failures(out)).toEqual([`- the reproduction commit ${sha} changes app/save.mjs, which is not a test file: commit the reproduction alone, then the fix`]);
+  });
+
+  it('adds no fault for a reproduction commit of test paths only', async () => {
+    const { root, base } = withReproduction({ 'app/fixtures/rows.json': '[]\n', 'features/save.feature': 'Feature: save\n' });
+    const { code, out } = await run(root, base);
+    expect(failures(out)).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('AC-2: reads bug.testPaths as the repository\'s own test paths', async () => {
+    const config = `${CONFIG_TEXT}bug:\n  testPaths:\n    - checks/**\n`;
+    const { root, base } = withReproduction({ 'checks/quote.sql': 'select 1;\n' }, config);
+    const { code, out } = await run(root, base);
+    expect(failures(out)).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('refuses a bug.testPaths that is not a list, naming the key', async () => {
+    const { root, base } = withReproduction({}, `${CONFIG_TEXT}bug:\n  testPaths: checks/**\n`);
+    const { code, err, out } = await run(root, base);
+    expect(code).not.toBe(0);
+    expect(err + out).toContain('testPaths');
+  });
+});
+
 describe('omni bug, a record with ## Fixes (PRD 1118)', () => {
   it('is ok for rows in order 1..k naming plan.targets repositories and their PRs, one line per target, no reproduction on the branch', async () => {
     const { root, base } = recordBranch();
@@ -481,9 +524,10 @@ describe('omni bug — a change to a law needs the fix\'s outbox (PRD 1342)', ()
 
   it('is not ok when the base\'s law loses its proof, even with the test kept (law-demoted)', async () => {
     const repo = setup(LAWS_CONFIG, { [INVARIANTS]: LAW, [PROOF]: "it('writes one row', () => {});\n" });
-    repo.write(INVARIANTS, LAW.replace(`Enforced by: ${PROOF}`, 'Enforced by: unenforced'));
     repo.write(REPRO, "it('saves once', () => {});\n");
     repo.write(RECORD, record());
+    commit(repo.root, 'test(app): reproduce saving twice (#12)');
+    repo.write(INVARIANTS, LAW.replace(`Enforced by: ${PROOF}`, 'Enforced by: unenforced'));
     commit(repo.root, 'fix(app): saving twice keeps one row (#12)');
     const { out } = await run(repo.root, repo.base);
     expect(failures(out)).toEqual([
