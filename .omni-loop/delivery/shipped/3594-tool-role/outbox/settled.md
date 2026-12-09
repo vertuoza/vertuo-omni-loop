@@ -18,6 +18,7 @@ and the verdict. Nothing here is ever rewritten — see `.omni-loop/delivery/REA
 - Raised: 2026-12-08
 - Slice: s3
 - Wave: 3
+- Became: BR-PRODUCTKNOWLEDGE-7, P-PRODUCTKNOWLEDGE-7
 
 ### The answer, as it was given
 
