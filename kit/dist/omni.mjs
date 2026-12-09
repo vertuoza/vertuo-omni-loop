@@ -29502,11 +29502,11 @@ var AskCallError = class extends Error {
   /** `status`: the server's, null when it could not be reached. `reason`: its `{error}`, when it gave one. */
   status;
   reason;
-  constructor(message3, { status: status5 = null, reason: reason2 = null } = {}) {
+  constructor(message3, { status: status5 = null, reason: reason3 = null } = {}) {
     super(message3);
     this.name = "AskCallError";
     this.status = status5;
-    this.reason = reason2;
+    this.reason = reason3;
   }
 };
 var reasonOf = (body) => {
@@ -29606,8 +29606,8 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
     const body = await bodyOf5(response);
     if (response.status === 401) throw new AskCallError(refusalLine(body, host), { status: 401, reason: reasonOf(body) });
     if (!response.ok) {
-      const reason2 = reasonOf(body);
-      throw new AskCallError(`OMNI_TOKEN: ${host} answered ${response.status}${reason2 ? `: ${reason2}` : ""}`, { status: response.status, reason: reason2 });
+      const reason3 = reasonOf(body);
+      throw new AskCallError(`OMNI_TOKEN: ${host} answered ${response.status}${reason3 ? `: ${reason3}` : ""}`, { status: response.status, reason: reason3 });
     }
     const fresh = freshTokens(body);
     if (!fresh) throw new AskCallError(`OMNI_TOKEN: ${host} answered with no access token`, { status: response.status });
@@ -29630,8 +29630,8 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
       response = await send5(method, path, { ...options, token: fresh.access_token });
     }
     if (!response.ok) {
-      const reason2 = reasonOf(await bodyOf5(response));
-      throw new AskCallError(`${method} ${path}: ${response.status}${reason2 ? ` ${reason2}` : ""}`, { status: response.status, reason: reason2 });
+      const reason3 = reasonOf(await bodyOf5(response));
+      throw new AskCallError(`${method} ${path}: ${response.status}${reason3 ? ` ${reason3}` : ""}`, { status: response.status, reason: reason3 });
     }
     return response;
   }
@@ -29702,8 +29702,8 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
       throw new AskCallError(`PUT a proof file: ${timedOut(error62) ? "timed out" : "unreachable"}`);
     }
     if (!response.ok) {
-      const reason2 = reasonOf(await bodyOf5(response));
-      throw new AskCallError(`PUT a proof file: ${response.status}`, { status: response.status, reason: reason2 });
+      const reason3 = reasonOf(await bodyOf5(response));
+      throw new AskCallError(`PUT a proof file: ${response.status}`, { status: response.status, reason: reason3 });
     }
   }
   async function tradeToken({ repo = null } = {}) {
@@ -30032,13 +30032,13 @@ function workspaceOf(value) {
   if (typeof value !== "object" || value === null || !("name" in value) || !isText(value.name)) return null;
   return { slug: "slug" in value && isText(value.slug) ? value.slug : null, name: value.name };
 }
-function signedInLine({ login: login2, email: email3, repo, workspace, reason: reason2, by = null } = {}) {
+function signedInLine({ login: login2, email: email3, repo, workspace, reason: reason3, by = null } = {}) {
   const who2 = isText(login2) ? login2 : isText(email3) ? email3 : null;
   const signed = by ? `signed in by ${by}` : "signed in";
   const head = who2 ? `${signed} as ${who2}` : signed;
   if (!isText(repo)) return head;
   if (workspace && isText(workspace.name)) return `${head} \u2014 ${repo} goes to ${workspace.name}`;
-  if (isText(reason2)) return `${head} \u2014 ${reason2}`;
+  if (isText(reason3)) return `${head} \u2014 ${reason3}`;
   return head;
 }
 function credentials({ home = homedir2() } = {}) {
@@ -30098,8 +30098,8 @@ async function exchangeCode({ askUrl: askUrl2, code, repo = null, fetch = global
   }
   const reply = jsonObject(await replyOf(response));
   if (!response.ok) {
-    const reason2 = isText(reply?.error) ? reply.error : `HTTP ${response.status}`;
-    throw new SignInError(`the sign-in was refused: ${reason2}`);
+    const reason3 = isText(reply?.error) ? reply.error : `HTTP ${response.status}`;
+    throw new SignInError(`the sign-in was refused: ${reason3}`);
   }
   const entry3 = tokenEntry(reply);
   if (!entry3) throw new SignInError("the sign-in server answered with no tokens.");
@@ -31019,8 +31019,8 @@ function levelAnswer(slotId, levels) {
 function kitDefault(kitSlot, holes, { ctx, formId, problems }) {
   const base = { slot: kitSlot.id, heading: kitSlot.heading };
   const kit = fillConfig(kitSlot.body.text, ctx.config);
-  for (const { key: key2, reason: reason2 } of kit.unresolved) {
-    problems.push(`kit default ${formId}#${kitSlot.id}: {config:${key2}} ${reason2}`);
+  for (const { key: key2, reason: reason3 } of kit.unresolved) {
+    problems.push(`kit default ${formId}#${kitSlot.id}: {config:${key2}} ${reason3}`);
   }
   const kitHoles = kitSlot.body.kind === "holes";
   if (holes) return { ...base, source: "hole", label: "[hole]", text: kitHoles ? "" : kit.text, questions: holes };
@@ -32564,8 +32564,8 @@ var AFFIRMATIONS = /* @__PURE__ */ new Set([
 ]);
 var STATED_VERDICT_LINE = /(?:^|\s)verdict:[ \t]*(agreed|drifted)[ \t]*\.?[ \t]*$/im;
 var SAY_IT_OUTRIGHT = 'Say it outright: end the answer with "Verdict: agreed" or "Verdict: drifted".';
-function undeterminedError(ref2, reason2) {
-  return `${ref2}: the verdict is undetermined \u2014 ${reason2}. ${SAY_IT_OUTRIGHT}`;
+function undeterminedError(ref2, reason3) {
+  return `${ref2}: the verdict is undetermined \u2014 ${reason3}. ${SAY_IT_OUTRIGHT}`;
 }
 function normalizeApostrophes(text24) {
   return text24.replace(/[‘’ʼ]/g, "'");
@@ -33047,9 +33047,9 @@ function usesWord(text24, word2) {
 }
 function selectBusinessLaws({ spec, laws: laws2, glossary }) {
   const taken = /* @__PURE__ */ new Map();
-  const take = (key2, reason2) => {
+  const take = (key2, reason3) => {
     const reasons2 = taken.get(key2) ?? [];
-    if (!reasons2.includes(reason2)) reasons2.push(reason2);
+    if (!reasons2.includes(reason3)) reasons2.push(reason3);
     taken.set(key2, reasons2);
   };
   for (const key2 of specAreas(spec)) take(key2, "areas");
@@ -33534,9 +33534,9 @@ function relayFolder({
   for (const name3 of markdownFiles(join30(ctx.root, outboxDir))) taken.add(basename5(name3, ".md"));
   for (const name3 of markdownFiles(dir)) {
     const from = join30(dir, name3);
-    const reason2 = itemRefusal({ laws: laws2, prd: prd2, file: `${outboxDir}/${name3}`, name: name3, text: readFileSync21(from, "utf8"), taken });
-    if (reason2 !== null) {
-      refused4.push({ file: from, reason: reason2 });
+    const reason3 = itemRefusal({ laws: laws2, prd: prd2, file: `${outboxDir}/${name3}`, name: name3, text: readFileSync21(from, "utf8"), taken });
+    if (reason3 !== null) {
+      refused4.push({ file: from, reason: reason3 });
       continue;
     }
     const to = `${outboxDir}/${name3}`;
@@ -33549,9 +33549,9 @@ function relayFolder({
   for (const name3 of markdownFiles(accountsDir)) {
     const from = join30(accountsDir, name3);
     const to = `${outboxDir}/${ACCOUNTS_DIR}/${name3}`;
-    const reason2 = accountRefusal({ prd: prd2, destination: join30(ctx.root, to), name: from, text: readFileSync21(from, "utf8") });
-    if (reason2 !== null) {
-      refused4.push({ file: from, reason: reason2 });
+    const reason3 = accountRefusal({ prd: prd2, destination: join30(ctx.root, to), name: from, text: readFileSync21(from, "utf8") });
+    if (reason3 !== null) {
+      refused4.push({ file: from, reason: reason3 });
       continue;
     }
     mkdirSync10(join30(ctx.root, outboxDir, ACCOUNTS_DIR), { recursive: true });
@@ -33707,9 +33707,9 @@ function serverOutboxStore({ ctx, connect: connect3, now: now2 }) {
         const from = join31(dir, name3);
         const text24 = readFileSync22(from, "utf8");
         const id = name3.slice(0, -".md".length);
-        const reason2 = itemRefusal({ laws: laws2, prd: product2, file: refOf(product2, id), name: name3, text: text24, taken });
-        if (reason2 !== null) {
-          refused4.push({ file: from, reason: reason2 });
+        const reason3 = itemRefusal({ laws: laws2, prd: product2, file: refOf(product2, id), name: name3, text: text24, taken });
+        if (reason3 !== null) {
+          refused4.push({ file: from, reason: reason3 });
           continue;
         }
         await put(product2, text24, false);
@@ -34748,10 +34748,10 @@ function interpretAnswer({
   const letter = (match[1] ?? "").toUpperCase();
   const option = (options ?? []).find((candidate) => candidate.letter === letter);
   if (!option) return { undetermined: true, recorded: trimmed2 };
-  const reason2 = (match[2] ?? "").trim();
+  const reason3 = (match[2] ?? "").trim();
   return {
     statedVerdict: letter === "A" ? "agreed" : "drifted",
-    recorded: `${letter}. ${option.text}${reason2 ? ` \u2014 because ${reason2}` : ""}`
+    recorded: `${letter}. ${option.text}${reason3 ? ` \u2014 because ${reason3}` : ""}`
   };
 }
 function isCountedReply(comment2, markers) {
@@ -35218,17 +35218,17 @@ function lineFor(question, pick2) {
   if (lower === "done" || lower === "not-done") {
     if (!isAction) return { reason: `question ${number5} is a decision: pick one of its options` };
     if (lower === "done") return { line: `${number5}: ok` };
-    const reason2 = cleanLine(pick2.reason);
-    if (!reason2) return { reason: `question ${number5}: not-done needs a reason` };
-    return { line: `${number5}: no, because ${reason2}` };
+    const reason3 = cleanLine(pick2.reason);
+    if (!reason3) return { reason: `question ${number5}: not-done needs a reason` };
+    return { line: `${number5}: no, because ${reason3}` };
   }
   if (/^[A-Za-z]$/.test(kind2)) {
     if (isAction) return { reason: `question ${number5} needs a person: answer done or not-done` };
     const letter = kind2.toUpperCase();
     const offered = (question.options ?? []).some((option) => option.letter === letter);
     if (!offered) return { reason: `question ${number5} offers no option ${letter}` };
-    const reason2 = cleanLine(pick2.reason);
-    return { line: reason2 ? `${number5}: ${letter} because ${reason2}` : `${number5}: ${letter}` };
+    const reason3 = cleanLine(pick2.reason);
+    return { line: reason3 ? `${number5}: ${letter} because ${reason3}` : `${number5}: ${letter}` };
   }
   return { reason: `question ${number5}: "${kind2}" is not a pick \u2014 a letter, done, not-done or prose` };
 }
@@ -37311,8 +37311,8 @@ async function preHook({
   }
 }
 function failureLine(error62) {
-  const reason2 = error62 instanceof Error ? error62.message : String(error62);
-  return `omni ask: this answer was not recorded on the page (${reason2.replace(/\s+/g, " ").trim()})`;
+  const reason3 = error62 instanceof Error ? error62.message : String(error62);
+  return `omni ask: this answer was not recorded on the page (${reason3.replace(/\s+/g, " ").trim()})`;
 }
 function defaultTitle(root) {
   return () => sessionTitle({ slug: loadConfig(root).repo.slug, branch: currentBranch(root, execFileSync9), root });
@@ -37394,8 +37394,8 @@ async function turnOff({ root, askUrl: askUrl2, tokens: tokens2, fetch }) {
   for (const session2 of sessions) {
     if (seen.has(session2.sessionId)) continue;
     seen.add(session2.sessionId);
-    const reason2 = session2.host === host ? await closeSession(client, session2.sessionId) : `ask.url no longer names ${session2.host}`;
-    if (reason2) leftOpen.push({ ...session2, reason: reason2 });
+    const reason3 = session2.host === host ? await closeSession(client, session2.sessionId) : `ask.url no longer names ${session2.host}`;
+    if (reason3) leftOpen.push({ ...session2, reason: reason3 });
   }
   clearMode(root);
   return { leftOpen };
@@ -37480,7 +37480,7 @@ async function settle2({ root, client, asked, waitMs, callMs = CALL_MS, now: now
   const recorder = recording(client);
   const deadline2 = now2() + waitMs;
   const outcome2 = await awaitRound({ client: recorder.client, roundId, questions: questions2, deadline: deadline2, callMs, now: now2 });
-  const elsewhere = (reason2) => ({ kind: "elsewhere", reason: reason2, round: roundId });
+  const elsewhere = (reason3) => ({ kind: "elsewhere", reason: reason3, round: roundId });
   switch (outcome2.kind) {
     case "answered": {
       const shots = [];
@@ -37596,10 +37596,10 @@ function deviceLink(askUrl2, userCode) {
 }
 var DeviceError = class extends Error {
   reason;
-  constructor(reason2) {
-    super(`the device sign-in ended: ${reason2}`);
+  constructor(reason3) {
+    super(`the device sign-in ended: ${reason3}`);
     this.name = "DeviceError";
-    this.reason = reason2;
+    this.reason = reason3;
   }
 };
 var DEVICE_CALL_MS = 1e4;
@@ -37636,8 +37636,8 @@ async function bodyOf(response) {
     return null;
   }
 }
-var ends = (reason2) => () => {
-  throw new DeviceError(reason2);
+var ends = (reason3) => () => {
+  throw new DeviceError(reason3);
 };
 var ANSWERS = {
   pending: (_body, seconds4) => seconds4,
@@ -38150,9 +38150,9 @@ async function whereLine({
   try {
     const reply = await askClient({ baseUrl, host, tokens: tokens2, fetch }).whereQuestionsGo(slug);
     const name3 = field(field(reply, "workspace"), "name");
-    const reason2 = field(reply, "reason");
+    const reason3 = field(reply, "reason");
     if (typeof name3 === "string" && name3) return `questions go to ${name3}'s page`;
-    return typeof reason2 === "string" && reason2.trim() ? reason2.replace(/\s+/g, " ").trim() : null;
+    return typeof reason3 === "string" && reason3.trim() ? reason3.replace(/\s+/g, " ").trim() : null;
   } catch {
     return null;
   }
@@ -38175,8 +38175,8 @@ async function runMode(mode, { cwd, stdout, stderr, exec, askSwitch, tokens: tok
   }
   if (mode === "off") {
     const { leftOpen } = await turnOff({ root, askUrl: askUrl2, tokens: store, fetch });
-    for (const { host, reason: reason2 } of leftOpen) {
-      println(stderr, `omni ask off: could not close a session on ${host} (${reason2}); it closes by itself after 12 hours without a call.`);
+    for (const { host, reason: reason3 } of leftOpen) {
+      println(stderr, `omni ask off: could not close a session on ${host} (${reason3}); it closes by itself after 12 hours without a call.`);
     }
     println(stdout, "off");
     return 0;
@@ -39802,13 +39802,13 @@ function plainRefusal(status5, repo) {
   if (status5 === 404) return NO_LOOP_ROUTES;
   return `the Omni page answered ${status5}`;
 }
-var unstopped = (reason2) => reason2.replace(/\.$/, "");
+var unstopped = (reason3) => reason3.replace(/\.$/, "");
 function lineOf(error62, repo) {
-  const { status: status5, reason: reason2 } = error62;
+  const { status: status5, reason: reason3 } = error62;
   if (status5 === null) return new LoopReadError(error62.message.startsWith("not signed in") ? NO_SIGN_IN : UNREACHABLE, "everything");
   if (status5 === 401) return new LoopReadError(NO_SIGN_IN, "everything");
-  const words6 = reason2 === null ? plainRefusal(status5, repo) : unstopped(reason2);
-  const scope = REPOSITORY_STATUSES.has(status5) || status5 === 404 && reason2 !== null ? "repository" : "everything";
+  const words6 = reason3 === null ? plainRefusal(status5, repo) : unstopped(reason3);
+  const scope = REPOSITORY_STATUSES.has(status5) || status5 === 404 && reason3 !== null ? "repository" : "everything";
   return new LoopReadError(`refused (${status5}): ${words6}`, scope);
 }
 function queryOf(fields) {
@@ -40114,8 +40114,8 @@ var board = {
     }
     println(stdout, `omni board \u2014 PRD ${prd2}: ${slices.length} slice(s).`);
     printRows(stdout, result3);
-    for (const { repo, slug, reason: reason2 } of unreadable2) {
-      println(stdout, `omni board \u2014 cannot read ${slug ?? repo}: ${reason2} \u2014 its slices are unreadable.`);
+    for (const { repo, slug, reason: reason3 } of unreadable2) {
+      println(stdout, `omni board \u2014 cannot read ${slug ?? repo}: ${reason3} \u2014 its slices are unreadable.`);
     }
     printFrontier(stdout, result3);
     printNotices(stdout, { inlineBelow: inline ? ctx.config.wave.inlineBelow : null, inlineRepos, base });
@@ -40480,7 +40480,7 @@ async function renderPage(prd2, { ctx, stdout, stderr }, launch) {
   if (result3.kind === "unavailable") return refuse8(`cannot render the diagrams: ${result3.why}`);
   if (result3.html !== html) writeFileSync22(join47(ctx.root, path), result3.html);
   for (const place of result3.drawn) println(stdout, `rendered ${place}`);
-  for (const { place, reason: reason2 } of result3.refused) println(stderr, `omni before-after render: ${place}: ${reason2}`);
+  for (const { place, reason: reason3 } of result3.refused) println(stderr, `omni before-after render: ${place}: ${reason3}`);
   if (result3.drawn.length + result3.refused.length === 0) println(stdout, "no diagrams to render");
   return result3.refused.length === 0 ? 0 : 1;
 }
@@ -41356,7 +41356,7 @@ function recordingDecision({
   settleAsAdopted = false,
   rule,
   principles = [],
-  reason: reason2
+  reason: reason3
 }) {
   return {
     outcome: outcome2,
@@ -41367,7 +41367,7 @@ function recordingDecision({
     rule,
     principles,
     stopsTheWave: false,
-    reason: reason2
+    reason: reason3
   };
 }
 var CONSULTATION_POLICIES = Object.freeze({
@@ -41596,11 +41596,11 @@ function threadBase(thread, comments) {
 }
 function repliedThread(comments, last, resolved) {
   const reply = at(comments, last, "the last care reply");
-  const reason2 = reasonOf2(reply.body);
-  if (reply.verdict === "asked") return { verdict: "asked", reason: reason2, needs: null };
+  const reason3 = reasonOf2(reply.body);
+  if (reply.verdict === "asked") return { verdict: "asked", reason: reason3, needs: null };
   const personAfter = comments.slice(last + 1).some((c) => c.verdict === null);
-  if (personAfter || !resolved) return { verdict: "asked", reason: reason2, needs: "mark-asked" };
-  return { verdict: reply.verdict, reason: reason2, needs: null };
+  if (personAfter || !resolved) return { verdict: "asked", reason: reason3, needs: "mark-asked" };
+  return { verdict: reply.verdict, reason: reason3, needs: null };
 }
 function readThread(thread) {
   const comments = thread.comments.map(readComment);
@@ -42767,8 +42767,8 @@ function waveOrder(roadmap2, rows2) {
     const blockers = row.blockedBy.flatMap((id) => rows2.get(id) ?? []);
     const expected = blockers.length === 0 ? 1 : Math.max(...blockers.map((blocker) => blocker.wave)) + 1;
     if (row.wave === expected) continue;
-    const reason2 = blockers.length === 0 ? "it has no blocker" : `its highest blocker, ${blockers.find((blocker) => blocker.wave === expected - 1)?.id}, is in wave ${expected - 1}`;
-    violations.push(`${row.id}: in wave ${row.wave}, but ${reason2}, so its wave is ${expected}.`);
+    const reason3 = blockers.length === 0 ? "it has no blocker" : `its highest blocker, ${blockers.find((blocker) => blocker.wave === expected - 1)?.id}, is in wave ${expected - 1}`;
+    violations.push(`${row.id}: in wave ${row.wave}, but ${reason3}, so its wave is ${expected}.`);
   }
   return violations;
 }
@@ -43826,6 +43826,68 @@ function evidenceFaults(input2) {
   return [...pathFaults(input2), ...causeFaults(input2)];
 }
 
+// kit/lib/bug/open-fixes.ts
+init_define_OMNI_BUNDLE();
+var OPEN_PULL_LIMIT = 1e3;
+var OpenPullsSchema = external_exports.array(
+  external_exports.object({
+    number: external_exports.number().int(),
+    title: external_exports.string().optional().default(""),
+    body: external_exports.string().nullable().optional(),
+    headRefName: external_exports.string().optional().default(""),
+    files: external_exports.array(external_exports.object({ path: external_exports.string() })).optional().default([])
+  })
+);
+function firstLine3(error62) {
+  const stderr = typeof error62 === "object" && error62 !== null && "stderr" in error62 ? String(error62.stderr).trim() : "";
+  const said2 = stderr || (error62 instanceof Error ? error62.message : "");
+  return said2.split("\n")[0] || "gh failed";
+}
+function readOpenPulls(read3) {
+  let text24;
+  try {
+    text24 = read3();
+  } catch (error62) {
+    return { kind: "unread", why: `gh failed: ${firstLine3(error62)}` };
+  }
+  let json4;
+  try {
+    json4 = JSON.parse(text24);
+  } catch {
+    return { kind: "unread", why: "gh failed: its answer was not JSON" };
+  }
+  const parsed3 = OpenPullsSchema.safeParse(json4);
+  if (!parsed3.success) return { kind: "unread", why: "gh failed: its answer was not a list of pull requests" };
+  if (parsed3.data.length >= OPEN_PULL_LIMIT) return { kind: "unread", why: `more than ${OPEN_PULL_LIMIT - 1} open pull requests: one read returns at most ${OPEN_PULL_LIMIT}` };
+  return {
+    kind: "read",
+    pulls: parsed3.data.map((pull) => ({ number: pull.number, title: pull.title, body: pull.body ?? "", head: pull.headRefName, files: pull.files.map((file2) => file2.path) }))
+  };
+}
+function ticketKeys(text24) {
+  return [...new Set([...text24.matchAll(/(?<![A-Za-z0-9])([A-Z]+-\d+)(?![A-Za-z0-9])/g)].map((found3) => found3[1] ?? ""))];
+}
+var escape3 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function reason(found3, { issue: issue2, keys, changed }) {
+  const text24 = `${found3.title}
+${found3.body}`;
+  if (new RegExp(`(?<![\\w/])#${issue2}(?!\\d)|/issues/${issue2}(?!\\d)`).test(text24)) return "names this issue";
+  const key2 = keys.find((candidate) => new RegExp(`(?<![A-Za-z0-9])${escape3(candidate)}(?![A-Za-z0-9])`).test(text24));
+  if (key2 !== void 0) return `names ${key2}`;
+  const file2 = changed.find((path) => found3.files.includes(path));
+  return file2 === void 0 ? void 0 : `changes ${file2}`;
+}
+function openFixFaults({ body, pull, branch, opened, ...on2 }) {
+  if (opened.kind === "unread") return [`**Open pull requests** was not judged: ${opened.why}`];
+  const line3 = bodyLine(body, "Open pull requests") ?? "";
+  const named6 = (number5) => new RegExp(`#${number5}(?!\\d)|/pull/${number5}(?!\\d)`).test(line3);
+  const own2 = (found3) => found3.number === pull || branch !== void 0 && branch !== "" && found3.head === branch;
+  return opened.pulls.flatMap((found3) => {
+    const why3 = own2(found3) || named6(found3.number) ? void 0 : reason(found3, on2);
+    return why3 === void 0 ? [] : [`**Open pull requests** does not name #${found3.number} (${found3.title}), an open pull request that ${why3}: read it, then stop on stop rule 9 or say on the line why it is not the same defect`];
+  });
+}
+
 // kit/lib/bug/proof-body.ts
 init_define_OMNI_BUNDLE();
 var PROOF_HEADING = /^##[ \t]+Proof[ \t]*#*[ \t]*$/;
@@ -43867,12 +43929,12 @@ function proofSection(body) {
   return (end3 < 0 ? rest : rest.slice(0, end3)).join("\n");
 }
 function notProducedReasons(section7) {
-  return [...section7.matchAll(NOT_PRODUCED)].map((match) => (match[1] ?? "").trim()).filter((reason2) => reason2 !== "");
+  return [...section7.matchAll(NOT_PRODUCED)].map((match) => (match[1] ?? "").trim()).filter((reason3) => reason3 !== "");
 }
-function levelReasons(reason2) {
+function levelReasons(reason3) {
   const found3 = {};
   let current;
-  for (const part of reason2.split(";").map((piece) => piece.trim())) {
+  for (const part of reason3.split(";").map((piece) => piece.trim())) {
     const level = LEVELS2.find((name3) => part.startsWith(`${name3}:`));
     if (level !== void 0) {
       current = level;
@@ -43883,12 +43945,12 @@ function levelReasons(reason2) {
   }
   return found3;
 }
-function levelsWithoutReason(reason2) {
-  const found3 = levelReasons(reason2);
+function levelsWithoutReason(reason3) {
+  const found3 = levelReasons(reason3);
   return LEVELS2.filter((level) => (found3[level] ?? "") === "");
 }
-function reasonFaults(reason2) {
-  const { B = "", C = "" } = levelReasons(reason2);
+function reasonFaults(reason3) {
+  const { B = "", C = "" } = levelReasons(reason3);
   const allowed = (why3, own2) => [...own2, ...ANY_LEVEL].some((pattern2) => pattern2.test(why3));
   const faults = [];
   if (!allowed(B, LEVEL_B)) {
@@ -43941,7 +44003,7 @@ function bodyFaults(body, head) {
   if (hasImage && imageLines) return { faults: [...provedOnFaults(section7), ...headFaults(section7, head)], produced: true };
   const reasons2 = notProducedReasons(section7);
   if (reasons2.length > 0) {
-    const whole2 = reasons2.find((reason2) => levelsWithoutReason(reason2).length === 0);
+    const whole2 = reasons2.find((reason3) => levelsWithoutReason(reason3).length === 0);
     if (whole2 !== void 0) return { faults: reasonFaults(whole2), produced: false };
     const missing2 = levelsWithoutReason(reasons2[0] ?? "");
     return { faults: missing2.map((level) => `## Proof's "GIF not produced" line has no reason for level ${level}`), produced: false };
@@ -44607,6 +44669,38 @@ function baseReader(root, base, exec) {
     }
   };
 }
+function openFixesFaults({ ctx, exec, base, issue: issue2, body, pull }) {
+  const settings = { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths };
+  const run2 = (file2, args) => exec(file2, args, { cwd: ctx.root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 });
+  const paths = branchPaths(ctx.root, base, exec);
+  const folder = `${bugRoot(ctx)}/`;
+  const record3 = paths.find((path) => path.startsWith(folder) && path.endsWith("/bug.md") && new RegExp(`^0*${issue2}-`).test(path.slice(folder.length)));
+  let text24 = "";
+  try {
+    text24 = record3 === void 0 ? "" : readFileSync50(join62(ctx.root, record3), "utf8");
+  } catch {
+  }
+  const title = /^#\s+(.*)$/m.exec(text24)?.[1] ?? "";
+  const ref2 = /^[ \t]*[-*][ \t]+\*\*Ref:?\*\*:?[ \t]*(.*)$/m.exec(text24)?.[1] ?? "";
+  let branch;
+  try {
+    branch = run2("git", ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  } catch {
+    branch = void 0;
+  }
+  const opened = readOpenPulls(() => run2("gh", ["pr", "list", "--state", "open", "--limit", "1000", "--json", "number,title,body,headRefName,files"]));
+  const delivery = `${ctx.config.paths.delivery}/`;
+  return openFixFaults({
+    body,
+    issue: issue2,
+    keys: ticketKeys(`${title}
+${ref2}`),
+    changed: paths.filter((path) => !path.startsWith(delivery) && !isTestPath(path, settings)),
+    pull,
+    branch,
+    opened
+  });
+}
 function grade(args, { ctx, stdout, exec }) {
   const { positional, flags } = parseArgs("bug", args, { values: ["base", "body-file"] });
   if (positional.length !== 1) throw usageError(USAGE11);
@@ -44629,7 +44723,8 @@ function grade(args, { ctx, stdout, exec }) {
       const source2 = proofSource({ ctx, exec, written, base, fixes });
       Object.assign(graded, { source: source2, fixes });
       const evidence = source2.kind === "none" || fixes ? [] : evidenceFaults({ body: source2.body, base, read: baseReader(ctx.root, base, exec), settings: { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths } });
-      return [...proofFaults(source2, issue2), ...evidence];
+      const open3 = source2.kind === "none" || fixes ? [] : openFixesFaults({ ctx, exec, base, issue: issue2, body: source2.body, pull: source2.kind === "pull-request" ? source2.pr : void 0 });
+      return [...proofFaults(source2, issue2), ...evidence, ...open3];
     }
   });
   const rows2 = graded.fixes === true && graded.source !== void 0 ? rowsHeadFaults({ ctx, exec, source: graded.source, folder: verdict2.folder }) : [];
@@ -44648,10 +44743,10 @@ function readPullHead({ exec, root, repo, number: number5 }) {
     const { headRefOid, commits } = answer2.data;
     return { kind: "read", sha: headRefOid, commits: (commits ?? []).map((commit) => commit.oid), subject: `${label2}'s head`, of: label2 };
   } catch (error62) {
-    return { kind: "unread", label: label2, why: firstLine3(error62) };
+    return { kind: "unread", label: label2, why: firstLine4(error62) };
   }
 }
-function firstLine3(error62) {
+function firstLine4(error62) {
   const stderr = typeof error62 === "object" && error62 !== null && "stderr" in error62 ? String(error62.stderr).trim() : "";
   const said2 = stderr || (error62 instanceof Error ? error62.message : "");
   return said2.split("\n")[0] || "gh failed";
@@ -44858,8 +44953,8 @@ async function askModel({
   if (repaired.reply !== null) return { ok: true, error: null, model, reply: repaired.reply, reason: null };
   return failure2(REFUSED, model, `model reply invalid: ${repaired.errors.join("; ")}`);
 }
-function failure2(error62, model, reason2) {
-  return { ok: false, error: error62, model, reply: null, reason: reason2 };
+function failure2(error62, model, reason3) {
+  return { ok: false, error: error62, model, reply: null, reason: reason3 };
 }
 var unavailable = (status5) => `model unavailable (${status5})`;
 function runCheck(check6, value) {
@@ -46198,10 +46293,10 @@ var CheckSchema = external_exports.strictObject({
   release: external_exports.string().nullable().default(null),
   reason: external_exports.string().nullable().default(null),
   note: external_exports.string().nullable().default(null)
-}).superRefine(({ how, reason: reason2 }, issues) => {
+}).superRefine(({ how, reason: reason3 }, issues) => {
   const untestable = how === "untestable";
-  if (untestable && (reason2 === null || reason2.trim() === "")) issues.addIssue({ code: "custom", path: ["reason"], message: "an untestable check needs its reason" });
-  if (!untestable && reason2 !== null) issues.addIssue({ code: "custom", path: ["reason"], message: "only an untestable check carries a reason" });
+  if (untestable && (reason3 === null || reason3.trim() === "")) issues.addIssue({ code: "custom", path: ["reason"], message: "an untestable check needs its reason" });
+  if (!untestable && reason3 !== null) issues.addIssue({ code: "custom", path: ["reason"], message: "only an untestable check carries a reason" });
 });
 var LawChecksSchema = external_exports.strictObject({
   version: external_exports.literal(1),
@@ -47052,8 +47147,8 @@ function verifyBusinessLaws(laws2, { repo, domains, glossary, lawHome }) {
 }
 
 // kit/lib/knowledge/check-knowledge-legal.ts
-function unverified(reason2, { legal, laws: laws2 }) {
-  return [...legal ? [`Legal not verified: ${reason2}`] : [], ...laws2 ? [`Business laws not verified: ${reason2}`] : []];
+function unverified(reason3, { legal, laws: laws2 }) {
+  return [...legal ? [`Legal not verified: ${reason3}`] : [], ...laws2 ? [`Business laws not verified: ${reason3}`] : []];
 }
 async function verifyServedLegal({ ctx, entries: entries4, cwd, exec, reach: reach7 }) {
   const variants = readLawVariants({ ctx });
@@ -47108,10 +47203,10 @@ function judged2(read3, { named: named6, laws: laws2, repo }) {
   const business2 = verifyBusinessLaws(laws2, { repo, domains: read3.domains, glossary: read3.glossary, lawHome: read3.lawHome });
   return { violations: [...legal, ...business2.violations], notes: business2.notes };
 }
-function stopped2(reason2, { named: named6, laws: laws2 }) {
+function stopped2(reason3, { named: named6, laws: laws2 }) {
   const asked = { legal: named6.length > 0, laws: laws2.length > 0 };
-  if (reason2 === NOTHING_READ2) return { violations: [], notes: unverified("page unreachable", asked) };
-  if (!/belongs to no product/.test(reason2)) return { violations: [], notes: unverified(reason2, asked) };
+  if (reason3 === NOTHING_READ2) return { violations: [], notes: unverified("page unreachable", asked) };
+  if (!/belongs to no product/.test(reason3)) return { violations: [], notes: unverified(reason3, asked) };
   return {
     violations: named6.map(({ id, where: where2, verb: verb2 }) => `${where2} \u2014 ${verb2} ${id}, but this repository belongs to no product.`),
     notes: asked.laws ? ["Business laws not verified: this repository belongs to no product"] : []
@@ -48580,7 +48675,7 @@ import { join as join80 } from "node:path";
 
 // kit/lib/claim/check.ts
 init_define_OMNI_BUNDLE();
-var rebuild = (reason2) => ({ reuse: false, line: `rebuild: ${reason2}` });
+var rebuild = (reason3) => ({ reuse: false, line: `rebuild: ${reason3}` });
 function rowIn(markdown, slice) {
   if (markdown === null) return null;
   try {
@@ -49572,13 +49667,13 @@ var COMMIT_FIELDS = "sha,commit,repository";
 var MAX_BUFFER = 64 * 1024 * 1024;
 var GitHubUnreadable = class extends Error {
   reason;
-  constructor(reason2, message3) {
+  constructor(reason3, message3) {
     super(message3);
     this.name = "GitHubUnreadable";
-    this.reason = reason2;
+    this.reason = reason3;
   }
 };
-var firstLine4 = (text24) => plainText(text24).split("\n").map((line3) => line3.trim()).find(Boolean) ?? "";
+var firstLine5 = (text24) => plainText(text24).split("\n").map((line3) => line3.trim()).find(Boolean) ?? "";
 function unreadable(caught) {
   const error62 = failureOf(caught);
   if (error62?.code === "ENOENT") {
@@ -49592,7 +49687,7 @@ ${plainText(error62?.message)}`;
   if (/rate limit|HTTP 429/i.test(said2)) {
     return new GitHubUnreadable("rate-limited", "GitHub's rate limit stopped the search: wait a minute and run it again, or narrow it with --since or --repo.");
   }
-  return new GitHubUnreadable("failed", `gh failed: ${firstLine4(error62?.stderr) || firstLine4(error62?.message)}`);
+  return new GitHubUnreadable("failed", `gh failed: ${firstLine5(error62?.stderr) || firstLine5(error62?.message)}`);
 }
 function failureOf(caught) {
   return typeof caught === "object" && caught !== null ? caught : null;
@@ -50603,7 +50698,7 @@ var shared = (screen) => screen.kind === "shared" ? 1 : 0;
 function galleryOrder(screens2) {
   return [...screens2].sort((a, b) => shared(a) - shared(b) || ORDER2[a.status] - ORDER2[b.status]);
 }
-var escape3 = (text24) => text24.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+var escape4 = (text24) => text24.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 var POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 var STYLE = `
 :root { color-scheme: light dark; --ink: #1b1b1f; --muted: #5d5d66; --line: #d9d9de; --paper: #ffffff; --lock: #2f6b3a; }
@@ -50622,16 +50717,16 @@ iframe { display: block; width: 100%; height: 80vh; min-height: 360px; resize: v
 .problems { color: var(--muted); }
 `;
 function section2(screen, readMock) {
-  const lock2 = screen.lockedBy !== null || screen.lockedOn !== null ? ` \xB7 locked by ${escape3([screen.lockedBy, screen.lockedOn].filter((part) => part !== null).join(" on "))}` : "";
-  const routes2 = screen.routes.length ? ` \xB7 ${escape3(screen.routes.join(", "))}` : "";
+  const lock2 = screen.lockedBy !== null || screen.lockedOn !== null ? ` \xB7 locked by ${escape4([screen.lockedBy, screen.lockedOn].filter((part) => part !== null).join(" on "))}` : "";
+  const routes2 = screen.routes.length ? ` \xB7 ${escape4(screen.routes.join(", "))}` : "";
   let body = '<p class="none">no mockup</p>';
   if (screen.mock !== null) {
     const html = readMock(screen.mock);
-    body = html === null ? `<p class="none">mockup cannot be read: ${escape3(screen.mock)}</p>` : `<iframe sandbox="" title="${escape3(screen.screen)}" srcdoc="${escape3(html)}"></iframe>`;
+    body = html === null ? `<p class="none">mockup cannot be read: ${escape4(screen.mock)}</p>` : `<iframe sandbox="" title="${escape4(screen.screen)}" srcdoc="${escape4(html)}"></iframe>`;
   }
   const kind2 = screen.kind === "shared" ? " shared" : "";
   return `<section class="${screen.status}${kind2}">
-<h2>${escape3(screen.screen)}</h2>
+<h2>${escape4(screen.screen)}</h2>
 <p class="meta"><span class="status">${screen.status}</span>${lock2}${routes2}</p>
 ${body}
 </section>`;
@@ -50643,7 +50738,7 @@ function galleryPage(library, readMock) {
     return `${opens ? '<h2 class="group">Shared screens</h2>\n' : ""}${section2(screen, readMock)}`;
   });
   const problems = library.problems.length ? `<section class="problems">
-${library.problems.map((problem2) => `<p>does not read: ${escape3(problem2)}</p>`).join("\n")}
+${library.problems.map((problem2) => `<p>does not read: ${escape4(problem2)}</p>`).join("\n")}
 </section>
 ` : "";
   return `<!doctype html>
@@ -53316,7 +53411,7 @@ async function subPrOf(reads2, slug, number5) {
   };
 }
 function verdictText(verdict2) {
-  const lines5 = verdict2.command === null ? verdict2.reasons.map((reason2) => `not ok ${reason2}`) : ["ok", verdict2.command.join(" ")];
+  const lines5 = verdict2.command === null ? verdict2.reasons.map((reason3) => `not ok ${reason3}`) : ["ok", verdict2.command.join(" ")];
   return [...lines5, ...verdict2.reported.map((line3) => `report ${line3}`)].join("\n");
 }
 function mergeArgs(ctx, args) {
@@ -53670,7 +53765,7 @@ function capped2(field3, max) {
 }
 var text15 = (field3) => external_exports.string({ error: (issue2) => issue2.input === void 0 ? `${field3} is required` : `${field3} must be text` }).trim().min(1, `${field3} is required`);
 var statement = capped2("statement", CAPS.statement);
-var reason = capped2("reason", CAPS.reason);
+var reason2 = capped2("reason", CAPS.reason);
 var MAX_ENFORCED_BY = 3;
 var enforcedBy = external_exports.array(text15("enforcedBy path"), { error: "enforcedBy must be a list of paths" }).min(1, "enforcedBy names at least one path, or is left out").max(MAX_ENFORCED_BY, `enforcedBy names at most ${MAX_ENFORCED_BY} paths`).optional();
 var worthALaw = external_exports.boolean({ error: "worthALaw must be true or false" }).optional();
@@ -53681,9 +53776,9 @@ var ClassificationSchema = external_exports.discriminatedUnion(
       kind: external_exports.literal("adr"),
       title: text15("title").refine((value) => !value.includes("\n"), "title must be one line"),
       statement,
-      reason
+      reason: reason2
     }).strict(),
-    external_exports.object({ kind: external_exports.literal("invariant"), place: text15("place"), statement, enforcedBy, worthALaw, reason }).strict(),
+    external_exports.object({ kind: external_exports.literal("invariant"), place: text15("place"), statement, enforcedBy, worthALaw, reason: reason2 }).strict(),
     external_exports.object({
       kind: external_exports.literal("rule"),
       place: text15("place"),
@@ -53692,10 +53787,10 @@ var ClassificationSchema = external_exports.discriminatedUnion(
       principle: external_exports.object({ statement: capped2("principle.statement", CAPS.principle), why: capped2("principle.why", CAPS.principle) }).strict().optional(),
       enforcedBy,
       worthALaw,
-      reason
+      reason: reason2
     }).strict(),
-    external_exports.object({ kind: external_exports.literal("covered"), covers: text15("covers"), reason }).strict(),
-    external_exports.object({ kind: external_exports.literal("stays-here"), statement, reason }).strict()
+    external_exports.object({ kind: external_exports.literal("covered"), covers: text15("covers"), reason: reason2 }).strict(),
+    external_exports.object({ kind: external_exports.literal("stays-here"), statement, reason: reason2 }).strict()
   ],
   { error: () => `kind must be one of: ${CLASSIFICATION_KINDS.join(", ")}` }
 ).superRefine((reply, context) => {
@@ -53707,7 +53802,7 @@ var ClassificationSchema = external_exports.discriminatedUnion(
     context.addIssue({ code: "custom", path: ["principle"], message: `a principle is proposed only with serves "${NEW_PRINCIPLE}"` });
   }
 });
-function firstLine5(value) {
+function firstLine6(value) {
   return value.split("\n").find((line3) => line3.trim().length > 0)?.trim() ?? null;
 }
 function knowledgeSummary({ ctx }) {
@@ -53719,7 +53814,7 @@ function knowledgeSummary({ ctx }) {
   const placeOf8 = (entry3) => entry3.scope === "product" ? PRODUCT_PLACE : entry3.domain;
   const domains = knowledge2.domains.map((domain2) => {
     const readme = join102(ctx.root, domainsDir(ctx), domain2.name, "README.md");
-    return { name: domain2.name, firstLine: existsSync66(readme) ? firstLine5(readFileSync79(readme, "utf8")) : null };
+    return { name: domain2.name, firstLine: existsSync66(readme) ? firstLine6(readFileSync79(readme, "utf8")) : null };
   });
   const principles = knowledge2.entries.filter((entry3) => entry3.kind === "principle" && entry3.scope !== "cross-domain").map((entry3) => ({ id: entry3.id, place: placeOf8(entry3), statement: entry3.statement }));
   const laws2 = knowledge2.entries.flatMap(
@@ -54224,9 +54319,9 @@ function writeKnowledge({
   const placed = [];
   const notPlaced = [];
   const toOpen = [];
-  for (const { candidate, reply, reason: reason2, worth } of classified) {
+  for (const { candidate, reply, reason: reason3, worth } of classified) {
     if (!reply) {
-      notPlaced.push({ id: candidate.id, reason: reason2 ?? "not classified" });
+      notPlaced.push({ id: candidate.id, reason: reason3 ?? "not classified" });
       continue;
     }
     const ledgerFile2 = defined(candidate.ledgerFile, `the ledger of ${candidate.id}`);
@@ -54445,8 +54540,8 @@ async function classifyCandidate({
     if (kept2.success) return { id: candidate.id, reply: kept2.data, reason: null, error: null };
     return { id: candidate.id, reply: null, reason: `the model's reply could not be read: ${kept2.error.message}`, error: null };
   }
-  const reason2 = answer2.error === REFUSED ? `${REFUSED_TWICE}: ${answer2.reason}` : `the model could not be asked: ${answer2.reason}`;
-  return { id: candidate.id, reply: null, reason: reason2, error: answer2.error === NO_KEY ? NO_KEY : answer2.error };
+  const reason3 = answer2.error === REFUSED ? `${REFUSED_TWICE}: ${answer2.reason}` : `the model could not be asked: ${answer2.reason}`;
+  return { id: candidate.id, reply: null, reason: reason3, error: answer2.error === NO_KEY ? NO_KEY : answer2.error };
 }
 function knowledgeFiles(ctx) {
   return filesUnder4(ctx.root, ctx.layout.knowledgeRoot).filter((file2) => file2.endsWith(".md"));
@@ -57733,8 +57828,8 @@ async function nextItemId(prd2, slice, slug, { store, out }) {
   }
   throw usageError(`omni item new: ${slice} under PRD ${prd2} has already spent every number 01-99.`);
 }
-function jsonOutcome({ outcome: outcome2, rank: rank2 = null, id = null, file: file2 = null, adopted = false, reason: reason2 = null }) {
-  return JSON.stringify({ outcome: outcome2, rank: rank2, id, file: file2, adopted, reason: reason2 });
+function jsonOutcome({ outcome: outcome2, rank: rank2 = null, id = null, file: file2 = null, adopted = false, reason: reason3 = null }) {
+  return JSON.stringify({ outcome: outcome2, rank: rank2, id, file: file2, adopted, reason: reason3 });
 }
 var EXCUSES_FLAG = "--excuses";
 function takeExcuses(args) {
@@ -57919,7 +58014,7 @@ async function runRelay(args, { ctx, stdout, stderr, signIn }) {
     return 0;
   }
   for (const { from, to } of moved2) println(stdout, `moved ${from} \u2192 ${to}`);
-  for (const { file: file2, reason: reason2 } of refused4) println(stderr, `refused ${file2} \u2014 ${reason2}`);
+  for (const { file: file2, reason: reason3 } of refused4) println(stderr, `refused ${file2} \u2014 ${reason3}`);
   return refused4.length > 0 ? 2 : 0;
 }
 function askedLines(slice, open3, settled2) {
@@ -60501,8 +60596,8 @@ function oneLine7(text24, max) {
 }
 var reasonOf3 = (plan3) => oneLine7(plan3.reason ?? "", LINE_MAX) || `plan v${plan3.version}`;
 function startBody({ repo, plan: plan3, takeOver }) {
-  const reason2 = oneLine7(plan3.reason ?? "", LINE_MAX);
-  return { event: "start", repo, prds: [...plan3.prds], plan: plan3, ...reason2 ? { reason: reason2 } : {}, takeOver };
+  const reason3 = oneLine7(plan3.reason ?? "", LINE_MAX);
+  return { event: "start", repo, prds: [...plan3.prds], plan: plan3, ...reason3 ? { reason: reason3 } : {}, takeOver };
 }
 function tickBody({ loopId, step: step4, steps, prd: prd2, action, result: result3, link: link3 = null, merged = [], items = [], repos = [], nextWakeAt = null, replan: replan2 = null }) {
   return {
@@ -62072,7 +62167,7 @@ function seenOf(input2) {
   const stuck = (input2.slices ?? []).filter((slice) => slice.state === "stuck").map((slice) => slice.id).sort();
   return { prd: input2.prd, slices, stuck, ended: input2.ended };
 }
-function planLoop(inputs, { version: version3 = 1, reason: reason2 = null } = {}) {
+function planLoop(inputs, { version: version3 = 1, reason: reason3 = null } = {}) {
   const ordered3 = prdOrder(inputs.prds);
   const unitsByPrd = new Map(ordered3.map((input2, order2) => [input2.prd, unitsOf(input2, order2)]));
   const units = [...unitsByPrd.values()].flat();
@@ -62098,7 +62193,7 @@ function planLoop(inputs, { version: version3 = 1, reason: reason2 = null } = {}
       ...unit3.repos.length > 0 ? { repos: unit3.repos } : {}
     })
   );
-  return { version: version3, reason: reason2, prds: ordered3.map((input2) => input2.prd).sort(byNumber), steps, seen: [...inputs.prds].sort((a, b) => a.prd - b.prd).map(seenOf) };
+  return { version: version3, reason: reason3, prds: ordered3.map((input2) => input2.prd).sort(byNumber), steps, seen: [...inputs.prds].sort((a, b) => a.prd - b.prd).map(seenOf) };
 }
 function crossOrders(plan3) {
   return plan3.steps.flatMap((step4) => step4.why.map((why3) => `step ${step4.step}: ${why3}`));
@@ -62195,8 +62290,8 @@ function replan(plan3, inputs) {
   if (changes.length === 0) return null;
   const draft = planLoop(inputs, { version: plan3.version + 1 });
   const moved2 = movedUp(plan3, draft, inputs);
-  const reason2 = `${changes.join("; ")}${moved2.length > 0 ? ` \u2192 ${moved2.join(", ")} moves up` : ""}`;
-  return { ...draft, reason: reason2 };
+  const reason3 = `${changes.join("; ")}${moved2.length > 0 ? ` \u2192 ${moved2.join(", ")} moves up` : ""}`;
+  return { ...draft, reason: reason3 };
 }
 function replanLine(plan3) {
   return `replanned v${plan3.version}: ${plan3.reason ?? "no reason given"}`;
@@ -66338,17 +66433,17 @@ async function serverUrls(track, fetch) {
   return [d1, d2].filter((host) => typeof host === "string" && host !== "").map((host) => `https://${host}${dir}/${file2}`);
 }
 async function download(track, fetch) {
-  let reason2 = "";
+  let reason3 = "";
   for (let attempt13 = 0; attempt13 < ATTEMPTS; attempt13 += 1) {
     const got = await fetchMp3(trackUrl(track), fetch);
     if (typeof got !== "string") return got;
-    reason2 = got;
+    reason3 = got;
   }
   for (const url2 of await serverUrls(track, fetch)) {
     const got = await fetchMp3(url2, fetch);
     if (typeof got !== "string") return got;
   }
-  throw new Error(`${reason2} for "${track.title}"`);
+  throw new Error(`${reason3} for "${track.title}"`);
 }
 var freepdMusic = Object.freeze({
   kind: "music",
@@ -66609,9 +66704,9 @@ function writePitchJson(dir, value) {
   writeFileSync58(join152(dir, PITCH_JSON), `${JSON.stringify(value, null, 2)}
 `);
 }
-var fallback4 = (reason2) => ({
+var fallback4 = (reason3) => ({
   settings: defaultPitchSettings(),
-  why: `settings: the ${DEFAULT_PRESET} preset (the product's Pitch settings could not be read: ${reason2})`
+  why: `settings: the ${DEFAULT_PRESET} preset (the product's Pitch settings could not be read: ${reason3})`
 });
 function startSettings(answer2) {
   if ("failure" in answer2) return fallback4(answer2.failure);
@@ -67078,7 +67173,7 @@ function runFolder(verb2, cwd, dir) {
   if (!existsSync93(folder)) throw usageError(`omni pitch ${verb2}: ${dir} is not a run folder.`);
   return folder;
 }
-function firstLine6(error62) {
+function firstLine7(error62) {
   const text24 = String(propertyOf(error62, "stderr") ?? propertyOf(error62, "message") ?? error62).trim();
   return text24.split("\n").find((line3) => line3.trim()) ?? "failed";
 }
@@ -67147,7 +67242,7 @@ async function film2(args, { cwd, stdout, stderr, exec, film: launch }) {
   try {
     moments = await filmRun(dir, { exec, launch: launch ?? repositoryBrowser(cwd) });
   } catch (error62) {
-    for (const line3 of error62 instanceof FilmRefused ? error62.lines : [`film failed: ${firstLine6(error62)}`]) println(stderr, line3);
+    for (const line3 of error62 instanceof FilmRefused ? error62.lines : [`film failed: ${firstLine7(error62)}`]) println(stderr, line3);
     return 1;
   }
   println(stdout, join155(dir, WALK_CLIP));
@@ -67181,7 +67276,7 @@ function checked4(dir, stderr) {
 }
 function failureLines(error62) {
   if (error62 instanceof RenderRefused) return error62.lines.map((line3) => `error: ${line3}`);
-  return [`render failed: ${firstLine6(error62)}`];
+  return [`render failed: ${firstLine7(error62)}`];
 }
 function folderAndSwitch(verb2, args, name3) {
   const { positional, flags } = parseArgs("pitch", args, { booleans: [name3] });
@@ -68358,7 +68453,7 @@ import { join as join157 } from "node:path";
 var Loose = external_exports.record(external_exports.string(), external_exports.unknown());
 var RunsSchema2 = external_exports.array(Loose);
 var KeyedSchema = external_exports.record(external_exports.string(), external_exports.unknown()).optional();
-var refuse6 = (reason2) => ({ ok: false, reason: reason2 });
+var refuse6 = (reason3) => ({ ok: false, reason: reason3 });
 function keptBy(runs3, finding) {
   return runs3.findLastIndex((run2) => {
     const issues = KeyedSchema.safeParse(run2.issues);
@@ -68529,9 +68624,9 @@ function decide2(facts2, verdicts, author) {
   return facts2.kind === "answer" ? { outcome: "deferred", listed: listed4, why: why3, verdicts: vote.verdicts, option: BUILT } : { outcome: "escalated", listed: listed4, why: why3, verdicts: vote.verdicts, option: null };
 }
 var LEGAL = /\bL-[A-Z][A-Z0-9]*-[1-9][0-9]*\b/g;
-var escape4 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape5 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function bearsOn(text24, locked) {
-  const at3 = (id) => new RegExp(`(?<![A-Za-z0-9-])${escape4(id)}(?![A-Za-z0-9])`).exec(text24)?.index ?? -1;
+  const at3 = (id) => new RegExp(`(?<![A-Za-z0-9-])${escape5(id)}(?![A-Za-z0-9])`).exec(text24)?.index ?? -1;
   const lockedLaws2 = locked.filter((id) => at3(id) >= 0).sort((a, b) => at3(a) - at3(b));
   const legal = [...new Set(text24.match(LEGAL) ?? [])];
   return { lockedLaws: lockedLaws2, legal };
@@ -69592,9 +69687,9 @@ var USAGE47 = [
 ].join("\n");
 function refusalLine4(error62, host) {
   if (!(error62 instanceof AskCallError)) throw error62;
-  const { status: status5, reason: reason2 } = error62;
+  const { status: status5, reason: reason3 } = error62;
   if (status5 === 401) return "the sign-in was refused (omni signin)";
-  if (status5 !== null) return reason2 ?? `refused (${String(status5)})`;
+  if (status5 !== null) return reason3 ?? `refused (${String(status5)})`;
   return error62.message.startsWith("not signed in") ? `no sign-in for ${host} (omni signin)` : "the Omni page could not be reached";
 }
 function kitOf({ cwd, exec }) {
@@ -71070,7 +71165,7 @@ var cut5 = (line3) => {
   const most = isRecord15(line3) ? RECORD_CUT : LINE_CUT;
   return line3.length > most ? line3.slice(0, most) : line3;
 };
-var firstLine7 = (value) => value.split("\n").find((line3) => line3.trim() !== "")?.trim() ?? "";
+var firstLine8 = (value) => value.split("\n").find((line3) => line3.trim() !== "")?.trim() ?? "";
 function clock2(now2) {
   return `${two(now2.getHours())}:${two(now2.getMinutes())}:${two(now2.getSeconds())}`;
 }
@@ -71083,7 +71178,7 @@ function duration4(ms) {
   return `${String(seconds4)}s`;
 }
 var TOOLS2 = {
-  Bash: ["Bash", (input2) => firstLine7(text23(input2.command))],
+  Bash: ["Bash", (input2) => firstLine8(text23(input2.command))],
   Edit: ["Edit", (input2) => text23(input2.file_path)],
   MultiEdit: ["Edit", (input2) => text23(input2.file_path)],
   NotebookEdit: ["Edit", (input2) => text23(input2.notebook_path) || text23(input2.file_path)],
@@ -71130,7 +71225,7 @@ function blocks3(content, run2) {
   return content.filter(isObject2).flatMap((block) => {
     if (block.type === "tool_use") return [use(block, run2.opens)];
     if (block.type === "text") {
-      const line3 = firstLine7(text23(block.text));
+      const line3 = firstLine8(text23(block.text));
       return line3 ? [`\u203A ${line3}`] : [];
     }
     if (block.type === "tool_result") {
@@ -72364,8 +72459,8 @@ function pressure(sample2, limits) {
   }
   return null;
 }
-function nextPause(state, reason2) {
-  if (reason2 !== null) return { state: { reason: reason2, quiet: 0 }, change: state.reason === null ? "paused" : null };
+function nextPause(state, reason3) {
+  if (reason3 !== null) return { state: { reason: reason3, quiet: 0 }, change: state.reason === null ? "paused" : null };
   if (state.reason === null) return { state, change: null };
   const quiet2 = state.quiet + 1;
   return quiet2 < QUIET_TO_RESUME ? { state: { reason: state.reason, quiet: quiet2 }, change: null } : { state: { reason: null, quiet: 0 }, change: "resumed" };
@@ -72913,8 +73008,8 @@ function partsOf2(log, now2) {
       record3.parts[at3] = part;
       writeParts(partsPath(log), record3);
     },
-    fail(reason2, limit) {
-      record3.reason = reason2;
+    fail(reason3, limit) {
+      record3.reason = reason3;
       if (limit !== void 0) record3.limit = limit;
       writeParts(partsPath(log), record3);
     },
@@ -73169,11 +73264,11 @@ function reportBatch(lines5) {
   }
   return lines5.slice(0, count11);
 }
-var escape5 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape6 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var DONE_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Done: (?:ok|error) · /;
 var PR_LINE = /^(?:\d{2}:\d{2}:\d{2} )?PR: (\S+)$/;
 function lastPullRequest(log, repo) {
-  const link3 = new RegExp(`https://github\\.com/${escape5(repo)}/pull/\\d+(?!\\d)`, "i");
+  const link3 = new RegExp(`https://github\\.com/${escape6(repo)}/pull/\\d+(?!\\d)`, "i");
   const lines5 = log.split("\n");
   const done = lines5.findLastIndex((line3) => DONE_LINE.test(line3));
   const handedOff = done < 0 ? void 0 : lines5.slice(done + 1).flatMap((line3) => link3.exec(line3)?.[0] ?? [])[0];
@@ -73343,12 +73438,12 @@ var ListedSchema2 = external_exports.array(external_exports.object({
   labels: external_exports.array(external_exports.object({ name: external_exports.string() }))
 }));
 var BodiesSchema = external_exports.array(external_exports.string());
-function alarmText(job2, reason2) {
-  return `Released: runner job \`${job2.id}\` on \`${job2.runner}\` ended (\`${reason2}\`) while it held this claim. The next run reuses it if the plan and its territory still match, or closes it and rebuilds the slice.`;
+function alarmText(job2, reason3) {
+  return `Released: runner job \`${job2.id}\` on \`${job2.runner}\` ended (\`${reason3}\`) while it held this claim. The next run reuses it if the plan and its territory still match, or closes it and rebuilds the slice.`;
 }
-var escape6 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape7 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function namesJob(body, job2) {
-  return new RegExp(`^\\s*(?:[-*]\\s+)?job:\\s+\`?${escape6(job2)}\`?(?:\\s|$)`, "m").test(body);
+  return new RegExp(`^\\s*(?:[-*]\\s+)?job:\\s+\`?${escape7(job2)}\`?(?:\\s|$)`, "m").test(body);
 }
 function why2(error62) {
   const stderr = typeof error62 === "object" && error62 !== null && "stderr" in error62 ? String(error62.stderr) : "";
@@ -73389,7 +73484,7 @@ function swap(repo, number5, gh4) {
     }
   }
 }
-function release(job2, repo, reason2, gh4) {
+function release(job2, repo, reason3, gh4) {
   let numbers4;
   try {
     numbers4 = candidates(repo, gh4);
@@ -73410,7 +73505,7 @@ function release(job2, repo, reason2, gh4) {
     if (!swapped.off) continue;
     released.push(number5);
     try {
-      gh4(["pr", "comment", String(number5), "--repo", repo.slug, "--body", alarmText(job2, reason2)]);
+      gh4(["pr", "comment", String(number5), "--repo", repo.slug, "--body", alarmText(job2, reason3)]);
     } catch (error62) {
       problems.push(`#${String(number5)}: the alarm could not be posted (${why2(error62)})`);
     }
@@ -73472,9 +73567,9 @@ var DoctorJsonSchema = external_exports.discriminatedUnion("kind", [
     lines: external_exports.array(external_exports.object({ check: external_exports.string(), state: external_exports.enum(["green", "orange", "red"]), detail: external_exports.string(), fix: external_exports.string().nullable() }))
   })
 ]);
-var firstLine8 = (output2) => output2.split("\n").map((line3) => line3.trim()).find((line3) => line3 !== "") ?? "";
+var firstLine9 = (output2) => output2.split("\n").map((line3) => line3.trim()).find((line3) => line3 !== "") ?? "";
 var ERROR_LINE = /^(?:[A-Z]\w*)?Error\b/;
-var errorLine = (output2) => output2.split("\n").map((line3) => line3.trim()).find((line3) => ERROR_LINE.test(line3)) ?? firstLine8(output2);
+var errorLine = (output2) => output2.split("\n").map((line3) => line3.trim()).find((line3) => ERROR_LINE.test(line3)) ?? firstLine9(output2);
 var NOT_INSTALLED = /ERR_MODULE_NOT_FOUND|Cannot find (?:package|module)/;
 var INSTALL = "install the runner's checkout of the repository, then check again";
 function doctorJson(stdout) {
@@ -73533,7 +73628,7 @@ async function designReady(gate, checkouts, reads2, now2) {
     try {
       config3 = reads2.config(repo, checkout);
     } catch (error62) {
-      lines5.push(`design: ${repo}: its config was not read (${masked3(firstLine8(messageOf(error62)))})`);
+      lines5.push(`design: ${repo}: its config was not read (${masked3(firstLine9(messageOf(error62)))})`);
       continue;
     }
     if (!config3.system) {
@@ -73551,7 +73646,7 @@ async function designReady(gate, checkouts, reads2, now2) {
     try {
       run2 = doctorHold(repo, await reads2.doctor(repo, checkout));
     } catch (error62) {
-      run2 = hold3(repo, `doctor: could not run: ${firstLine8(messageOf(error62))}`, BY_HAND);
+      run2 = hold3(repo, `doctor: could not run: ${firstLine9(messageOf(error62))}`, BY_HAND);
     }
     gate.running.delete(repo);
     gate.checked.set(repo, { commit, at: now2, hold: run2 });
@@ -74909,10 +75004,10 @@ function ended(log, exitText, job2, turnedOver2) {
   return failedWithPrs({ status: "failed", logTail: logTail(log), exitCode, reason: turnedOver2?.reason ?? `exit code ${String(exitCode)}`, ...turnedOver2?.limit === void 0 ? {} : { limit: turnedOver2.limit } }, log, job2.line);
 }
 function vanished(log, job2) {
-  const reason2 = "the job stopped before it wrote its exit code";
+  const reason3 = "the job stopped before it wrote its exit code";
   const outcome2 = outcomeOf3(log, job2.line);
-  if (outcome2 === null || outcome2 === "stopped") return failedWithPrs({ status: "failed", logTail: logTail(log), reason: reason2 }, log, job2.line);
-  return { status: "done", logTail: logTail(log), prUrl: lastPullRequest(log, job2.repo), exitCode: null, reason: reason2, outcome: outcome2 };
+  if (outcome2 === null || outcome2 === "stopped") return failedWithPrs({ status: "failed", logTail: logTail(log), reason: reason3 }, log, job2.line);
+  return { status: "done", logTail: logTail(log), prUrl: lastPullRequest(log, job2.repo), exitCode: null, reason: reason3, outcome: outcome2 };
 }
 function turnedOver(place) {
   const record3 = readParts2(partsPath(place.log));
@@ -75170,8 +75265,8 @@ async function slot(loop2, runner2, index2) {
     }
   }
 }
-function decide3(loop2, reason2) {
-  const { state, change: change2 } = nextPause(loop2.pause, reason2);
+function decide3(loop2, reason3) {
+  const { state, change: change2 } = nextPause(loop2.pause, reason3);
   loop2.pause = state;
   if (change2 === "paused") loop2.print(`paused: ${String(state.reason)}`);
   if (change2 === "resumed") {
@@ -75182,10 +75277,10 @@ function decide3(loop2, reason2) {
 function decideTokens(loop2) {
   if (!loop2.accounts.file) return null;
   const accounts = accountsReport(loop2.accounts.accounts, loop2.book);
-  const reason2 = noTokensPause(accounts);
-  if (reason2 !== null && loop2.noTokens === null) loop2.print(`paused: ${reason2}`);
-  const resumed2 = reason2 === null && loop2.noTokens !== null;
-  loop2.noTokens = reason2;
+  const reason3 = noTokensPause(accounts);
+  if (reason3 !== null && loop2.noTokens === null) loop2.print(`paused: ${reason3}`);
+  const resumed2 = reason3 === null && loop2.noTokens !== null;
+  loop2.noTokens = reason3;
   if (resumed2) {
     loop2.print("resumed");
     wake(loop2);
@@ -75435,7 +75530,7 @@ var DONE_WORDS = {
   review: "Waiting on the Reviewer",
   changes: "Changes asked"
 };
-var failure8 = ({ reason: reason2, exitCode }) => reason2 ?? (exitCode === null ? "no reason given" : `exit code ${String(exitCode)}`);
+var failure8 = ({ reason: reason3, exitCode }) => reason3 ?? (exitCode === null ? "no reason given" : `exit code ${String(exitCode)}`);
 function ending(job2, merged) {
   if (job2.status === "cancelled") return "Cancelled";
   if (job2.status === "failed") return job2.reason === "runner lost" ? "Runner lost" : `Failed: ${failure8(job2)}`;
@@ -76248,7 +76343,7 @@ function deriveRework(entry3, {
   const { item: item2 } = parsed3;
   const planSlice = planSlices2.find((slice) => slice.id === item2.slice) ?? null;
   const bound2 = item2.sections.whatItCostsToChangeLater;
-  const { chosenOption: chosenOption2, reason: reason2 } = chosenOptionOf(entry3.answerText, item2.sections.options);
+  const { chosenOption: chosenOption2, reason: reason3 } = chosenOptionOf(entry3.answerText, item2.sections.options);
   const territory = [.../* @__PURE__ */ new Set([...planSlice?.territory ?? [], ...namedPaths(bound2)])];
   const id = reworkSliceId(entry3.id, branches);
   return {
@@ -76261,7 +76356,7 @@ function deriveRework(entry3, {
     choice: item2.sections.whatIDidMeanwhile,
     answer: entry3.answerText,
     chosenOption: chosenOption2,
-    reason: reason2,
+    reason: reason3,
     bound: bound2,
     approvedBy: entry3.fields["Approved by"] ?? null,
     channel: entry3.fields.Channel ?? null,
@@ -76609,7 +76704,7 @@ function readClaudeTranscript(file2, person, now2, read3 = (path) => readFileSyn
   return claudeLines(text24, person, now2);
 }
 var leadSent = (lines5, message3) => lines5.some((line3) => "lead" in line3.from && line3.text.trim() === message3.trim());
-var firstLine9 = (...texts2) => texts2.join("\n").split("\n").map((line3) => line3.trim()).find((line3) => line3 !== "") ?? "no output";
+var firstLine10 = (...texts2) => texts2.join("\n").split("\n").map((line3) => line3.trim()).find((line3) => line3 !== "") ?? "no output";
 
 // kit/lib/sub-session/openers/claude.ts
 function claudeOpener(kind2, launch, deps) {
@@ -76736,8 +76831,8 @@ function readResult(file2) {
   if (parsed3.success) return { result: parsed3.data };
   return { invalid: parsed3.error.issues.map((issue2) => `${issue2.path.join(".") || "result"}: ${issue2.message}`).join("; ") };
 }
-function failedResult({ prd: prd2, wave: wave2, repo, slices }, reason2) {
-  return { prd: prd2, wave: wave2, repo, slices: slices.map((slice) => ({ slice, status: "failed", reason: reason2, out: null })) };
+function failedResult({ prd: prd2, wave: wave2, repo, slices }, reason3) {
+  return { prd: prd2, wave: wave2, repo, slices: slices.map((slice) => ({ slice, status: "failed", reason: reason3, out: null })) };
 }
 function mergeResults({ prd: prd2, wave: wave2 }, results) {
   const merged = { prd: prd2, wave: wave2, repos: [], merged: [], open: [], failed: [] };
@@ -76747,7 +76842,7 @@ function mergeResults({ prd: prd2, wave: wave2 }, results) {
     }
     if (merged.repos.includes(result3.repo)) throw new Error(`${result3.repo}: its result was given twice`);
     merged.repos.push(result3.repo);
-    for (const { slice, status: status5, reason: reason2, out } of result3.slices) merged[status5].push({ repo: result3.repo, slice, reason: reason2, out });
+    for (const { slice, status: status5, reason: reason3, out } of result3.slices) merged[status5].push({ repo: result3.repo, slice, reason: reason3, out });
   }
   return merged;
 }
@@ -76809,9 +76904,9 @@ function waveRepos(slices, prd2, wave2, where2) {
   return [...repos.values()];
 }
 function slicesLine(result3) {
-  return result3.slices.map(({ slice, status: status5, reason: reason2 }) => {
+  return result3.slices.map(({ slice, status: status5, reason: reason3 }) => {
     if (status5 === "merged") return `${slice} merged`;
-    return `${slice} ${status5 === "open" ? "left open" : "failed"} (${reason2})`;
+    return `${slice} ${status5 === "open" ? "left open" : "failed"} (${reason3})`;
   }).join(", ");
 }
 var minutes2 = (ms) => `${String(Math.round(ms / 6e4))} min`;
@@ -77145,12 +77240,12 @@ function t3Opener(deps) {
       if (refused4 !== null) return { refused: refused4 };
       const cwd = start5.folder;
       const added = await deps.cli(["project", "add", cwd], { cwd });
-      if (added.code !== 0 && !/already exists/.test(added.stderr + added.stdout)) return { refused: `${start5.repo}: not opened in t3: ${firstLine9(added.stderr, added.stdout)}` };
+      if (added.code !== 0 && !/already exists/.test(added.stderr + added.stdout)) return { refused: `${start5.repo}: not opened in t3: ${firstLine10(added.stderr, added.stdout)}` };
       const message3 = deps.claude ? firstMessage(start5) : asWords(firstMessage(start5));
       const model = deps.model === null ? [] : ["--model", deps.model];
       const started = await deps.cli(["thread", "start", cwd, "-", "--provider", deps.instance, ...model, "--json"], { cwd, stdin: message3 });
       const thread = started.code === 0 ? textOf18(field(parsed2(started.stdout), "threadId")) : "";
-      if (thread === "") return { refused: `${start5.repo}: not opened in t3: ${firstLine9(started.stderr, started.stdout)}` };
+      if (thread === "") return { refused: `${start5.repo}: not opened in t3: ${firstLine10(started.stderr, started.stdout)}` };
       return { id: thread, opener: "t3", folder: cwd };
     },
     transcript: (handle4) => lines5(handle4.id, handle4.folder),
@@ -77168,7 +77263,7 @@ function tmuxArgs2(start5, sessionId, message3) {
 function tmuxOpener(deps) {
   return claudeOpener("tmux", async (start5, id, message3) => {
     const ran = await deps.proc.run("tmux", tmuxArgs2(start5, id, message3), { cwd: start5.folder });
-    return ran.code === 0 ? null : firstLine9(ran.stderr, ran.stdout);
+    return ran.code === 0 ? null : firstLine10(ran.stderr, ran.stdout);
   }, deps);
 }
 
@@ -77210,7 +77305,7 @@ function warpOpener(deps) {
       return `the launch configuration could not be written: ${error62 instanceof Error ? error62.message : String(error62)}`;
     }
     const ran = await deps.proc.run(open3, [`warp://launch/${name3}`], { cwd: start5.folder });
-    return ran.code === 0 ? null : firstLine9(ran.stderr, ran.stdout);
+    return ran.code === 0 ? null : firstLine10(ran.stderr, ran.stdout);
   }, deps);
 }
 
@@ -79480,8 +79575,8 @@ async function refreshSettingsCopy(io) {
   try {
     const reply = SettingsPlaybookSchema.safeParse(await Promise.race([client.readOmniSettings(io.repo), late]));
     if (!reply.success) return kept("the page\u2019s answer did not read");
-    const { repository, commit, files, reason: reason2 } = reply.data;
-    if (repository === null || commit === null) return kept(reason2 ?? "no settings repository");
+    const { repository, commit, files, reason: reason3 } = reply.data;
+    if (repository === null || commit === null) return kept(reason3 ?? "no settings repository");
     const { written } = writeSettingsCopy({ root: io.root, files, source: { repository, commit, readAt: new Date(io.now).toISOString() } });
     return { state: "refreshed", written };
   } catch (error62) {
@@ -79862,11 +79957,11 @@ function parseWorktreeList(text24) {
   return out;
 }
 var NAME4 = "[a-z0-9]+(?:-[a-z0-9]+)*";
-var escape7 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var escape8 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function shapePattern(template) {
   const seen = /* @__PURE__ */ new Set();
   const source2 = template.split(/(\{topic\}|\{slice\})/).map((part) => {
-    if (part !== "{topic}" && part !== "{slice}") return escape7(part);
+    if (part !== "{topic}" && part !== "{slice}") return escape8(part);
     const name3 = part.slice(1, -1);
     if (seen.has(name3)) return `\\k<${name3}>`;
     seen.add(name3);
@@ -79956,8 +80051,8 @@ async function gitReason(worktree, run2) {
   return worktree.head === null || run2.unpushed.has(worktree.head) ? "unpushed" : null;
 }
 async function keepReason(worktree, run2) {
-  const reason2 = await gitReason(worktree, run2) ?? await boardReason(worktree, run2);
-  if (reason2 !== null) return reason2;
+  const reason3 = await gitReason(worktree, run2) ?? await boardReason(worktree, run2);
+  if (reason3 !== null) return reason3;
   if (inUse(worktree, run2)) return "in use";
   return worktree.locked ? "locked" : null;
 }
@@ -79983,8 +80078,8 @@ async function listWorktrees(seams) {
       out.push({ path: worktree.path, branch: worktree.branch, kind: "other", prd: null, verdict: null });
       continue;
     }
-    const reason2 = await keepReason(worktree, run2);
-    out.push({ path: worktree.path, branch: worktree.branch, kind: "kit", prd: seams.prdOf(is.topic), verdict: reason2 === null ? "safe" : `kept: ${reason2}` });
+    const reason3 = await keepReason(worktree, run2);
+    out.push({ path: worktree.path, branch: worktree.branch, kind: "kit", prd: seams.prdOf(is.topic), verdict: reason3 === null ? "safe" : `kept: ${reason3}` });
   }
   return out;
 }
@@ -79996,8 +80091,8 @@ function removeNow(host, { path, branch }, { size: size2, bytes: bytes2 }) {
   return { line: `removed ${path}${SEP}${size2}${tail}`, freed: bytes2 };
 }
 async function removeIfSafe(worktree, run2, dryRun) {
-  const reason2 = await keepReason(worktree, run2);
-  if (reason2 !== null) return { line: `kept ${worktree.path}${SEP}${reason2}`, freed: 0 };
+  const reason3 = await keepReason(worktree, run2);
+  if (reason3 !== null) return { line: `kept ${worktree.path}${SEP}${reason3}`, freed: 0 };
   const bytes2 = run2.seams.host.size(worktree.path);
   const size2 = bytes2 === null ? "size unknown" : formatSize(bytes2);
   if (dryRun) return { line: `would remove ${worktree.path}${SEP}${size2}`, freed: bytes2 ?? 0 };
