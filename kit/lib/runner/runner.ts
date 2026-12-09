@@ -1470,11 +1470,13 @@ export async function runRunner(options: RunnerOptions): Promise<number> {
     const seat = loop.api.supervisor === undefined ? null : await seatHere(loop.api.supervisor, runner, (line) => { loop.print(line); });
     loop.seated = seat !== null;
     // The reporter starts before the slots, so its first sample pauses the runner before any `next`.
-    // Once every slot has ended, so has a drain: the sweep, the reporter and the seat end with it.
+    // The slots start last, after the reporter's first sample. Once every slot has ended, so has a drain:
+    // the sweep, the reporter and the seat end with it.
+    const others = [sweeper(loop), reporter(loop, runner), seatKeeper(loop, runner, seat)];
     const slots = Promise.all(Array.from({ length: loop.slots }, (_, index) => slot(loop, runner, index))).finally(() => {
       loop.drained();
     });
-    await Promise.all([sweeper(loop), reporter(loop, runner), seatKeeper(loop, runner, seat), slots]).finally(() => {
+    await Promise.all([...others, slots]).finally(() => {
       options.stop.removeEventListener('abort', onStop);
     });
   }

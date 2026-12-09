@@ -154,6 +154,8 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
 /** What a test hands `omni runner` beyond `main()`'s own. */
 type RunnerCommandOptions = {
+  /** The kit clone the runner runs from: the one the omni script lies in, unless given (`null`: none). */
+  kit?: string | null | undefined;
   tokens?: TokenStore | undefined;
   home?: string | undefined;
   fetch?: Fetch;
@@ -314,7 +316,7 @@ async function start(args: string[], io: FreeIo & RunnerCommandOptions): Promise
       keepBudgetBytes,
       limits,
       tokens: tokenCounts(home, accounts, io.now),
-      kit: kitCheckoutOf(script, exec),
+      kit: io.kit === undefined ? kitCheckoutOf(script, exec) : io.kit,
       exitForUpdate,
       ...timing(io),
     });
