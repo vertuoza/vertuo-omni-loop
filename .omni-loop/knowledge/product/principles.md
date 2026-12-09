@@ -1033,3 +1033,30 @@ Why: People rely on a mission's retros to learn from it, so a missing retro must
 Source: .omni-loop/delivery/shipped/3065-mission-retros/outbox/settled.md, entry s4-03-milestone-retros-run-and-shape, PRD #3065
 Merged: @pierrederval, 2026-11-19, PR #3066
 Proposed: harvest 2026-11-19
+
+## P-PRODUCT-139
+
+A bug fix's reproduction proves the bug with tests alone, and the fix's own record never makes a valid reproduction fail the check.
+
+Why: Fixes commit their record with their reproduction; refusing it would fail every honest fix while proving nothing more about the bug.
+Source: .omni-loop/delivery/shipped/3606-bug-fix-evidence-checked/outbox/settled.md, entry s1-01-repro-commit-may-carry-the-record, PRD #3606
+Merged: @rossitto23, 2026-12-09, PR #3607
+Proposed: harvest 2026-12-09
+
+## P-PRODUCT-140
+
+A bug fix's failing test counts as proof only when the code under test fails, never when the test itself could not run.
+
+Why: A red that comes from a broken test proves nothing about the bug, so accepting it would let an unproven fix through.
+Source: .omni-loop/delivery/shipped/3606-bug-fix-evidence-checked/outbox/settled.md, entry s4-01-refused-red-class-order, PRD #3606
+Merged: @rossitto23, 2026-12-09, PR #3607
+Proposed: harvest 2026-12-09
+
+## P-PRODUCT-141
+
+A bug fix's proof never accepts a red it cannot tie to the named test; when the evidence is unclear, the proof falls back to running the test itself.
+
+Why: Runners do not list the tests of a file that never loaded, so a red there could hide or fake the named test's failure.
+Source: .omni-loop/delivery/shipped/3606-bug-fix-evidence-checked/outbox/settled.md, entry s4-02-failure-around-tests-read-as-the-named-one, PRD #3606
+Merged: @rossitto23, 2026-12-09, PR #3607
+Proposed: harvest 2026-12-09
