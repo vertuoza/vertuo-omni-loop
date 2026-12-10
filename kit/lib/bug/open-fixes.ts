@@ -90,14 +90,28 @@ function reason(found: OpenPull, { issue, keys, changed }: Pick<OpenFixesInput, 
   return file === undefined ? undefined : `changes ${file}`;
 }
 
+/** An open pull request on the defect, and why: it names the issue, names a key, or changes a file. */
+export type OpenFixHit = { number: number; title: string; why: string };
+
+/**
+ * The open pull requests of `pulls` on the defect, in the order read (bug #3627: the search `omni bug
+ * open-fixes` runs before the branch, by the rule the **Open pull requests** line is graded by). The pull
+ * request being graded, and any whose head is the current branch, never count.
+ */
+export function openFixHits({ pulls, pull, branch, ...on }: Pick<OpenFixesInput, 'issue' | 'keys' | 'changed' | 'pull' | 'branch'> & { pulls: readonly OpenPull[] }): OpenFixHit[] {
+  const own = (found: OpenPull): boolean => found.number === pull || (branch !== undefined && branch !== '' && found.head === branch);
+  return pulls.flatMap((found) => {
+    const why = own(found) ? undefined : reason(found, on);
+    return why === undefined ? [] : [{ number: found.number, title: found.title, why }];
+  });
+}
+
 /** Every fault of the **Open pull requests** line: a hit it does not name, or the search that could not be read. */
-export function openFixFaults({ body, pull, branch, opened, ...on }: OpenFixesInput): string[] {
+export function openFixFaults({ body, opened, ...on }: OpenFixesInput): string[] {
   if (opened.kind === 'unread') return [`**Open pull requests** was not judged: ${opened.why}`];
   const line = bodyLine(body, 'Open pull requests') ?? '';
   const named = (number: number): boolean => new RegExp(`#${number}(?!\\d)|/pull/${number}(?!\\d)`).test(line);
-  const own = (found: OpenPull): boolean => found.number === pull || (branch !== undefined && branch !== '' && found.head === branch);
-  return opened.pulls.flatMap((found) => {
-    const why = own(found) || named(found.number) ? undefined : reason(found, on);
-    return why === undefined ? [] : [`**Open pull requests** does not name #${found.number} (${found.title}), an open pull request that ${why}: read it, then stop on stop rule 9 or say on the line why it is not the same defect`];
-  });
+  return openFixHits({ ...on, pulls: opened.pulls })
+    .filter((hit) => !named(hit.number))
+    .map(({ number, title, why }) => `**Open pull requests** does not name #${number} (${title}), an open pull request that ${why}: read it, then stop on stop rule 9 or say on the line why it is not the same defect`);
 }

@@ -204,14 +204,20 @@ Then label the issue with the label of the risk that counted, Jev's or yours (`l
 added is one more line in the comment.
 
 **Open fixes.** Before the branch, look for an open pull request already on this defect. The suspect
-is the file and function where your own reading of the code puts the cause:
+is the file and function where your own reading of the code puts the cause. Run the search, one
+command (bug #3627: the same read and the same rule `omni bug <n>` grades the **Open pull requests**
+line by):
 
 ```bash
-gh pr list --state open --search "<n>" --json number,url,title       # names this issue
-gh pr list --state open --search "<key>" --json number,url,title     # names its ticket, when the Ref line or the title has a key
-gh pr list --state open --limit 200 --json url,files \
-  -q '.[] | select([.files[].path] | index("<file>")) | .url'        # once per suspect file
+node .omni-loop/bin/omni.mjs bug open-fixes <n> <suspect file>... [--keys <KEY>,...]
 ```
+
+`--keys` takes each ticket key (`<LETTERS>-<digits>`) the Ref line or the issue's title holds; leave
+it out when they hold none. It prints `none`, exit 0: no open pull request names this issue, names its
+ticket or changes a suspect file. Exit 1 prints one `#<m> — <title> — <why>` line per hit, or
+`not judged: <why>` when gh could not read the open pull requests: sign gh in and run it again; a
+search not judged is never `none`, and the branch waits for it. A pull request whose head is the
+current branch, this run's own draft, never counts. Exit 2 is a usage error.
 
 Read each hit's body and its patch of the suspect files only (`gh api
 repos/<repo.slug>/pulls/<m>/files -q '.[] | select(.filename == "<file>") | .patch'`). Stop rule 9 is
@@ -219,8 +225,8 @@ a hit whose body or title names this issue or its ticket and that changes any pr
 hit found by file that changes the suspect function for the same behaviour: comment on the issue with
 its link, what it covers or lacks, and that closing it lets a new run start; open no branch and no pull
 request. Any other hit is a line of the body's **Open pull requests** (step 12), with why it is not the
-same defect. Before step 12 pushes the fix, run the third command again on the files the fix changed
-and judge each new hit the same way. The pull request this run opened, or resumes, never counts.
+same defect. Before step 12 pushes the fix, run the search again on the files the fix changed and
+judge each new hit the same way. The pull request this run opened, or resumes, never counts.
 
 ## 4. The boundary
 
@@ -261,7 +267,9 @@ On a runner, with `OMNI_UNATTENDED` set, ask the person on the job before this c
 
 ## 5. Branch
 
-Cut a worktree on `branches.fix`, with `{topic}` = `<n>-<slug>`, from `<base>` (**The base**):
+Only once **Open fixes** (step 3) printed `none`, or each hit was read and judged another defect: never
+before its search ran. Cut a worktree on `branches.fix`, with `{topic}` = `<n>-<slug>`, from `<base>`
+(**The base**):
 
 ```bash
 git fetch <remote>
@@ -753,7 +761,10 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 1. **Commit** on the fix branch as `fix(<scope>): <what the user gets back> (#<n>)`, with the
    session's co-author trailer, then the `omni sign trailer` line (**Signing**). The scope follows
    `omni kb show conventions`.
-2. **Push** the fix branch: `git push -u <remote> <fix branch>`. The pushed head is the fix commit,
+2. **Push** the fix branch, after **Open fixes** (step 3) once more on the production files the fix
+   changed: `node .omni-loop/bin/omni.mjs bug open-fixes <n> <each file the fix changed> [--keys
+   <KEY>,...]`, each new hit judged as there (stop rule 9, or a line of **Open pull requests**). Then
+   `git push -u <remote> <fix branch>`. The pushed head is the fix commit,
    `<head>`. From here a red on the fix commit is one more attempt at the fix (stop rule 5); a red on
    the reproduction commit never is.
 3. **Send the record to its page:** step 11's `bug.md` must exist first: when it does not, write it

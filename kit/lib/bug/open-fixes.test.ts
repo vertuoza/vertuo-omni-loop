@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openFixFaults, readOpenPulls, ticketKeys } from './open-fixes.ts';
+import { openFixFaults, openFixHits, readOpenPulls, ticketKeys } from './open-fixes.ts';
 import type { OpenPull } from './open-fixes.ts';
 import { parseIssue } from '../ids.ts';
 
@@ -72,5 +72,29 @@ describe('openFixFaults (PRD 3606)', () => {
 
   it('is not judged when the read failed', () => {
     expect(faults([], { opened: { kind: 'unread', why: 'gh failed: boom' } })).toEqual(['**Open pull requests** was not judged: gh failed: boom']);
+  });
+});
+
+describe('openFixHits (#3627)', () => {
+  const hits = (pulls: OpenPull[], over: Partial<Parameters<typeof openFixHits>[0]> = {}) =>
+    openFixHits({ issue: parseIssue(12), keys: ['PAY-5'], changed: ['src/cart.ts'], pulls, ...over });
+
+  it('gives each open pull request on the defect with its number, its title and why, in the order read', () => {
+    expect(hits([pull(1, { files: ['docs/a.md'] }), pull(2, { files: ['src/cart.ts'] }), pull(3, { body: 'Closes #12' }), pull(4, { title: 'PAY-5' })])).toEqual([
+      { number: 2, title: 'Change 2', why: 'changes src/cart.ts' },
+      { number: 3, title: 'Change 3', why: 'names this issue' },
+      { number: 4, title: 'PAY-5', why: 'names PAY-5' },
+    ]);
+  });
+
+  it('finds none when no pull request is on the defect', () => {
+    expect(hits([pull(1, { body: 'see #123 and PAY-55', files: ['src/cart.test.ts'] })])).toEqual([]);
+  });
+
+  it('leaves out the pull request being graded and any whose head is the current branch', () => {
+    const own = pull(6, { body: 'Closes #12' });
+    expect(hits([own], { pull: 6 })).toEqual([]);
+    expect(hits([own], { branch: 'feat/c-6' })).toEqual([]);
+    expect(hits([own], { branch: '' })).toHaveLength(1);
   });
 });

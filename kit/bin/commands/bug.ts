@@ -11,6 +11,13 @@
 // `omni bug film <n> --before <file> --after <file> [--out <dir>]` (PRD 1972) makes the before/after GIF
 // and the run's folder: see `./bug-film.ts`.
 //
+// `omni bug open-fixes <n> [<file>…] [--keys <KEY>,…]` (bug #3627) is step 3's search for an open fix,
+// before the branch and again before the fix is pushed: the same `gh pr list` read and the same rule as the
+// **Open pull requests** line (`kit/lib/bug/open-fixes.ts`), on the suspect files and the ticket keys given.
+// It prints `none` (exit 0), or one `#<m> — <title> — <why>` line per hit (exit 1), or `not judged: <why>`
+// when gh could not read them (exit 1, never `none`). A pull request whose head is the current branch never
+// counts. Exit 2 on a usage error.
+//
 // `omni bug check --product <key> <file>` and `omni bug push --product <key> (--new | --bug <n>) <file>`
 // (PRD 2011, s6) are the same grade and the push for a bug record born on the server, a dossier of its
 // product with no issue and no folder: `<file>` is its bug.md anywhere. A check grades the rows against
@@ -31,7 +38,8 @@ import type { PullRef } from '../../lib/bug/fixes.ts';
 import { z } from 'zod';
 import { fixesPulls, rowHeadFaults } from '../../lib/bug/fixes.ts';
 import { evidenceFaults } from '../../lib/bug/evidence.ts';
-import { openFixFaults, readOpenPulls, ticketKeys } from '../../lib/bug/open-fixes.ts';
+import { openFixFaults, openFixHits, readOpenPulls, ticketKeys } from '../../lib/bug/open-fixes.ts';
+import type { OpenPulls } from '../../lib/bug/open-fixes.ts';
 import { isTestPath } from '../../lib/bug/test-paths.ts';
 import { citedCommit, openPullRequest, proofFaults, proofSection } from '../../lib/bug/proof-body.ts';
 import type { Head, ProofSource } from '../../lib/bug/proof-body.ts';
@@ -40,7 +48,7 @@ import { stillOpenBullets, stillOpenViolations } from '../../lib/bug/still-open.
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
 import { parseIssue, type IssueNumber } from '../../lib/ids.ts';
 import { isProductKey } from '../../lib/product/checkout.ts';
-import { issueArg, parseArgs, println, readUserFile, usageError } from '../args.ts';
+import { issueArg, list, parseArgs, println, readUserFile, usageError } from '../args.ts';
 import { branchPaths, fixLaws, loggedPaths, rangeBase, rangeCommits } from '../branch-range.ts';
 import { synchronous } from '../synchronous.ts';
 import { loadContext } from '../../lib/context.ts';
@@ -54,6 +62,7 @@ type BugOptions = { tokens?: TokenStore | undefined; home?: string | undefined; 
 const USAGE = [
   'usage: omni bug <n> [--base <ref>] [--body-file <file>]',
   '       omni bug film <n> --before <file> --after <file> [--out <dir>]',
+  '       omni bug open-fixes <n> [<file>...] [--keys <KEY>,...]',
   '       omni bug check --product <key> (--bug <n> | --new) <file> [--body-file <body> --pr <owner/repo>#<n>]',
   '       omni bug push --product <key> (--new | --bug <n>) <file>',
 ].join('\n');
@@ -122,7 +131,6 @@ function baseReader(root: string, base: string, exec: ExecText): (file: string) 
  */
 function openFixesFaults({ ctx, exec, base, issue, body, pull }: { ctx: Context; exec: ExecText; base: string; issue: IssueNumber; body: string; pull: number | undefined }): string[] {
   const settings = { glossary: ctx.config.paths.glossary, acceptanceDir: ctx.config.acceptance.dir, testPaths: ctx.config.bug.testPaths };
-  const run = (file: string, args: string[]) => exec(file, args, { cwd: ctx.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
   const paths = branchPaths(ctx.root, base, exec);
   const folder = `${bugRoot(ctx)}/`;
   const record = paths.find((path) => path.startsWith(folder) && path.endsWith('/bug.md') && new RegExp(`^0*${issue}-`).test(path.slice(folder.length)));
@@ -134,13 +142,7 @@ function openFixesFaults({ ctx, exec, base, issue, body, pull }: { ctx: Context;
   }
   const title = /^#\s+(.*)$/m.exec(text)?.[1] ?? '';
   const ref = /^[ \t]*[-*][ \t]+\*\*Ref:?\*\*:?[ \t]*(.*)$/m.exec(text)?.[1] ?? '';
-  let branch: string | undefined;
-  try {
-    branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-  } catch {
-    branch = undefined;
-  }
-  const opened = readOpenPulls(() => run('gh', ['pr', 'list', '--state', 'open', '--limit', '1000', '--json', 'number,title,body,headRefName,files']));
+  const { branch, opened } = listOpenPulls(ctx, exec);
   const delivery = `${ctx.config.paths.delivery}/`;
   return openFixFaults({
     body,
@@ -151,6 +153,44 @@ function openFixesFaults({ ctx, exec, base, issue, body, pull }: { ctx: Context;
     branch,
     opened,
   });
+}
+
+/** The open pull requests, read once through `gh` with their files, and the current branch, whose pull request never counts. */
+function listOpenPulls(ctx: Context, exec: ExecText): { branch: string | undefined; opened: OpenPulls } {
+  const run = (file: string, args: string[]) => exec(file, args, { cwd: ctx.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
+  let branch: string | undefined;
+  try {
+    branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  } catch {
+    branch = undefined;
+  }
+  return { branch, opened: readOpenPulls(() => run('gh', ['pr', 'list', '--state', 'open', '--limit', '1000', '--json', 'number,title,body,headRefName,files'])) };
+}
+
+const OPEN_FIXES_USAGE = 'usage: omni bug open-fixes <n> [<file>...] [--keys <KEY>,...]';
+
+/**
+ * `omni bug open-fixes <n> [<file>…] [--keys <KEY>,…]` (bug #3627): the open pull requests already on issue
+ * `<n>`'s defect, before the branch is made or the fix is pushed; the exit code (0 none, 1 a hit or no read).
+ */
+function openFixes(args: string[], { ctx, stdout, exec }: CommandIo): number {
+  const { positional, flags } = parseArgs('bug open-fixes', args, { values: ['keys'] });
+  const [number, ...files] = positional;
+  if (number === undefined) throw usageError(OPEN_FIXES_USAGE);
+  const issue = issueArg('bug open-fixes', '<n>', number);
+  const keys = list(flags.keys);
+  const wrong = keys.find((key) => ticketKeys(key).join() !== key);
+  if (wrong !== undefined) throw usageError(`omni bug open-fixes: --keys "${wrong}" is not a ticket key (as PAY-77).`);
+  const { branch, opened } = listOpenPulls(ctx, exec);
+  if (opened.kind === 'unread') {
+    println(stdout, `not judged: ${opened.why}`);
+    return 1;
+  }
+  const changed = files.map((file) => file.replace(/^(\.\/)+/, ''));
+  const hits = openFixHits({ issue, keys, changed, branch, pulls: opened.pulls });
+  if (hits.length === 0) println(stdout, 'none');
+  for (const hit of hits) println(stdout, `#${String(hit.number)} — ${hit.title} — ${hit.why}`);
+  return hits.length === 0 ? 0 : 1;
 }
 
 /** Grades the fix of issue `<n>` on the current branch; the exit code. */
@@ -356,6 +396,7 @@ export const bug = {
       }
     }
     const commandIo: CommandIo = { ctx: loadContext(io.cwd, { exec: io.exec }), stdout: io.stdout, stderr: io.stderr, exec: io.exec, env: io.env, vars: io.vars };
+    if (args[0] === 'open-fixes') return synchronous(openFixes)(args.slice(1), commandIo);
     return args[0] === 'film' ? synchronous(film)(args.slice(1), commandIo) : synchronous(grade)(args, commandIo);
   },
 } satisfies FreeCommand;
