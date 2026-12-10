@@ -521,7 +521,6 @@ describe('workNamedBy: the one PRD or fix a command names', () => {
     expect(workNamedBy(['visual', '1150', '--base', 'origin/main'])).toEqual({ kind: 'visual', number: 1150 });
     expect(workNamedBy(['dossier', 'push', '1180', '--kind', 'bug'])).toEqual({ kind: 'bug', number: 1180 });
     expect(workNamedBy(['dossier', 'push', '--kind', 'visual', '1150'])).toEqual({ kind: 'visual', number: 1150 });
-    expect(workNamedBy(['bug', 'open-fixes', '3627', 'kit/lib/a.ts'])).toEqual({ kind: 'bug', number: 3627 });
   });
 
   it('names a PRD as prdNamedBy does, `--kind prd` included', () => {

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { makeRepo } from '../test/fixture.ts';
-import { main } from './omni.ts';
+import { main, workNamedBy } from './omni.ts';
 
 // Bug #3627: step 3 of /omni:bug-fix searched the open pull requests with three `gh` commands written in its
 // prose, which a run skipped: it made the branch and opened a second draft on a defect an open pull request
@@ -95,5 +95,11 @@ describe('omni bug open-fixes — the search for an open fix before the branch (
     expect(code).toBe(2);
     expect(err).toContain('omni bug open-fixes');
     expect(calls).toEqual([]);
+  });
+});
+
+describe('omni bug open-fixes names its bug for the session (#3627)', () => {
+  it('names bug <n> as omni bug <n> does', () => {
+    expect(workNamedBy(['bug', 'open-fixes', '3627', 'kit/lib/a.ts'])).toEqual({ kind: 'bug', number: 3627 });
   });
 });
