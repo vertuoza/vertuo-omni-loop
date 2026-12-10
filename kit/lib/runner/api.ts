@@ -4,8 +4,9 @@
 // renewed once through the ask client when a call answers 401.
 //
 // A call fails in one of two ways, and the runner treats them apart:
-// - `RunnerUnreachable`: the app did not answer, timed out, or answered 5xx. The runner backs off and
-//   tries again, and its running jobs keep going.
+// - `RunnerUnreachable`: the app did not answer, timed out, or answered 5xx, or the sign-in's renewal failed for
+//   another reason than a refusal, in the exchange's own words (bug #3626). The runner backs off and tries again,
+//   and its running jobs keep going.
 // - `RunnerRefused`: the app refused the sign-in (`no sign-in (omni setup-token)`) or the call
 //   (`refused (<status>)`, a 404 once the routes are gone). The runner stops.
 // A health report's failure, either way, stops nothing: the runner prints one line and carries on.
@@ -26,10 +27,15 @@
 //
 // A job's questions (PRD 2255) are the other client here, `jobQuestionsApi`: `omni runner ask` and
 // `omni runner answers` run inside a job's session, not in the runner, and what they print is the app's own
-// words, so a refusal there carries the app's `error` rather than `refused (<status>)` alone.
+// words, so a refusal there carries the app's `error` rather than `refused (<status>)` alone. Those commands
+// give their client `retries` (`../ask/retry.ts`, bug #3626): a call that may pass (no reply, a timeout, a 5xx,
+// a 429) is sent again within the command's budget, the kit token's exchange included, so one slow reply no
+// longer stops a bug fix. The runner's own clients get none: the runner has its own backoff.
 import { z } from 'zod';
 import { askClient } from '../ask/client.ts';
 import type { Fetch, TokenStore } from '../ask/client.ts';
+import { passingStatus, retrying } from '../ask/retry.ts';
+import type { Retries, Tried } from '../ask/retry.ts';
 import { field, jsonObject } from '../ask/schema.ts';
 import type { JsonObject } from '../ask/schema.ts';
 import type { IssueNumber, PrdNumber } from '../ids.ts';
@@ -306,19 +312,24 @@ function checked(response: Response, what: string, allow: readonly number[] = []
   return response;
 }
 
-type Wiring = { askUrl: string; tokens: TokenStore; fetch: Fetch };
+/** `retries`: the command's tries again (`../ask/retry.ts`), given only to a client whose calls may be sent twice; none, each call is sent once. */
+type Wiring = { askUrl: string; tokens: TokenStore; fetch: Fetch; retries?: Retries | undefined };
+
+/** Whether a try may pass if sent again: no reply or a timeout (`RunnerUnreachable`), or a 5xx or a 429. */
+const passing = (tried: Tried<Response>): boolean => ('error' in tried ? tried.error instanceof RunnerUnreachable : passingStatus(tried.value.status));
 
 /** The calls every client here makes: the sign-in on each, renewed once when a call answers 401, and a timeout. */
-function transport({ askUrl, tokens, fetch }: Wiring) {
+function transport({ askUrl, tokens, fetch, retries }: Wiring) {
   const root = askUrl.replace(/\/+$/, '');
   const host = new URL(askUrl).host;
-  const client = askClient({ baseUrl: root, host, tokens, fetch });
+  const client = askClient({ baseUrl: root, host, tokens, fetch, retries });
   const segment = (value: string): string => encodeURIComponent(value);
 
+  /** The renewed access token: a refusal stops on `NO_SIGN_IN`, any other failure is unreachable in the exchange's own words. */
   async function renewed(): Promise<string> {
-    const result = await client.renew();
-    if (result === 'refused') throw new RunnerRefused(NO_SIGN_IN);
-    if (result === 'unreachable') throw new RunnerUnreachable(`${host} is unreachable`);
+    const result = await client.renewal();
+    if (result.outcome === 'refused') throw new RunnerRefused(NO_SIGN_IN);
+    if (result.outcome === 'failed') throw new RunnerUnreachable(result.line);
     const fresh = tokens.read(host)?.access_token;
     if (!fresh) throw new RunnerRefused(NO_SIGN_IN);
     return fresh;
@@ -372,10 +383,10 @@ function transport({ askUrl, tokens, fetch }: Wiring) {
    */
   async function call(method: string, path: string, options: { body?: unknown; timeoutMs?: number; signal?: AbortSignal | undefined; allow?: readonly number[]; words?: true } = {}): Promise<Response> {
     const timeoutMs = options.timeoutMs ?? CALL_MS;
+    const tried = (token: string) => retrying(() => send(method, path, token, { ...options, timeoutMs }), passing, retries);
     const held = tokens.read(host)?.access_token;
-    const token = held ? held : await renewed();
-    let response = await send(method, path, token, { ...options, timeoutMs });
-    if (response.status === 401) response = await send(method, path, await renewed(), { ...options, timeoutMs });
+    let response = await tried(held ? held : await renewed());
+    if (response.status === 401) response = await tried(await renewed());
     if (inWords(response, options)) {
       throw new RunnerRefused(refusalWords(response.status, await json(response)));
     }

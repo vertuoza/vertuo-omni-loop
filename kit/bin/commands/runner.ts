@@ -97,6 +97,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Fetch, TokenStore } from '../../lib/ask/client.ts';
 import { homeTokens } from '../../lib/ask/client-tokens.ts';
+import { appRetries } from '../../lib/ask/retry.ts';
 import { loadContext } from '../../lib/context.ts';
 import { runnerJobOf } from '../../lib/env/read.ts';
 import type { IssueNumber } from '../../lib/ids.ts';
@@ -500,11 +501,15 @@ function askFlags(args: string[]): { file: string; lead: string; issue: IssueNum
   return { file: flags.file, lead: flags.lead, issue: issueArg('runner', '--issue', flags.issue) };
 }
 
-/** The Omni page where this command runs and the client of a job's questions route on it, or one line saying there is none. */
+/**
+ * The Omni page where this command runs and the client of a job's questions route on it, or one line saying there is none.
+ * The client tries a call that may pass again, twice at most for the command (bug #3626): one slow reply no longer stops the skill.
+ */
 function questionsPage(io: FreeIo & RunnerCommandOptions): { askUrl: string; client: JobQuestionsApi } | { refusal: string } {
   const askUrl = askUrlOf(io.cwd, io.exec);
   if (askUrl === null) return { refusal: 'no Omni page is set (ask.url) in this checkout.' };
-  return { askUrl, client: jobQuestionsApi({ askUrl, tokens: tokensOf(io), fetch: io.fetch ?? globalThis.fetch }) };
+  const retries = appRetries((ms) => (io.sleep ?? delay)(ms));
+  return { askUrl, client: jobQuestionsApi({ askUrl, tokens: tokensOf(io), fetch: io.fetch ?? globalThis.fetch, retries }) };
 }
 
 /** What a call to the app came to: its value, or the one line the app refused it with (or `unreachable`'s). Anything else is thrown. */

@@ -1681,10 +1681,11 @@ describe('omni runner ask and omni runner answers (PRD 2255, s2)', () => {
   }
   const refusal = (code: number, words?: string) => () => new Response(words === undefined ? null : JSON.stringify({ error: words }), { status: code });
 
-  /** `omni runner <args>` in the checkout, as a job's session runs it. */
+  /** `omni runner <args>` in the checkout, as a job's session runs it: the pauses between its tries are recorded, never slept. */
   async function run(f: ReturnType<typeof fixture>, args: string[], { stub = app(), env = { OMNI_JOB: 'job-7' } }: { stub?: ReturnType<typeof app>; env?: Record<string, string> } = {}) {
     const stdout = out();
     const stderr = out();
+    const pauses: number[] = [];
     const code = await main(['runner', ...args], {
       cwd: f.checkout,
       stdout: stdout.stream,
@@ -1693,8 +1694,12 @@ describe('omni runner ask and omni runner answers (PRD 2255, s2)', () => {
       tokens: memoryTokens(),
       home: f.home,
       fetch: stub.fetch,
+      sleep: (ms: number) => {
+        pauses.push(ms);
+        return Promise.resolve();
+      },
     });
-    return { code, out: stdout.text(), err: stderr.text(), calls: stub.calls };
+    return { code, out: stdout.text(), err: stderr.text(), calls: stub.calls, pauses };
   }
 
   /** The checkout, with the questions file and the lead file the skill writes in its scratch folder. */
@@ -1754,7 +1759,7 @@ describe('omni runner ask and omni runner answers (PRD 2255, s2)', () => {
     it('refuses to ask outside a runner job, with no OMNI_JOB, and sends nothing', async () => {
       const { f, ask } = asking();
       for (const env of [{}, { OMNI_JOB: '  ' }]) {
-        expect(await run(f, ask(), { env })).toEqual({ code: 1, out: '', err: 'omni runner: no job to ask on: OMNI_JOB is not set, this is not a runner job.\n', calls: [] });
+        expect(await run(f, ask(), { env })).toEqual({ code: 1, out: '', err: 'omni runner: no job to ask on: OMNI_JOB is not set, this is not a runner job.\n', calls: [], pauses: [] });
       }
     });
 
@@ -1768,10 +1773,11 @@ describe('omni runner ask and omni runner answers (PRD 2255, s2)', () => {
       expect(old).toMatchObject({ code: 1, out: '', err: 'omni runner: refused (404)\n' });
     });
 
-    it('exits 1 in one line when the app is down', async () => {
+    it('exits 1 in one line when the app is down, after trying twice more, 1 s then 2 s later (bug #3626)', async () => {
       const { f, ask } = asking();
       const result = await run(f, ask(), { stub: app(refusal(503, 'down')) });
-      expect(result).toMatchObject({ code: 1, out: '', err: 'omni runner: POST /api/runners/jobs/job-7/questions: 503\n' });
+      expect(result).toMatchObject({ code: 1, out: '', err: 'omni runner: POST /api/runners/jobs/job-7/questions: 503\n', pauses: [1000, 2000] });
+      expect(result.calls).toHaveLength(3);
     });
 
     it('is a usage error, exit 2, without its three flags, with a bad issue number, or with a stray argument', async () => {
@@ -1848,6 +1854,29 @@ describe('omni runner ask and omni runner answers (PRD 2255, s2)', () => {
     it('exits 1 with one line when the app answers something that is no park', async () => {
       const result = await run(fixture(), ['ci', 'job-7'], { stub: app() });
       expect(result).toMatchObject({ code: 1, out: '', err: 'omni runner: refused (the app answered no park)\n' });
+    });
+
+    // Bug #3626: one call that timed out, or a 5xx, stopped the continuation of a parked bug fix on stop rule 6.
+    it('reads the park once a timed-out call and a 502 pass, and exits 0', async () => {
+      let tries = 0;
+      const stub = app(() => {
+        tries += 1;
+        if (tries === 1) throw Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+        return tries === 2 ? new Response(null, { status: 502 }) : new Response(JSON.stringify(PARK), { status: 200 });
+      });
+      const result = await run(fixture(), ['ci', 'job-7'], { stub });
+      expect(result).toMatchObject({ code: 0, err: '', pauses: [1000, 2000] });
+      expect(JSON.parse(result.out)).toEqual(PARK);
+      expect(result.calls).toHaveLength(3);
+    });
+
+    it('gives up in one line naming the call and that it timed out, never `unreachable`', async () => {
+      const stub = app(() => {
+        throw Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+      });
+      const result = await run(fixture(), ['ci', 'job-7'], { stub });
+      expect(result).toMatchObject({ code: 1, out: '', err: 'omni runner: GET /api/runners/jobs/job-7/ci-wait: timed out\n' });
+      expect(result.calls).toHaveLength(3);
     });
 
     it('is a usage error, exit 2, without a job or with two', async () => {

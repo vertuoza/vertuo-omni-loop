@@ -31,8 +31,15 @@
 // memory), and trades again when it has under a minute left or a call answers 401. A token that does
 // not work is an `AskCallError` whose message is its one line, naming the variable, never its value.
 //
+// A client given `retries` (`./retry.ts`, bug #3626) tries a call that may pass (no reply, a timeout, a 5xx, a 429)
+// again, within the command's budget: the kit token's exchange, every authorized call but a stream, and a proof file's
+// upload (a timed-out upload aside). Only a command whose calls may be sent twice gives it; a refresh token is never
+// sent twice, since replaying one that was rotated revokes the whole sign-in.
+//
 // A reply's body is handed on as it came (`unknown`): the client reads only the fields it needs
 // itself (the renewed tokens, the `{error}` text), each through a schema; whoever called reads the rest.
+import { passingStatus, retrying } from './retry.ts';
+import type { Retries, Tried } from './retry.ts';
 import { jsonObject, TokenReplySchema } from './schema.ts';
 import type { JsonObject, Tokens } from './schema.ts';
 import type { IssueNumber, PrdNumber, PrNumber, ProductPrdId } from '../ids.ts';
@@ -78,6 +85,15 @@ export class AskCallError extends Error {
     this.reason = reason;
   }
 }
+
+/** Whether `error` is a call that got no reply, as `send` throws it. */
+const noReply = (error: unknown): boolean => error instanceof AskCallError && error.status === null;
+
+/** Whether a try of a call may pass if tried again: it got no reply, or a 5xx or a 429. */
+const passing = (tried: Tried<Response>): boolean => ('error' in tried ? noReply(tried.error) : passingStatus(tried.value.status));
+
+/** How a renewal of the sign-in went: renewed, refused, or failed for another reason, which `line` names. */
+type Renewal = { outcome: 'renewed' } | { outcome: 'refused' } | { outcome: 'failed'; line: string };
 
 /** The server's `{error}` text, on one line, or null when the reply carries none. */
 const reasonOf = (body: unknown): string | null => {
@@ -146,13 +162,15 @@ function freshTokens(body: unknown): JsonObject | null {
   return fresh && TokenReplySchema.shape.access_token.safeParse(fresh.access_token).success ? fresh : null;
 }
 
-export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, callMs = CALL_TIMEOUT_MS, now = Date.now }: {
+export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, callMs = CALL_TIMEOUT_MS, now = Date.now, retries }: {
   baseUrl: string;
   host: string;
   tokens: TokenStore;
   fetch?: Fetch | undefined;
   callMs?: number | undefined;
   now?: (() => number) | undefined;
+  /** The command's tries again (`./retry.ts`): none, every call is sent once. */
+  retries?: Retries | undefined;
 }) {
   const root = baseUrl.replace(/\/+$/, '');
   const segment = (value: string | number): string => encodeURIComponent(value);
@@ -217,8 +235,10 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
   async function trade(omniToken: string, repo: string | null = null): Promise<{ tokens: Tokens; reply: JsonObject }> {
     let response: Response;
     try {
-      response = await send('POST', '/api/ask/token', { body: repo ? { omni_token: omniToken, repo } : { omni_token: omniToken }, timeoutMs: callMs });
-    } catch {
+      const body = repo ? { omni_token: omniToken, repo } : { omni_token: omniToken };
+      response = await retrying(() => send('POST', '/api/ask/token', { body, timeoutMs: callMs }), passing, retries);
+    } catch (error) {
+      if (error instanceof AskCallError && error.message.endsWith(': timed out')) throw new AskCallError(`OMNI_TOKEN: POST /api/ask/token on ${host} timed out`);
       throw new AskCallError(`OMNI_TOKEN: cannot reach ${host}: allow it in your environment's network access`);
     }
     const body = await bodyOf(response);
@@ -241,15 +261,19 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
     return held;
   }
 
-  /** A 2xx response to an authorized request: a 401 refreshes the sign-in (or trades the kit token) once and retries. */
+  /**
+   * A 2xx response to an authorized request: a 401 refreshes the sign-in (or trades the kit token) once and retries.
+   * With `retries`, a try that may pass is sent again; a stream (`signal`) is sent once.
+   */
   async function authorized(method: string, path: string, options: { body?: unknown; timeoutMs: number; accept?: string; extra?: Record<string, string>; signal?: AbortSignal }): Promise<Response> {
+    const tried = (token: string) => retrying(() => send(method, path, { ...options, token }), passing, options.signal ? undefined : retries);
     const current = await currentTokens();
     if (!current?.access_token) throw new AskCallError(`not signed in to ${host}`);
-    let response = await send(method, path, { ...options, token: current.access_token });
+    let response = await tried(current.access_token);
     if (response.status === 401) {
       const fresh = tokens.omniToken ? (await trade(tokens.omniToken)).tokens : await refresh(current);
       if (!fresh) throw new AskCallError(`${method} ${path}: sign-in refused`, { status: 401 });
-      response = await send(method, path, { ...options, token: fresh.access_token });
+      response = await tried(fresh.access_token);
     }
     if (!response.ok) {
       const reason = reasonOf(await bodyOf(response));
@@ -282,37 +306,51 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
     }
   }
 
-  /** Renews the kit token's access token now, as `renew` says how it went. */
-  async function renewByToken(omniToken: string): Promise<'renewed' | 'refused' | 'unreachable'> {
+  /**
+   * Renews the kit token's access token now: refused on a 401 or a 403, else failed with the exchange's own line
+   * (timed out, cannot reach, the status and the app's reason, no access token), never `unreachable` for a reply.
+   */
+  async function renewByToken(omniToken: string): Promise<Renewal> {
     try {
       await trade(omniToken);
-      return 'renewed';
+      return { outcome: 'renewed' };
     } catch (error) {
-      const status = error instanceof AskCallError ? error.status : null;
-      return status === 401 || status === 403 ? 'refused' : 'unreachable';
+      if (!(error instanceof AskCallError)) return { outcome: 'failed', line: `the sign-in to ${host} was not renewed` };
+      return error.status === 401 || error.status === 403 ? { outcome: 'refused' } : { outcome: 'failed', line: error.message };
     }
   }
 
   /**
-   * Renews the stored sign-in now: `renewed` (the new tokens are kept), `refused` (the server no
-   * longer honours it) or `unreachable`.
+   * Renews the stored sign-in now: `renewed` (the new tokens are kept), `refused` (the server no longer honours it)
+   * or `failed`, with the line that names why. A refresh token is sent once, `retries` or not.
    */
-  async function renew(): Promise<'renewed' | 'refused' | 'unreachable'> {
+  async function renewal(): Promise<Renewal> {
     if (tokens.omniToken) return renewByToken(tokens.omniToken);
     const current = tokens.read(host);
-    if (!current?.refresh_token) return 'refused';
+    return current?.refresh_token ? renewByRefresh(current) : { outcome: 'refused' };
+  }
+
+  /** Renews the stored sign-in with its refresh token, sent once, as `renewal` says how it went. */
+  async function renewByRefresh(current: Tokens): Promise<Renewal> {
     let response: Response;
     try {
       response = await send('POST', '/api/ask/token', { body: { refresh_token: current.refresh_token }, timeoutMs: callMs });
-    } catch {
-      return 'unreachable';
+    } catch (error) {
+      return { outcome: 'failed', line: error instanceof Error ? error.message : `cannot reach ${host}` };
     }
-    if (response.status === 401 || response.status === 403) return 'refused';
-    if (!response.ok) return 'unreachable';
-    const fresh = freshTokens(await bodyOf(response));
-    if (!fresh) return 'unreachable';
+    if (response.status === 401 || response.status === 403) return { outcome: 'refused' };
+    const body = await bodyOf(response);
+    if (!response.ok) return { outcome: 'failed', line: `POST /api/ask/token: ${[response.status, reasonOf(body)].filter(Boolean).join(' ')}` };
+    const fresh = freshTokens(body);
+    if (!fresh) return { outcome: 'failed', line: `${host} answered with no access token` };
     tokens.write(host, renewed(current, fresh));
-    return 'renewed';
+    return { outcome: 'renewed' };
+  }
+
+  /** `renewal()` as one word: `renewed`, `refused`, or `unreachable` for any other failure. */
+  async function renew(): Promise<'renewed' | 'refused' | 'unreachable'> {
+    const { outcome } = await renewal();
+    return outcome === 'failed' ? 'unreachable' : outcome;
   }
 
   /**
@@ -341,7 +379,9 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
   async function upload(url: string, bytes: BodyInit, type: string, { timeoutMs = UPLOAD_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<void> {
     let response: Response;
     try {
-      response = await fetch(url, { method: 'PUT', headers: { 'content-type': type }, body: bytes, signal: AbortSignal.timeout(timeoutMs) });
+      // A timed-out upload is not sent again: one try may take `timeoutMs` already.
+      const put = () => fetch(url, { method: 'PUT', headers: { 'content-type': type }, body: bytes, signal: AbortSignal.timeout(timeoutMs) });
+      response = await retrying(put, (tried) => ('error' in tried ? !timedOut(tried.error) : passingStatus(tried.value.status)), retries);
     } catch (error) {
       throw new AskCallError(`PUT a proof file: ${timedOut(error) ? 'timed out' : 'unreachable'}`);
     }
@@ -372,6 +412,7 @@ export function askClient({ baseUrl, host, tokens, fetch = globalThis.fetch, cal
 
   return {
     renew,
+    renewal,
     tradeToken,
     download,
     upload,
