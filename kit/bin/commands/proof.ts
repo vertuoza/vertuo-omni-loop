@@ -21,12 +21,15 @@
 // It never blocks the skill that runs it, and speaks as `omni dossier link` does: anything that stops it
 // is exit 1 with one line — `none` (PRD n has no dossier; for `--kind bug`, `none (push the dossier
 // first: omni dossier push <n> --kind bug)`), `off`, `no sign-in (omni signin)`,
-// `unreachable`, `refused (<status>)` or `refused (403): <the server's reason>`. A local refusal carries
-// its reason after the status. Exit 2 is the kit not installed here, a config that does not read, a
-// folder without run.json, or arguments it cannot run.
+// `unreachable (<the call>[: timed out])`, `refused (<status>)` or `refused (403): <the server's reason>`. A
+// local refusal carries its reason after the status. Exit 2 is the kit not installed here, a config that does
+// not read, a folder without run.json, or arguments it cannot run.
 //
-// It runs before a context exists, like `dossier`, so that a test can hand it `tokens`, `home`, `fetch`
-// and `callMs`; it loads the context itself.
+// A call that got no reply, a 5xx or a 429 is tried again first, twice at most for the whole push, 1 s then 2 s
+// later, the kit token's exchange and each file's upload included (bug #3626).
+//
+// It runs before a context exists, like `dossier`, so that a test can hand it `tokens`, `home`, `fetch`,
+// `callMs` and `sleep`, the pause between two tries; it loads the context itself.
 import { defined } from '../../lib/narrow.ts';
 import { writeFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
@@ -34,6 +37,8 @@ import { askClient, AskCallError } from '../../lib/ask/client.ts';
 import type { Fetch, TokenStore } from '../../lib/ask/client.ts';
 import { homeTokens } from '../../lib/ask/client-tokens.ts';
 import { credentialsHost, signedInClient } from '../../lib/ask/credentials.ts';
+import { appRetries } from '../../lib/ask/retry.ts';
+import type { Sleep } from '../../lib/ask/retry.ts';
 import { dossierSwitch } from '../../lib/config.ts';
 import { loadContext } from '../../lib/context.ts';
 import { ProofReplyError, pushProof } from '../../lib/proof/push.ts';
@@ -45,10 +50,10 @@ import type { FreeCommand, FreeIo, Out, Vars } from '../io.ts';
 import type { PrdNumber } from '../../lib/ids.ts';
 
 /** What a test hands `omni proof` beyond `main()`'s own. */
-type ProofOptions = { tokens?: TokenStore | undefined; home?: string | undefined; fetch?: Fetch; callMs?: number | undefined };
+type ProofOptions = { tokens?: TokenStore | undefined; home?: string | undefined; fetch?: Fetch; callMs?: number | undefined; sleep?: Sleep | undefined };
 
 /** What a call is handed: the streams and the options. */
-type CallIo = { stdout: Out; stderr: Out; tokens: TokenStore | undefined; home: string | undefined; fetch: Fetch; callMs: number | undefined };
+type CallIo = { stdout: Out; stderr: Out; tokens: TokenStore | undefined; home: string | undefined; fetch: Fetch; callMs: number | undefined; sleep?: Sleep | undefined };
 
 const USAGE = 'usage: omni proof push [--kind bug] <n> <dir> | omni proof session [<file>]';
 const NO_SIGN_IN = 'no sign-in (omni signin)';
@@ -57,7 +62,7 @@ const NO_SIGN_IN = 'no sign-in (omni signin)';
 function skipLine(error: unknown, { prd, kind }: { prd: PrdNumber; kind: 'bug' | undefined }): string {
   if (error instanceof ProofReplyError) return `refused (${error.message})`;
   if (!(error instanceof AskCallError)) throw error;
-  if (error.status === null) return 'unreachable';
+  if (error.status === null) return `unreachable (${error.message.replace(/: unreachable$/, '')})`;
   if (error.status === 404) return kind === 'bug' ? `none (push the dossier first: omni dossier push ${prd} --kind bug)` : 'none';
   return error.status === 403 && error.reason ? `refused (403): ${error.reason}` : `refused (${error.status})`;
 }
@@ -105,9 +110,9 @@ function localRun(cwd: string, dir: string): { line: string; run?: undefined } |
 /** Sends the run and prints its links, or the one line that stopped it; the exit code. */
 async function send(
   { toggle, repo, prd, kind, run }: { toggle: { askUrl: string }; repo: string; prd: PrdNumber; kind: 'bug' | undefined; run: ProofRun },
-  { stdout, stderr, tokens, home, fetch, callMs }: CallIo,
+  { stdout, stderr, tokens, home, fetch, callMs, sleep }: CallIo,
 ): Promise<number> {
-  const client = signedInClient({ askUrl: toggle.askUrl, tokens, home, fetch, callMs });
+  const client = signedInClient({ askUrl: toggle.askUrl, tokens, home, fetch, callMs, retries: appRetries(sleep) });
   if (!client) {
     println(stderr, NO_SIGN_IN);
     return 1;
@@ -177,7 +182,7 @@ async function writeSession(
 
 export const proof = {
   withoutContext: true,
-  async run(args: string[], { cwd, stdout, stderr, exec, vars, tokens, home, fetch = globalThis.fetch, callMs }: FreeIo & ProofOptions) {
+  async run(args: string[], { cwd, stdout, stderr, exec, vars, tokens, home, fetch = globalThis.fetch, callMs, sleep }: FreeIo & ProofOptions) {
     const parsed = argsOf(args, vars.proof);
     const ctx = loadContext(cwd, { exec });
     if (parsed.verb === 'session') {
@@ -199,6 +204,6 @@ export const proof = {
       println(stderr, local.line);
       return 1;
     }
-    return send({ toggle, repo, prd, kind, run: local.run }, { stdout, stderr, tokens, home, fetch, callMs });
+    return send({ toggle, repo, prd, kind, run: local.run }, { stdout, stderr, tokens, home, fetch, callMs, sleep });
   },
 } satisfies FreeCommand;

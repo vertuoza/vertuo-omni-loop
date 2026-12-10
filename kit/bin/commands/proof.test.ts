@@ -67,11 +67,16 @@ function fakeApp(over: (url: string, init: FetchInit) => Response | null = () =>
   return { calls, fetch };
 }
 
-async function push(args: string[], { root, tokens = signedIn(), fetch }: { root: string; tokens?: ReturnType<typeof memoryTokens>; fetch: unknown }) {
+/** `omni proof push <args>`: the pauses between its tries go to `pauses`, never slept. */
+async function push(args: string[], { root, tokens = signedIn(), fetch, pauses = [] }: { root: string; tokens?: ReturnType<typeof memoryTokens>; fetch: unknown; pauses?: number[] }) {
   const out: string[] = [];
   const err: string[] = [];
+  const sleep = (ms: number) => {
+    pauses.push(ms);
+    return Promise.resolve();
+  };
   const code = await main(['proof', 'push', ...args], {
-    cwd: root, tokens, env: {}, fetch,
+    cwd: root, tokens, env: {}, fetch, sleep,
     stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => err.push(s) },
   });
   return { code, out: out.join(''), err: err.join('') };
@@ -152,10 +157,55 @@ describe('omni proof push', () => {
     expect(calls).toEqual([]);
   });
 
-  it('the app out of reach: unreachable, exit 1', async () => {
+  it('the app out of reach: unreachable, naming the call, after trying twice more, exit 1', async () => {
     const { root } = checkout();
-    const fetch = () => Promise.reject(new TypeError('fetch failed'));
-    expect(await push(['7', DIR], { root, fetch })).toEqual({ code: 1, out: '', err: 'unreachable\n' });
+    let tries = 0;
+    const fetch = () => {
+      tries += 1;
+      return Promise.reject(new TypeError('fetch failed'));
+    };
+    const pauses: number[] = [];
+    expect(await push(['7', DIR], { root, fetch, pauses })).toEqual({ code: 1, out: '', err: 'unreachable (POST /api/proofs/uploads)\n' });
+    expect({ tries, pauses }).toEqual({ tries: 3, pauses: [1000, 2000] });
+  });
+
+  // Bug #3626: one call that timed out or answered 5xx stopped the push, and the proof never reached the dossier.
+  it('sends the run once the uploads\' 503 and a file\'s 502 pass: two tries again in all', async () => {
+    const { root } = checkout();
+    const failures = new Map<string, Response>([
+      [`${BASE}/api/proofs/uploads`, json(503)],
+      ['https://files.example/1-tab.webm?token=t', json(502)],
+    ]);
+    const { calls, fetch } = fakeApp((url: string) => {
+      const failure = failures.get(url) ?? null;
+      failures.delete(url);
+      return failure;
+    });
+    const pauses: number[] = [];
+    expect(await push(['7', DIR], { root, fetch, pauses })).toMatchObject({ code: 0, err: '' });
+    expect(pauses).toEqual([1000, 2000]);
+    expect(calls.map(({ method, url }) => `${method} ${url}`).slice(0, 4)).toEqual([
+      `POST ${BASE}/api/proofs/uploads`,
+      `POST ${BASE}/api/proofs/uploads`,
+      'PUT https://files.example/1-tab.webm?token=t',
+      'PUT https://files.example/1-tab.webm?token=t',
+    ]);
+  });
+
+  it('a register that timed out each time: unreachable, naming the call and that it timed out, exit 1', async () => {
+    const { root } = checkout();
+    const { fetch } = fakeApp((url: string) => {
+      if (url === `${BASE}/api/proofs`) throw Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+      return null;
+    });
+    expect(await push(['7', DIR], { root, fetch })).toEqual({ code: 1, out: '', err: 'unreachable (POST /api/proofs: timed out)\n' });
+  });
+
+  it('a 503 each time is refused (503), never unreachable: the app did answer', async () => {
+    const { root } = checkout();
+    const { calls, fetch } = fakeApp((url: string) => (url === `${BASE}/api/proofs` ? json(503, { error: 'database down' }) : null));
+    expect(await push(['7', DIR], { root, fetch })).toEqual({ code: 1, out: '', err: 'refused (503)\n' });
+    expect(calls.filter(({ url }) => url === `${BASE}/api/proofs`)).toHaveLength(3);
   });
 
   it('any other refusal: refused (<status>), a 403 with its reason, exit 1', async () => {

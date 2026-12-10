@@ -29504,6 +29504,36 @@ import { spawn as spawnProcess } from "node:child_process";
 
 // kit/lib/ask/client.ts
 init_define_OMNI_BUNDLE();
+
+// kit/lib/ask/retry.ts
+init_define_OMNI_BUNDLE();
+import { setTimeout as delay } from "node:timers/promises";
+var APP_PAUSES_MS = [1e3, 2e3];
+function appRetries(sleep3 = (ms) => delay(ms), pauses = APP_PAUSES_MS) {
+  let spent = 0;
+  return {
+    sleep: sleep3,
+    nextPause() {
+      const pause5 = pauses[spent];
+      if (pause5 !== void 0) spent += 1;
+      return pause5;
+    }
+  };
+}
+var passingStatus = (status5) => status5 === 429 || status5 >= 500;
+async function retrying(attempt13, passing3, retries) {
+  for (; ; ) {
+    const tried = await Promise.resolve().then(attempt13).then((value) => ({ value }), (error62) => ({ error: error62 }));
+    const pause5 = retries && passing3(tried) ? retries.nextPause() : void 0;
+    if (pause5 === void 0 || retries === void 0) {
+      if ("error" in tried) throw tried.error;
+      return tried.value;
+    }
+    await retries.sleep(pause5);
+  }
+}
+
+// kit/lib/ask/client.ts
 var timedOut = (error62) => typeof error62 === "object" && error62 !== null && "name" in error62 && error62.name === "TimeoutError";
 var CALL_TIMEOUT_MS = 5e3;
 var WRITE_TIMEOUT_MS = 3e4;
@@ -29520,6 +29550,8 @@ var AskCallError = class extends Error {
     this.reason = reason3;
   }
 };
+var noReply = (error62) => error62 instanceof AskCallError && error62.status === null;
+var passing = (tried) => "error" in tried ? noReply(tried.error) : passingStatus(tried.value.status);
 var reasonOf = (body) => {
   const error62 = jsonObject(body)?.error;
   const text24 = typeof error62 === "string" ? error62.replace(/\s+/g, " ").trim() : "";
@@ -29563,7 +29595,7 @@ function freshTokens(body) {
   const fresh = jsonObject(body);
   return fresh && TokenReplySchema.shape.access_token.safeParse(fresh.access_token).success ? fresh : null;
 }
-function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, callMs = CALL_TIMEOUT_MS, now: now2 = Date.now }) {
+function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, callMs = CALL_TIMEOUT_MS, now: now2 = Date.now, retries }) {
   const root = baseUrl.replace(/\/+$/, "");
   const segment = (value) => encodeURIComponent(value);
   async function send5(method, path, { body, token: token2, timeoutMs, accept = "application/json", extra = {}, signal }) {
@@ -29610,8 +29642,10 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
   async function trade(omniToken, repo = null) {
     let response;
     try {
-      response = await send5("POST", "/api/ask/token", { body: repo ? { omni_token: omniToken, repo } : { omni_token: omniToken }, timeoutMs: callMs });
-    } catch {
+      const body2 = repo ? { omni_token: omniToken, repo } : { omni_token: omniToken };
+      response = await retrying(() => send5("POST", "/api/ask/token", { body: body2, timeoutMs: callMs }), passing, retries);
+    } catch (error62) {
+      if (error62 instanceof AskCallError && error62.message.endsWith(": timed out")) throw new AskCallError(`OMNI_TOKEN: POST /api/ask/token on ${host} timed out`);
       throw new AskCallError(`OMNI_TOKEN: cannot reach ${host}: allow it in your environment's network access`);
     }
     const body = await bodyOf5(response);
@@ -29632,13 +29666,14 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
     return held3;
   }
   async function authorized(method, path, options) {
+    const tried = (token2) => retrying(() => send5(method, path, { ...options, token: token2 }), passing, options.signal ? void 0 : retries);
     const current = await currentTokens();
     if (!current?.access_token) throw new AskCallError(`not signed in to ${host}`);
-    let response = await send5(method, path, { ...options, token: current.access_token });
+    let response = await tried(current.access_token);
     if (response.status === 401) {
       const fresh = tokens2.omniToken ? (await trade(tokens2.omniToken)).tokens : await refresh3(current);
       if (!fresh) throw new AskCallError(`${method} ${path}: sign-in refused`, { status: 401 });
-      response = await send5(method, path, { ...options, token: fresh.access_token });
+      response = await tried(fresh.access_token);
     }
     if (!response.ok) {
       const reason3 = reasonOf(await bodyOf5(response));
@@ -29668,28 +29703,35 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
   async function renewByToken(omniToken) {
     try {
       await trade(omniToken);
-      return "renewed";
+      return { outcome: "renewed" };
     } catch (error62) {
-      const status5 = error62 instanceof AskCallError ? error62.status : null;
-      return status5 === 401 || status5 === 403 ? "refused" : "unreachable";
+      if (!(error62 instanceof AskCallError)) return { outcome: "failed", line: `the sign-in to ${host} was not renewed` };
+      return error62.status === 401 || error62.status === 403 ? { outcome: "refused" } : { outcome: "failed", line: error62.message };
     }
   }
-  async function renew() {
+  async function renewal() {
     if (tokens2.omniToken) return renewByToken(tokens2.omniToken);
     const current = tokens2.read(host);
-    if (!current?.refresh_token) return "refused";
+    return current?.refresh_token ? renewByRefresh(current) : { outcome: "refused" };
+  }
+  async function renewByRefresh(current) {
     let response;
     try {
       response = await send5("POST", "/api/ask/token", { body: { refresh_token: current.refresh_token }, timeoutMs: callMs });
-    } catch {
-      return "unreachable";
+    } catch (error62) {
+      return { outcome: "failed", line: error62 instanceof Error ? error62.message : `cannot reach ${host}` };
     }
-    if (response.status === 401 || response.status === 403) return "refused";
-    if (!response.ok) return "unreachable";
-    const fresh = freshTokens(await bodyOf5(response));
-    if (!fresh) return "unreachable";
+    if (response.status === 401 || response.status === 403) return { outcome: "refused" };
+    const body = await bodyOf5(response);
+    if (!response.ok) return { outcome: "failed", line: `POST /api/ask/token: ${[response.status, reasonOf(body)].filter(Boolean).join(" ")}` };
+    const fresh = freshTokens(body);
+    if (!fresh) return { outcome: "failed", line: `${host} answered with no access token` };
     tokens2.write(host, renewed(current, fresh));
-    return "renewed";
+    return { outcome: "renewed" };
+  }
+  async function renew() {
+    const { outcome: outcome2 } = await renewal();
+    return outcome2 === "failed" ? "unreachable" : outcome2;
   }
   async function download2(url2, { timeoutMs = callMs } = {}) {
     let response;
@@ -29708,7 +29750,8 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
   async function upload(url2, bytes2, type, { timeoutMs = UPLOAD_TIMEOUT_MS } = {}) {
     let response;
     try {
-      response = await fetch(url2, { method: "PUT", headers: { "content-type": type }, body: bytes2, signal: AbortSignal.timeout(timeoutMs) });
+      const put = () => fetch(url2, { method: "PUT", headers: { "content-type": type }, body: bytes2, signal: AbortSignal.timeout(timeoutMs) });
+      response = await retrying(put, (tried) => "error" in tried ? !timedOut(tried.error) : passingStatus(tried.value.status), retries);
     } catch (error62) {
       throw new AskCallError(`PUT a proof file: ${timedOut(error62) ? "timed out" : "unreachable"}`);
     }
@@ -29732,6 +29775,7 @@ function askClient({ baseUrl, host, tokens: tokens2, fetch = globalThis.fetch, c
   }
   return {
     renew,
+    renewal,
     tradeToken,
     download: download2,
     upload,
@@ -30017,11 +30061,11 @@ var SignInError = class extends Error {
   }
 };
 var credentialsHost = (askUrl2) => new URL(askUrl2).host;
-function signedInClient({ askUrl: askUrl2, tokens: tokens2, home, omniToken, fetch, callMs, now: now2 }) {
+function signedInClient({ askUrl: askUrl2, tokens: tokens2, home, omniToken, fetch, callMs, now: now2, retries }) {
   const host = credentialsHost(askUrl2);
   const store = tokens2 ?? homeTokens({ home, omniToken });
   if (!store.read(host)) return null;
-  return askClient({ baseUrl: askUrl2, host, tokens: store, fetch, ...callMs ? { callMs } : {}, ...now2 ? { now: now2 } : {} });
+  return askClient({ baseUrl: askUrl2, host, tokens: store, fetch, ...callMs ? { callMs } : {}, ...now2 ? { now: now2 } : {}, retries });
 }
 var askEndpoint = (askUrl2, path) => `${askUrl2.replace(/\/+$/, "")}${path}`;
 var isText = (value) => textOrNull(value) !== null;
@@ -44380,12 +44424,12 @@ function subBlocks(bytes2) {
   return out;
 }
 var sideFits = (side) => Number.isInteger(side) && side >= 1 && side <= MAX_SIDE;
-function checkedFrame({ pixels, delay: delay5 }, width, height) {
+function checkedFrame({ pixels, delay: delay6 }, width, height) {
   if (pixels.length !== width * height) {
     throw new RangeError(`a frame of ${pixels.length} pixels does not fill a ${width}x${height} image (${width * height})`);
   }
-  if (!Number.isInteger(delay5) || delay5 < 0 || delay5 > 65535) {
-    throw new RangeError(`a frame's delay is 0 to 65535 hundredths of a second, not ${delay5}`);
+  if (!Number.isInteger(delay6) || delay6 < 0 || delay6 > 65535) {
+    throw new RangeError(`a frame's delay is 0 to 65535 hundredths of a second, not ${delay6}`);
   }
 }
 function checked({ width, height, frames }) {
@@ -44408,8 +44452,8 @@ function encodeGif(image) {
     bytes2.push(colour2 >>> 16 & 255, colour2 >>> 8 & 255, colour2 & 255);
   }
   bytes2.push(33, 255, 11, ...Array.from("NETSCAPE2.0", (letter) => letter.charCodeAt(0)), 3, 1, ...word(0), 0);
-  for (const { pixels, delay: delay5 } of frames) {
-    bytes2.push(33, 249, 4, 4, ...word(delay5), 0, 0);
+  for (const { pixels, delay: delay6 } of frames) {
+    bytes2.push(33, 249, 4, 4, ...word(delay6), 0, 0);
     bytes2.push(44, ...word(0), ...word(0), ...word(width), ...word(height), 0);
     const indices = Uint8Array.from(pixels, (pixel) => palette.get(pixel & 16777215) ?? 0);
     bytes2.push(minCode);
@@ -63797,15 +63841,16 @@ function checked3(response, what, allow = []) {
   if (!response.ok && !allow.includes(response.status)) throw new RunnerRefused(`refused (${String(response.status)})`);
   return response;
 }
-function transport({ askUrl: askUrl2, tokens: tokens2, fetch }) {
+var passing2 = (tried) => "error" in tried ? tried.error instanceof RunnerUnreachable : passingStatus(tried.value.status);
+function transport({ askUrl: askUrl2, tokens: tokens2, fetch, retries }) {
   const root = askUrl2.replace(/\/+$/, "");
   const host = new URL(askUrl2).host;
-  const client = askClient({ baseUrl: root, host, tokens: tokens2, fetch });
+  const client = askClient({ baseUrl: root, host, tokens: tokens2, fetch, retries });
   const segment = (value) => encodeURIComponent(value);
   async function renewed2() {
-    const result3 = await client.renew();
-    if (result3 === "refused") throw new RunnerRefused(NO_SIGN_IN4);
-    if (result3 === "unreachable") throw new RunnerUnreachable(`${host} is unreachable`);
+    const result3 = await client.renewal();
+    if (result3.outcome === "refused") throw new RunnerRefused(NO_SIGN_IN4);
+    if (result3.outcome === "failed") throw new RunnerUnreachable(result3.line);
     const fresh = tokens2.read(host)?.access_token;
     if (!fresh) throw new RunnerRefused(NO_SIGN_IN4);
     return fresh;
@@ -63846,10 +63891,10 @@ function transport({ askUrl: askUrl2, tokens: tokens2, fetch }) {
   }
   async function call(method, path, options = {}) {
     const timeoutMs = options.timeoutMs ?? CALL_MS2;
+    const tried = (token2) => retrying(() => send5(method, path, token2, { ...options, timeoutMs }), passing2, retries);
     const held3 = tokens2.read(host)?.access_token;
-    const token2 = held3 ? held3 : await renewed2();
-    let response = await send5(method, path, token2, { ...options, timeoutMs });
-    if (response.status === 401) response = await send5(method, path, await renewed2(), { ...options, timeoutMs });
+    let response = await tried(held3 ? held3 : await renewed2());
+    if (response.status === 401) response = await tried(await renewed2());
     if (inWords(response, options)) {
       throw new RunnerRefused(refusalWords(response.status, await json4(response)));
     }
@@ -67675,7 +67720,7 @@ var NO_SIGN_IN6 = "no sign-in (omni signin)";
 function skipLine6(error62, { prd: prd2, kind: kind2 }) {
   if (error62 instanceof ProofReplyError) return `refused (${error62.message})`;
   if (!(error62 instanceof AskCallError)) throw error62;
-  if (error62.status === null) return "unreachable";
+  if (error62.status === null) return `unreachable (${error62.message.replace(/: unreachable$/, "")})`;
   if (error62.status === 404) return kind2 === "bug" ? `none (push the dossier first: omni dossier push ${prd2} --kind bug)` : "none";
   return error62.status === 403 && error62.reason ? `refused (403): ${error62.reason}` : `refused (${error62.status})`;
 }
@@ -67708,8 +67753,8 @@ function localRun2(cwd, dir) {
   if (!run2) throw usageError(`omni proof push: ${dir} holds no ${RUN_FILE}.`);
   return { run: run2 };
 }
-async function send3({ toggle, repo, prd: prd2, kind: kind2, run: run2 }, { stdout, stderr, tokens: tokens2, home, fetch, callMs }) {
-  const client = signedInClient({ askUrl: toggle.askUrl, tokens: tokens2, home, fetch, callMs });
+async function send3({ toggle, repo, prd: prd2, kind: kind2, run: run2 }, { stdout, stderr, tokens: tokens2, home, fetch, callMs, sleep: sleep3 }) {
+  const client = signedInClient({ askUrl: toggle.askUrl, tokens: tokens2, home, fetch, callMs, retries: appRetries(sleep3) });
   if (!client) {
     println(stderr, NO_SIGN_IN6);
     return 1;
@@ -67759,7 +67804,7 @@ async function writeSession({ askUrl: askUrl2, file: file2, target: target4 }, {
 }
 var proof = {
   withoutContext: true,
-  async run(args, { cwd, stdout, stderr, exec, vars, tokens: tokens2, home, fetch = globalThis.fetch, callMs }) {
+  async run(args, { cwd, stdout, stderr, exec, vars, tokens: tokens2, home, fetch = globalThis.fetch, callMs, sleep: sleep3 }) {
     const parsed3 = argsOf2(args, vars.proof);
     const ctx = loadContext(cwd, { exec });
     if (parsed3.verb === "session") {
@@ -67781,7 +67826,7 @@ var proof = {
       println(stderr, local.line);
       return 1;
     }
-    return send3({ toggle, repo, prd: prd2, kind: kind2, run: local.run }, { stdout, stderr, tokens: tokens2, home, fetch, callMs });
+    return send3({ toggle, repo, prd: prd2, kind: kind2, run: local.run }, { stdout, stderr, tokens: tokens2, home, fetch, callMs, sleep: sleep3 });
   }
 };
 
@@ -70492,7 +70537,7 @@ init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync136 } from "node:fs";
 import { homedir as homedir11 } from "node:os";
 import { join as join180, resolve as resolve23 } from "node:path";
-import { setTimeout as delay4 } from "node:timers/promises";
+import { setTimeout as delay5 } from "node:timers/promises";
 
 // kit/lib/runner/checkpoint.ts
 init_define_OMNI_BUNDLE();
@@ -72077,7 +72122,7 @@ init_define_OMNI_BUNDLE();
 import { spawn as spawn3 } from "node:child_process";
 import { readdirSync as readdirSync43, readFileSync as readFileSync129, statSync as statSync30 } from "node:fs";
 import { join as join166 } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay2 } from "node:timers/promises";
 function t3Cli(env) {
   return (args, { cwd, stdin }) => new Promise((resolve30) => {
     let stdout = "";
@@ -72241,7 +72286,7 @@ async function watch2(options, run2, tail) {
   const asked = options.stop === void 0 ? NEVER2 : abortOf(options.stop.signal);
   const watcher = threadWatcher(options);
   for (; ; ) {
-    const ended2 = await Promise.race([done, delay(options.tickMs ?? TICK_MS).then(() => false), watcher.stopped() ? NEVER2 : asked]);
+    const ended2 = await Promise.race([done, delay2(options.tickMs ?? TICK_MS).then(() => false), watcher.stopped() ? NEVER2 : asked]);
     for (const line3 of tail()) options.print(line3);
     if (ended2) return;
     await watcher.tick();
@@ -74258,7 +74303,7 @@ function forgottenLine({ save, why: why3 }) {
 
 // kit/lib/runner/supervisor.ts
 init_define_OMNI_BUNDLE();
-import { setTimeout as delay2 } from "node:timers/promises";
+import { setTimeout as delay3 } from "node:timers/promises";
 
 // kit/lib/runner/supervisor-baselines.ts
 init_define_OMNI_BUNDLE();
@@ -74586,7 +74631,7 @@ var SEAT_POLL_MS = 6e4;
 var TRIES = 2;
 var WAITING_MS = 24 * 36e5;
 var BACKOFF = { firstMs: 5e3, maxMs: 6e4 };
-var sleepFor = (ms, signal) => delay2(ms, void 0, signal ? { signal } : {}).catch(() => void 0);
+var sleepFor = (ms, signal) => delay3(ms, void 0, signal ? { signal } : {}).catch(() => void 0);
 var words5 = (error62) => error62 instanceof Error ? error62.message : String(error62);
 function notThinking(seat2) {
   if (seat2.paused) return "paused by an owner";
@@ -74858,20 +74903,20 @@ async function unpaused(loop2, seats) {
   }
   return !loop2.taking.aborted;
 }
-async function backOff(loop2, delay5, error62, signal) {
-  loop2.print(`the app is unreachable (${error62.message}): trying again in ${String(Math.round(delay5 / 1e3))} s`);
-  await loop2.sleep(delay5, signal);
-  return Math.min(delay5 * 2, loop2.maxMs);
+async function backOff(loop2, delay6, error62, signal) {
+  loop2.print(`the app is unreachable (${error62.message}): trying again in ${String(Math.round(delay6 / 1e3))} s`);
+  await loop2.sleep(delay6, signal);
+  return Math.min(delay6 * 2, loop2.maxMs);
 }
 async function register2(loop2) {
-  let delay5 = loop2.firstMs;
+  let delay6 = loop2.firstMs;
   const repos = [...loop2.checkouts.keys()];
   while (!loop2.halt.aborted) {
     try {
       return (await loop2.api.register({ name: loop2.name, slots: loop2.slots, repos, version: loop2.version ?? "unknown", githubApp: loop2.githubToken !== void 0 })).id;
     } catch (error62) {
       if (error62 instanceof RunnerRefused) loop2.refuse(error62);
-      else if (error62 instanceof RunnerUnreachable) delay5 = await backOff(loop2, delay5, error62, loop2.halt);
+      else if (error62 instanceof RunnerUnreachable) delay6 = await backOff(loop2, delay6, error62, loop2.halt);
       else throw error62;
     }
   }
@@ -75711,7 +75756,7 @@ function missingTool(exec, claude = "login") {
 init_define_OMNI_BUNDLE();
 import { mkdirSync as mkdirSync51, rmSync as rmSync28, writeFileSync as writeFileSync72 } from "node:fs";
 import { join as join179 } from "node:path";
-import { setTimeout as delay3 } from "node:timers/promises";
+import { setTimeout as delay4 } from "node:timers/promises";
 
 // kit/lib/runner/follow.ts
 init_define_OMNI_BUNDLE();
@@ -75879,7 +75924,7 @@ async function send4(args, io) {
     return 1;
   }
 }
-var pause3 = (ms, signal) => delay3(ms, void 0, signal ? { signal } : {}).catch(() => void 0);
+var pause3 = (ms, signal) => delay4(ms, void 0, signal ? { signal } : {}).catch(() => void 0);
 function interrupts() {
   const controller = new AbortController();
   const stop = () => {
@@ -76279,7 +76324,8 @@ function askFlags(args) {
 function questionsPage(io) {
   const askUrl2 = askUrlOf2(io.cwd, io.exec);
   if (askUrl2 === null) return { refusal: "no Omni page is set (ask.url) in this checkout." };
-  return { askUrl: askUrl2, client: jobQuestionsApi({ askUrl: askUrl2, tokens: tokensOf2(io), fetch: io.fetch ?? globalThis.fetch }) };
+  const retries = appRetries((ms) => (io.sleep ?? delay5)(ms));
+  return { askUrl: askUrl2, client: jobQuestionsApi({ askUrl: askUrl2, tokens: tokensOf2(io), fetch: io.fetch ?? globalThis.fetch, retries }) };
 }
 async function throughApp(call) {
   try {
@@ -76316,7 +76362,7 @@ async function githubTokenOfJob(args, io) {
     job: own2.job,
     fetchToken: askForGithubToken(own2.held.page, io),
     now: io.now ?? Date.now,
-    sleep: (ms) => (io.sleep ?? delay4)(ms)
+    sleep: (ms) => (io.sleep ?? delay5)(ms)
   });
   if (kept2.token === null) return refused3(io.stderr, `github app: ${kept2.failed}`);
   println(io.stdout, asked === "credential" ? `username=x-access-token

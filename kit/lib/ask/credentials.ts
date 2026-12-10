@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { homeTokens } from './client-tokens.ts';
 import { askClient, type Fetch, type TokenStore } from './client.ts';
+import type { Retries } from './retry.ts';
 import { jsonObject, textOrNull, TokenReplySchema } from './schema.ts';
 import type { Tokens } from './schema.ts';
 
@@ -36,7 +37,7 @@ export const credentialsHost = (askUrl: string): string => new URL(askUrl).host;
  * `tokens` when given, else the kit token `OMNI_TOKEN` when set (PRD 1628; `omniToken`, read from the
  * environment when left out with `home`), which wins over the sign-in kept in `home`.
  */
-export function signedInClient({ askUrl, tokens, home, omniToken, fetch, callMs, now }: {
+export function signedInClient({ askUrl, tokens, home, omniToken, fetch, callMs, now, retries }: {
   askUrl: string;
   tokens: TokenStore | undefined;
   home: string | undefined;
@@ -44,11 +45,13 @@ export function signedInClient({ askUrl, tokens, home, omniToken, fetch, callMs,
   fetch: Fetch;
   callMs: number | undefined;
   now?: (() => number) | undefined;
+  /** The command's tries again (`./retry.ts`), for a command whose calls may be sent twice. */
+  retries?: Retries | undefined;
 }): ReturnType<typeof askClient> | null {
   const host = credentialsHost(askUrl);
   const store = tokens ?? homeTokens({ home, omniToken });
   if (!store.read(host)) return null;
-  return askClient({ baseUrl: askUrl, host, tokens: store, fetch, ...(callMs ? { callMs } : {}), ...(now ? { now } : {}) });
+  return askClient({ baseUrl: askUrl, host, tokens: store, fetch, ...(callMs ? { callMs } : {}), ...(now ? { now } : {}), retries });
 }
 
 /** Where a call of the contract goes: a path under `ask.url`, which may itself carry a path. */
