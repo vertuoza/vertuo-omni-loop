@@ -28,4 +28,4 @@ job's end, fails it.
 
 ## Mutation
 
-Not set here: `kit/lib/runner/` is outside the delivery core `pnpm mutation:changed` mutates.
+mutation: no changed core file against origin/main (14ea8e0c): nothing to mutate
