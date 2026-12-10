@@ -258,17 +258,17 @@ describe('the bug fix outcome lines (PRD 2425, s2)', () => {
     const link = 'https://github.com/demo-org/example/pull/7';
 
     it.each(BUG_FIX_OUTCOMES)('reads %s from a hand-off, stamped or not', (word) => {
-      expect(bugFixReading(`10:00:00 Done: ok · 4 turns\n10:00:01 Outcome: ${word}\n10:00:01 Review the PR and merge it if it is right.\n`)).toEqual({ outcome: word, fixedBy: null, prs: [], followUps: [] });
+      expect(bugFixReading(`10:00:00 Done: ok · 4 turns\n10:00:01 Outcome: ${word}\n10:00:01 Review the PR and merge it if it is right.\n`)).toEqual({ outcome: word, fixedBy: null, prs: [], followUps: [], blocked: null });
       expect(bugFixReading(`Outcome: ${word}\n`).outcome).toBe(word);
     });
 
     it('reads the proven pull request of stop rule 3 as the one that fixed the bug, and none of its Maybe: lines', () => {
       const log = `10:00:00 Done: ok · 4 turns\n10:00:01 Outcome: already-fixed\n10:00:01 Fixed by: ${link}\n10:00:01 Maybe: #9\n`;
-      expect(bugFixReading(log)).toEqual({ outcome: 'already-fixed', fixedBy: link, prs: [], followUps: [] });
+      expect(bugFixReading(log)).toEqual({ outcome: 'already-fixed', fixedBy: link, prs: [], followUps: [], blocked: null });
     });
 
     it('reads the comment\'s Fixed by #<n> and a Maybe: line as no pull request that fixed the bug', () => {
-      expect(bugFixReading('Outcome: already-fixed\nFixed by #7\nMaybe: https://github.com/demo-org/example/pull/9\n')).toEqual({ outcome: 'already-fixed', fixedBy: null, prs: [], followUps: [] });
+      expect(bugFixReading('Outcome: already-fixed\nFixed by #7\nMaybe: https://github.com/demo-org/example/pull/9\n')).toEqual({ outcome: 'already-fixed', fixedBy: null, prs: [], followUps: [], blocked: null });
     });
 
     it('reads a formatted line as none, which is why the skill writes it plain', () => {
