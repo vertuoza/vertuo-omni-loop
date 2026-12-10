@@ -336,7 +336,7 @@ describe('bugFixReading (PRD 2425)', () => {
 
   it('leaves the pull request it proved out of the ones it opened, since it opened none of them', () => {
     const log = [`10:00:00 Outcome: already-fixed`, `10:00:00 Fixed by: ${pr('acme/widgets', 12)}`, `10:00:00 PR: ${pr('acme/widgets', 12)}`, `10:00:00 PR: ${pr('acme/widgets', 20)}`].join('\n');
-    expect(bugFixReading(log)).toEqual({ outcome: 'already-fixed', fixedBy: pr('acme/widgets', 12), prs: [pr('acme/widgets', 20)], followUps: [] });
+    expect(bugFixReading(log)).toEqual({ outcome: 'already-fixed', fixedBy: pr('acme/widgets', 12), prs: [pr('acme/widgets', 20)], followUps: [], blocked: null });
   });
 
   it('reads all three from one log, as a runner meets it', () => {
@@ -347,7 +347,7 @@ describe('bugFixReading (PRD 2425)', () => {
       '10:00:09 Outcome: pr-opened',
       '10:00:09 > Review the PR and merge it if it is right.',
     ].join('\n');
-    expect(bugFixReading(log)).toEqual({ outcome: 'pr-opened', fixedBy: null, prs: [pr('acme/widgets', 31)], followUps: [] });
+    expect(bugFixReading(log)).toEqual({ outcome: 'pr-opened', fixedBy: null, prs: [pr('acme/widgets', 31)], followUps: [], blocked: null });
   });
 
   describe('follow-ups (PRD 2508)', () => {
@@ -402,7 +402,7 @@ describe('bugFixReading (PRD 2425)', () => {
 
     it('leaves outcome, fixedBy and prs as they were', () => {
       const log = `Outcome: pr-opened\n${line}\nPR: ${pr('acme/widgets', 3)}\n`;
-      expect(bugFixReading(log)).toEqual({ outcome: 'pr-opened', fixedBy: null, prs: [pr('acme/widgets', 3)], followUps: [first] });
+      expect(bugFixReading(log)).toEqual({ outcome: 'pr-opened', fixedBy: null, prs: [pr('acme/widgets', 3)], followUps: [first], blocked: null });
     });
   });
 });
@@ -413,7 +413,7 @@ describe('a bug fix parked for CI (PRD 3480)', () => {
 
   it('AC-3: reads Outcome: waiting-ci and the Waiting for CI line into the outcome and its ciWait', () => {
     const log = `10:00:00 Done: ok · 9 turns · $0.40 · 6m\n10:00:01 Outcome: waiting-ci\n10:00:01 ${waiting}\n10:00:01 > Omni continues it once CI has run.\n`;
-    expect(bugFixReading(log)).toEqual({ outcome: WAITING_CI, fixedBy: null, prs: [], followUps: [], ciWait: parked });
+    expect(bugFixReading(log)).toEqual({ outcome: WAITING_CI, fixedBy: null, prs: [], followUps: [], blocked: null, ciWait: parked });
   });
 
   it('AC-3: reads a green wait on both commits, the fix commit a sha, and the attempt it counts', () => {
@@ -460,9 +460,9 @@ describe('a bug fix parked for CI (PRD 3480)', () => {
 
   it('reads a Waiting for CI line only beside the outcome waiting-ci', () => {
     for (const word of BUG_FIX_OUTCOMES) {
-      expect(bugFixReading(`Outcome: ${word}\n${waiting}\n`)).toEqual({ outcome: word, fixedBy: null, prs: [], followUps: [] });
+      expect(bugFixReading(`Outcome: ${word}\n${waiting}\n`)).toEqual({ outcome: word, fixedBy: null, prs: [], followUps: [], blocked: null });
     }
-    expect(bugFixReading(`${waiting}\n`)).toEqual({ outcome: null, fixedBy: null, prs: [], followUps: [] });
+    expect(bugFixReading(`${waiting}\n`)).toEqual({ outcome: null, fixedBy: null, prs: [], followUps: [], blocked: null });
   });
 
   it('keeps waiting-ci out of the skills\' stop-rule words', () => {

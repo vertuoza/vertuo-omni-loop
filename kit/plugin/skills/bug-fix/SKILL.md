@@ -1242,6 +1242,11 @@ never another.
 | `blocked` | at stop rule 9: another open pull request is already on this defect |
 | `waiting-ci` | at a park of **Parking for CI**, on a runner only: it writes the `Waiting for CI:` line after it |
 
+`Outcome: blocked` adds one line after it, `Blocked: <the reason>`: the stop's reason in the words its comment
+or hand-off gives it, on one line of at most 500 characters, plain text as the `Outcome:` line is. The runner
+sends it as the job's reason, which the Omni page and the apps that read the job show; a blocked end with no
+`Blocked:` line ends with no reason.
+
 Stop rule 3 adds one line after it, `Fixed by: <PR URL>`, and only for a pull request **Who fixed it**
 has proven: its full link, whichever repository it is in, on a line of its own. A `Maybe:` candidate
 never gets one, nor does any other end, and a run that proved none writes none.
