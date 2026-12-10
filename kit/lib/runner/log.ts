@@ -132,13 +132,16 @@ export type CiWait = { repo: string; pr: PrNumber; wait: 'red' | 'green'; reprod
  * What a bug fix's log says of how it ended: its outcome, the pull request it proved had already fixed the bug, the
  * pull requests it opened, the follow-ups it wrote and, only when it parked for CI, what it waits on.
  */
-export type BugFixReading = { outcome: BugFixEnding | null; fixedBy: string | null; prs: string[]; followUps: FollowUp[]; ciWait?: CiWait };
+export type BugFixReading = { outcome: BugFixEnding | null; fixedBy: string | null; prs: string[]; followUps: FollowUp[]; blocked: string | null; ciWait?: CiWait };
 
 /** The hand-off's `Outcome: <word>` and `Fixed by: <link>` lines, each a line of its own, as a `PR: <link>` line is. */
 const OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
 const FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
 const FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
 const WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
+const BLOCKED_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Blocked: (.*)$/;
+/** The characters of a blocked end's reason the job keeps. */
+const BLOCKED_MAX = 500;
 const CI_WAIT = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<pr>\d+) · wait (?<wait>red|green) · reproduction (?<reproduction>[0-9a-f]{7,40}) · fix (?<fix>[0-9a-f]{7,40}|none) · test (?<test>.*\S.*) · attempt (?<attempt>\d+)\s*$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const PULL_REQUEST_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i;
@@ -178,7 +181,8 @@ function ciWaitOf(text: string): CiWait | null {
  * line that reads (PRD 2508), in order, a summary seen twice kept once, the first {@link FOLLOW_UPS_MAX} kept.
  * The outcome {@link WAITING_CI} (PRD 3480) comes with `ciWait`, read from the last `Waiting for CI:` line; when that
  * line is missing or does not read, the outcome is `blocked` with no `ciWait`: a park Omni cannot continue is never
- * reported as one. Beside any other outcome, a `Waiting for CI:` line is not read.
+ * reported as one. Beside any other outcome, a `Waiting for CI:` line is not read. `blocked` is the last `Blocked:` line's
+ * text, the reason the job ends on when its outcome is `blocked`, and `null` beside any other outcome.
  */
 export function bugFixReading(log: string): BugFixReading {
   const lines = log.split('\n');
@@ -193,7 +197,8 @@ export function bugFixReading(log: string): BugFixReading {
     seen.add(found.summary);
     return [found];
   });
-  const reading: BugFixReading = { outcome: isOutcome(word) ? word : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX) };
+  const said = valuesOf(BLOCKED_LINE).at(-1)?.trim().slice(0, BLOCKED_MAX) || null;
+  const reading: BugFixReading = { outcome: isOutcome(word) ? word : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX), blocked: word === 'blocked' ? said : null };
   if (word !== WAITING_CI) return reading;
   const waiting = valuesOf(WAITING_FOR_CI_LINE).at(-1);
   const ciWait = waiting === undefined ? null : ciWaitOf(waiting);

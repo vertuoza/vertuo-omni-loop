@@ -286,6 +286,13 @@ describe('PHPUnit', () => {
     expect(read(report('error', 'Tests\\Unit\\BasketTest', 'RuntimeException: database unreachable'), 'testKeepsOneLine')).toEqual({ kind: 'before', runner: 'phpunit', class: 'setup failed' });
   });
 
+  it('accepts the named test as the class holding the failed method, each data row its own block', () => {
+    const rows = report('failure', 'PhotoNoteTest::testKeepsTheLetters with data set #0 (\'add_note\')', 'Failed asserting that two strings are identical.');
+    expect(read(rows, 'PhotoNoteTest')).toEqual({ kind: 'red', runner: 'phpunit' });
+    expect(read(report('failure', 'Tests\\Unit\\BasketTest::testKeepsOneLine', 'Failed asserting that 2 is identical to 1.'), 'BasketTest')).toEqual({ kind: 'red', runner: 'phpunit' });
+    expect(read(report('failure', 'Tests\\Unit\\BasketTest::testKeepsOneLine', 'Failed asserting that 2 is identical to 1.'), 'QuoteTest')).toEqual({ kind: 'none' });
+  });
+
   it('reads no block of a section that is not an error or a failure', () => {
     const risky = report('risky test', 'Tests\\Unit\\BasketTest::testKeepsOneLine', 'This test did not perform any assertions');
     expect(read(risky, 'testKeepsOneLine')).toEqual({ kind: 'none' });
