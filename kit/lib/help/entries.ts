@@ -1268,6 +1268,7 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
     usage: [
       'omni bug <n> [--base <ref>] [--body-file <file>]',
       'omni bug film <n> --before <file> --after <file> [--out <dir>]',
+      'omni bug open-fixes <n> [<file>...] [--keys <KEY>,...]',
       'omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha>',
       '  --test <name> --out <dir> [--wait <minutes>]',
       'omni bug check --product <key> <file> --body-file <body> --pr <owner/repo>#<n>',
@@ -1290,7 +1291,12 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'grades the body of a product bug\'s fix pull request, which --pr <owner/repo>#<n> names: the commit ' +
       "the proof cites must be that pull request's head. " + 'It runs no test. Prints ok, or not ok with one line per ' +
       'failed check; exit 2 when --body-file cannot be read. --base defaults to ' +
-      '{remote}/{defaultBranch}. omni bug film makes the fix\'s ' +
+      '{remote}/{defaultBranch}. omni bug open-fixes is step 3\'s search for an open fix, before the ' +
+      'branch and again before the fix is pushed: one gh read of the open pull requests, by the rule the ' +
+      'Open pull requests line is graded by. It prints none (exit 0), or one #<m> — <title> — <why> line ' +
+      'per open pull request that names issue <n>, names a ticket key of --keys or changes one of the ' +
+      'files given (exit 1), or not judged: <why> when gh cannot read them (exit 1, never none); one whose ' +
+      'head is the current branch never counts. omni bug film makes the fix\'s ' +
       'before/after GIF. From two .txt outputs of the reproduction (red, then green) the kit draws it ' +
       'itself, with no ffmpeg: two 640×360 cards of 3 seconds each, looping, the failing and passing ' +
       'lines highlighted, the same bytes every run. From two .webm clips it stitches them with ffmpeg ' +

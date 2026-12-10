@@ -146,3 +146,12 @@ Bug section are PRD 556's spec, carried whole.
   A body with no image and refuses a GIF beside an `Evidence` line (`kit/lib/bug/proof-body.ts`).
   Levels B and C keep the GIF, alone. Its tests are `kit/lib/bug/proof-body.test.ts` and
   `kit/test/bug-fix-proof.test.ts`.
+- **The search for an open fix is one command** (bug #3627: a runner skipped step 3's three `gh pr list`
+  commands, made the branch and opened a second draft on a defect an open pull request already fixed):
+  **Open fixes** runs `omni bug open-fixes <n> <suspect file>... [--keys <KEY>,...]` before the branch,
+  and step 12 runs it again on the files the fix changed before the push. It is the read and the rule
+  `omni bug <n>` grades the **Open pull requests** line by (`openFixHits` in `kit/lib/bug/open-fixes.ts`):
+  `none` exits 0, each hit is a `#<m> — <title> — <why>` line and exits 1, a read gh could not make is
+  `not judged: <why>`, exit 1, never `none`. Step 5 cuts no branch before it. Its tests are
+  `kit/bin/bug-open-fixes.test.ts`, `kit/lib/bug/open-fixes.test.ts` and
+  `kit/test/bug-fix-users-path.test.ts`.

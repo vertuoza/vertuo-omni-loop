@@ -324,8 +324,10 @@ describe('the help table in this repository', () => {
   it('lists omni bug for skills, with its usage (PRD 556)', () => {
     const bug = ENTRIES.find((e) => e.name === 'bug' && e.kind === 'command');
     assertDefined(bug, 'bug');
-    expect(bug).toMatchObject({ who: 'skills', usage: ['omni bug <n> [--base <ref>] [--body-file <file>]', 'omni bug film <n> --before <file> --after <file> [--out <dir>]', 'omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha>', '  --test <name> --out <dir> [--wait <minutes>]', 'omni bug check --product <key> <file> --body-file <body> --pr <owner/repo>#<n>'] });
+    expect(bug).toMatchObject({ who: 'skills', usage: ['omni bug <n> [--base <ref>] [--body-file <file>]', 'omni bug film <n> --before <file> --after <file> [--out <dir>]', 'omni bug open-fixes <n> [<file>...] [--keys <KEY>,...]', 'omni bug ci <n> --pr <pr> --reproduction <sha> --fix <sha>', '  --test <name> --out <dir> [--wait <minutes>]', 'omni bug check --product <key> <file> --body-file <body> --pr <owner/repo>#<n>'] });
     expect(bug.detail).toMatch(/--pr <owner\/repo>#<n>/);
+    expect(bug.detail).toMatch(/omni bug open-fixes is step 3's search for an open fix/);
+    expect(bug.detail).toMatch(/not judged: <why>/);
     expect(bug.detail).toMatch(/omni bug ci is level B/);
     expect(bug.detail).toMatch(/\/omni:bug-fix\b/);
   });
