@@ -45219,12 +45219,14 @@ function namesTest(title, test) {
   const have = parts(title);
   const want = parts(test);
   if (want.length === 0 || want.length > have.length) return false;
-  const offset = have.length - want.length;
-  return want.every((part, index2) => {
-    const got = have[offset + index2] ?? "";
-    if (index2 === want.length - 1) return got === part || bare(got) === bare(part);
-    return got === part || got.endsWith(`\\${part}`) || got.endsWith(`/${part}`);
+  const group2 = (got, part) => got === part || got.endsWith(`\\${part}`) || got.endsWith(`/${part}`);
+  const tail = have.length - want.length;
+  const atTail = want.every((part, index2) => {
+    const got = have[tail + index2] ?? "";
+    return index2 === want.length - 1 ? got === part || bare(got) === bare(part) : group2(got, part);
   });
+  if (atTail) return true;
+  return Array.from({ length: tail }, (_, offset) => offset).some((offset) => want.every((part, index2) => group2(have[offset + index2] ?? "", part)));
 }
 var MISSING = [
   /Cannot find (module|package) /,

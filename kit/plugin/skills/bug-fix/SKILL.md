@@ -635,7 +635,7 @@ future Bugs view reads:
 - <a problem the run saw and did not fix, one sentence, as in a `Follow-up:` line | none>
 ```
 
-A job that parked (**Parking for CI**) writes one plain line there, not a bullet and no follow-up: `Parked for CI: wait <red|green> on <short sha>`.
+A job that parked (**Parking for CI**) writes one plain line there, not a bullet and no follow-up: `Parked for CI: wait <red|green> on <short sha>`. Its continuation writes it (`--ci <job>`), never the park itself: a park pushes nothing (**Parking for CI**).
 
 `## Still open` is optional (PRD 2739). Each `Follow-up:` line of the hand-off is also a bullet here, without
 its repositories. Each bullet gets a file: run
@@ -1169,6 +1169,11 @@ two parks and no other: **Park `red`** at step 7, once the draft is open and `om
 proof and `omni bug ci --once` exits 3. **No park** on `gh failed: <its last line>` (a 403 on the runs
 when the installation lacks Actions: read): that line is level B's reason and the ladder goes on to C
 and D. A park never marks the pull request ready and never merges.
+
+**A park pushes nothing.** From the push of the commit a park waits on until its continuation starts, no
+commit goes to the fix branch: not the record, not its `Parked for CI` line, not a follow-up file. A CI with
+`cancel-in-progress` cancels the awaited commit's runs on the next push, and a cancelled run hides the red
+or the green the park waits for. The continuation writes the record from the parked head.
 
 **The hand-off lines.** A parked job writes, once, before the hand-off's closing line, two plain lines
 that each start their line and stand alone on it (no bullet, no quote, no bold, no code span), in this
