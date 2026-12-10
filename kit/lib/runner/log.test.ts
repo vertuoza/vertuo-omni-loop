@@ -268,6 +268,16 @@ describe('bugFixReading (PRD 2425)', () => {
     expect(bugFixReading('10:00:00 Outcome: pr-opened\n10:00:09 Outcome: blocked\n').outcome).toBe('blocked');
   });
 
+  it('reads the last Blocked line as the reason of a blocked end, and no reason beside any other end', () => {
+    const blocked = '10:00:09 Outcome: blocked\n10:00:09 Blocked: Stop rule 7: no test reaches the send scripts and commands.smoke is null\n';
+    expect(bugFixReading(blocked).blocked).toBe('Stop rule 7: no test reaches the send scripts and commands.smoke is null');
+    expect(bugFixReading('Outcome: blocked\nBlocked: first\nBlocked:   second  \n').blocked).toBe('second');
+    expect(bugFixReading('Outcome: blocked\n').blocked).toBeNull();
+    expect(bugFixReading('Outcome: blocked\nBlocked:   \n').blocked).toBeNull();
+    expect(bugFixReading('Outcome: pr-opened\nBlocked: not this one\n').blocked).toBeNull();
+    expect(bugFixReading(`Outcome: blocked\nBlocked: ${'x'.repeat(900)}\n`).blocked).toHaveLength(500);
+  });
+
   it('gives no outcome for an unknown word, a last line that is unknown, or no line at all', () => {
     expect(bugFixReading('10:00:00 Outcome: shrugged\n').outcome).toBeNull();
     expect(bugFixReading('10:00:00 Outcome: pr-opened\n10:00:09 Outcome: shrugged\n').outcome).toBeNull();
