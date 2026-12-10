@@ -29,6 +29,12 @@
 // exited, stopping that work) did not end its job: the same session is resumed with a message saying so,
 // each time with a line in the log, at most three times. A session still waiting after the third fails
 // the job, naming why, so it never ends done half-way.
+//
+// A bug fix or a mega bug fix whose run exits 0 with no `Outcome:` line the runner can read (bug 3630: its
+// hand-off was written in its own words, the line left out) would be reported with no outcome, whatever it
+// did, since that line is how the runner learns its end (PRD 2425). Its session is resumed once, with a line
+// in the log, to write the line. Whatever that resume does, failed or still without the line, the job ends
+// as its run did: the work it asks about is finished.
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,6 +48,7 @@ import { fallbackAccount, fallbackAgent } from './agents/index.ts';
 import { runAcceptance } from './acceptance.ts';
 import { ACCEPTANCE_SKILL } from './acceptance-line.ts';
 import { checkRunnerLine } from './line.ts';
+import { BUG_FIX_OUTCOMES, bugFixReading, WAITING_CI } from './log.ts';
 import type { Out } from './runner.ts';
 import {
   CAP_REASON, FRESH_CAP_REASON, GUESSED_RESET_MS, handoffPath, LIMIT_WHY, masked, MAX_ACCOUNT_CHANGES, MAX_FRESH_SESSIONS, NOTE_TURN_MS, notePrompt, noTokensReason,
@@ -70,6 +77,16 @@ const WAKE_PROMPT = [
 
 /** Why a job fails whose session still waited on its background work after the last resume. */
 const WAKE_CAP_REASON = `the session still waited on its background work after ${String(MAX_WAKES)} resumes`;
+
+/** The skills whose hand-off ends on an `Outcome:` line the runner reads (PRD 2425). */
+const OUTCOME_SKILLS: readonly string[] = ['bug-fix', 'mega-bug-fix'];
+
+/** The message a bug fix that ended without its `Outcome:` line is resumed with, once (bug 3630). */
+const OUTCOME_PROMPT = [
+  "The runner resumed this session: your job's hand-off has no `Outcome:` line, so the runner cannot tell how the job ended.",
+  `Redo nothing. Write that line now, as the skill's outcome line says: plain text alone on its line, \`Outcome: <word>\`, its word the end this job took, one of ${[...BUG_FIX_OUTCOMES, WAITING_CI].join(', ')}.`,
+  'After it, write the `Fixed by:`, `Waiting for CI:` and `Follow-up:` lines the skill asks for, if any, then end.',
+].join(' ');
 
 /** How long a note turn past its time has after SIGTERM before SIGKILL. */
 const KILL_GRACE_MS = 5000;
@@ -258,6 +275,29 @@ async function wakeWhileWaiting(place: JobPlace, { line, runs, parts, watch }: {
   return { ...ran, printed, last: ran.printed };
 }
 
+/**
+ * Whether `once` exited 0, no handoff called, as a bug fix of `line` whose readable log holds no `Outcome:` line
+ * the runner reads: the log, never the run's raw stream, since the job's report reads its end from the log.
+ */
+const endedWithoutOutcome = (line: string, once: Once, log: string): boolean =>
+  once.code === 0 && once.called === null && OUTCOME_SKILLS.includes(skillOf(line) ?? '') && bugFixReading(textAt(log)).outcome === null;
+
+/**
+ * The end of a part as `ran` left it, unless it is a bug fix's that wrote no `Outcome:` line (bug 3630): its
+ * session is then resumed once with {@link OUTCOME_PROMPT}, said in the log. The end stays `ran`'s, whatever
+ * the resume did: only its lines are added, so the log and the part's usage hold them.
+ */
+async function askOutcome(place: JobPlace, { line, runs, watch }: { line: string; runs: Runs; watch: Watch | undefined }, ran: Once & { last: string[] }): Promise<Once & { last: string[] }> {
+  const { cwd, files, out, env } = place;
+  if (!endedWithoutOutcome(line, ran, files.log)) return ran;
+  const session = runs.agent.session({ cwd, lines: ran.printed, exit: ran.code });
+  if (session === null) return ran;
+  say(files, out, "↻ the session ended without its hand-off's Outcome: line: resumed once to ask for it");
+  const command = runs.agent.resume({ line, cwd, plugin: place.plugin }, runs.account, session, OUTCOME_PROMPT);
+  const asked = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command, watch });
+  return { ...ran, printed: [...ran.printed, ...asked.printed] };
+}
+
 /** The fixed skill a job's line runs, `null` for a repository's own: an account with `takes` never takes one over. */
 function skillOf(line: string): string | null {
   const checked = checkRunnerLine(line);
@@ -375,7 +415,8 @@ async function runPart(place: JobPlace, { line, runs, handoff, parts, turnover }
   const watch = watchOf(turnover, { cwd, runs, before, parts });
   const command = runs.agent.command({ line, cwd, plugin: place.plugin }, runs.account, handoff);
   const first = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command, watch });
-  const { code, printed, called, last } = await wakeWhileWaiting(place, { line, runs, parts, watch }, first);
+  const woken = await wakeWhileWaiting(place, { line, runs, parts, watch }, first);
+  const { code, printed, called, last } = await askOutcome(place, { line, runs, watch }, woken);
   const ran = { cwd, lines: printed, exit: code };
   const limit = code === 0 ? null : runs.agent.limit({ cwd, lines: last, exit: code });
   const part = endedPart(started, { code, limit, usage: runs.agent.usage(ran), before, to: parts.iso() });
