@@ -635,7 +635,7 @@ future Bugs view reads:
 - <a problem the run saw and did not fix, one sentence, as in a `Follow-up:` line | none>
 ```
 
-A job that parked (**Parking for CI**) writes one plain line there, not a bullet and no follow-up: `Parked for CI: wait <red|green> on <short sha>`.
+A job that parked (**Parking for CI**) writes one plain line there, not a bullet and no follow-up: `Parked for CI: wait <red|green> on <short sha>`. Its continuation writes it (`--ci <job>`), never the park itself: a park pushes nothing (**Parking for CI**).
 
 `## Still open` is optional (PRD 2739). Each `Follow-up:` line of the hand-off is also a bullet here, without
 its repositories. Each bullet gets a file: run
@@ -1170,6 +1170,11 @@ proof and `omni bug ci --once` exits 3. **No park** on `gh failed: <its last lin
 when the installation lacks Actions: read): that line is level B's reason and the ladder goes on to C
 and D. A park never marks the pull request ready and never merges.
 
+**A park pushes nothing.** From the push of the commit a park waits on until its continuation starts, no
+commit goes to the fix branch: not the record, not its `Parked for CI` line, not a follow-up file. A CI with
+`cancel-in-progress` cancels the awaited commit's runs on the next push, and a cancelled run hides the red
+or the green the park waits for. The continuation writes the record from the parked head.
+
 **The hand-off lines.** A parked job writes, once, before the hand-off's closing line, two plain lines
 that each start their line and stand alone on it (no bullet, no quote, no bold, no code span), in this
 order:
@@ -1236,6 +1241,11 @@ never another.
 | `blocked` | at stop rule 6 or 7, or at stop rule 8 when no one was asked |
 | `blocked` | at stop rule 9: another open pull request is already on this defect |
 | `waiting-ci` | at a park of **Parking for CI**, on a runner only: it writes the `Waiting for CI:` line after it |
+
+A run that ends on the word `blocked` adds one line after its `Outcome:` line, `Blocked: <the reason>`: the stop's reason in the words its comment
+or hand-off gives it, on one line of at most 500 characters, plain text as the `Outcome:` line is. The runner
+sends it as the job's reason, which the Omni page and the apps that read the job show; a blocked end with no
+`Blocked:` line ends with no reason.
 
 Stop rule 3 adds one line after it, `Fixed by: <PR URL>`, and only for a pull request **Who fixed it**
 has proven: its full link, whichever repository it is in, on a line of its own. A `Maybe:` candidate

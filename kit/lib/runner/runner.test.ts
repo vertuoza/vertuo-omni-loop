@@ -601,6 +601,13 @@ describe('the bug fix report (PRD 2425, s2)', () => {
     });
   });
 
+  it('sends a blocked bug fix the reason its Blocked line gives, and no reason when it gives none', async () => {
+    const report = await last('/omni:bug-fix 612', handOff('Outcome: blocked', 'Blocked: Stop rule 7: no test reaches the send scripts'));
+    expect(report).toMatchObject({ status: 'done', outcome: 'blocked', reason: 'Stop rule 7: no test reaches the send scripts' });
+    expect(await last('/omni:bug-fix 612', handOff('Outcome: blocked'))).not.toHaveProperty('reason');
+    expect(await last('/omni:bug-fix 612', handOff('Outcome: pr-opened', 'Blocked: stale'))).not.toHaveProperty('reason');
+  });
+
   it('AC-4: sends a park whose Waiting for CI line does not read as blocked, with no ciWait (PRD 3480)', async () => {
     const report = await last('/omni:bug-fix 612', handOff('Outcome: waiting-ci', 'Waiting for CI: acme/widgets#42 · wait red · reproduction 1a2b3c4 · fix none · attempt 0'));
     expect(report).toMatchObject({ status: 'done', outcome: 'blocked' });

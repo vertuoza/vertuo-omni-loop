@@ -71,18 +71,22 @@ const bare = (name: string): string => name.replace(/^(it|test) /, '');
 /**
  * Whether `title`, as a runner printed it, is the test `test` names. The name may stop short of the file,
  * class or group (`saves once`, `basket > saves once`, `BasketTest::testSaves`), and a file or class may
- * be named by its last part (`BasketTest` for `Tests\Unit\BasketTest`).
+ * be named by its last part (`BasketTest` for `Tests\Unit\BasketTest`). The name may also stop short of
+ * the test itself: a file, class or group names every test it holds (`BasketTest` for
+ * `BasketTest::testSaves`), the name agents most often give a PHPUnit reproduction.
  */
 function namesTest(title: string, test: string): boolean {
   const have = parts(title);
   const want = parts(test);
   if (want.length === 0 || want.length > have.length) return false;
-  const offset = have.length - want.length;
-  return want.every((part, index) => {
-    const got = have[offset + index] ?? '';
-    if (index === want.length - 1) return got === part || bare(got) === bare(part);
-    return got === part || got.endsWith(`\\${part}`) || got.endsWith(`/${part}`);
+  const group = (got: string, part: string): boolean => got === part || got.endsWith(`\\${part}`) || got.endsWith(`/${part}`);
+  const tail = have.length - want.length;
+  const atTail = want.every((part, index) => {
+    const got = have[tail + index] ?? '';
+    return index === want.length - 1 ? got === part || bare(got) === bare(part) : group(got, part);
   });
+  if (atTail) return true;
+  return Array.from({ length: tail }, (_, offset) => offset).some((offset) => want.every((part, index) => group(have[offset + index] ?? '', part)));
 }
 
 // ─── Why a failure came before its assertion ───────────────────────────────────────────────────────

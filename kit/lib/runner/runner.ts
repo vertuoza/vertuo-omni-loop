@@ -838,8 +838,8 @@ function bugFixOf(log: string, line: string): BugFixReading | null {
 }
 
 /** The fields a done bug fix's log adds to its report (PRD 2425), what it parked on included (PRD 3480): what the log does not say is left out. */
-function bugFixFields({ outcome, fixedBy, prs, followUps, ciWait }: BugFixReading): Pick<JobUpdate, 'outcome' | 'fixedBy' | 'prs' | 'followUps' | 'ciWait'> {
-  return { ...(outcome === null ? {} : { outcome }), ...(fixedBy === null ? {} : { fixedBy }), ...(prs.length === 0 ? {} : { prs }), ...(followUps.length === 0 ? {} : { followUps }), ...(ciWait === undefined ? {} : { ciWait }) };
+function bugFixFields({ outcome, fixedBy, prs, followUps, blocked, ciWait }: BugFixReading): Pick<JobUpdate, 'outcome' | 'fixedBy' | 'prs' | 'followUps' | 'reason' | 'ciWait'> {
+  return { ...(outcome === null ? {} : { outcome }), ...(fixedBy === null ? {} : { fixedBy }), ...(prs.length === 0 ? {} : { prs }), ...(followUps.length === 0 ? {} : { followUps }), ...(blocked === null ? {} : { reason: blocked }), ...(ciWait === undefined ? {} : { ciWait }) };
 }
 
 /**

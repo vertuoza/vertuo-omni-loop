@@ -93,6 +93,24 @@ describe('proveCi — level B (PRD 2578)', () => {
     expect(proveRed({ pr: PrNumberSchema.parse(34), test: TEST, reproduction })).toEqual({ ok: false, line: 'the reproduction run was cancelled' });
   });
 
+  it('proves the red from a failed PHPUnit job naming the class, beside a run the next push cancelled', () => {
+    const at = (line: string) => `PHP 7.4 / lint and phpunit\tUNKNOWN STEP\t2026-12-09T15:56:50.4377643Z ${line}`;
+    const log = [
+      'PHPUnit 9.6.21 by Sebastian Bergmann and contributors.',
+      'There were 2 failures:',
+      '1) PhotoNoteTest::testKeepsTheLetters with data set #0 (\'add_note\')',
+      'Failed asserting that two strings are identical.',
+      '2) PhotoNoteTest::testKeepsTheLetters with data set #1 (\'copy_note\')',
+      'Failed asserting that two strings are identical.',
+      'FAILURES!',
+      'Tests: 1219, Assertions: 6369, Failures: 2.',
+    ].map(at).join('\n');
+    const phpunit = job({ name: 'PHP 7.4 / lint and phpunit', conclusion: 'failure', log });
+    const merge = job({ name: 'All checks are successful', conclusion: 'cancelled' });
+    const proof = proveRed({ pr: PrNumberSchema.parse(34), test: 'PhotoNoteTest', reproduction: side(RED_SHA, phpunit, merge) });
+    expect(proof.ok).toBe(true);
+  });
+
   it('still proves the red when a failed check names the test beside a cancelled one', () => {
     expect(prove(side(RED_SHA, red(), job({ name: 'lint', conclusion: 'cancelled' })), side(GREEN_SHA, green())).ok).toBe(true);
   });
