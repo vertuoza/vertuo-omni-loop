@@ -8,7 +8,7 @@
 
 ## Reproduction
 
-- **File:** `kit/lib/bug/ci.test.ts`, `kit/lib/bug/runners.test.ts`
+- **File:** `kit/lib/bug/ci.test.ts`
 - **Level:** unit
 - **Red:** `AssertionError: expected 'no known test runner in the failed lo…' to be 'proven' // Object.is equality`
 
