@@ -1,4 +1,5 @@
 import type { Board, Job, JobQuestions, Runner, StoredOutcome, Target } from '../runners.contract';
+import { outagePause } from 'omni-loop/kit/lib/outage/outage.ts';
 import { lossOf } from './loss';
 import type { SeatOnPage } from './seat';
 
@@ -90,18 +91,21 @@ export function answeredOf(job: Pick<Job, 'id' | 'status' | 'outcome'>, jobs: re
 const PARK_EXPIRES_MS = 2 * HOUR;
 
 /** A bug fix parked for CI (PRD 3480 s4): Waiting for CI in the waiting tone, its pull request, when it parked and when it continues at the latest. */
-export type Park = { words: 'Waiting for CI'; tone: 'wait'; pr: { number: number; url: string }; parked: string | null; until: string };
+export type Park = { words: 'Waiting for CI' | 'Waiting for GitHub' | 'Waiting for Omni'; tone: 'wait'; pr: { number: number; url: string } | null; parked: string | null; until: string };
 
 /** The park a job reads as, or null: not a done job with outcome `waiting-ci` and its `ciWait`; one a job continues (it reads Done, and the
  * continuation names it); or one past its two hours with nothing continued, which Omni never will (its pull request closed, its cancel asked). */
 export function parkOf(job: Pick<Job, 'id' | 'status' | 'outcome' | 'ciWait' | 'endedAt'>, jobs: readonly Pick<Job, 'continues'>[], now: Date): Park | null {
   if (job.status !== 'done' || job.outcome !== 'waiting-ci' || !job.ciWait || job.endedAt === null) return null;
   if (jobs.some((other) => other.continues === job.id)) return null;
-  const latest = Date.parse(job.endedAt) + PARK_EXPIRES_MS;
-  if (now.getTime() > latest) return null;
-  const { repo, pr } = job.ciWait;
+  const wait = job.ciWait;
+  // An outage park (#3641) continues once its pause has passed, at the next sync: it reads parked for an hour past it at most.
+  const latest = Date.parse(job.endedAt) + (wait.wait === 'outage' ? outagePause(wait.attempt) : PARK_EXPIRES_MS);
+  if (now.getTime() > latest + (wait.wait === 'outage' ? HOUR : 0)) return null;
+  const pr = wait.pr === null ? null : { number: wait.pr, url: `https://github.com/${wait.repo}/pull/${String(wait.pr)}` };
+  const words = wait.wait !== 'outage' ? 'Waiting for CI' : wait.service === 'github' ? 'Waiting for GitHub' : 'Waiting for Omni';
   return {
-    words: 'Waiting for CI', tone: 'wait', pr: { number: pr, url: `https://github.com/${repo}/pull/${String(pr)}` },
+    words, tone: 'wait', pr,
     parked: `parked ${agoWords(job.endedAt, now)}`, until: `continues by ${new Date(latest).toISOString().slice(11, 16)} at the latest`,
   };
 }

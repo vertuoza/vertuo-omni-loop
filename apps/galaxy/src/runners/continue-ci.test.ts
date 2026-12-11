@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePr } from 'omni-loop/kit/lib/ids.ts';
-import type { CiWait } from 'omni-loop/kit/lib/runner/log.ts';
+import type { CiRunWait, OutageWait } from 'omni-loop/kit/lib/runner/log.ts';
 import { checkLine } from './runners.contract';
 import { awaitedCommit, CI_PARK_MS, ciLine, commitToRead, issueOf, parkExpired, shouldContinueCi, type CiChecks, type CiPull, type ParkedJob } from './continue-ci';
 import { jobRow, T0 } from './fixtures/store.fake';
@@ -12,7 +12,7 @@ const FIX = '0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e';
 const after = (ms: number) => new Date(T0.getTime() + ms);
 const MINUTE = 60_000;
 
-const waiting = (more: Partial<CiWait> = {}): CiWait => ({
+const waiting = (more: Partial<CiRunWait> = {}): CiRunWait => ({
   repo: 'demo-org/app', pr: parsePr(77), wait: 'red', reproduction: REPRODUCTION, fix: null, test: 'planning refuses another tenant', attempt: 1, ...more,
 });
 /** A bug fix that parked waiting red on pull request 77, ended at T0. */
@@ -130,5 +130,40 @@ describe('the continuation\'s line', () => {
     const line = ciLine(issueOf('/omni:bug-fix #612', OPEN) ?? 0 as never, '00000000-0000-4000-8000-000000000001');
     expect(line).toBe('/omni:bug-fix #612 --ci 00000000-0000-4000-8000-000000000001');
     expect(checkLine(line).ok).toBe(true);
+  });
+});
+
+describe('a park on an outage (#3641)', () => {
+  const outage = (more: Partial<OutageWait> = {}): OutageWait => ({
+    repo: 'demo-org/app', pr: null, wait: 'outage', service: 'github', step: 'open the draft', since: T0.toISOString(), attempt: 1, ...more,
+  });
+  const onOutage = (wait: OutageWait, more: Partial<ParkedJob> = {}) => parked({ line: '/omni:bug-fix https://github.com/demo-org/app/issues/612', ci_wait: wait, ...more });
+
+  it('continues once its pause has passed, 15 minutes then 30 then every hour, reading no check run', () => {
+    expect(shouldContinueCi({ job: onOutage(outage()), continuedBy: null, pull: null, checks: null, now: after(14 * MINUTE) }))
+      .toEqual({ continue: false, why: expect.stringContaining('waits on github: continued in 1 min') as unknown });
+    expect(shouldContinueCi({ job: onOutage(outage()), continuedBy: null, pull: null, checks: null, now: after(15 * MINUTE) })).toEqual({ continue: true, expired: false });
+    expect(shouldContinueCi({ job: onOutage(outage({ attempt: 2 })), continuedBy: null, pull: null, checks: null, now: after(29 * MINUTE) }).continue).toBe(false);
+    expect(shouldContinueCi({ job: onOutage(outage({ attempt: 5 })), continuedBy: null, pull: null, checks: null, now: after(60 * MINUTE) }).continue).toBe(true);
+  });
+
+  it('answers no once the pull request it holds is closed or merged, and reads none when it holds none', () => {
+    const job = onOutage(outage({ pr: parsePr(77), service: 'omni', step: 'push the proof' }));
+    const now = after(2 * 60 * MINUTE);
+    expect(shouldContinueCi({ job, continuedBy: null, pull: { ...OPEN, merged: true }, checks: null, now }).continue).toBe(false);
+    expect(shouldContinueCi({ job, continuedBy: null, pull: { ...OPEN, state: 'closed' }, checks: null, now }).continue).toBe(false);
+    expect(shouldContinueCi({ job, continuedBy: null, pull: OPEN, checks: null, now }).continue).toBe(true);
+    expect(commitToRead(job, OPEN, now)).toBeNull();
+  });
+
+  it('still answers no once continued, or once its cancel was asked', () => {
+    const now = after(60 * MINUTE);
+    expect(shouldContinueCi({ job: onOutage(outage()), continuedBy: 'job-2', pull: null, checks: null, now }).continue).toBe(false);
+    expect(shouldContinueCi({ job: onOutage(outage(), { cancel_requested: true }), continuedBy: null, pull: null, checks: null, now }).continue).toBe(false);
+  });
+
+  it('continues the issue its line names by its link, with no pull request to read', () => {
+    expect(issueOf('/omni:bug-fix https://github.com/demo-org/app/issues/612', null)).toBe(612);
+    expect(issueOf('/omni:bug-fix fix the basket', null)).toBeNull();
   });
 });

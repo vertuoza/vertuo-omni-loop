@@ -1190,16 +1190,55 @@ runs on fix commits seen so far: `0` at the first park. The record's `## Still o
 that the job parked and on what. Nothing else in the record changes. A line that is missing a part is
 read by the runner as `Outcome: blocked`, so write every part.
 
+## Parking on an outage
+
+Only when `OMNI_UNATTENDED` is set (#3641). An outage of the Omni app or of GitHub is never a reason to
+end `blocked`: the job parks and Omni continues it once the service is back.
+
+**The calls that depend on a service** run through the guard, never bare:
+`node .omni-loop/bin/omni.mjs outage guard --service <omni|github> --step "<what this call does>" -- <the call>`.
+They are: every `git push` and `git fetch` (`github`), every `gh` call that writes (`gh pr create`,
+`gh pr edit`, `gh pr ready`, `gh issue comment`, `gh issue edit`; `github`), and `omni runner ci`,
+`omni runner answers`, `omni runner ask`, `omni proof push` and `omni dossier push` (`omni`). The guard
+prints what the call printed and exits as it did, tried again for 5 minutes while its failure reads as
+an outage. A failure of the call's own (a 404, a 422, a rejected push, a refusal) passes through at once
+and is handled as this skill says for it.
+
+**Exit 75 parks.** Its last line is `outage: <service> · step <step>`. Stop where you are: keep what is
+done (a commit already pushed stays; nothing more is pushed; a proof not yet sent stays in the run folder,
+the continuation sends it), comment nothing more, and write, once, before the hand-off's closing line:
+
+```text
+Outcome: waiting-ci
+Waiting for outage: <owner/repo>[#<pr>] · service <omni|github> · step <step> · since <ISO 8601, UTC> · attempt <k>
+```
+
+`#<pr>` only once the draft is open. `since` is when this chain of outages began: now, at the first park;
+the park's own `since`, kept as it is, when a continuation parks again. `attempt` is 1 at the first park,
+and the park's `attempt` + 1 when a continuation parks again. Omni continues it 15 minutes later, then
+30, then every hour.
+
+**After 24 hours, the job gives up.** A continuation whose park's `since` is 24 hours old or more, and that
+meets the outage again, does not park: it ends `Outcome: blocked` with
+`Blocked: outage: <service> since <since>, at <step>`, a line Buddies and the Omni page read as an outage.
+
 ## Resuming after a park
 
 Only with `--ci <job>` (PRD 3480): Omni started this run because the CI runs job `<job>` parked on have
-finished, or two hours passed. Run step 0, then `node .omni-loop/bin/omni.mjs runner ci <job>`. It
-prints the park (`repo`, `pr`, `wait`, `reproduction`, `fix`, `test`, `attempt`) and the minutes since it
-parked, as one line of JSON, read from the Omni app. When it exits 1 (unreadable, or the job did not
-park), stop with the line it printed and touch nothing (stop rule 6). Check out the
+finished, or two hours passed, or because the outage it parked on had its pause (#3641). Run step 0, then
+`node .omni-loop/bin/omni.mjs outage guard --service omni --step "read the park" -- node .omni-loop/bin/omni.mjs runner ci <job>`.
+It prints the park (`repo`, `pr`, `wait`, and `reproduction`, `fix`, `test`, `attempt` for a CI park, or
+`service`, `step`, `since`, `attempt` for an outage park) and the minutes since it parked, as one line of
+JSON, read from the Omni app. Exit 75: the Omni app is still out of reach and the park cannot be read, so park again as **Parking on
+an outage** says, with `since` now and `attempt` 1. When
+it exits 1 (the job did not park), stop with the line it printed and touch nothing (stop rule 6). Check out the
 fix branch at the parked head (`git fetch <remote>`, then the branch of pull request `<pr>`), and go on
 from the park:
 
+- **After `wait outage`.** Go back to the step the park names and do it again, through the guard, from
+  the parked state (the fix branch at its pushed head when `pr` is set; the branch as the job left it,
+  read from the remote, when it is not). It passes: go on as the skill says from there. It meets the
+  outage again: park again, or give up after 24 hours (**Parking on an outage**).
 - **After `wait red`.** Read the reproduction again:
   `omni bug ci <n> --once --pr <pr> --reproduction <reproduction> --fix none --test <test> --out <run folder>/ci/`.
   Exit 0, red proven: go on to step 8, as written, once `red.txt` passes step 7's **A red only CI
@@ -1240,7 +1279,7 @@ never another.
 | `stuck` | at stop rule 5 |
 | `blocked` | at stop rule 6 or 7, or at stop rule 8 when no one was asked |
 | `blocked` | at stop rule 9: another open pull request is already on this defect |
-| `waiting-ci` | at a park of **Parking for CI**, on a runner only: it writes the `Waiting for CI:` line after it |
+| `waiting-ci` | at a park of **Parking for CI** or **Parking on an outage**, on a runner only: it writes the `Waiting for CI:` or the `Waiting for outage:` line after it |
 
 A run that ends on the word `blocked` adds one line after its `Outcome:` line, `Blocked: <the reason>`: the stop's reason in the words its comment
 or hand-off gives it, on one line of at most 500 characters, plain text as the `Outcome:` line is. The runner
@@ -1285,7 +1324,7 @@ carries (**The outcome line**):
    `labels.needsFix`, with a comment saying what is stuck, and the issue gets a comment linking it:
    `Outcome: stuck`.
 6. `--answers <job>` whose answers `omni runner answers` cannot read, or reads empty, or `--ci <job>` whose park `omni runner ci` cannot read: stop with its
-   line and touch nothing: `Outcome: blocked`.
+   line and touch nothing: `Outcome: blocked`. An Omni app out of reach is no reason of this rule: the guard's exit 75 parks (**Parking on an outage**).
 7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. The same when no test the repository runs reaches the bug's path (step 7, **On the user's path**) and no `commands.smoke` can run. `Outcome: blocked`.
 8. A git hook refuses a commit or a push because this machine cannot run its check (a tool it lacks or has at another version, a registry that refuses it), not because of the change: never pass its escape hatch on your own. A hook that refuses the change itself (a finding, a red test) is no stop: fix the cause (the briefing's **Hooks**). Keep the work on the fix branch, and comment on the issue, and on the draft pull request when it is open, with the hook, why it refused and the escape hatch it names (on a runner, ask first: **Asking on a runner**; in a terminal, ask in the chat, and carry on from the answer as **Resuming with answers** does after stop rule 8): `Outcome: blocked`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
 9. Another open pull request names this issue or its ticket and changes production code, or changes the suspect function for the same behaviour (**Open fixes**, step 3, before the branch or before the fix is pushed): stop, comment on the issue with its link, open nothing new (a draft already open stays a draft): `Outcome: blocked`.

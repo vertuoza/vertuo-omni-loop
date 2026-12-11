@@ -1653,12 +1653,14 @@ export function continuationsService(store: RunnersRepository, continuations: Co
     const account = await store.workspaceAccount(job.workspace_id);
     if (!ownsRepository(account, job.repo)) return heldBack(notOwnedReason(job.repo));
     // BR-PRODUCT-63: the job's own repository is the one read, the park having been checked to name it.
-    const pull = await github.pull(job.repo, job.ci_wait.pr, account);
+    const parkedPr = job.ci_wait.pr;
+    const pull = parkedPr === null ? null : await github.pull(job.repo, parkedPr, account);
     const commit = commitToRead(job, pull, now);
     const checks = commit === null ? null : await github.checks(job.repo, commit, account);
     const decision = shouldContinueCi({ job, continuedBy, pull, checks, now });
     if (!decision.continue) return heldBack(decision.why);
-    const issue = pull === null ? null : issueOf(job.line, pull);
+    // An outage park before its pull request names its issue in its line alone (#3641).
+    const issue = issueOf(job.line, pull);
     return issue === null ? heldBack(`job ${job.id} names no issue, and its pull request closes none`) : queueCi(job, issue);
   }
 
