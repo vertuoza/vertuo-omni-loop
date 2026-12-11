@@ -30,6 +30,7 @@
 //   repository in several products and none named, 413 too large, 422 the database's refusal, in its
 //   words, 500 the database failed, 503 no database here.
 import { z } from 'zod';
+import { NEVER_MAX, STATEMENT_MAX } from '../constituents/model';
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
@@ -81,12 +82,12 @@ const DomainsEdit = z.strictObject({
 });
 const ConstituentAdd = z.strictObject({
   ...WHERE, kind: z.literal('constituent'), action: z.literal('add'),
-  fields: z.union([z.strictObject({ statement: text(400) }), z.strictObject({ never: text(200) })]),
+  fields: z.union([z.strictObject({ statement: text(STATEMENT_MAX) }), z.strictObject({ never: text(NEVER_MAX) })]),
 });
 const ConstituentEdit = z.strictObject({
   ...WHERE, kind: z.literal('constituent'), action: z.literal('edit'),
   entry: z.string().trim().refine((id) => id === 'statement' || NEVER_ID.test(id), 'statement or never#<n>'),
-  fields: z.strictObject({ text: text(400) }),
+  fields: z.strictObject({ text: text(Math.max(STATEMENT_MAX, NEVER_MAX)) }),
 });
 
 /** A persona's fields as a person gives them; the database checks each one (and takes `excited` for `enthusiastic`). */

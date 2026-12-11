@@ -203,13 +203,16 @@ begin
   perform pg_temp.gone(format('select public.constituent_add(%L, gen_random_uuid(), ''never'', ''No product'')', ws));
   perform pg_temp.invalid(format('select public.constituent_add(%L, %L, ''statement'', ''A second one'')', ws, product));
   perform pg_temp.invalid(format('select public.constituent_add(%L, %L, ''always'', ''A kind'')', ws, product));
-  perform pg_temp.invalid(format('select public.constituent_add(%L, %L, ''never'', %L)', ws, product, repeat('x', 201)));
+  perform pg_temp.invalid(format('select public.constituent_add(%L, %L, ''never'', %L)', ws, product, repeat('x', 401)));
   perform pg_temp.invalid(format('select public.constituent_add(%L, %L, ''never'', %L)', ws, product, E'two\nlines'));
   perform pg_temp.invalid(format('select public.constituent_add(%L, %L, ''never'', ''  '')', ws, product));
   perform pg_temp.invalid(format('select public.constituent_edit(%L, %L, %L)', ws, pg_temp.made('statement'), repeat('x', 401)));
-  c := public.constituent_add(ws, product, 'never', repeat('n', 200));
+  -- Bug #3643: a Never line holds up to 400 characters, as the Statement does, added or edited.
+  c := public.constituent_add(ws, product, 'never', repeat('n', 400));
   insert into made values ('never-4', c.id);
-  if char_length(c.body) <> 200 then raise exception 'FAIL: a Never line of 200 characters was not kept'; end if;
+  if char_length(c.body) <> 400 then raise exception 'FAIL: a Never line of 400 characters was not kept'; end if;
+  c := public.constituent_edit(ws, c.id, repeat('n', 399));
+  if char_length(c.body) <> 399 then raise exception 'FAIL: a Never line edited to 399 characters was not kept'; end if;
 
   -- The terminal's read: the live Statement and Never lines, in order, and the newest event.
   got := public.constituents_for_repo('Initech/Con-Web');
@@ -233,7 +236,7 @@ declare
   ws uuid := pg_temp.ws('initech');
   c text;
 begin
-  if (select count(*) from public.constituents) <> 5 or (select count(*) from public.constituent_events) <> 7 then
+  if (select count(*) from public.constituents) <> 5 or (select count(*) from public.constituent_events) <> 8 then
     raise exception 'FAIL: a member does not read every constituent and event: % %',
       (select count(*) from public.constituents), (select count(*) from public.constituent_events);
   end if;

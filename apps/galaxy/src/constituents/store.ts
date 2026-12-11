@@ -31,7 +31,7 @@ export const GONE = 'That line is no longer here. Reload the page.';
 
 /** What a 22023 says, by the field its `hint` names. */
 export const INVALID_FIELD: Readonly<Record<string, string>> = {
-  text: `One line: a Statement up to ${STATEMENT_MAX} characters, a Never line up to ${NEVER_MAX}.`,
+  text: `One line: a Statement up to ${STATEMENT_MAX} characters, a Never line up to ${NEVER_MAX} characters.`,
   kind: 'This product has a Statement already: edit it.',
   product: 'Reload the page, then add the line again.',
 };
