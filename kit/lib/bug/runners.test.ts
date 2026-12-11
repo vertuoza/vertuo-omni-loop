@@ -46,6 +46,28 @@ describe('Vitest (and Jest) — the entry that reads both', () => {
     expect(read(coloured, 'keeps one line')).toEqual({ kind: 'red', runner: 'vitest' });
   });
 
+  it('reads a log as `gh run view --log` prints it, each escape written as the two characters ^[ (#3636)', () => {
+    const caret = ASSERTION.replace(' RUN  v4.1.2', '^[[1m^[[30m^[[46m RUN ^[[49m^[[39m^[[22m ^[[36mv4.1.2^[[39m')
+      .replace('⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯', '^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 1 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m')
+      .replace(' FAIL  src/basket.test.ts > basket > keeps one line', '^[[41m^[[1m FAIL ^[[22m^[[49m src/basket.test.ts^[[2m > ^[[22mbasket^[[2m > ^[[22mkeeps one line')
+      .replace('AssertionError', '^[[31m^[[1mAssertionError^[[22m')
+      .replace(' Test Files  1 failed (1)', '^[[2m Test Files ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[90m (1)^[[39m');
+    expect(read(caret, 'keeps one line')).toEqual({ kind: 'red', runner: 'vitest' });
+  });
+
+  it('names the file and the test of a header carrying a vitest project label, coloured or not (#3636)', () => {
+    const labelled = (header: string) => ASSERTION.replace(' FAIL  src/basket.test.ts > basket > keeps one line', header);
+    const coloured = labelled('^[[41m^[[1m FAIL ^[[22m^[[49m ^[[30m^[[42m unit ^[[49m^[[39m src/basket.test.ts^[[2m > ^[[22mbasket^[[2m > ^[[22mkeeps one line');
+    const plain = labelled(' FAIL  |unit| src/basket.test.ts > basket > keeps one line');
+    for (const log of [coloured, plain]) {
+      expect(read(log, 'keeps one line')).toEqual({ kind: 'red', runner: 'vitest' });
+      expect(read(log, 'src/basket.test.ts > basket > keeps one line')).toEqual({ kind: 'red', runner: 'vitest' });
+      expect(read(log, 'counts lines')).toEqual({ kind: 'none' });
+    }
+    const load = ['⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯', ' FAIL   unit  src/store.test.ts [ src/store.test.ts ]', "Error: Cannot find module './basket-store'", '', ' Test Files  1 failed (1)'];
+    expect(read(load.join('\n'), 'writes one row')).toEqual({ kind: 'before', runner: 'vitest', class: 'missing symbol' });
+  });
+
   it('accepts an error thrown while the test body ran', () => {
     const log = [
       '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯',

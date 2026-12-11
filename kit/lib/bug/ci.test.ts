@@ -111,6 +111,33 @@ describe('proveCi — level B (PRD 2578)', () => {
     expect(proof.ok).toBe(true);
   });
 
+  it('proves a vitest red as `gh run view --log` prints it: escapes as ^[ text, a project label before the file (#3636)', () => {
+    const at = (line: string) => `unit-tests\tUNKNOWN STEP\t2026-12-09T16:04:32.9902704Z ${line}`;
+    const log = [
+      '^[[1m^[[30m^[[46m RUN ^[[49m^[[39m^[[22m ^[[36mv5.1.2 ^[[39m^[[90m/home/runner/work/widgets/widgets^[[39m',
+      '^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 1 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m',
+      '',
+      `^[[41m^[[1m FAIL ^[[22m^[[49m ^[[30m^[[42m unit ^[[49m^[[39m src/save.test.tsx^[[2m > ^[[22m${TEST}`,
+      '^[[31m^[[1mAssertionError^[[22m: expected 2 to be 1^[[39m',
+      '',
+      '^[[36m ^[[2m❯^[[22m src/save.test.tsx:^[[2m7:24^[[22m^[[39m',
+      '    ^[[90m  7|^[[39m   expect(save()).toBe(1)',
+      '    ^[[90m   |^[[39m                  ^[[31m^^[[39m',
+      '',
+      '^[[2m Test Files ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m23 passed^[[39m^[[22m^[[90m (24)^[[39m',
+      '^[[2m      Tests ^[[22m ^[[1m^[[31m1 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m414 passed^[[39m^[[22m^[[90m (415)^[[39m',
+    ]
+      .map(at)
+      .join('\n');
+    const passed = ['^[[2m Test Files ^[[22m ^[[1m^[[32m24 passed^[[39m^[[22m^[[90m (24)^[[39m', '^[[2m      Tests ^[[22m ^[[1m^[[32m415 passed^[[39m^[[22m^[[90m (415)^[[39m'].map(at).join('\n');
+    const proof = prove(side(RED_SHA, red({ name: 'unit-tests', log })), side(GREEN_SHA, green({ name: 'unit-tests', log: passed })));
+    expect(proof.ok ? 'proven' : proof.line).toBe('proven');
+    if (!proof.ok) throw new Error(proof.line);
+    expect(proof.red).toContain(`\n FAIL   unit  src/save.test.tsx > ${TEST}\nAssertionError: expected 2 to be 1\n`);
+    expect(proof.green).toContain('\n Test Files  24 passed (24)\n      Tests  415 passed (415)\n');
+    expect(`${proof.red}${proof.green}`).not.toContain('^[');
+  });
+
   it('still proves the red when a failed check names the test beside a cancelled one', () => {
     expect(prove(side(RED_SHA, red(), job({ name: 'lint', conclusion: 'cancelled' })), side(GREEN_SHA, green())).ok).toBe(true);
   });
