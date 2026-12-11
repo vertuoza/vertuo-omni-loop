@@ -73099,7 +73099,7 @@ var OUTCOME_SKILLS = ["bug-fix", "mega-bug-fix"];
 var OUTCOME_PROMPT = [
   "The runner resumed this session: your job's hand-off has no `Outcome:` line, so the runner cannot tell how the job ended.",
   `Redo nothing. Write that line now, as the skill's outcome line says: plain text alone on its line, \`Outcome: <word>\`, its word the end this job took, one of ${[...BUG_FIX_OUTCOMES, WAITING_CI].join(", ")}.`,
-  "After it, write the `Fixed by:`, `Waiting for CI:` and `Follow-up:` lines the skill asks for, if any, then end."
+  "After it, write the `Fixed by:`, `Blocked:`, `Waiting for CI:` and `Follow-up:` lines the skill asks for, if any, then end."
 ].join(" ");
 var KILL_GRACE_MS = 5e3;
 function rawLogPath(log) {
