@@ -4,6 +4,8 @@
 // held to that here; a person's terminal keeps `--wait 30`.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { proofFaults } from '../lib/bug/proof-body.ts';
+import { parseIssue, parsePr } from '../lib/ids.ts';
 import { bugFixReading } from '../lib/runner/log.ts';
 
 const TEXT = readFileSync(new URL('../plugin/skills/bug-fix/SKILL.md', import.meta.url), 'utf8');
@@ -119,5 +121,101 @@ describe('the bug fix parks for CI (PRD 3480, s5)', () => {
     expect(afterGreen).toContain('stop as stop rule 5 says');
     expect(afterGreen).toContain('A red on the reproduction commit is never an attempt');
     expect(afterGreen).toContain('the runs did not finish within 120 minutes');
+  });
+});
+
+// Bug #3635: a park `green` ended its job before level C, and its continuation, a new job, held neither `red.txt`
+// nor `green.txt`: a fix the runner saw red and green could stay a draft with no proof at all. The job now proves at
+// level C before it parks, the continuation keeps or upgrades that proof and never degrades it, and a continuation
+// without the files makes them again before it concludes `red not proven here`.
+describe('a bug fix parked for CI always carries a proof (#3635)', () => {
+  const step12 = section(TEXT, '12. Ship');
+  const parking = section(TEXT, 'Parking for CI');
+  const resuming = section(TEXT, 'Resuming after a park');
+  const park = step12.slice(step12.indexOf('**Park `green`, on a runner.**'), step12.indexOf('**Level C, the machine that made the fix.**'));
+  const before = park.slice(park.indexOf('**Level C before a park.**'));
+  const afterRed = resuming.slice(resuming.indexOf('**After `wait red`.**'), resuming.indexOf('**After `wait green`.**'));
+  const afterGreen = resuming.slice(resuming.indexOf('**After `wait green`.**'), resuming.indexOf('**The files again.**'));
+  const again = resuming.slice(resuming.indexOf('**The files again.**'));
+
+  it('proves at level C before the park green, and parks only then', () => {
+    expect(park).toContain('**Level C before a park.**');
+    expect(park).toContain('the job proves at level C first (**Level C before a park**, below), then ends on the hand-off of **Parking for CI** with `wait green`');
+    for (const part of [
+      'level A produced no proof',
+      '`red.txt` and `green.txt`',
+      'omni.mjs bug film <n>',
+      'omni.mjs dossier push <n> --kind bug',
+      'omni.mjs proof push --kind bug <n>',
+      '`- proof: A: <its reason>; B: waiting; C: reached`',
+      'Only then does the job park',
+    ]) {
+      expect(before, part).toContain(part);
+    }
+    expect(before.indexOf('omni.mjs proof push --kind bug <n>')).toBeLessThan(before.indexOf('Only then does the job park'));
+    expect(parking).toContain('It proves at level C before it ends (**Level C before a park**, step 12)');
+  });
+
+  it('keeps the parked pull request a draft, and pushes nothing to its branch', () => {
+    expect(before).toContain('the pull request stays a **draft** while parked: no `gh pr ready`');
+    expect(before).toContain('A body edit, the status comment and a proof push are no push to the branch');
+    expect(parking).toContain('A body edit, the status comment and a proof push are not pushes');
+  });
+
+  it('writes a parked body omni bug accepts: level C\'s proof, and one line saying CI is being read', () => {
+    const ci = /`(- \*\*CI \(level B\):\*\* [^`]+)`/.exec(before)?.[1];
+    expect(ci).toBeDefined();
+    const fix = 'e646294aa0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5';
+    const body = [
+      'Closes #12',
+      '',
+      '## Proof',
+      '',
+      '![Before and after the fix](https://omni.example/api/proofs/9f0c1d2e/preview.gif)',
+      '',
+      '- **Proved on:** the machine that made the fix · reproduction test only, the screen was not filmed',
+      '- **Before the fix** (red): `AssertionError: expected 2 to be 1`',
+      `- **After the fix** (green, \`${fix.slice(0, 7)}\`): \`Tests 37 passed (37)\``,
+      (ci ?? '').replace('<short fix sha>', fix.slice(0, 7)),
+      '',
+      '## Bug',
+    ].join('\n');
+    const head = { kind: 'read' as const, sha: fix, commits: ['066fc85d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b', fix], subject: "#34's head", of: '#34' };
+    expect(proofFaults({ kind: 'pull-request', body, pr: parsePr(34), isDraft: true, head }, parseIssue(12))).toEqual([]);
+  });
+
+  it('upgrades after wait green: B\'s GIF replaces the level C proof the park left', () => {
+    expect(afterGreen).toContain('B\'s GIF replaces the level C proof the park left');
+    expect(afterGreen).toContain('one proof per pull request');
+  });
+
+  it('never degrades after wait green: a reason of B keeps the level C proof and is written in the status comment', () => {
+    expect(afterGreen).toContain('**Keep or upgrade, never degrade.**');
+    expect(afterGreen).toContain('the runs did not finish within 120 minutes');
+    expect(afterGreen).toContain('it stays as it is');
+    expect(afterGreen).toContain('`- proof: A: <its reason>; B: <its reason>; C: reached`');
+    expect(afterGreen).toContain('Otherwise the ladder goes on to C, with the files made again (**The files again**)');
+  });
+
+  it('makes red.txt and green.txt again in a continuation, as steps 7 and 8 do, before it concludes red not proven here', () => {
+    for (const part of [
+      'the reproduction\'s test at the reproduction commit',
+      'git worktree add --detach <worktrees>/<n>-red <reproduction>',
+      '`red.txt`',
+      'the same test at the head',
+      '`green.txt`',
+      '**On the user\'s path**',
+      '`red not proven here — <why>`',
+    ]) {
+      expect(again, part).toContain(part);
+    }
+    expect(afterRed).toContain('run the reproduction here before any fix (**The files again**)');
+    expect(afterRed.indexOf('(**The files again**)')).toBeLessThan(afterRed.indexOf('write the fix (steps 8 to 11)'));
+  });
+
+  it('lets level C film the files a continuation made again, and the status comment say C was reached before the park', () => {
+    const levelC = step12.slice(step12.indexOf('**Level C, the machine that made the fix.**'), step12.indexOf('**Clips that fail make the GIF of the two outputs.**'));
+    expect(levelC).toContain('or a continuation made them again (**The files again**, under **Resuming after a park**)');
+    expect(step12).toContain('with `C: reached` when it proved at level C before parking');
   });
 });
