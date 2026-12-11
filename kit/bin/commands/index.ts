@@ -72,6 +72,7 @@ import { ship } from './ship.ts';
 import { sign } from './sign.ts';
 import { status } from './status.ts';
 import { targets } from './targets.ts';
+import { outage } from './outage.ts';
 import { ref } from './ref.ts';
 import { tier } from './tier.ts';
 import { product } from './product.ts';
@@ -88,4 +89,4 @@ const bug = {
   run: (args: string[], io: FreeIo) => (args[0] === 'ci' ? bugCi(args.slice(1), io) : bugCommand.run(args, io)),
 } satisfies FreeCommand;
 
-export const COMMAND_TABLE: Readonly<Record<string, Command | FreeCommand>> = Object.freeze({ config, 'before-after': beforeAfter, prd, budget, approval, wait, status, dashboard, settle, adopt, replies, answers, comment, ship, harvest, retro, review, committee, rewind, check, claim, generated, design, knowledge, kb, item, plan, roadmap, board, care, 'follow-up': followUp, next, loop, rework, phase0, visual, bug, concept, mission, init, ask, heartbeat, signin, signout, whoami, 'setup-token': setupToken, sign, credits, dossier, idea, flow, e2e, proof, pitch, business, constituents, conventions, decide, version, update, help, statusline, now, targets, product, session, runner, supervisor, tier, ref, hold, ready, sync, worktrees, mcp });
+export const COMMAND_TABLE: Readonly<Record<string, Command | FreeCommand>> = Object.freeze({ config, 'before-after': beforeAfter, prd, budget, approval, wait, status, dashboard, settle, adopt, replies, answers, comment, ship, harvest, retro, review, committee, rewind, check, claim, generated, design, knowledge, kb, item, plan, roadmap, board, care, 'follow-up': followUp, next, loop, rework, phase0, visual, bug, concept, mission, init, ask, heartbeat, signin, signout, whoami, 'setup-token': setupToken, sign, credits, dossier, idea, flow, e2e, proof, pitch, business, constituents, conventions, decide, version, update, help, statusline, now, targets, product, session, runner, supervisor, tier, ref, outage, hold, ready, sync, worktrees, mcp });

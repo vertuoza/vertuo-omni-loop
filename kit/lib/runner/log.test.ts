@@ -430,7 +430,8 @@ describe('a bug fix parked for CI (PRD 3480)', () => {
 
   it(`cuts a test name over ${String(CI_WAIT_TEST_MAX)} characters to ${String(CI_WAIT_TEST_MAX)}`, () => {
     const long = waiting.replace('parses an empty basket', 'x'.repeat(CI_WAIT_TEST_MAX + 50));
-    expect(bugFixReading(`Outcome: waiting-ci\n${long}\n`).ciWait?.test).toHaveLength(CI_WAIT_TEST_MAX);
+    const park = bugFixReading(`Outcome: waiting-ci\n${long}\n`).ciWait;
+    expect(park?.wait !== 'outage' && park?.test).toHaveLength(CI_WAIT_TEST_MAX);
   });
 
   it('AC-4: reads a Waiting for CI line missing its test as blocked, with no ciWait', () => {
@@ -468,6 +469,36 @@ describe('a bug fix parked for CI (PRD 3480)', () => {
   it('keeps waiting-ci out of the skills\' stop-rule words', () => {
     expect(BUG_FIX_OUTCOMES).not.toContain(WAITING_CI);
     expect(WAITING_CI).toBe('waiting-ci');
+  });
+});
+
+describe('a bug fix parked on an outage (#3641)', () => {
+  const end = (...lines: string[]) => `10:00:00 Done: ok · 9 turns · $0.40 · 6m\n10:00:01 Outcome: waiting-ci\n${lines.map((line) => `10:00:01 ${line}`).join('\n')}\n`;
+
+  it('reads a Waiting for outage line before any pull request, its pull request null', () => {
+    const log = end('Waiting for outage: demo-org/widgets · service github · step open the draft · since 2026-12-10T17:12:06Z · attempt 1');
+    expect(bugFixReading(log).ciWait).toEqual({ repo: 'demo-org/widgets', pr: null, wait: 'outage', service: 'github', step: 'open the draft', since: '2026-12-10T17:12:06Z', attempt: 1 });
+    expect(bugFixReading(log).outcome).toBe(WAITING_CI);
+  });
+
+  it('reads one with its pull request, an Omni outage interrupting a CI park: the last park line wins', () => {
+    const log = end(
+      'Waiting for CI: demo-org/widgets#42 · wait red · reproduction 1a2b3c4 · fix none · test parses an empty basket · attempt 0',
+      'Waiting for outage: demo-org/widgets#42 · service omni · step push the proof · since 2026-12-10T13:17:36Z · attempt 3',
+    );
+    expect(bugFixReading(log).ciWait).toEqual({ repo: 'demo-org/widgets', pr: 42, wait: 'outage', service: 'omni', step: 'push the proof', since: '2026-12-10T13:17:36Z', attempt: 3 });
+  });
+
+  it('reads a line that does not read as blocked, with no ciWait: an unknown service, no since, attempt 0', () => {
+    for (const line of [
+      'Waiting for outage: demo-org/widgets · service jira · step open the draft · since 2026-12-10T17:12:06Z · attempt 1',
+      'Waiting for outage: demo-org/widgets · service github · step open the draft · attempt 1',
+      'Waiting for outage: demo-org/widgets · service github · step open the draft · since 2026-12-10T17:12:06Z · attempt 0',
+    ]) {
+      const reading = bugFixReading(end(line));
+      expect(reading.outcome).toBe('blocked');
+      expect(reading.ciWait).toBeUndefined();
+    }
   });
 });
 

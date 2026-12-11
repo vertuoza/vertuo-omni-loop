@@ -320,7 +320,7 @@ function ParkLines({ park }: { park: Park | null }) {
   return (
     <>
       {park.parked !== null && <span className="runners-why" data-content>{park.parked}</span>}
-      <span className="runners-why"><a href={park.pr.url} data-content>PR #{park.pr.number}</a><span data-content> · {park.until}</span></span>
+      <span className="runners-why">{park.pr !== null && <><a href={park.pr.url} data-content>PR #{park.pr.number}</a><span data-content> · </span></>}<span data-content>{park.words === 'Waiting for CI' ? '' : `${park.words} · `}{park.until}</span></span>
     </>
   );
 }

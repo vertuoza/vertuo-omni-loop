@@ -31,7 +31,8 @@
 // (or GitHub could not be reached for a token), 500 the database failed.
 import { z } from 'zod';
 import { IssueNumberSchema, PrdNumberSchema, PrNumberSchema, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, PRS_MAX, WAITING_CI, type BugFixEnding, type BugFixOutcome, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
+import { BUG_FIX_OUTCOMES, CI_WAIT_TEST_MAX, OUTAGE_STEP_MAX, PRS_MAX, WAITING_CI, type BugFixEnding, type BugFixOutcome, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
+import { OUTAGE_SERVICES } from 'omni-loop/kit/lib/outage/outage.ts';
 import { CheckpointManifestSchema } from 'omni-loop/kit/lib/runner/checkpoint.manifest.ts';
 import { ResumeClaimSchema } from 'omni-loop/kit/lib/runner/resume.claim.ts';
 import { checkRunnerLine, subSessionFault } from 'omni-loop/kit/lib/runner/line.ts';
@@ -295,8 +296,8 @@ export type JobFollowUp = z.infer<typeof FollowUpSchema>;
 const ShaSchema = z.string().regex(/^[0-9a-f]{7,40}$/);
 
 /** What a bug fix parked for CI waits on (PRD 3480), read by the runner from its `Waiting for CI:` line: the repository and
- * pull request, red (the reproduction) or green (the fix), the two commits, the test and the attempt. Stored in `runner_jobs.ci_wait`. */
-export const CiWaitSchema = z.object({
+ * pull request, red (the reproduction) or green (the fix), the two commits, the test and the attempt. */
+const CiRunWaitSchema = z.object({
   repo: RepoSchema,
   pr: PrNumberSchema,
   wait: z.enum(['red', 'green']),
@@ -304,7 +305,22 @@ export const CiWaitSchema = z.object({
   fix: ShaSchema.nullable(),
   test: z.string().min(1).max(CI_WAIT_TEST_MAX),
   attempt: z.number().int().nonnegative(),
-}).strict() satisfies z.ZodType<CiWait>;
+}).strict();
+
+/** What a bug fix parked on an outage waits on (#3641), from its `Waiting for outage:` line: the repository, its pull request
+ * (null before one was opened), the service that did not answer, the step, when the chain of outages began and its attempt. */
+const OutageWaitSchema = z.object({
+  repo: RepoSchema,
+  pr: PrNumberSchema.nullable(),
+  wait: z.literal('outage'),
+  service: z.enum(OUTAGE_SERVICES),
+  step: z.string().min(1).max(OUTAGE_STEP_MAX),
+  since: z.iso.datetime(),
+  attempt: z.number().int().positive(),
+}).strict();
+
+/** A park, on CI or on an outage, stored in `runner_jobs.ci_wait`. */
+export const CiWaitSchema = z.union([CiRunWaitSchema, OutageWaitSchema]) satisfies z.ZodType<CiWait>;
 
 /** The tokens a transcript holds, as four counts (PRD 2102): input, output, cache read and cache write. Numbers only. */
 const TokenCountsSchema = z.object({
