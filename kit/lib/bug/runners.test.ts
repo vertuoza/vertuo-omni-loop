@@ -348,6 +348,27 @@ describe('Pest', () => {
     expect(read(log, 'keeps one line')).toEqual({ kind: 'before', runner: 'pest', class: 'setup failed' });
   });
 
+  it('accepts the named test whose FAILED header Collision cut, read whole from its ⨯ line (#3639)', () => {
+    // A PHP kernel CI's log: Collision cuts the header to the terminal's width.
+    const log = [
+      '   FAIL  Src\\repositories\\Files\\Mappers\\FileUploadedMapperUnit',
+      '  ✓ FileUploadedMapper → quoteAttachmentModelToEntity → it maps a legacy quote file with dataset "stored file"',
+      '  ⨯ FileUploadedMapper → quoteAttachmentModelToEntity without a v_files row → it falls back to the legacy file URL',
+      '  ✓ FileUploadedMapper → serializeCreate → it should serialize create mutation data correctly',
+      '  ─────────────────────────────────────────────',
+      '   FAILED  Src\\repositories\\Files\\Mappers\\FileUploadedMapperUnit > `FileUplo…   ',
+      '  Failed asserting that two strings are identical.',
+      "  -'https://app.example.com/files/devis/docs/900/d_doc_1.pdf'",
+      "  +'http://example.com//'",
+      '',
+      '  at src/repositories/Files/Mappers/FileUploadedMapperUnit.spec.php:185',
+      '',
+      '  Tests:    1 failed, 2 passed (5 assertions)',
+    ].join('\n');
+    expect(read(log, 'falls back to the legacy file URL')).toEqual({ kind: 'red', runner: 'pest' });
+    expect(read(log, 'it should serialize create mutation data correctly')).toEqual({ kind: 'none' });
+  });
+
   it('refuses a parse error that ended the run', () => {
     const log = ['   FAIL  Tests\\Unit\\BasketTest', 'PHP Parse error:  syntax error, unexpected token ";" in /home/runner/work/shop/shop/tests/Unit/BasketTest.php on line 12'].join('\n');
     expect(read(log, 'keeps one line')).toEqual({ kind: 'before', runner: 'pest', class: 'fatal error' });

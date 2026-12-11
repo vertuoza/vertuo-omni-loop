@@ -53,10 +53,10 @@ const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g');
 
 // ─── The test's name ────────────────────────────────────────────────────────────────────────────────
 
-/** A data row's label, which names no other test: `… with data set #0 (2, 1)`, `… with data set "two"`. */
-const DATA_SET = / with data set .*$/;
-/** The separators runners print between a file or class, its groups, and the test. */
-const NAME_PARTS = / > | › |::/;
+/** A data row's label, which names no other test: `… with data set #0 (2, 1)`, `… with dataset "two"` (Pest). */
+const DATA_SET = / with data ?set .*$/;
+/** The separators runners print between a file or class, its groups, and the test (` → ` in Pest's compact form). */
+const NAME_PARTS = / > | › | → |::/;
 
 const parts = (name: string): string[] =>
   name
@@ -264,11 +264,36 @@ const phpunit: Runner = {
 /** Collision's header of a failure, `FAILED  Tests\Unit\BasketTest > it saves   RuntimeException`. */
 const PEST_HEADER = /^\s*FAILED\s{2}(.+?)(?:\s{2,}(\S+))?\s*$/;
 
+/** A failed test's own line, `  ⨯ group → it keeps one line   0.02s`. */
+const PEST_FAILED_LINE = /^\s*⨯\s+(.+)$/;
+const PEST_DURATION = /\s+\d+(\.\d+)?s$/;
+/** A header Collision cut to the terminal's width: `Tests\Unit\BasketTest > `Bask…`. */
+const PEST_CUT = /^(.+?) > (.*)…$/;
+
+/**
+ * The failure with its whole title when Collision cut its header (#3639): the test's own `⨯` line
+ * starting the same way, in the order the cut headers come.
+ */
+function untruncated(failure: Failure, lines: readonly string[], all: readonly Failure[]): Failure {
+  const cut = PEST_CUT.exec(failure.title);
+  if (!cut) return failure;
+  const plain = (text: string): string => text.replace(/`/g, '');
+  const start = plain(cut[2] ?? '');
+  const marked = lines.flatMap((line) => {
+    const match = PEST_FAILED_LINE.exec(line);
+    const title = match ? plain(match[1] ?? '').replace(PEST_DURATION, '').trim() : '';
+    return title.startsWith(start) ? [title] : [];
+  });
+  const rank = all.filter((other) => other.title === failure.title).indexOf(failure);
+  const title = marked[rank];
+  return title === undefined ? failure : { ...failure, title: `${cut[1] ?? ''} > ${title}` };
+}
+
 const pest: Runner = {
   name: 'pest',
   reads: (lines) => someLine(lines, [PEST_HEADER, /^\s*(FAIL|PASS)\s{2}\S*\\\S+\s*$/, /^\s*Tests:\s+.*\(\d+ assertions?\)/, /^\s*⨯ /]),
-  failures: (lines) =>
-    blocks(
+  failures: (lines) => {
+    const found = blocks(
       lines,
       (line) => {
         const head = PEST_HEADER.exec(line);
@@ -278,8 +303,10 @@ const pest: Runner = {
       },
       (line) => /^\s*Tests:\s/.test(line) || /^\s*(FAIL|PASS)\s{2}\S/.test(line),
       phpDied,
-    ),
-  passedTitles: (lines) => passedTitles(lines, /^\s*[✓✔]\s+(.+)$/, /\s+\d+(\.\d+)?s$/),
+    );
+    return found.map((failure) => untruncated(failure, lines, found));
+  },
+  passedTitles: (lines) => passedTitles(lines, /^\s*[✓✔]\s+(.+)$/, PEST_DURATION),
 };
 
 /** The runners a log is read by, in the order they are tried. */
