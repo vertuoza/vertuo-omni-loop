@@ -392,6 +392,12 @@ describe('readGreen — the log of a job that passed (PRD 3606, s5)', () => {
     expect(readGreen(log, 'saves never')).toBe('did not run');
   });
 
+  it('reads a listing gh printed with each escape as ^[ text, a project label included (#3636)', () => {
+    const log = green('^[[1m^[[30m^[[46m RUN ^[[49m^[[39m^[[22m ^[[36mv5.1.2 ^[[39m', ' ^[[32m✓^[[39m ^[[30m^[[42m unit ^[[49m^[[39m src/save.test.ts^[[2m > ^[[22msaves once^[[33m 2^[[2mms^[[22m^[[39m');
+    expect(readGreen(log, 'saves once')).toBe('passed');
+    expect(readGreen(log, 'saves never')).toBe('did not run');
+  });
+
   it('lists nothing for a Vitest default report, which prints a count of tests per file', () => {
     expect(readGreen(green('RUN  v2.1.0 /work', ' ✓ src/save.test.ts (3 tests) 5ms', ' Test Files  1 passed (1)'), 'saves once')).toBe('unlisted');
   });

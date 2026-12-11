@@ -3,7 +3,7 @@
 // `gh` and nothing else (never an edit of a CI file, never a change of the pull request's draft state),
 // the runs of the reproduction commit and of the fix commit, waits until both finished (`--wait`, 30
 // minutes by default, polled every 30 seconds), then applies `../../lib/bug/ci.ts`. It writes `red.txt`
-// and `green.txt` in `--out` — the log lines around the test, masked, and the run's link — which
+// and `green.txt` in `--out` — the log lines around the test, without their colours, masked, and the run's link — which
 // `omni bug film` turns into the GIF, and prints the folder's path. A red is a failed job whose runner
 // reports the named test failed on its own (`../../lib/bug/runners.ts`, PRD 3606). Otherwise it prints why
 // on one line to stderr and exits 1: `the named test failed before its assertion on <short sha>: <class>`

@@ -48,8 +48,14 @@ type Runner = {
   passedTitles(lines: readonly string[]): string[];
 };
 
-/** The colour sequences a runner leaves in a CI log, the escape character built so no pattern holds it. */
-const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g');
+/**
+ * The colour sequences a runner leaves in a CI log: the escape character itself, built so no pattern holds it, or
+ * the two characters `^[` that `gh run view --log` prints in its place (#3636).
+ */
+const ANSI = new RegExp(`(?:${String.fromCharCode(27)}|\\^\\[)\\[[0-?]*[ -/]*[@-~]`, 'g');
+
+/** `line` without its colour sequences, in either form. */
+export const uncoloured = (line: string): string => line.replace(ANSI, '');
 
 // ─── The test's name ────────────────────────────────────────────────────────────────────────────────
 
@@ -194,8 +200,13 @@ function passedTitles(lines: readonly string[], mark: RegExp, duration: RegExp):
   });
 }
 
-/** Vitest's header of a failure, ` FAIL  src/a.test.ts > group > test` or ` FAIL  src/a.test.ts [ src/a.test.ts ]`. */
-const VITEST_HEADER = /^\s*FAIL\s+(\S+)(?: \[ .+ \]| > (.+))\s*$/;
+/**
+ * Vitest's header of a failure, ` FAIL  src/a.test.ts > group > test` or ` FAIL  src/a.test.ts [ src/a.test.ts ]`.
+ * A project's label may stand between `FAIL` and the file (#3636): ` FAIL   unit  src/a.test.ts > test` once its
+ * colours are gone, ` FAIL  |unit| src/a.test.ts > test` when Vitest prints none. The label is read only when the
+ * line does not read without one.
+ */
+const VITEST_HEADER = /^\s*FAIL\s+(?:\|[^|]+\|\s+|\S(?:.*?\S)?\s{2,})??(\S+)(?: \[ .+ \]| > (.+))\s*$/;
 /** Jest's header of a failure, `● group › test`, and of a file that did not run. */
 const JEST_HEADER = /^\s*● (.+)$/;
 const JEST_SUITE = 'Test suite failed to run';
@@ -287,7 +298,7 @@ const RUNNERS: readonly Runner[] = [vitest, phpunit, pest];
 
 /** The reading of a failed job's log `lines` for `test`: see the module's comment. */
 export function readRed(lines: readonly string[], test: string): RedReading {
-  const plain = lines.map((line) => line.replace(ANSI, ''));
+  const plain = lines.map(uncoloured);
   const runner = RUNNERS.find((candidate) => candidate.reads(plain));
   if (!runner) return plain.some((line) => line.includes(test)) ? { kind: 'unknown' } : { kind: 'none' };
   const failures = runner.failures(plain);
@@ -307,7 +318,7 @@ export function readRed(lines: readonly string[], test: string): RedReading {
  * when no entry reads the log or its output lists no passing test (PHPUnit's default). Said, never guessed.
  */
 export function readGreen(lines: readonly string[], test: string): GreenReading {
-  const plain = lines.map((line) => line.replace(ANSI, ''));
+  const plain = lines.map(uncoloured);
   const runner = RUNNERS.find((candidate) => candidate.reads(plain));
   const titles = runner ? runner.passedTitles(plain) : [];
   if (titles.length === 0) return 'unlisted';

@@ -45210,7 +45210,8 @@ function wait3(ms) {
 
 // kit/lib/bug/runners.ts
 init_define_OMNI_BUNDLE();
-var ANSI2 = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g");
+var ANSI2 = new RegExp(`(?:${String.fromCharCode(27)}|\\^\\[)\\[[0-?]*[ -/]*[@-~]`, "g");
+var uncoloured = (line3) => line3.replace(ANSI2, "");
 var DATA_SET = / with data set .*$/;
 var NAME_PARTS = / > | › |::/;
 var parts = (name3) => name3.replace(DATA_SET, "").split(NAME_PARTS).map((part) => part.trim()).filter((part) => part !== "");
@@ -45296,7 +45297,7 @@ function passedTitles(lines5, mark, duration5) {
     return title === "" || FILE_LINE.test(title) ? [] : [title];
   });
 }
-var VITEST_HEADER = /^\s*FAIL\s+(\S+)(?: \[ .+ \]| > (.+))\s*$/;
+var VITEST_HEADER = /^\s*FAIL\s+(?:\|[^|]+\|\s+|\S(?:.*?\S)?\s{2,})??(\S+)(?: \[ .+ \]| > (.+))\s*$/;
 var JEST_HEADER = /^\s*● (.+)$/;
 var JEST_SUITE = "Test suite failed to run";
 var SEPARATOR = /^\s*⎯{3,}/;
@@ -45372,7 +45373,7 @@ var pest = {
 };
 var RUNNERS = [vitest, phpunit, pest];
 function readRed(lines5, test) {
-  const plain4 = lines5.map((line3) => line3.replace(ANSI2, ""));
+  const plain4 = lines5.map(uncoloured);
   const runner2 = RUNNERS.find((candidate) => candidate.reads(plain4));
   if (!runner2) return plain4.some((line3) => line3.includes(test)) ? { kind: "unknown" } : { kind: "none" };
   const failures = runner2.failures(plain4);
@@ -45385,7 +45386,7 @@ function readRed(lines5, test) {
   return around2 ? { kind: "before", runner: runner2.name, class: classify(around2) ?? "suite did not load" } : { kind: "none" };
 }
 function readGreen(lines5, test) {
-  const plain4 = lines5.map((line3) => line3.replace(ANSI2, ""));
+  const plain4 = lines5.map(uncoloured);
   const runner2 = RUNNERS.find((candidate) => candidate.reads(plain4));
   const titles = runner2 ? runner2.passedTitles(plain4) : [];
   if (titles.length === 0) return "unlisted";
@@ -45407,7 +45408,7 @@ var skipped2 = (job2) => job2.conclusion === "skipped";
 var cancelled = (job2) => job2.conclusion === "cancelled";
 var needsRerun = (side) => finished(side) && side.jobs.some(cancelled) && !side.jobs.some(failed2);
 function logLines(log) {
-  const lines5 = log.replace(/\r/g, "").split("\n").map((line3) => line3.replace(GH_PREFIX, ""));
+  const lines5 = log.replace(/\r/g, "").split("\n").map((line3) => uncoloured(line3.replace(GH_PREFIX, "")));
   while (lines5.length > 0 && (lines5.at(-1) ?? "").trim() === "") lines5.pop();
   return lines5;
 }
