@@ -72764,6 +72764,162 @@ async function runAcceptance(line3, io) {
   }
 }
 
+// kit/lib/runner/log.ts
+init_define_OMNI_BUNDLE();
+var TAIL_LINES = 200;
+var TAIL_BYTES = 16 * 1024;
+function logTail(log) {
+  const lines5 = log.split("\n");
+  if (lines5.at(-1) === "") lines5.pop();
+  let tail = lines5.slice(-TAIL_LINES).join("\n");
+  const bytes2 = Buffer.from(tail, "utf8");
+  if (bytes2.length > TAIL_BYTES) {
+    tail = bytes2.subarray(bytes2.length - TAIL_BYTES).toString("utf8").replace(/^�+/, "");
+    const cut7 = tail.indexOf("\n");
+    if (cut7 >= 0) tail = tail.slice(cut7 + 1);
+  }
+  return tail;
+}
+var REPORT_LINES = 2e3;
+var REPORT_BYTES = 256 * 1024;
+var LINE_CHARS = 600;
+function cutLine(line3) {
+  if (line3.length <= LINE_CHARS) return line3;
+  const cut7 = line3.slice(0, LINE_CHARS);
+  return /[\uD800-\uDBFF]$/.test(cut7) ? cut7.slice(0, -1) : cut7;
+}
+function linesAfter(log, cursor, { ended: ended2 }) {
+  const lines5 = log.split("\n");
+  const last = lines5.pop() ?? "";
+  if (ended2 && last !== "") lines5.push(last);
+  return lines5.slice(cursor).map(cutLine);
+}
+function reportBatch(lines5) {
+  let bytes2 = 2;
+  let count11 = 0;
+  for (const line3 of lines5.slice(0, REPORT_LINES)) {
+    bytes2 += Buffer.byteLength(JSON.stringify(line3)) + (count11 > 0 ? 1 : 0);
+    if (bytes2 > REPORT_BYTES) break;
+    count11 += 1;
+  }
+  return lines5.slice(0, count11);
+}
+var escape6 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var DONE_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Done: (?:ok|error) · /;
+var PR_LINE = /^(?:\d{2}:\d{2}:\d{2} )?PR: (\S+)$/;
+function lastPullRequest(log, repo) {
+  const link3 = new RegExp(`https://github\\.com/${escape6(repo)}/pull/\\d+(?!\\d)`, "i");
+  const lines5 = log.split("\n");
+  const done = lines5.findLastIndex((line3) => DONE_LINE.test(line3));
+  const handedOff = done < 0 ? void 0 : lines5.slice(done + 1).flatMap((line3) => link3.exec(line3)?.[0] ?? [])[0];
+  const opened = lines5.flatMap((line3) => {
+    const found3 = PR_LINE.exec(line3)?.[1];
+    return found3 === void 0 ? [] : link3.exec(found3)?.[0] ?? [];
+  });
+  return handedOff ?? opened.at(-1) ?? null;
+}
+var BUG_FIX_OUTCOMES = ["pr-opened", "already-fixed", "need-human", "needs-brainstorm", "not-a-bug", "stuck", "blocked"];
+var PRS_MAX = 50;
+var FOLLOW_UPS_MAX = 5;
+var FOLLOW_UP_SUMMARY_MAX = 300;
+var FOLLOW_UP_REPOS_MAX = 10;
+var WAITING_CI = "waiting-ci";
+var CI_WAIT_TEST_MAX = 300;
+var OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
+var FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
+var FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
+var WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
+var BLOCKED_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Blocked: (.*)$/;
+var BLOCKED_MAX = 500;
+var CI_WAIT = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<pr>\d+) · wait (?<wait>red|green) · reproduction (?<reproduction>[0-9a-f]{7,40}) · fix (?<fix>[0-9a-f]{7,40}|none) · test (?<test>.*\S.*) · attempt (?<attempt>\d+)\s*$/;
+var REPOSITORY2 = /^[\w.-]+\/[\w.-]+$/;
+var PULL_REQUEST_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i;
+var isOutcome = (word2) => BUG_FIX_OUTCOMES.some((known2) => known2 === word2);
+var isPullRequest = (link3) => PULL_REQUEST_LINK.test(link3);
+function followUpOf(text24) {
+  const at3 = text24.indexOf(" \xB7 ");
+  if (at3 < 0) return null;
+  const repos = text24.slice(0, at3).split(",");
+  const summary2 = text24.slice(at3 + 3).trim();
+  if (summary2 === "" || repos.length > FOLLOW_UP_REPOS_MAX || !repos.every((repo) => REPOSITORY2.test(repo))) return null;
+  return { repos, summary: summary2.slice(0, FOLLOW_UP_SUMMARY_MAX) };
+}
+function ciWaitOf(text24) {
+  const groups = CI_WAIT.exec(text24)?.groups;
+  if (!groups) return null;
+  const part = (name3) => groups[name3] ?? "";
+  const pr2 = PrNumberSchema.safeParse(Number(part("pr")));
+  if (!pr2.success) return null;
+  const fix = part("fix");
+  return { repo: part("repo"), pr: pr2.data, wait: part("wait") === "green" ? "green" : "red", reproduction: part("reproduction"), fix: fix === "none" ? null : fix, test: part("test").trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(part("attempt")) };
+}
+function bugFixReading(log) {
+  const lines5 = log.split("\n");
+  const valuesOf = (line3) => lines5.flatMap((each) => line3.exec(each)?.[1] ?? []);
+  const word2 = valuesOf(OUTCOME_LINE).at(-1);
+  const fixedBy = valuesOf(FIXED_BY_LINE).filter(isPullRequest).at(-1) ?? null;
+  const opened = valuesOf(PR_LINE).filter((link3) => isPullRequest(link3) && link3 !== fixedBy);
+  const seen = /* @__PURE__ */ new Set();
+  const followUps = valuesOf(FOLLOW_UP_LINE).flatMap((text24) => {
+    const found3 = followUpOf(text24);
+    if (found3 === null || seen.has(found3.summary)) return [];
+    seen.add(found3.summary);
+    return [found3];
+  });
+  const said2 = valuesOf(BLOCKED_LINE).at(-1)?.trim().slice(0, BLOCKED_MAX) || null;
+  const reading = { outcome: isOutcome(word2) ? word2 : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX), blocked: word2 === "blocked" ? said2 : null };
+  if (word2 !== WAITING_CI) return reading;
+  const waiting2 = valuesOf(WAITING_FOR_CI_LINE).at(-1);
+  const ciWait = waiting2 === void 0 ? null : ciWaitOf(waiting2);
+  return ciWait === null ? { ...reading, outcome: "blocked" } : { ...reading, outcome: WAITING_CI, ciWait };
+}
+var OUTCOMES = { "yolo-fix": "answers", yolo: "held", "pr-care": "ready", review: "review" };
+var FOR_REVIEW_OUTCOMES = { "yolo-fix": "changes", "ultra-yolo-fix": "changes" };
+var HAND_OFF = /^\/omni:([a-z-]+) (\d+)( --for-review)?$/;
+var STAMP3 = /^\d{2}:\d{2}:\d{2} /;
+var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
+function handOffPrd(args) {
+  const match = /^([1-9]\d*)(?: --for-review)?(?: --base [A-Za-z0-9][A-Za-z0-9._/-]*)?$/.exec(args.trim());
+  return match?.[1] === void 0 ? null : parsePrd(match[1]);
+}
+function runOutcome(log, prd2, skill) {
+  const match = HAND_OFF.exec(lastLine7(log));
+  const table = match?.[3] === void 0 ? OUTCOMES : FOR_REVIEW_OUTCOMES;
+  const outcome2 = match?.[1] !== void 0 && Object.hasOwn(table, match[1]) ? table[match[1]] : void 0;
+  if (outcome2 !== void 0 && match?.[2] === String(prd2)) return outcome2;
+  if (skill === void 0) return null;
+  return lastAnswer(log).some((line3) => HELD_LINE.test(line3)) ? "held" : "stopped";
+}
+var HELD_LINE = /^(?:held: .+|.+ · held(?:, not failed)?(?:: .+)?)$/;
+var ANSWER_DONE = /^Done: /;
+function lastAnswer(log) {
+  const lines5 = log.split("\n").map((line3) => line3.trim().replace(STAMP3, ""));
+  return lines5.slice(lines5.findLastIndex((line3) => ANSWER_DONE.test(line3)) + 1);
+}
+function lastLine7(log) {
+  return (log.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3)).at(-1) ?? "").replace(STAMP3, "");
+}
+function ultraOutcome(log, args) {
+  const prd2 = args.trim().split(/\s+/)[0] ?? "";
+  const words6 = lastLine7(log).replaceAll("`", "").trim().split(/\s+/);
+  return prd2 !== "" && words6[0] === "/omni:mega-pr-care" && words6[1] === prd2 ? "ready" : null;
+}
+function fixIssueOf(args) {
+  const match = /^(?:#?|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)([1-9]\d*)$/.exec(args.trim());
+  return match?.[1] === void 0 ? null : parseIssue(match[1]);
+}
+function fixOutcome(log, issue2) {
+  return lastLine7(log) === `/omni:mega-bug-fix #${String(issue2)}` ? "stopped" : null;
+}
+var UNITS = { s: 1e3, m: 6e4, h: 36e5 };
+function parseDuration(text24) {
+  const match = /^(\d+)([smh])$/.exec(text24);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unit3 = UNITS[match[2] ?? ""] ?? 0;
+  return amount > 0 ? amount * unit3 : null;
+}
+
 // kit/lib/runner/turnover.ts
 init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync132, writeFileSync as writeFileSync67 } from "node:fs";
@@ -72939,6 +73095,12 @@ var WAKE_PROMPT = [
   "Then carry on with the job's skill to its end, and end on its hand-off as the skill says. Never end a turn waiting on a background task or a notification."
 ].join(" ");
 var WAKE_CAP_REASON = `the session still waited on its background work after ${String(MAX_WAKES)} resumes`;
+var OUTCOME_SKILLS = ["bug-fix", "mega-bug-fix"];
+var OUTCOME_PROMPT = [
+  "The runner resumed this session: your job's hand-off has no `Outcome:` line, so the runner cannot tell how the job ended.",
+  `Redo nothing. Write that line now, as the skill's outcome line says: plain text alone on its line, \`Outcome: <word>\`, its word the end this job took, one of ${[...BUG_FIX_OUTCOMES, WAITING_CI].join(", ")}.`,
+  "After it, write the `Fixed by:`, `Blocked:`, `Waiting for CI:` and `Follow-up:` lines the skill asks for, if any, then end."
+].join(" ");
 var KILL_GRACE_MS = 5e3;
 function rawLogPath(log) {
   return `${log.replace(/\.log$/, "")}.jsonl`;
@@ -73085,6 +73247,17 @@ async function wakeWhileWaiting(place, { line: line3, runs: runs3, parts: parts2
   }
   return { ...ran, printed: printed4, last: ran.printed };
 }
+var endedWithoutOutcome = (line3, once2, log) => once2.code === 0 && once2.called === null && OUTCOME_SKILLS.includes(skillOf(line3) ?? "") && bugFixReading(textAt(log)).outcome === null;
+async function askOutcome(place, { line: line3, runs: runs3, watch: watch4 }, ran) {
+  const { cwd, files, out, env } = place;
+  if (!endedWithoutOutcome(line3, ran, files.log)) return ran;
+  const session2 = runs3.agent.session({ cwd, lines: ran.printed, exit: ran.code });
+  if (session2 === null) return ran;
+  say2(files, out, "\u21BB the session ended without its hand-off's Outcome: line: resumed once to ask for it");
+  const command2 = runs3.agent.resume({ line: line3, cwd, plugin: place.plugin }, runs3.account, session2, OUTCOME_PROMPT);
+  const asked = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, watch: watch4 });
+  return { ...ran, printed: [...ran.printed, ...asked.printed] };
+}
 function skillOf(line3) {
   const checked5 = checkRunnerLine(line3);
   return checked5.ok && checked5.kind === "omni" ? checked5.skill : null;
@@ -73167,7 +73340,8 @@ async function runPart(place, { line: line3, runs: runs3, handoff: handoff2, par
   const watch4 = watchOf(turnover, { cwd, runs: runs3, before: before2, parts: parts2 });
   const command2 = runs3.agent.command({ line: line3, cwd, plugin: place.plugin }, runs3.account, handoff2);
   const first = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, watch: watch4 });
-  const { code, printed: printed4, called: called3, last } = await wakeWhileWaiting(place, { line: line3, runs: runs3, parts: parts2, watch: watch4 }, first);
+  const woken = await wakeWhileWaiting(place, { line: line3, runs: runs3, parts: parts2, watch: watch4 }, first);
+  const { code, printed: printed4, called: called3, last } = await askOutcome(place, { line: line3, runs: runs3, watch: watch4 }, woken);
   const ran = { cwd, lines: printed4, exit: code };
   const limit = code === 0 ? null : runs3.agent.limit({ cwd, lines: last, exit: code });
   const part = endedPart(started, { code, limit, usage: runs3.agent.usage(ran), before: before2, to: parts2.iso() });
@@ -73344,162 +73518,6 @@ async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), ac
   writeFileSync68(files.exit, `${String(code)}
 `);
   return code;
-}
-
-// kit/lib/runner/log.ts
-init_define_OMNI_BUNDLE();
-var TAIL_LINES = 200;
-var TAIL_BYTES = 16 * 1024;
-function logTail(log) {
-  const lines5 = log.split("\n");
-  if (lines5.at(-1) === "") lines5.pop();
-  let tail = lines5.slice(-TAIL_LINES).join("\n");
-  const bytes2 = Buffer.from(tail, "utf8");
-  if (bytes2.length > TAIL_BYTES) {
-    tail = bytes2.subarray(bytes2.length - TAIL_BYTES).toString("utf8").replace(/^�+/, "");
-    const cut7 = tail.indexOf("\n");
-    if (cut7 >= 0) tail = tail.slice(cut7 + 1);
-  }
-  return tail;
-}
-var REPORT_LINES = 2e3;
-var REPORT_BYTES = 256 * 1024;
-var LINE_CHARS = 600;
-function cutLine(line3) {
-  if (line3.length <= LINE_CHARS) return line3;
-  const cut7 = line3.slice(0, LINE_CHARS);
-  return /[\uD800-\uDBFF]$/.test(cut7) ? cut7.slice(0, -1) : cut7;
-}
-function linesAfter(log, cursor, { ended: ended2 }) {
-  const lines5 = log.split("\n");
-  const last = lines5.pop() ?? "";
-  if (ended2 && last !== "") lines5.push(last);
-  return lines5.slice(cursor).map(cutLine);
-}
-function reportBatch(lines5) {
-  let bytes2 = 2;
-  let count11 = 0;
-  for (const line3 of lines5.slice(0, REPORT_LINES)) {
-    bytes2 += Buffer.byteLength(JSON.stringify(line3)) + (count11 > 0 ? 1 : 0);
-    if (bytes2 > REPORT_BYTES) break;
-    count11 += 1;
-  }
-  return lines5.slice(0, count11);
-}
-var escape6 = (text24) => text24.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var DONE_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Done: (?:ok|error) · /;
-var PR_LINE = /^(?:\d{2}:\d{2}:\d{2} )?PR: (\S+)$/;
-function lastPullRequest(log, repo) {
-  const link3 = new RegExp(`https://github\\.com/${escape6(repo)}/pull/\\d+(?!\\d)`, "i");
-  const lines5 = log.split("\n");
-  const done = lines5.findLastIndex((line3) => DONE_LINE.test(line3));
-  const handedOff = done < 0 ? void 0 : lines5.slice(done + 1).flatMap((line3) => link3.exec(line3)?.[0] ?? [])[0];
-  const opened = lines5.flatMap((line3) => {
-    const found3 = PR_LINE.exec(line3)?.[1];
-    return found3 === void 0 ? [] : link3.exec(found3)?.[0] ?? [];
-  });
-  return handedOff ?? opened.at(-1) ?? null;
-}
-var BUG_FIX_OUTCOMES = ["pr-opened", "already-fixed", "need-human", "needs-brainstorm", "not-a-bug", "stuck", "blocked"];
-var PRS_MAX = 50;
-var FOLLOW_UPS_MAX = 5;
-var FOLLOW_UP_SUMMARY_MAX = 300;
-var FOLLOW_UP_REPOS_MAX = 10;
-var WAITING_CI = "waiting-ci";
-var CI_WAIT_TEST_MAX = 300;
-var OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
-var FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
-var FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
-var WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
-var BLOCKED_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Blocked: (.*)$/;
-var BLOCKED_MAX = 500;
-var CI_WAIT = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<pr>\d+) · wait (?<wait>red|green) · reproduction (?<reproduction>[0-9a-f]{7,40}) · fix (?<fix>[0-9a-f]{7,40}|none) · test (?<test>.*\S.*) · attempt (?<attempt>\d+)\s*$/;
-var REPOSITORY2 = /^[\w.-]+\/[\w.-]+$/;
-var PULL_REQUEST_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/i;
-var isOutcome = (word2) => BUG_FIX_OUTCOMES.some((known2) => known2 === word2);
-var isPullRequest = (link3) => PULL_REQUEST_LINK.test(link3);
-function followUpOf(text24) {
-  const at3 = text24.indexOf(" \xB7 ");
-  if (at3 < 0) return null;
-  const repos = text24.slice(0, at3).split(",");
-  const summary2 = text24.slice(at3 + 3).trim();
-  if (summary2 === "" || repos.length > FOLLOW_UP_REPOS_MAX || !repos.every((repo) => REPOSITORY2.test(repo))) return null;
-  return { repos, summary: summary2.slice(0, FOLLOW_UP_SUMMARY_MAX) };
-}
-function ciWaitOf(text24) {
-  const groups = CI_WAIT.exec(text24)?.groups;
-  if (!groups) return null;
-  const part = (name3) => groups[name3] ?? "";
-  const pr2 = PrNumberSchema.safeParse(Number(part("pr")));
-  if (!pr2.success) return null;
-  const fix = part("fix");
-  return { repo: part("repo"), pr: pr2.data, wait: part("wait") === "green" ? "green" : "red", reproduction: part("reproduction"), fix: fix === "none" ? null : fix, test: part("test").trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(part("attempt")) };
-}
-function bugFixReading(log) {
-  const lines5 = log.split("\n");
-  const valuesOf = (line3) => lines5.flatMap((each) => line3.exec(each)?.[1] ?? []);
-  const word2 = valuesOf(OUTCOME_LINE).at(-1);
-  const fixedBy = valuesOf(FIXED_BY_LINE).filter(isPullRequest).at(-1) ?? null;
-  const opened = valuesOf(PR_LINE).filter((link3) => isPullRequest(link3) && link3 !== fixedBy);
-  const seen = /* @__PURE__ */ new Set();
-  const followUps = valuesOf(FOLLOW_UP_LINE).flatMap((text24) => {
-    const found3 = followUpOf(text24);
-    if (found3 === null || seen.has(found3.summary)) return [];
-    seen.add(found3.summary);
-    return [found3];
-  });
-  const said2 = valuesOf(BLOCKED_LINE).at(-1)?.trim().slice(0, BLOCKED_MAX) || null;
-  const reading = { outcome: isOutcome(word2) ? word2 : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX), blocked: word2 === "blocked" ? said2 : null };
-  if (word2 !== WAITING_CI) return reading;
-  const waiting2 = valuesOf(WAITING_FOR_CI_LINE).at(-1);
-  const ciWait = waiting2 === void 0 ? null : ciWaitOf(waiting2);
-  return ciWait === null ? { ...reading, outcome: "blocked" } : { ...reading, outcome: WAITING_CI, ciWait };
-}
-var OUTCOMES = { "yolo-fix": "answers", yolo: "held", "pr-care": "ready", review: "review" };
-var FOR_REVIEW_OUTCOMES = { "yolo-fix": "changes", "ultra-yolo-fix": "changes" };
-var HAND_OFF = /^\/omni:([a-z-]+) (\d+)( --for-review)?$/;
-var STAMP3 = /^\d{2}:\d{2}:\d{2} /;
-var HOOK_FAILED = /^[A-Za-z]+ hook \[.*\] failed: /;
-function handOffPrd(args) {
-  const match = /^([1-9]\d*)(?: --for-review)?(?: --base [A-Za-z0-9][A-Za-z0-9._/-]*)?$/.exec(args.trim());
-  return match?.[1] === void 0 ? null : parsePrd(match[1]);
-}
-function runOutcome(log, prd2, skill) {
-  const match = HAND_OFF.exec(lastLine7(log));
-  const table = match?.[3] === void 0 ? OUTCOMES : FOR_REVIEW_OUTCOMES;
-  const outcome2 = match?.[1] !== void 0 && Object.hasOwn(table, match[1]) ? table[match[1]] : void 0;
-  if (outcome2 !== void 0 && match?.[2] === String(prd2)) return outcome2;
-  if (skill === void 0) return null;
-  return lastAnswer(log).some((line3) => HELD_LINE.test(line3)) ? "held" : "stopped";
-}
-var HELD_LINE = /^(?:held: .+|.+ · held(?:, not failed)?(?:: .+)?)$/;
-var ANSWER_DONE = /^Done: /;
-function lastAnswer(log) {
-  const lines5 = log.split("\n").map((line3) => line3.trim().replace(STAMP3, ""));
-  return lines5.slice(lines5.findLastIndex((line3) => ANSWER_DONE.test(line3)) + 1);
-}
-function lastLine7(log) {
-  return (log.split("\n").map((line3) => line3.trim()).filter((line3) => line3 !== "" && !HOOK_FAILED.test(line3)).at(-1) ?? "").replace(STAMP3, "");
-}
-function ultraOutcome(log, args) {
-  const prd2 = args.trim().split(/\s+/)[0] ?? "";
-  const words6 = lastLine7(log).replaceAll("`", "").trim().split(/\s+/);
-  return prd2 !== "" && words6[0] === "/omni:mega-pr-care" && words6[1] === prd2 ? "ready" : null;
-}
-function fixIssueOf(args) {
-  const match = /^(?:#?|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)([1-9]\d*)$/.exec(args.trim());
-  return match?.[1] === void 0 ? null : parseIssue(match[1]);
-}
-function fixOutcome(log, issue2) {
-  return lastLine7(log) === `/omni:mega-bug-fix #${String(issue2)}` ? "stopped" : null;
-}
-var UNITS = { s: 1e3, m: 6e4, h: 36e5 };
-function parseDuration(text24) {
-  const match = /^(\d+)([smh])$/.exec(text24);
-  if (!match) return null;
-  const amount = Number(match[1]);
-  const unit3 = UNITS[match[2] ?? ""] ?? 0;
-  return amount > 0 ? amount * unit3 : null;
 }
 
 // kit/lib/runner/job-log.ts
