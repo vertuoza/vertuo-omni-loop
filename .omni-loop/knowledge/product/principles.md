@@ -1033,3 +1033,21 @@ Why: People rely on a mission's retros to learn from it, so a missing retro must
 Source: .omni-loop/delivery/shipped/3065-mission-retros/outbox/settled.md, entry s4-03-milestone-retros-run-and-shape, PRD #3065
 Merged: @pierrederval, 2026-11-19, PR #3066
 Proposed: harvest 2026-11-19
+
+## P-PRODUCT-137
+
+A paused job is never reported as finished; an app reading a job sees an ending only once the work has actually ended.
+
+Why: An app that takes a pause for an ending would act on a result that does not exist yet and lose track of work still going on.
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s2-01-waiting-ci-its-own-word, PRD #3480
+Merged: @rossitto23, 2026-12-02, PR #3483
+Proposed: harvest 2026-12-02
+
+## P-PRODUCT-138
+
+The Runners page never shows a job as waiting forever on something that will no longer come.
+
+Why: The page cannot see a closed pull request or a cancel, so an endless wait would mislead the person watching the job.
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s4-02-park-reads-done-after-two-hours, PRD #3480
+Merged: @rossitto23, 2026-12-02, PR #3483
+Proposed: harvest 2026-12-02

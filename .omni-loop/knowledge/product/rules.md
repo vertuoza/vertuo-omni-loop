@@ -1113,3 +1113,51 @@ Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md,
 Enforced by: apps/galaxy/src/runners/runners.continue-ci.test.ts
 Stated: 2026-12-02
 Decided: @rossitto23, 2026-12-02
+
+## BR-PRODUCT-184
+
+A bug fix waiting for its checks is a pause, not one of the seven bug fix endings. A program reading the job through an API key sees no outcome for it until the fix actually ends.
+
+Serves: P-PRODUCT-137
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s2-01-waiting-ci-its-own-word, PRD #3480
+Enforced by: apps/galaxy/src/runners/runners.contract.test.ts, kit/test/bug-fix-parks.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @rossitto23, 2026-12-02, PR #3483
+Proposed: harvest 2026-12-02
+
+## BR-PRODUCT-185
+
+Any signal naming a pull request makes Omni ask whether a bug fix parked on it can carry on, but the fix carries on only once every check on the pull request has finished; an early signal queues nothing.
+
+Serves: P-PRODUCT-76
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s3-02-any-touch-on-the-pull-request-asks, PRD #3480
+Enforced by: apps/galaxy/src/runners/continue-ci.test.ts, apps/galaxy/src/runners/runners.continue-ci.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @rossitto23, 2026-12-02, PR #3483
+Proposed: harvest 2026-12-02
+
+## BR-PRODUCT-186
+
+Omni carries on a parked bug fix only for a sender who is still a workspace member. A park sent by the Omni app with no person behind it, or whose sender left, is not carried on: nothing is queued, it stays done, and a person may rerun the fix by hand.
+
+Serves: P-PRODUCT-96
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s3-04-an-app-sent-park-is-not-continued, PRD #3480
+Enforced by: apps/galaxy/src/runners/continue-ci.test.ts, apps/galaxy/src/runners/runners.continue-ci.test.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @rossitto23, 2026-12-02, PR #3483
+Proposed: harvest 2026-12-02
+
+## BR-PRODUCT-187
+
+A parked job reads as waiting for CI until two hours after it parked; past that, with no job continuing it, it reads as Done. A continuation that arrives later still names the parked job.
+
+Serves: P-PRODUCT-138
+Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md, entry s4-02-park-reads-done-after-two-hours, PRD #3480
+Enforced by: apps/galaxy/src/runners/page/park.test.ts, apps/galaxy/src/runners/page/model.ts
+Stated: 2026-12-02
+Decided: nobody — adopted when raised (medium), 2026-12-02
+Merged: @rossitto23, 2026-12-02, PR #3483
+Proposed: harvest 2026-12-02
