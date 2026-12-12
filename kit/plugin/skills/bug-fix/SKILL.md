@@ -826,18 +826,39 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
 
    **Park `green`, on a runner.** Only when `OMNI_UNATTENDED` is set (**Parking for CI**), level B runs
    once instead of waiting: the same command with `--once` and no `--wait`. Exit 3 (`waiting: <sha>…`):
-   the job ends on the hand-off of **Parking for CI** with `wait green` and the fix's sha, and the
-   ladder stops there for this job. Exit 0 or 1: the ladder goes on as above. `gh failed: <its last
-   line>` is no park: it is level B's reason and the ladder goes on to C and D. With `OMNI_UNATTENDED`
-   unset, level B waits as written (`--wait`, 30 minutes), unchanged.
+   the job proves at level C first (**Level C before a park**, below), then ends on the hand-off of
+   **Parking for CI** with `wait green` and the fix's sha, and the ladder stops there for this job.
+   Exit 0 or 1: the ladder goes on as above. `gh failed: <its last line>` is no park: it is level B's
+   reason and the ladder goes on to C and D. With `OMNI_UNATTENDED` unset, level B waits as written
+   (`--wait`, 30 minutes), unchanged.
+
+   **Level C before a park.** A fix with a red and a green never parks without a proof (bug #3635): its
+   continuation is a new job, often on another runner, that holds neither file, and it may never run.
+   So when level A produced no proof and `red.txt` and `green.txt` (or a component bug's two clips) are
+   in the run folder (a continuation that parks again makes them first: **The files again**), the job
+   films and pushes them as level C does, below: `node .omni-loop/bin/omni.mjs bug film <n>`, then
+   `node .omni-loop/bin/omni.mjs dossier push <n> --kind bug` and
+   `node .omni-loop/bin/omni.mjs proof push --kind bug <n> <folder>`. It writes the body (steps 5 and 6)
+   with level C's proof (the GIF, its `Proved on` line, the Before and After lines) and, under them,
+   the one line `- **CI (level B):** being read on <short fix sha>; its GIF replaces this proof once it proves both commits`.
+   The status comment's proof line becomes `- proof: A: <its reason>; B: waiting; C: reached`, and
+   `omni bug <n>` checks the body (step 7 below): a proof line it refuses is mended in the body file,
+   and what it refuses on the branch is the continuation's to commit. Only then does the job park.
+   When level C cannot be produced (a reason of the table below), `## Proof` holds the one line
+   `Pending: CI (level B) is being read on <short fix sha>`, the status comment says `C: <its reason>`,
+   and the job parks. Either way the pull request stays a **draft** while parked: no `gh pr ready`,
+   and `/omni:pr`'s watch waits for the continuation. A body edit, the status comment and a proof push
+   are no push to the branch (**A park pushes nothing**).
 
    **Level C, the machine that made the fix.** Level C is reached whenever `red.txt` and `green.txt`
-   exist from steps 7 and 8, whatever the kind of bug: a back-end, a command-line or a library bug is
-   filmed from its two outputs as surely as a component bug. Film `red.txt` and `green.txt`, or, for a
+   exist from steps 7 and 8, whatever the kind of bug, or a continuation made them again
+   (**The files again**, under **Resuming after a park**): a back-end, a command-line or a library bug
+   is filmed from its two outputs as surely as a component bug. Film `red.txt` and `green.txt`, or, for a
    component bug, the two clips, `before.webm` and `after.webm`. A component bug's push prints
    two more lines, the `before.webm` link then the `after.webm` link: keep both for the `Clips:` line
    (a pinned omni that prints none leaves that line out). Red not seen in this session
-   (`Red not proven here`) is level C's only reason of its own; beside it, only the table's
+   (`Red not proven here`) is level C's only reason of its own, and a continuation gives it only once
+   **The files again** could not make the red; beside it, only the table's
    `the pinned omni is too old: run omni update` (`omni bug film` exits 2) and the line `omni bug film`
    or `omni proof push` exits 1 with. `reproduction test only, the screen was not filmed` is the
    wording of level C's `Proved on` line, what a produced level C says of itself: never a reason for
@@ -862,7 +883,7 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    | `omni bug film`, `omni bug ci` or `omni proof push --kind` exits 2 (the pinned omni does not know them) | `the pinned omni is too old: run omni update` |
    | `omni bug film` exits 1 otherwise | its line |
    | `omni proof push` exits 1 (`off`, `no sign-in (omni signin)`, `unreachable`, `none`, `refused (…)`) | `proof push: <its line>` |
-   | at level C, red was not seen in this session (`Red not proven here`) | `red not proven here — <why>`, the why step 7 wrote |
+   | at level C, red was not seen in this session (`Red not proven here`) | `red not proven here — <why>`, the why step 7 or **The files again** wrote |
 
    **The Proved on line.** A produced proof says where it comes from, on one line under the GIF:
 
@@ -874,7 +895,9 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    - C: `- **Proved on:** the machine that made the fix · reproduction test only, the screen was not filmed`;
    - C, a component bug whose clips were filmed:
      `- **Proved on:** the machine that made the fix · the component filmed in Storybook`, beside its
-     `Clips:` line.
+     `Clips:` line;
+   - C, left by a park `green`: level C's line, and under the After line the `CI (level B)` line of
+     **Level C before a park**, which the continuation drops.
 
    **The proof in the status comment.** The `- proof:` line of the status comment `/omni:pr` keeps
    (**The status comment**, found by its marker, never `gh pr comment --edit-last`) is rewritten after
@@ -883,7 +906,8 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    proof, and `not read` for a level the ladder has not come to:
    `- proof: A: hook failed: <why>; B: reached; C: not read`. A level's reason is the text the body's
    `GIF not produced` line carries, written whether a later level produced the proof or not, and a park
-   (**Parking for CI**) writes `B: waiting`. It is rewritten again whenever the head changes the proof.
+   (**Parking for CI**) writes `B: waiting`, with `C: reached` when it proved at level C before parking
+   (**Level C before a park**). It is rewritten again whenever the head changes the proof.
    The status comment is not the body: a body rewritten later, by hand or by another tool, drops its
    `## Proof` lines and leaves the pull request looking as if it never tried to prove the fix, so the
    body's `## Proof` is never the only place a level's outcome is written.
@@ -1166,14 +1190,17 @@ A job **parks** where it would wait for CI: it ends, its slot is freed, and Omni
 continuation (**Resuming after a park**) when the awaited runs finish, or after two hours. There are
 two parks and no other: **Park `red`** at step 7, once the draft is open and `omni bug ci --once
 --fix none` exits 3, and **Park `green`** at step 12 level B, once the fix is pushed, level A produced no
-proof and `omni bug ci --once` exits 3. **No park** on `gh failed: <its last line>` (a 403 on the runs
+proof and `omni bug ci --once` exits 3. It proves at level C before it ends (**Level C before a park**,
+step 12). **No park** on `gh failed: <its last line>` (a 403 on the runs
 when the installation lacks Actions: read): that line is level B's reason and the ladder goes on to C
 and D. A park never marks the pull request ready and never merges.
 
 **A park pushes nothing.** From the push of the commit a park waits on until its continuation starts, no
 commit goes to the fix branch: not the record, not its `Parked for CI` line, not a follow-up file. A CI with
 `cancel-in-progress` cancels the awaited commit's runs on the next push, and a cancelled run hides the red
-or the green the park waits for. The continuation writes the record from the parked head.
+or the green the park waits for. The continuation writes the record from the parked head. A body edit,
+the status comment and a proof push are not pushes: the level C proof a park `green` leaves goes up
+before it ends.
 
 **The hand-off lines.** A parked job writes, once, before the hand-off's closing line, two plain lines
 that each start their line and stand alone on it (no bullet, no quote, no bold, no code span), in this
@@ -1246,17 +1273,40 @@ from the park:
   Any other reason (`job <name> skipped`, `the named test failed before its assertion on <commit>: <class>`,
   `no known test runner in the failed log of <job>`, `the named test did not run on <commit>`,
   `every check passed on <commit>: the logs do not list the tests that passed`, `no failed log names <test>`, `the reproduction run was cancelled`, or `exit 3` after the two hours, whose
-  reason is `the runs did not finish within 120 minutes`): keep it as level B's reason, write the fix
-  (steps 8 to 11), and at step 12 go **straight to level C**. **Never park a second time on a red CI
+  reason is `the runs did not finish within 120 minutes`): keep it as level B's reason, run the
+  reproduction here before any fix (**The files again**), write the fix (steps 8 to 11), and at step 12
+  go **straight to level C**. **Never park a second time on a red CI
   cannot see**: level B is not read again and the job ends at level C or D, never on a second
   `waiting-ci`.
 - **After `wait green`.** Read level B once, with `--once` and both commits. Green with the red proven:
   film and push the proof as written, `omni dossier push <n> --kind bug` first (step 11's `bug.md`
-  written first when it is missing), so the bug's page exists before the proof reaches it. A red on
-  the fix commit is one more attempt (stop rule 5), `attempt` + 1: under `limits.attempts`, fix, push and park again, `wait green` with `attempt` + 1; at
+  written first when it is missing), so the bug's page exists before the proof reaches it, and B's GIF
+  replaces the level C proof the park left, its `CI (level B)` line with it: one proof per pull request.
+  A red on the fix commit is one more attempt (stop rule 5), `attempt` + 1: under `limits.attempts`, fix, push and park again, `wait green` with `attempt` + 1; at
   `limits.attempts`, stop as stop rule 5 says. A red on the reproduction commit is never an attempt.
-  Not finished after two hours: level B's reason is `the runs did not finish within 120 minutes`, and the
-  ladder goes on to C.
+  Not finished after two hours: level B's reason is `the runs did not finish within 120 minutes`.
+  **Keep or upgrade, never degrade.** On any reason of level B, that one included, a level C proof the
+  park left on the pull request (**Level C before a park**) is kept: it stays as it is, its
+  `CI (level B)` line dropped, the status comment's proof line becomes
+  `- proof: A: <its reason>; B: <its reason>; C: reached`, and steps 12.7 and 12.8 run on that body.
+  Otherwise the ladder goes on to C, with the files made again (**The files again**).
+
+**The files again.** Level C films the `red.txt` and `green.txt` of steps 7 and 8, and they stay on the
+machine that parked: a continuation is a new job, often on another runner or in a fresh folder. Before
+it concludes `red not proven here`, a continuation makes them as steps 7 and 8 do, in a run folder of
+its own (step 7's **Film it**):
+
+- **red:** the reproduction's test at the reproduction commit, before any fix: after `wait red`, at the
+  parked head, which is that commit; after `wait green`, in a detached worktree
+  (`git worktree add --detach <worktrees>/<n>-red <reproduction>`, `commands.setup` run there when the
+  repository needs it, removed once the test has run). Its failing output goes to `red.txt`, and it
+  counts only as **On the user's path** says.
+- **green:** the same test at the head, in the fix's worktree, its passing output to `green.txt`.
+
+Level C then films them as written, with level C's `Proved on` line. Only when the test cannot run here
+(step 7's **It cannot run in this session**) or does not fail on its own assertion at the reproduction
+commit is level C's reason `red not proven here — <why>`, `<why>` naming the command run and what it
+printed.
 
 A continuation does everything else as the skill says: the same comment, branch, signing and body. It
 pushes only to a fix pull request that is still a draft, never to one a person approved.
@@ -1355,7 +1405,7 @@ comment on the issue with the PR's link.
 - **Never write two `Outcome:` lines**, nor one for an end the run did not take, nor a hand-off
   `Fixed by` line for a pull request that is not proven.
 - **Never cross the boundary** to finish a fix: stop, and hand over the `/omni:brainstorm` line.
-- **Never park unless `OMNI_UNATTENDED` is set**, never on `gh failed: …`, never twice on a red CI cannot see, and never write a fix while parked on `wait red`: a person in a terminal keeps `--wait 30`.
+- **Never park unless `OMNI_UNATTENDED` is set**, never on `gh failed: …`, never twice on a red CI cannot see, never write a fix while parked on `wait red`, never park `green` before it tried level C on the `red.txt` and `green.txt` the machine holds, and never let a continuation drop a level C proof the park left for a lesser one: a person in a terminal keeps `--wait 30`.
 - **Never pass a hook's escape hatch on your own**: only a person's answer `Push without this check`
   passes it, once, for the commit or push the hook refused (stop rule 8).
 - **Never ask on a job unless `OMNI_UNATTENDED` is set**: a person in a terminal gets the stop as it is.

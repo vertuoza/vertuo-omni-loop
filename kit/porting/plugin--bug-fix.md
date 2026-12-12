@@ -155,3 +155,12 @@ Bug section are PRD 556's spec, carried whole.
   `not judged: <why>`, exit 1, never `none`. Step 5 cuts no branch before it. Its tests are
   `kit/bin/bug-open-fixes.test.ts`, `kit/lib/bug/open-fixes.test.ts` and
   `kit/test/bug-fix-users-path.test.ts`.
+- **A park keeps a proof** (bug #3635: a runner job parked `wait green` before level C though it held
+  `red.txt` and `green.txt`, and its continuation, a new job, ended `blocked`, so the pull request stayed
+  a draft with no proof): **Park `green`** proves at level C first (**Level C before a park**: film, push,
+  the body's level C proof with one `CI (level B)` line, `C: reached` in the status comment), the pull
+  request a draft and nothing pushed to the branch. After `wait green` the continuation upgrades to B's
+  GIF or keeps that proof with B's reason in the status comment (**Keep or upgrade, never degrade**), and
+  a continuation without the files runs the reproduction at the reproduction commit and at the head
+  before it concludes `red not proven here` (**The files again**). Its test is
+  `kit/test/bug-fix-parks.test.ts`.
