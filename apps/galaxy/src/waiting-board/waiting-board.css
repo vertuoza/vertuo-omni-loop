@@ -1,14 +1,13 @@
-/* The Waiting board (PRD 2377 s3; PRD omni-loop-23 s7), drawn with the Inbox's shared pieces
-   (../inbox/inbox.css: the toolbar line, the row, the group heading) and these few of its own: the stale
-   line and the product filter on the toolbar line, a row's turn as a column of faces and names, and the
-   word Late. Every value is a token of @omni/design. Nothing is wider than the window: from 760 px down
+/* The Waiting board (PRD 2377 s3; PRD omni-loop-23 s7), drawn from @omni/ui parts (Inline, Heading) and its own
+   rules for the row and the group heading: the stale
+   line and the product filter on the toolbar line and a row's turn as a column of faces and names. Every value
+   is a token of @omni/design. Nothing is wider than the window: from 760 px down
    the turn drops under the row's text. */
 
 .dash.wait-board { gap: var(--space-5); min-width: 0; }
-.wait-toolbar { flex-wrap: wrap; }
+.wait-toolbar { min-width: 0; min-height: calc(var(--space-5) + var(--space-4)); display: grid; align-content: center; }
 
 /* The stale line and the product filter, quiet, on the right of the toolbar line. */
-.wait-toolbar .inbox-toolbar-end { flex-wrap: wrap; justify-content: flex-end; white-space: normal; gap: var(--space-3); }
 .wait-stale { margin: 0; color: var(--color-text-secondary); font-size: var(--type-2-size); }
 .wait-stale > summary { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .wait-stale > summary::before { content: ''; inline-size: var(--space-2); block-size: var(--space-2); border-radius: var(--radius-full); background: var(--color-warning); }
@@ -16,33 +15,51 @@
 .wait-stale-list li { padding: 0 var(--space-2); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-full); font-size: var(--type-1-size); overflow-wrap: anywhere; }
 .wait-toolbar .product-filter { margin: 0; gap: var(--space-2); font-size: var(--type-2-size); }
 .wait-toolbar .product-filter-label { font: inherit; font-weight: var(--weight-regular); color: var(--color-text-secondary); margin: 0; }
-.inbox .wait-toolbar a.product-filter-pick {
+.wait-toolbar a.product-filter-pick {
   font: inherit; padding: var(--space-1) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-full);
   background: transparent; color: var(--color-text-secondary);
 }
-.inbox .wait-toolbar a.product-filter-pick:hover { background: var(--color-sunken); }
-.inbox .wait-toolbar a.product-filter-pick[aria-current='page'] { background: var(--color-signal-soft); color: var(--color-text-primary); font-weight: var(--weight-semibold); border-color: transparent; }
+.wait-toolbar a.product-filter-pick:hover { background: var(--color-sunken); }
+.wait-toolbar a.product-filter-pick[aria-current='page'] { background: var(--color-signal-soft); color: var(--color-text-primary); font-weight: var(--weight-semibold); border-color: transparent; }
 
 /* The list: one group per heading, a row per wait. The row is the Inbox's, with a fourth column for the turn. */
 .wait-list { display: grid; gap: var(--space-6); min-width: 0; }
 .wait-rows { margin: 0; padding: 0; list-style: none; display: grid; }
-.wait-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.wait-group { display: grid; min-width: 0; }
+.wait-group-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-secondary);
+}
+.wait-group-head .omni-heading { margin: 0; color: inherit; }
 .wait-group-count { font-variant-numeric: tabular-nums; }
 .wait-group-note { font-weight: var(--weight-regular); }
 .wait-group-col { inline-size: var(--wait-turn-col); font-weight: var(--weight-regular); }
 
 .wait-board { --wait-turn-col: calc(var(--space-8) * 3 + var(--space-5) + var(--space-4)); }
-.wait-r { grid-template-columns: calc(var(--space-6) + var(--radius-1) / 2) minmax(0, 1fr) var(--wait-turn-col) calc(var(--space-8) + var(--space-2)); }
+.wait-r {
+  display: grid; grid-template-columns: calc(var(--space-6) + var(--radius-1) / 2) minmax(0, 1fr) var(--wait-turn-col) max-content; align-items: start;
+  column-gap: var(--space-4); padding: var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text-primary);
+  transition: background var(--motion-duration-fast) var(--motion-ease-out);
+}
+.wait-r:hover { background: var(--color-sunken); }
+.wait-anchor { display: flex; align-items: center; justify-content: center; inline-size: calc(var(--space-6) + var(--radius-1) / 2); min-width: 0; }
+.wait-main { display: grid; min-width: 0; }
+.wait-title {
+  margin: 0; font-size: var(--type-4-size); line-height: var(--type-4-line); font-weight: var(--weight-medium); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.wait-quiet {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: var(--space-2) 0 0;
+  color: var(--color-text-tertiary); font-size: var(--type-2-size); line-height: var(--type-2-line);
+}
+.wait-r:hover .wait-quiet { color: var(--color-text-secondary); }
+.wait-end { display: grid; justify-items: end; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--type-2-size); line-height: var(--type-4-line); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wait-r a { color: inherit; overflow-wrap: anywhere; }
-.wait-what { color: var(--color-text-secondary); }
 .wait-turn-col { min-width: 0; align-self: center; }
 .wait-turn { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--type-3-size); line-height: var(--type-4-line); }
 .wait-anyone, .wait-team { color: var(--color-text-secondary); font-size: var(--type-3-size); }
 .wait-age { white-space: nowrap; }
-.wait-late {
-  display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-full);
-  background: var(--color-sunken); color: var(--color-warning); font-size: var(--type-1-size); line-height: var(--type-1-line); font-weight: var(--weight-semibold);
-}
 
 @media (max-width: 760px) {
   .wait-r { grid-template-columns: calc(var(--space-6) + var(--radius-1) / 2) minmax(0, 1fr) auto; }
@@ -51,6 +68,5 @@
 }
 
 @media (forced-colors: active) {
-  .wait-late { border-color: CanvasText; color: CanvasText; }
   .wait-stale > summary::before { background: Highlight; }
 }

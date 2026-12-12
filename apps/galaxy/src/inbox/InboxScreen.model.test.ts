@@ -3,7 +3,7 @@ import type { PrdNumber, PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import type { DocumentGroup } from '../waiting/documents';
 import type { WaitingApproval, WaitingOutbox, WaitingQuestion, WaitingReview } from '../waiting/waiting';
 import { inboxOf } from './inbox';
-import { countWords, drawnSections, filterOf, hrefOf, inputOf, nextOpen, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
+import { countWords, crumbOf, drawnSections, foldersOf, filterOf, checkedWords, hrefOf, inputOf, noMatchWords, nextOpen, placeOf, placeWords, problemsOf, rowWords, type InboxParts } from './InboxScreen.model';
 
 // The Inbox screen's model (PRD omni-loop-22, s5): what the app shell's waiting list becomes on the Open
 // tab, the filter a query asks, each row's words and link, the part that could not be read, and which
@@ -115,16 +115,16 @@ describe('a row’s words and link', () => {
 
 describe('a part that could not be read', () => {
   it('says so in its own section', () => {
-    expect(problemsOf({ ...NONE, questions: true }, 0)).toEqual({ questions: 'Questions couldn’t be read — retrying.' });
-    expect(problemsOf({ ...NONE, approvals: true }, 0).decisions).toBe('Approvals couldn’t be read — retrying.');
-    expect(problemsOf(NONE, 2).decisions).toBe('2 PRDs’ outbox couldn’t be read — retrying.');
-    expect(problemsOf({ ...NONE, documents: true }, 0).updates).toBe('New documents couldn’t be read — retrying.');
+    expect(problemsOf({ ...NONE, questions: true }, 0)).toEqual({ questions: 'Questions couldn’t be read' });
+    expect(problemsOf({ ...NONE, approvals: true }, 0).decisions).toBe('Approvals couldn’t be read');
+    expect(problemsOf(NONE, 2).decisions).toBe('2 PRDs’ outbox couldn’t be read');
+    expect(problemsOf({ ...NONE, documents: true }, 0).updates).toBe('New documents couldn’t be read');
   });
 
   it('draws the section it failed in even when it holds no row, in its place', () => {
     const inbox = inboxOf(inputOf(parts({ approvals: [approval('p')] }), NOW));
-    const drawn = drawnSections(inbox, { questions: 'Questions couldn’t be read — retrying.' });
-    expect(drawn.map((s) => [s.id, s.rows.length, s.problem])).toEqual([['questions', 0, 'Questions couldn’t be read — retrying.'], ['decisions', 1, null]]);
+    const drawn = drawnSections(inbox, { questions: 'Questions couldn’t be read' });
+    expect(drawn.map((s) => [s.id, s.rows.length, s.problem])).toEqual([['questions', 0, 'Questions couldn’t be read'], ['decisions', 1, null]]);
   });
 });
 
@@ -152,5 +152,62 @@ describe('the row open after a read or a send', () => {
     expect(nextOpen(inbox.rows.map((r) => r.key), inbox, 'question:a', new Set(['question:a']))).toBe('approval:p');
     const alone = inboxOf(inputOf(parts({ list: { questions: [question('a', 1)], outbox: [] } }), NOW));
     expect(nextOpen(['question:a'], alone, 'question:a', new Set(['question:a']))).toBeNull();
+  });
+});
+
+describe('the open item’s place', () => {
+  const rows = inboxOf(inputOf(parts({ list: { questions: [question('q1', 9), question('q2', 5)], outbox: [] }, approvals: [approval('a1')] }), NOW), { kind: 'all', shared: false }).rows;
+
+  it('AC-1: reads 2 of 3 in the middle, with both neighbours', () => {
+    const place = placeOf(rows, rows[1]?.key ?? null);
+    expect(place).toEqual({ n: 2, of: 3, previous: rows[0]?.key, next: rows[2]?.key });
+    expect(place && placeWords(place)).toBe('2 of 3');
+  });
+
+  it('AC-1: has no previous step at the first row and no next step at the last', () => {
+    expect(placeOf(rows, rows[0]?.key ?? null)).toMatchObject({ n: 1, previous: null, next: rows[1]?.key });
+    expect(placeOf(rows, rows[2]?.key ?? null)).toMatchObject({ n: 3, of: 3, previous: rows[1]?.key, next: null });
+  });
+
+  it('AC-1: has no place when nothing is open or the row is not listed', () => {
+    expect(placeOf(rows, null)).toBeNull();
+    expect(placeOf(rows, 'approval:gone')).toBeNull();
+  });
+});
+
+describe('the inbox’s folders', () => {
+  it('names Open, Done and Workspace in that order, with their routes', () => {
+    expect(foldersOf({ open: 3, done: 5, workspace: 2 })).toEqual([
+      { id: 'open', label: 'Open', href: '/app/inbox', count: 3 },
+      { id: 'done', label: 'Done', href: '/app/inbox/done', count: 5 },
+      { id: 'workspace', label: 'Workspace', href: '/app/inbox/workspace', count: 2 },
+    ]);
+  });
+
+  it('counts none for a folder with nothing to count', () => {
+    expect(foldersOf({ open: 0, done: 0 }).map((f) => f.count)).toEqual([null, null, null]);
+    expect(foldersOf({ open: 4 }).map((f) => f.count)).toEqual([4, null, null]);
+  });
+
+  it('keeps the Open count as the waiting list’s total', () => {
+    const total = inboxOf(inputOf(parts({ list: { questions: [question('a', 3)], outbox: [] }, approvals: [approval('p')] }), NOW)).count;
+    expect(foldersOf({ open: total })[0]?.count).toBe(2);
+  });
+
+  it('names the breadcrumb’s last crumb after the folder', () => {
+    expect(crumbOf('open')).toBe('Open');
+    expect(crumbOf('done')).toBe('Done');
+    expect(crumbOf('workspace')).toBe('Workspace');
+  });
+});
+
+describe('the states of an empty Open tab', () => {
+  it('AC-1: All clear says what was checked and when', () => {
+    expect(checkedWords(Date.UTC(2026, 11, 4, 9, 5))).toBe('Checked your questions, approvals, outbox items and reviews at 09:05 UTC.');
+  });
+
+  it('AC-2: a filter with no match names the filter, and a whole list names none', () => {
+    expect(noMatchWords('Questions')).toBe('No Questions match this filter.');
+    expect(noMatchWords('Shared with me')).toBe('Nothing Shared with me matches this filter.');
   });
 });
