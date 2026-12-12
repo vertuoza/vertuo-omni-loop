@@ -194,6 +194,16 @@ describe('the ci-wait migration\'s outcome check (PRD 3480)', () => {
   });
 });
 
+// #3641: the outage-wait migration lets ci_wait hold an outage park beside a CI park, with the services the contract names.
+describe('the outage-wait migration (#3641)', () => {
+  it('keeps the CI park and adds the outage park, naming omni and github only', () => {
+    const outage = read('supabase/migrations/20270131090000_runner_jobs_outage_wait.sql').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
+    expect(outage).toContain("ci_wait ->> 'wait' in ('red', 'green')");
+    expect(outage).toContain("ci_wait ?& array['repo', 'pr', 'wait', 'service', 'step', 'since', 'attempt']");
+    expect(outage).toContain("ci_wait ->> 'service' in ('omni', 'github')");
+  });
+});
+
 const KEY_CONTROL = read('supabase/migrations/20261229090000_api_key_job_control.sql').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
 
 // PRD 2425: what the server stores of a bug fix's report is what the migration's columns and check hold.

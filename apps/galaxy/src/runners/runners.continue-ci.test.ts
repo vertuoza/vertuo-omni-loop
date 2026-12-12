@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { parsePr, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
 import { createLogger } from 'omni-loop/kit/lib/log/log.ts';
-import type { CiWait } from 'omni-loop/kit/lib/runner/log.ts';
+import type { CiRunWait } from 'omni-loop/kit/lib/runner/log.ts';
 import { fakeSnapshotStore } from '../dossier/snapshot/store.fake';
 import { STAGE_SIGNATURE_HEADER } from '../stages/event/event';
 import { fakeStageStore } from '../stages/store.fake';
@@ -27,7 +27,7 @@ const PR = parsePr(77);
 const SECRET = ['stage', 'event', 'test'].join('-');
 const SYNC_SECRET = ['sync', 'secret', 'test'].join('-');
 
-const waiting = (more: Partial<CiWait> = {}): CiWait => ({
+const waiting = (more: Partial<CiRunWait> = {}): CiRunWait => ({
   repo: 'demo-org/app', pr: PR, wait: 'red', reproduction: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b', fix: null, test: 'planning refuses another tenant', attempt: 1, ...more,
 });
 

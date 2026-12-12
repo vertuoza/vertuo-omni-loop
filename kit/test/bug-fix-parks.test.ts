@@ -219,3 +219,29 @@ describe('a bug fix parked for CI always carries a proof (#3635)', () => {
     expect(step12).toContain('with `C: reached` when it proved at level C before parking');
   });
 });
+
+// #3641: an outage of the Omni app or GitHub parks the job instead of ending it blocked, and the continuation resumes it.
+describe('a park on an outage (#3641)', () => {
+  const parking = section(TEXT, 'Parking on an outage');
+
+  it('runs every call that depends on a service through the guard, and parks on its exit 75', () => {
+    expect(parking).toContain('omni.mjs outage guard --service <omni|github> --step');
+    for (const call of ['git push', 'gh pr create', 'omni runner ci', 'omni proof push']) expect(parking).toContain(call);
+    expect(parking).toContain('**Exit 75 parks.**');
+  });
+
+  it('writes a park line the runner reads into an outage ciWait', () => {
+    const line = 'Waiting for outage: demo-org/widgets#42 · service github · step open the draft · since 2026-12-10T17:12:06Z · attempt 1';
+    expect(parking).toContain('Waiting for outage: <owner/repo>[#<pr>] · service <omni|github> · step <step> · since');
+    expect(bugFixReading(`Outcome: waiting-ci\n${line}\n`).ciWait).toMatchObject({ wait: 'outage', service: 'github', pr: 42 });
+  });
+
+  it('gives up after 24 hours on a blocked end that names the outage', () => {
+    expect(parking).toContain('Blocked: outage: <service> since <since>, at <step>');
+  });
+
+  it('resumes an outage park at the step it names, and never stops on an Omni app out of reach', () => {
+    expect(section(TEXT, 'Resuming after a park')).toContain('**After `wait outage`.** Go back to the step the park names');
+    expect(section(TEXT, 'Stop rules')).toContain('An Omni app out of reach is no reason of this rule');
+  });
+});

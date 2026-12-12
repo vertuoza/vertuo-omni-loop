@@ -98,9 +98,18 @@ describe('the demo', () => {
     expect(port.history()[0]).toMatchObject({ by: 'u-1', product: 'p-1' });
   });
 
+  // Bug #3643: a Never line, like the Statement, holds up to 400 characters, added or edited.
+  it('keeps a Never line of 400 characters, added or edited', async () => {
+    const port = demoConstituentsPort({ products: ['p-1'], by: 'u-1' });
+    const added = await port.add('p-1', 'never', 'n'.repeat(400));
+    expect(added).toMatchObject({ ok: true });
+    if (!added.ok) return;
+    expect(await port.edit(added.constituent.id, 'e'.repeat(400))).toMatchObject({ ok: true, constituent: { text: 'e'.repeat(400) } });
+  });
+
   it('refuses a blank, multi-line or too long line, and an unknown product', async () => {
     const port = demoConstituentsPort({ products: ['p-1'], by: 'u-1' });
-    for (const text of ['  ', 'two\nlines', 'x'.repeat(201)]) {
+    for (const text of ['  ', 'two\nlines', 'x'.repeat(401)]) {
       expect(await port.add('p-1', 'never', text)).toEqual({ ok: false, message: INVALID_FIELD.text });
     }
     expect(await port.add('p-1', 'statement', 'x'.repeat(400))).toMatchObject({ ok: true });

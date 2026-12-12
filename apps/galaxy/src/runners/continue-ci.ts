@@ -10,7 +10,8 @@
 // alone (./continue-ci.test.ts); the service reads what it decides on (./runners.service.ts, continuationsService),
 // and GitHub is read as the Omni Loop App through its installation on the job's repository (./continue-ci.github.ts).
 import { IssueNumberSchema, type IssueNumber, type PrNumber } from 'omni-loop/kit/lib/ids.ts';
-import { WAITING_CI, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
+import { outagePause } from 'omni-loop/kit/lib/outage/outage.ts';
+import { WAITING_CI, type CiRunWait, type CiWait } from 'omni-loop/kit/lib/runner/log.ts';
 import type { JobRow } from './runners.repository';
 
 /** How long a park waits for its runs: after this, measured from when the job ended, it is continued anyway. */
@@ -48,10 +49,15 @@ export type CiDecision = { continue: true; expired: boolean } | { continue: fals
 const no = (why: string): CiDecision => ({ continue: false, why });
 const short = (sha: string) => sha.slice(0, 7);
 
-/** The commit a park waits on: the reproduction's when it waits red, the fix's when it waits green (none when it names no fix). */
+/** The commit a park waits on: the reproduction's when it waits red, the fix's when it waits green (none when it names no fix),
+ * none for an outage park, which waits on a service, not on CI. */
 export function awaitedCommit(wait: CiWait): string | null {
+  if (wait.wait === 'outage') return null;
   return wait.wait === 'red' ? wait.reproduction : wait.fix;
 }
+
+/** Whether a park waits on CI rather than on an outage. */
+const onCi = (wait: CiWait): wait is CiRunWait => wait.wait !== 'outage';
 
 /** Whether two hours have passed since the job ended. */
 export function parkExpired(job: Pick<ParkedJob, 'ended_at'>, now: Date): boolean {
@@ -62,7 +68,7 @@ export function parkExpired(job: Pick<ParkedJob, 'ended_at'>, now: Date): boolea
 /** The commit whose check runs the decision needs: none when the pull request is gone, closed or merged, when two hours have
  * passed (the park continues without them), or when the park waits green on no fix commit. */
 export function commitToRead(job: Pick<ParkedJob, 'ended_at' | 'ci_wait'>, pull: CiPull | null, now: Date): string | null {
-  if (!job.ci_wait || pull === null || pull.state !== 'open' || pull.merged || parkExpired(job, now)) return null;
+  if (!job.ci_wait || !onCi(job.ci_wait) || pull === null || pull.state !== 'open' || pull.merged || parkExpired(job, now)) return null;
   return awaitedCommit(job.ci_wait);
 }
 
@@ -92,6 +98,7 @@ export function shouldContinueCi({ job, continuedBy, pull, checks, now }: {
   const held = parkWhy(job, continuedBy);
   if (held !== null || !job.ci_wait) return no(held ?? `job ${job.id} is not parked for CI`);
   const wait = job.ci_wait;
+  if (wait.wait === 'outage') return outageDecision(job, wait, pull, now);
   const where = `${wait.repo}#${String(wait.pr)}`;
   if (pull === null) return no(`pull request ${where} could not be read`);
   if (pull.merged) return no(`pull request ${where} was merged`);
@@ -106,15 +113,32 @@ export function shouldContinueCi({ job, continuedBy, pull, checks, now }: {
   return { continue: true, expired: false };
 }
 
-const LINE_ISSUE = /^\/omni:bug-fix\s+#?(\d+)(?:\s|$)/;
+/** An outage park (#3641) is continued once its pause has passed since the job ended, its pull request, when it has one, still open:
+ * the continuation calls the service again and parks once more if it is still down. GitHub's check runs are not read. */
+function outageDecision(job: ParkedJob, wait: Extract<CiWait, { wait: 'outage' }>, pull: CiPull | null, now: Date): CiDecision {
+  if (wait.pr !== null) {
+    const where = `${wait.repo}#${String(wait.pr)}`;
+    if (pull === null) return no(`pull request ${where} could not be read`);
+    if (pull.merged) return no(`pull request ${where} was merged`);
+    if (pull.state !== 'open') return no(`pull request ${where} is closed`);
+  }
+  const ended = job.ended_at === null ? Number.NaN : Date.parse(job.ended_at);
+  const pause = outagePause(wait.attempt);
+  if (!Number.isFinite(ended)) return no(`job ${job.id} has no end`);
+  const left = ended + pause - now.getTime();
+  if (left > 0) return no(`job ${job.id} waits on ${wait.service}: continued in ${String(Math.ceil(left / 60_000))} min`);
+  return { continue: true, expired: false };
+}
+
+const LINE_ISSUE = /^\/omni:bug-fix\s+(?:#?|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)(\d+)(?:\s|$)/;
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/i;
 const FIX_BRANCH = /(?:^|\/)(\d+)-[^/]+$/;
 
 /** The issue a parked bug fix is about: the one its line names (`/omni:bug-fix #612`, `/omni:bug-fix 612`, a continuation's
  * `#612 --ci <job>`), else the one its pull request closes (`Closes #612`, as the skill opens it), else the one its fix branch
  * carries (`fix/612-<slug>`); null when none does. */
-export function issueOf(line: string, pull: Pick<CiPull, 'head' | 'body'>): IssueNumber | null {
-  for (const found of [LINE_ISSUE.exec(line.trim())?.[1], CLOSES.exec(pull.body)?.[1], FIX_BRANCH.exec(pull.head)?.[1]]) {
+export function issueOf(line: string, pull: Pick<CiPull, 'head' | 'body'> | null): IssueNumber | null {
+  for (const found of [LINE_ISSUE.exec(line.trim())?.[1], pull === null ? undefined : CLOSES.exec(pull.body)?.[1], pull === null ? undefined : FIX_BRANCH.exec(pull.head)?.[1]]) {
     const issue = IssueNumberSchema.safeParse(found === undefined ? null : Number(found));
     if (issue.success) return issue.data;
   }

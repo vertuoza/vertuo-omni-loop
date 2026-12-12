@@ -628,6 +628,9 @@ jobs:
         # runner_jobs.ci_wait is stored by the runner API with the outcome waiting-ci and only with it, holds the seven fields
         # of the Waiting for CI: line, is never changed once written, and nobody signed in writes it (PRD 3480 s2, AC-8).
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/runner_jobs_ci_wait.sql
+      - name: A bug fix parks on an Omni or GitHub outage (#3641)
+        # runner_jobs.ci_wait also holds an outage park, with or without its pull request, naming omni or github and its step.
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/runner_jobs_outage_wait.sql
 
   deploy:
     if: github.event_name != 'pull_request' && vars.SUPABASE_PROJECT_ID != ''

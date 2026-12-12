@@ -9,9 +9,10 @@ export type ConstituentKind = 'statement' | 'never';
 
 export type EventAction = 'added' | 'edited' | 'removed' | 'moved';
 
-/** The longest Statement and Never line the database takes, on one line. */
+/** The longest Statement and Never line the database takes, on one line: 400 each since
+ * 20270131100000_never_line_400.sql (bug #3643; a Never line was 200 before). */
 export const STATEMENT_MAX = 400;
-export const NEVER_MAX = 200;
+export const NEVER_MAX = 400;
 
 /** A Never line's display id: `never#<seq>`, kept for life. */
 const NEVER_ID = /^never#[1-9]\d*$/;

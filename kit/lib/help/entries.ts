@@ -1495,6 +1495,19 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       'runs it at point pr.open.',
   },
   {
+    name: 'outage',
+    kind: 'command',
+    who: 'skills',
+    usage: ['omni outage guard --service omni|github --step "<step>" [--minutes <n>]', '  -- <command> [args…]'],
+    summary: 'runs a call a bug fix depends on and tells an outage of Omni or GitHub from a failure of its own',
+    detail:
+      'Runs the command and prints what it printed. A failure whose output reads as an outage (no answer, a ' +
+      "timeout, a 5xx, GitHub's Something went wrong) is tried again after 10 s, 30 s, 60 s, then every 120 s, " +
+      'for 5 minutes or --minutes. Exits as the call did when it passed or failed on its own, at once; exits 75 ' +
+      'with a last line outage: <service> · step <step> when it still fails on an outage. /omni:bug-fix runs ' +
+      'its pushes, its pull request and its calls to the Omni app through it, and parks the job on exit 75.',
+  },
+  {
     name: 'hold',
     kind: 'command',
     who: 'skills',

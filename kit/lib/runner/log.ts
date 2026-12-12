@@ -5,8 +5,10 @@
 // lines and 256 KB per report. And how a bug fix ended (PRD 2425): its `Outcome:` word, the pull request
 // it proved had fixed the bug and every pull request it opened.
 
+import { z } from 'zod';
 import { parseIssue, parsePrd, PrNumberSchema } from '../ids.ts';
 import type { IssueNumber, PrdNumber, PrNumber } from '../ids.ts';
+import { OUTAGE_SERVICES, type OutageService } from '../outage/outage.ts';
 
 /** The most lines a log tail carries. */
 export const TAIL_LINES = 200;
@@ -126,7 +128,20 @@ export const CI_WAIT_TEST_MAX = 300;
  * which side it waits on (`red`, the reproduction's; `green`, the fix's), the reproduction commit, the fix commit
  * (`null` before any fix), the test that proves the bug, and how many red runs on fix commits it has seen.
  */
-export type CiWait = { repo: string; pr: PrNumber; wait: 'red' | 'green'; reproduction: string; fix: string | null; test: string; attempt: number };
+export type CiRunWait = { repo: string; pr: PrNumber; wait: 'red' | 'green'; reproduction: string; fix: string | null; test: string; attempt: number };
+
+/**
+ * What a bug fix parked on an outage waits on (#3641), from its `Waiting for outage:` line: the repository and its
+ * pull request (`null` when the outage came before it was opened), the service that did not answer, the step it was
+ * on, when the first outage of the chain began, and how many parks of the chain this one is (1 for the first).
+ */
+export type OutageWait = { repo: string; pr: PrNumber | null; wait: 'outage'; service: OutageService; step: string; since: string; attempt: number };
+
+/** A park: on CI (PRD 3480), or on an outage of Omni or GitHub (#3641). Both end the job `waiting-ci`. */
+export type CiWait = CiRunWait | OutageWait;
+
+/** The most characters of an outage park's step. */
+export const OUTAGE_STEP_MAX = 200;
 
 /**
  * What a bug fix's log says of how it ended: its outcome, the pull request it proved had already fixed the bug, the
@@ -139,6 +154,8 @@ const OUTCOME_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Outcome: (\S+)\s*$/;
 const FIXED_BY_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Fixed by: (\S+)\s*$/;
 const FOLLOW_UP_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Follow-up: (.*)$/;
 const WAITING_FOR_CI_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for CI: (.*)$/;
+const WAITING_FOR_OUTAGE_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Waiting for outage: (.*)$/;
+const OUTAGE_WAIT = /^(?<repo>[\w.-]+\/[\w.-]+)(?:#(?<pr>\d+))? · service (?<service>omni|github) · step (?<step>.*\S.*) · since (?<since>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z) · attempt (?<attempt>\d+)\s*$/;
 const BLOCKED_LINE = /^(?:\d{2}:\d{2}:\d{2} )?Blocked: (.*)$/;
 /** The characters of a blocked end's reason the job keeps. */
 const BLOCKED_MAX = 500;
@@ -160,7 +177,7 @@ function followUpOf(text: string): FollowUp | null {
 }
 
 /** What a `Waiting for CI:` line's text reads as (PRD 3480), or `null` when any of its parts does not read. */
-function ciWaitOf(text: string): CiWait | null {
+function ciWaitOf(text: string): CiRunWait | null {
   const groups = CI_WAIT.exec(text)?.groups;
   if (!groups) return null;
   // Every group of CI_WAIT is required: a match holds all seven.
@@ -169,6 +186,22 @@ function ciWaitOf(text: string): CiWait | null {
   if (!pr.success) return null;
   const fix = part('fix');
   return { repo: part('repo'), pr: pr.data, wait: part('wait') === 'green' ? 'green' : 'red', reproduction: part('reproduction'), fix: fix === 'none' ? null : fix, test: part('test').trim().slice(0, CI_WAIT_TEST_MAX), attempt: Number(part('attempt')) };
+}
+
+/** An outage park's parts as its line spells them, each checked: the regex holds their order, this their values. */
+const OutageWaitParts = z.object({
+  repo: z.string(),
+  pr: z.string().optional().transform((pr) => (pr === undefined ? null : Number(pr))).pipe(PrNumberSchema.nullable()),
+  service: z.enum(OUTAGE_SERVICES),
+  step: z.string().transform((step) => step.trim().slice(0, OUTAGE_STEP_MAX)),
+  since: z.string().refine((since) => !Number.isNaN(Date.parse(since))),
+  attempt: z.coerce.number().int().positive(),
+});
+
+/** What a `Waiting for outage:` line's text reads as (#3641), or `null` when any of its parts does not read. */
+function outageWaitOf(text: string): OutageWait | null {
+  const parts = OutageWaitParts.safeParse(OUTAGE_WAIT.exec(text)?.groups);
+  return parts.success ? { ...parts.data, wait: 'outage' } : null;
 }
 
 /**
@@ -200,8 +233,11 @@ export function bugFixReading(log: string): BugFixReading {
   const said = valuesOf(BLOCKED_LINE).at(-1)?.trim().slice(0, BLOCKED_MAX) || null;
   const reading: BugFixReading = { outcome: isOutcome(word) ? word : null, fixedBy, prs: [...new Set(opened)].slice(0, PRS_MAX), followUps: followUps.slice(0, FOLLOW_UPS_MAX), blocked: word === 'blocked' ? said : null };
   if (word !== WAITING_CI) return reading;
-  const waiting = valuesOf(WAITING_FOR_CI_LINE).at(-1);
-  const ciWait = waiting === undefined ? null : ciWaitOf(waiting);
+  // The last park line, of either kind, is the park (#3641): an outage park comes after the CI park it interrupted.
+  const last = lines.findLast((each) => WAITING_FOR_CI_LINE.test(each) || WAITING_FOR_OUTAGE_LINE.test(each));
+  const onCi = last === undefined ? undefined : WAITING_FOR_CI_LINE.exec(last)?.[1];
+  const onOutage = last === undefined ? undefined : WAITING_FOR_OUTAGE_LINE.exec(last)?.[1];
+  const ciWait: CiWait | null = onCi !== undefined ? ciWaitOf(onCi) : onOutage !== undefined ? outageWaitOf(onOutage) : null;
   return ciWait === null ? { ...reading, outcome: 'blocked' } : { ...reading, outcome: WAITING_CI, ciWait };
 }
 
