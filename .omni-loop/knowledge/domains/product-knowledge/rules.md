@@ -118,3 +118,15 @@ Stated: 2026-11-13
 Decided: nobody — adopted when raised (medium), 2026-11-13
 Merged: @pierrederval, 2026-11-13, PR #2781
 Proposed: harvest 2026-11-13
+
+## BR-PRODUCTKNOWLEDGE-7
+
+When a plan repository's targets are imported into a product, each target's one-line description is sent with it, or null when the target has none, so a tool target can be imported.
+
+Serves: P-PRODUCTKNOWLEDGE-7
+Source: .omni-loop/delivery/shipped/3594-tool-role/outbox/settled.md, entry s3-01-import-sends-description, PRD #3594
+Enforced by: kit/lib/product/import.test.ts
+Stated: 2026-12-09
+Decided: nobody — adopted when raised (medium), 2026-12-08
+Merged: @Serghok, 2026-12-09, PR #3595
+Proposed: harvest 2026-12-09
