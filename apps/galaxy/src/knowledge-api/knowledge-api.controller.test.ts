@@ -262,6 +262,15 @@ describe('POST /api/knowledge/changes: constituents, a workspace owner\'s alone 
     expect(written).toEqual(['olga adds constituent never We never store card numbers.', 'olga edits constituent c-statement Mobile, for crews on site.', 'olga edits constituent c-never-1 We never sell data, ever.']);
   });
 
+  // Bug #3643: the add took a Never line of 200 characters at most while the edit took 400.
+  it('an owner adds a Never line of 400 characters: applied', async () => {
+    const { deps, written } = world();
+    expect((await answer(await postKnowledgeChange(post({ repo: 'kp-org/solo', kind: 'constituent', action: 'add', fields: { never: 'n'.repeat(400) } }), deps()))).body).toEqual({
+      done: 'applied', id: 'never#2', url: mobile('constituents/never-2'), waitsFor: null,
+    });
+    expect(written).toEqual([`olga adds constituent never ${'n'.repeat(400)}`]);
+  });
+
   it('a member changing a constituent is 403, in the database\'s words, with no proposal', async () => {
     const { deps } = world();
     const refused = { status: 403, cache: 'no-store', body: { error: 'Only an owner of the workspace can change its constituents.' } };
