@@ -7,12 +7,13 @@
  * its own, on an assertion or an error its body threw (`./runners.ts`, PRD 3606): a failure before the
  * assertion, or a log no runner reads, is a reason, never a red. The green is proven when that same job
  * passed on the fix commit. The two excerpts (`red.txt` and `green.txt`, the inputs of `omni bug film`) are the
- * log lines around the test, masked as every excerpt the kit writes (L-GDPR-2), then the run's link.
+ * log lines around the test, without their colour sequences (#3636), masked as every excerpt the kit writes
+ * (L-GDPR-2), then the run's link.
  * Anything else is one line saying why, never a guess.
  */
 import type { PrNumber } from '../ids.ts';
 import { maskSecrets } from '../openrouter.ts';
-import { readGreen, readRed } from './runners.ts';
+import { readGreen, readRed, uncoloured } from './runners.ts';
 import type { GreenReading } from './runners.ts';
 
 /** One job of a run, as `gh run view --json jobs` lists it, with its `log` when the caller loaded it. */
@@ -45,12 +46,15 @@ const cancelled = (job: CiJob): boolean => job.conclusion === 'cancelled';
 /** Whether the side holds a cancelled job and no failed one: a run worth rerunning (the fix's push cancelled it). */
 export const needsRerun = (side: CiSide): boolean => finished(side) && side.jobs.some(cancelled) && !side.jobs.some(failed);
 
-/** The lines of `log` without gh's prefix, the empty ones at the end dropped. */
+/**
+ * The lines of `log` without gh's prefix and without their colour sequences, the real ones or the `^[` text gh
+ * prints in their place (#3636), the empty ones at the end dropped.
+ */
 function logLines(log: string): string[] {
   const lines = log
     .replace(/\r/g, '')
     .split('\n')
-    .map((line) => line.replace(GH_PREFIX, ''));
+    .map((line) => uncoloured(line.replace(GH_PREFIX, '')));
   while (lines.length > 0 && (lines.at(-1) ?? '').trim() === '') lines.pop();
   return lines;
 }
