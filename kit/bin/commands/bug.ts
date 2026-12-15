@@ -46,6 +46,7 @@ import type { Head, ProofSource } from '../../lib/bug/proof-body.ts';
 import { bugRoot, bugVerdict, parseSections } from '../../lib/bug/verdict.ts';
 import { stillOpenBullets, stillOpenViolations } from '../../lib/bug/still-open.ts';
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
+import { resolveFlow, resolveTerritory } from '../../lib/flow/resolve.ts';
 import { parseIssue, type IssueNumber } from '../../lib/ids.ts';
 import { isProductKey } from '../../lib/product/checkout.ts';
 import { issueArg, list, parseArgs, println, readUserFile, usageError } from '../args.ts';
@@ -193,6 +194,13 @@ function openFixes(args: string[], { ctx, stdout, exec }: CommandIo): number {
   return hits.length === 0 ? 0 : 1;
 }
 
+/** The `bug-fix.proof` hooks for the paths a fix changes: with any, level A is the proof to reach first. */
+function proofHooksFor(config: Context['config'], changed: readonly string[]): string[] {
+  if (changed.length === 0) return [];
+  const { before, replace, after } = resolveTerritory(resolveFlow(config), changed).hooks['bug-fix.proof'] ?? { before: [], replace: null, after: [] };
+  return [...new Set([...before, ...(replace === null ? [] : [replace]), ...after].map((hook) => hook.path))];
+}
+
 /** Grades the fix of issue `<n>` on the current branch; the exit code. */
 function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
   const { positional, flags } = parseArgs('bug', args, { values: ['base', 'body-file'] });
@@ -202,10 +210,11 @@ function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
   const written: ProofSource | undefined = file === undefined ? undefined : { kind: 'file', body: readUserFile('bug', ctx, file) };
   const base = rangeBase('bug', ctx, flags, exec);
   const graded: { source?: ProofSource; fixes?: boolean } = {};
+  const changed = loggedPaths(ctx.root, base, exec);
   const verdict = bugVerdict({
     ctx,
     issue,
-    changed: loggedPaths(ctx.root, base, exec),
+    changed,
     commits: ctx.config.signature === null ? undefined : rangeCommits(ctx.root, base, exec),
     laws: fixLaws(ctx, issue, base, exec),
     reproduction: {
@@ -222,7 +231,7 @@ function grade(args: string[], { ctx, stdout, exec }: CommandIo): number {
       const open = source.kind === 'none' || fixes
         ? []
         : openFixesFaults({ ctx, exec, base, issue, body: source.body, pull: source.kind === 'pull-request' ? source.pr : undefined });
-      return [...proofFaults(source, issue), ...evidence, ...open];
+      return [...proofFaults(source, issue, { proofHooks: proofHooksFor(ctx.config, changed) }), ...evidence, ...open];
     },
   });
   const rows = graded.fixes === true && graded.source !== undefined ? rowsHeadFaults({ ctx, exec, source: graded.source, folder: verdict.folder }) : [];
