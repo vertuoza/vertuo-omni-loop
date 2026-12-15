@@ -899,6 +899,11 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    - C, left by a park `green`: level C's line, and under the After line the `CI (level B)` line of
      **Level C before a park**, which the continuation drops.
 
+   **A skipped level A says why.** When `flow show bug-fix.proof` lists a hook for the fix's paths and
+   the proof is level B or C, `## Proof` also holds the line `Level A not reached - <why>`, level A's
+   reason from the table above. `omni bug <n>` refuses a level B or C proof without it: level A is
+   never skipped in silence.
+
    **The proof in the status comment.** The `- proof:` line of the status comment `/omni:pr` keeps
    (**The status comment**, found by its marker, never `gh pr comment --edit-last`) is rewritten after
    each level of the ladder, as soon as it is known, with every level's outcome so far: reached, or its

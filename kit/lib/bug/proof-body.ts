@@ -26,6 +26,9 @@
  * pointing at what the `bug-fix.proof` hook added, its `Proved on` and `Preview` lines, and the
  * Before and After lines. The repository's evidence beside a GIF is two proofs, one fault.
  *
+ * A level B or C proof of a change some `bug-fix.proof` hook applies to carries the line
+ * `Level A not reached - <why>`: level A is never skipped in silence.
+ *
  * A proof that was not produced belongs to a draft: read from an open pull request that is not one,
  * it is one more fault. A record with a `## Fixes` section is never checked here (the caller skips it).
  */
@@ -62,6 +65,7 @@ const PROVED_ON = /^[ \t]*- \*\*Proved on:?\*\*:?[ \t]*(.*)$/m;
 const PREVIEW_LINE = /^[ \t]*- \*\*Preview:?\*\*:?[ \t]*\S/m;
 const CLIPS_LINE = /^[ \t]*Clips:[ \t]*\S/m;
 const EVIDENCE_LINE = /^[ \t]*- \*\*Evidence:?\*\*:?[ \t]*\S/m;
+const A_NOT_REACHED = /^[ \t]*Level A not reached - [ \t]*\S/m;
 const LEVEL_A = 'a preview environment';
 const LEVEL_BC = /^(CI|the machine that made the fix)/;
 const NOT_FILMED = 'reproduction test only, the screen was not filmed';
@@ -164,6 +168,21 @@ function provedOnFaults(section: string): string[] {
 }
 
 /**
+ * A level B or C proof while `bug-fix.proof` has hooks for the change: level A was skipped unless the
+ * section says why it was not reached.
+ */
+function skippedLevelAFaults(section: string, hooks: readonly string[]): string[] {
+  if (hooks.length === 0 || A_NOT_REACHED.test(section)) return [];
+  const value = (PROVED_ON.exec(section)?.[1] ?? '').trim();
+  if (!LEVEL_BC.test(value)) return [];
+  const level = value.startsWith('CI') ? 'B' : 'C';
+  return [
+    `## Proof is level ${level} but bug-fix.proof has ${hooks.length === 1 ? 'a hook' : 'hooks'} for this change (${hooks.join(', ')}): ` +
+      'run it for level A, or write "Level A not reached - <why>" under ## Proof',
+  ];
+}
+
+/**
  * The commit the proof's newest green cites (PRD 2741): the last `Re-proved` line's, else the After
  * line's. An earlier line is never a fault, it stays as it was written; `undefined` when the After
  * line cites none.
@@ -201,7 +220,7 @@ function repositoryProofFaults(section: string, hasImage: boolean, lines: boolea
 }
 
 /** The faults of a body's `## Proof`, and whether the proof it holds is a produced one. */
-function bodyFaults(body: string, head?: Head): { faults: string[]; produced: boolean } {
+function bodyFaults(body: string, head?: Head, proofHooks: readonly string[] = []): { faults: string[]; produced: boolean } {
   const section = proofSection(body);
   if (section === undefined) return { faults: ['no ## Proof section'], produced: false };
   const hasImage = IMAGE.test(section);
@@ -209,7 +228,9 @@ function bodyFaults(body: string, head?: Head): { faults: string[]; produced: bo
   if (EVIDENCE_LINE.test(section)) {
     return { faults: [...repositoryProofFaults(section, hasImage, imageLines), ...headFaults(section, head)], produced: true };
   }
-  if (hasImage && imageLines) return { faults: [...provedOnFaults(section), ...headFaults(section, head)], produced: true };
+  if (hasImage && imageLines) {
+    return { faults: [...provedOnFaults(section), ...skippedLevelAFaults(section, proofHooks), ...headFaults(section, head)], produced: true };
+  }
   return { faults: notProducedFaults(section, hasImage), produced: false };
 }
 
@@ -236,10 +257,14 @@ function noBody(issue: IssueNumber): string {
   );
 }
 
-/** The verdict's lines for the proof of issue `issue`'s pull request, none when it carries one. */
-export function proofFaults(source: ProofSource, issue: IssueNumber): string[] {
+/**
+ * The verdict's lines for the proof of issue `issue`'s pull request, none when it carries one.
+ * `proofHooks` are the `bug-fix.proof` hooks that apply to the change: with any, a level B or C
+ * proof must say why level A was not reached.
+ */
+export function proofFaults(source: ProofSource, issue: IssueNumber, { proofHooks = [] }: { proofHooks?: readonly string[] } = {}): string[] {
   if (source.kind === 'none') return [noBody(issue)];
-  const { faults, produced } = bodyFaults(source.body, source.head);
+  const { faults, produced } = bodyFaults(source.body, source.head, proofHooks);
   if (source.kind === 'pull-request' && faults.length === 0 && !produced && !source.isDraft) {
     return [`the proof was not produced but #${source.pr} is not a draft: gh pr ready ${source.pr} --undo`];
   }

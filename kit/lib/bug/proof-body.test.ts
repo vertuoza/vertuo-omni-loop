@@ -92,6 +92,35 @@ describe('proofFaults', () => {
     });
   });
 
+  describe('level A skipped while a bug-fix.proof hook applies', () => {
+    const HOOKS = ['.omni-loop/flow/bug-evidence-service.md'];
+    const hooked = (...lines: string[]) => proofFaults(file('## Proof', IMAGE, ...LINES, ...lines), ISSUE, { proofHooks: HOOKS });
+    const skipped =
+      '## Proof is level C but bug-fix.proof has a hook for this change (.omni-loop/flow/bug-evidence-service.md): ' +
+      'run it for level A, or write "Level A not reached - <why>" under ## Proof';
+
+    it('refuses a level C proof that says nothing of level A', () => {
+      expect(hooked(PROVED)).toEqual([skipped]);
+    });
+
+    it('refuses a level B proof the same way', () => {
+      expect(hooked('- **Proved on:** CI · reproduction test only, the screen was not filmed')).toEqual([skipped.replace('level C', 'level B')]);
+    });
+
+    it("passes once level A's reason is written", () => {
+      expect(hooked(PROVED, 'Level A not reached - hook failed: the email stack did not start')).toEqual([]);
+    });
+
+    it('refuses an empty reason', () => {
+      expect(hooked(PROVED, 'Level A not reached - ')).toEqual([skipped]);
+    });
+
+    it('passes at level A, and with no hook for the change', () => {
+      expect(hooked('- **Proved on:** a preview environment', '- **Preview:** https://pr-34.example · until the pull request closes')).toEqual([]);
+      expect(proofFaults(file('## Proof', IMAGE, ...LINES, PROVED), ISSUE, { proofHooks: [] })).toEqual([]);
+    });
+  });
+
   describe("level A, the repository's own evidence", () => {
     const A = '- **Proved on:** a preview environment';
     const PREVIEW = '- **Preview:** https://pr-34.example · until the pull request closes';
