@@ -803,7 +803,7 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    | at level A | reason |
    |---|---|
    | `flow show` prints `hooks none` | `no bug-fix.proof hook` |
-   | `flow verdict` prints `not ok` (a `fail`, or no verdict), or `flow show` exits 1 | `hook failed: <why>` |
+   | `flow verdict` prints `not ok` (a `fail`, or no verdict), or `flow show` fails | `hook failed: <why>`, `<why>` the line it printed, word for word |
    | `{out}` lacks a readable `before.*` or `after.*` | `no before.* or after.* in out` |
    | no hook printed the `env:` line | `no env: line` |
 
@@ -902,7 +902,10 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    **A skipped level A says why.** When `flow show bug-fix.proof` lists a hook for the fix's paths and
    the proof is level B or C, `## Proof` also holds the line `Level A not reached - <why>`, level A's
    reason from the table above. `omni bug <n>` refuses a level B or C proof without it: level A is
-   never skipped in silence.
+   never skipped in silence. It refuses a reason the table does not give too (#3648): a hook that never
+   ran has not failed, so `hook failed:` is followed by the line `flow verdict` printed on the hook's
+   output (`not ok bug-fix.proof <why>`) or the line `flow show` failed with, never by words of your
+   own. A stack the hook could not bring up is the hook's own `fail` line, once the hook was run.
 
    **The proof in the status comment.** The `- proof:` line of the status comment `/omni:pr` keeps
    (**The status comment**, found by its marker, never `gh pr comment --edit-last`) is rewritten after

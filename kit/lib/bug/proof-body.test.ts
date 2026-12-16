@@ -108,7 +108,7 @@ describe('proofFaults', () => {
     });
 
     it("passes once level A's reason is written", () => {
-      expect(hooked(PROVED, 'Level A not reached - hook failed: the email stack did not start')).toEqual([]);
+      expect(hooked(PROVED, 'Level A not reached - hook failed: not ok bug-fix.proof evidence not captured: the email stack did not start')).toEqual([]);
     });
 
     it('refuses an empty reason', () => {
@@ -124,6 +124,38 @@ describe('proofFaults', () => {
       it('refuses a hook failure omni flow verdict never printed, such as a stack the hook never tried to start (nimbus-backend-php#8579)', () => {
         const why = 'hook failed: the verify-kernel stack was not brought up on this runner';
         expect(hooked(PROVED, `Level A not reached - ${why}`)).toEqual([unread(why)]);
+      });
+
+      it('passes the line omni flow verdict or omni flow show printed, and the two reasons of a hook that passed', () => {
+        for (const why of [
+          'hook failed: not ok bug-fix.proof evidence not captured: docker is not running',
+          'hook failed: not ok bug-fix.proof no verdict',
+          'hook failed: omni flow show: bug-fix.proof is not a point of the catalog (plan.slice).',
+          'no before.* or after.* in out',
+          'no env: line',
+        ]) {
+          expect(hooked(PROVED, `Level A not reached - ${why}`), why).toEqual([]);
+        }
+      });
+
+      it('refuses "no bug-fix.proof hook" while a hook applies, and a verdict line of another point', () => {
+        for (const why of ['no bug-fix.proof hook', 'hook failed: not ok bug-fix.review no verdict', 'hook failed: not ok bug-fix.proof ', 'no env: line yet']) {
+          expect(hooked(PROVED, `Level A not reached - ${why}`), why).toEqual([unread(why.trim())]);
+        }
+      });
+
+      it('names every hook that applies, and reads the reason at level B too', () => {
+        const two = ['.omni-loop/flow/a.md', '.omni-loop/flow/b.md'];
+        const why = 'hook failed: the stack did not start';
+        const body = file('## Proof', IMAGE, ...LINES, '- **Proved on:** CI · reproduction test only, the screen was not filmed', `Level A not reached - ${why}`);
+        expect(proofFaults(body, ISSUE, { proofHooks: two })).toEqual([
+          unread(why).replace("bug-fix.proof's hook (.omni-loop/flow/bug-evidence-service.md)", "bug-fix.proof's hooks (.omni-loop/flow/a.md, .omni-loop/flow/b.md)"),
+        ]);
+      });
+
+      it('reads no reason at level A, nor with no hook for the change', () => {
+        const why = 'Level A not reached - the stack was busy';
+        expect(proofFaults(file('## Proof', IMAGE, ...LINES, PROVED, why), ISSUE, { proofHooks: [] })).toEqual([]);
       });
     });
 

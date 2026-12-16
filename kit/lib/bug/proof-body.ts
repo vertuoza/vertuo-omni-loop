@@ -27,7 +27,9 @@
  * Before and After lines. The repository's evidence beside a GIF is two proofs, one fault.
  *
  * A level B or C proof of a change some `bug-fix.proof` hook applies to carries the line
- * `Level A not reached - <why>`: level A is never skipped in silence.
+ * `Level A not reached - <why>`: level A is never skipped in silence, and `<why>` is a reason the ladder
+ * gives (#3648): `hook failed:` then the line `omni flow verdict` printed, so a hook never run is never a
+ * hook that failed.
  *
  * A proof that was not produced belongs to a draft: read from an open pull request that is not one,
  * it is one more fault. A record with a `## Fixes` section is never checked here (the caller skips it).
@@ -65,7 +67,14 @@ const PROVED_ON = /^[ \t]*- \*\*Proved on:?\*\*:?[ \t]*(.*)$/m;
 const PREVIEW_LINE = /^[ \t]*- \*\*Preview:?\*\*:?[ \t]*\S/m;
 const CLIPS_LINE = /^[ \t]*Clips:[ \t]*\S/m;
 const EVIDENCE_LINE = /^[ \t]*- \*\*Evidence:?\*\*:?[ \t]*\S/m;
-const A_NOT_REACHED = /^[ \t]*Level A not reached - [ \t]*\S/m;
+const A_NOT_REACHED = /^[ \t]*Level A not reached - [ \t]*(\S.*?)[ \t]*$/m;
+/**
+ * Level A's reasons while a `bug-fix.proof` hook applies (`/omni:bug-fix` step 12's table, #3648): a hook
+ * that failed, as the line `omni flow verdict bug-fix.proof` printed on its output or the line
+ * `omni flow show` failed with, or a hook that passed without its files or its `env:` line. A hook that
+ * never ran has none of them: `no bug-fix.proof hook` contradicts the hook that applies.
+ */
+const LEVEL_A_REASONS = [/^hook failed: not ok bug-fix\.proof \S/, /^hook failed: omni flow show: \S/, /^no before\.\* or after\.\* in out$/, /^no env: line$/];
 const LEVEL_A = 'a preview environment';
 const LEVEL_BC = /^(CI|the machine that made the fix)/;
 const NOT_FILMED = 'reproduction test only, the screen was not filmed';
@@ -167,14 +176,26 @@ function provedOnFaults(section: string): string[] {
   return ['## Proof\'s "Proved on" line names no level: a preview environment, CI or the machine that made the fix'];
 }
 
+/** The fault of level A's written reason `why` while `hooks` apply, none when the ladder gives it (#3648). */
+function levelAReasonFaults(why: string, hooks: readonly string[]): string[] {
+  if (LEVEL_A_REASONS.some((pattern) => pattern.test(why))) return [];
+  return [
+    `## Proof's level A reason is not one the ladder gives: "${why}". A hook that never ran has not failed: ` +
+      `run bug-fix.proof's ${hooks.length === 1 ? 'hook' : 'hooks'} (${hooks.join(', ')}), then write "hook failed: <the line omni flow verdict printed>", ` +
+      '"no before.* or after.* in out" or "no env: line"',
+  ];
+}
+
 /**
  * A level B or C proof while `bug-fix.proof` has hooks for the change: level A was skipped unless the
- * section says why it was not reached.
+ * section says why it was not reached, with a reason the ladder gives (#3648).
  */
 function skippedLevelAFaults(section: string, hooks: readonly string[]): string[] {
-  if (hooks.length === 0 || A_NOT_REACHED.test(section)) return [];
+  if (hooks.length === 0) return [];
   const value = (PROVED_ON.exec(section)?.[1] ?? '').trim();
   if (!LEVEL_BC.test(value)) return [];
+  const why = A_NOT_REACHED.exec(section)?.[1];
+  if (why !== undefined) return levelAReasonFaults(why, hooks);
   const level = value.startsWith('CI') ? 'B' : 'C';
   return [
     `## Proof is level ${level} but bug-fix.proof has ${hooks.length === 1 ? 'a hook' : 'hooks'} for this change (${hooks.join(', ')}): ` +

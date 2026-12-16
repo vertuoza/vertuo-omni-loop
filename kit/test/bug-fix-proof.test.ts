@@ -215,6 +215,15 @@ describe('step 12 takes the proof from the first level of the ladder that works'
     }
   });
 
+  it('a hook that never ran has not failed: hook failed: carries the line flow verdict printed (#3648)', () => {
+    expect(gaps(skillSection(read('bug-fix'), '12.'), [
+      '`hook failed: <why>`, `<why>` the line it printed, word for word',
+      'a hook that never ran has not failed',
+      '`not ok bug-fix.proof <why>`',
+      'never by words of your own',
+    ])).toEqual([]);
+  });
+
   it('level B runs omni bug ci on the reproduction and the fix commits, and keeps its one line as B\'s reason', () => {
     expect(gaps(skillSection(read('bug-fix'), '12.'), [
       '**Level B, CI.**',
