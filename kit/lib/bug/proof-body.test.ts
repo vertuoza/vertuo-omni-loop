@@ -115,6 +115,18 @@ describe('proofFaults', () => {
       expect(hooked(PROVED, 'Level A not reached - ')).toEqual([skipped]);
     });
 
+    describe("level A's reason is one the ladder gives (#3648)", () => {
+      const unread = (why: string) =>
+        `## Proof's level A reason is not one the ladder gives: "${why}". A hook that never ran has not failed: ` +
+        'run bug-fix.proof\'s hook (.omni-loop/flow/bug-evidence-service.md), then write "hook failed: <the line omni flow verdict printed>", ' +
+        '"no before.* or after.* in out" or "no env: line"';
+
+      it('refuses a hook failure omni flow verdict never printed, such as a stack the hook never tried to start (nimbus-backend-php#8579)', () => {
+        const why = 'hook failed: the verify-kernel stack was not brought up on this runner';
+        expect(hooked(PROVED, `Level A not reached - ${why}`)).toEqual([unread(why)]);
+      });
+    });
+
     it('passes at level A, and with no hook for the change', () => {
       expect(hooked('- **Proved on:** a preview environment', '- **Preview:** https://pr-34.example · until the pull request closes')).toEqual([]);
       expect(proofFaults(file('## Proof', IMAGE, ...LINES, PROVED), ISSUE, { proofHooks: [] })).toEqual([]);
