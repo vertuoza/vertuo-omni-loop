@@ -3,7 +3,7 @@ import { kindWords, waitedFor } from '../nav/bell';
 import { BUSINESS_HREF } from '../waiting/business';
 import type { DocumentGroup } from '../waiting/documents';
 import { outboxPrdName, type WaitingApproval, type WaitingList, type WaitingReview } from '../waiting/waiting';
-import type { Inbox, InboxFilter, InboxInput, InboxKind, InboxRow, InboxSection, InboxSectionId, InboxUpdate } from './inbox';
+import { openAfter, type Inbox, type InboxFilter, type InboxInput, type InboxKind, type InboxRow, type InboxSection, type InboxSectionId, type InboxUpdate } from './inbox';
 
 // The Inbox screen's model (PRD omni-loop-22, s5), as pure functions over what the app shell's waiting
 // provider already keeps (src/waiting/WaitingProvider.tsx): the page adds no read. Every question it holds
@@ -117,7 +117,10 @@ export function hrefOf(row: InboxRow): string {
   }
 }
 
-const retrying = (what: string) => `${what} couldn’t be read — retrying.`;
+const retrying = (what: string) => `${what} couldn’t be read`;
+
+/** What a failed read says under its title (UX-11): the data is safe, and what to do. */
+export const SAFE_WORDS = 'Nothing was lost. Try again to read it.';
 
 /** What each section says when a part it draws from could not be read. */
 export function problemsOf(unread: InboxParts['unread'], unreadPrds: number): Partial<Record<InboxSectionId, string>> {
@@ -155,17 +158,61 @@ export function drawnSections(inbox: Inbox, problems: Partial<Record<InboxSectio
 
 const isDecision = (row: InboxRow) => row.kind === 'approval' || row.kind === 'outbox';
 
-/** The row open after a read or a send: the open one while it is listed and not sent; else the next of
- * those that followed it in `before` still listed and not sent; else the first question, else the first
- * decision, not sent; else none. */
+/** The row open after a read or a send: `openAfter` (inbox.ts) over the rows not sent, its opening the
+ * first question, else the first decision, not sent. So the open one stays while it is listed and not
+ * sent; else the next of those that followed it in `before` still listed and not sent opens; else the
+ * opening; else none. */
 export function nextOpen(before: readonly string[], inbox: Inbox, open: string | null, sent: ReadonlySet<string>): string | null {
   const live = inbox.rows.filter((r) => !sent.has(r.key));
-  const listed = new Set(live.map((r) => r.key));
-  if (open !== null && listed.has(open)) return open;
-  if (open !== null) {
-    const at = before.indexOf(open);
-    const next = at < 0 ? undefined : before.slice(at + 1).find((key) => listed.has(key));
-    if (next !== undefined) return next;
-  }
-  return (live.find((r) => r.kind === 'question') ?? live.find(isDecision))?.key ?? null;
+  return openAfter(before, live, open, live.find((r) => r.kind === 'question') ?? live.find(isDecision) ?? null);
 }
+
+/** An open item's place among the rows (PRD omni-loop-40, s1): `n` of `of`, and the keys of its neighbours, null at the first and the last row. */
+export type Place = { n: number; of: number; previous: string | null; next: string | null };
+
+/** Where the open row sits among the rows as listed; null when it is not one of them. */
+export function placeOf(rows: readonly InboxRow[], key: string | null): Place | null {
+  const at = rows.findIndex((r) => r.key === key);
+  if (at < 0) return null;
+  return { n: at + 1, of: rows.length, previous: rows[at - 1]?.key ?? null, next: rows[at + 1]?.key ?? null };
+}
+
+/** The bar's words for a place, as the pattern reads it: `2 of 7`. */
+export const placeWords = (place: Place): string => `${place.n} of ${place.of}`;
+
+/** The inbox's folders, in the order the slice's done-when gives: Open, Done, Workspace. */
+export type FolderId = 'open' | 'done' | 'workspace';
+
+export type Folder = {
+  id: FolderId;
+  /** The folder's name: its navigation label and the breadcrumb's last crumb. */
+  label: string;
+  href: string;
+  /** What the folder holds, or null when there is nothing to count. */
+  count: number | null;
+};
+
+const FOLDERS: readonly { id: FolderId; label: string; href: string }[] = [
+  { id: 'open', label: 'Open', href: '/app/inbox' },
+  { id: 'done', label: 'Done', href: '/app/inbox/done' },
+  { id: 'workspace', label: 'Workspace', href: '/app/inbox/workspace' },
+];
+
+const counted = (n: number | undefined): number | null => (n !== undefined && n > 0 ? n : null);
+
+/** The three folders with their routes and counts. Open's is the waiting list's total, unchanged; Done's and Workspace's are their own, none at zero. */
+export function foldersOf(counts: { open: number; done?: number; workspace?: number }): Folder[] {
+  const byId: Record<FolderId, number | null> = { open: counted(counts.open), done: counted(counts.done), workspace: counted(counts.workspace) };
+  return FOLDERS.map((f) => ({ ...f, count: byId[f.id] }));
+}
+
+/** The breadcrumb's last crumb for a folder: its name. */
+export const crumbOf = (id: FolderId): string => FOLDERS.find((f) => f.id === id)?.label ?? 'Open';
+
+/** What All clear says it checked, and when (UTC, so the words do not depend on the reader's zone). */
+export const checkedWords = (now: number): string =>
+  `Checked your questions, approvals, outbox items and reviews at ${new Date(now).toISOString().slice(11, 16)} UTC.`;
+
+/** What a filter that matches nothing says, naming the filter. */
+export const noMatchWords = (label: string): string =>
+  label === 'Shared with me' ? `Nothing ${label} matches this filter.` : `No ${label} match this filter.`;
