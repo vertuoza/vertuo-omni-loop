@@ -45453,6 +45453,7 @@ function finished(side) {
 var failed2 = (job2) => job2.conclusion === "failure";
 var skipped2 = (job2) => job2.conclusion === "skipped";
 var cancelled = (job2) => job2.conclusion === "cancelled";
+var CANCELLED_LINE = "the reproduction run was cancelled";
 var needsRerun = (side) => finished(side) && side.jobs.some(cancelled) && !side.jobs.some(failed2);
 function logLines(log) {
   const lines5 = log.replace(/\r/g, "").split("\n").map((line3) => uncoloured(line3.replace(GH_PREFIX, "")));
@@ -45479,7 +45480,7 @@ function redJob(side, test) {
   }
   const unread = read3.find(({ reading }) => reading.kind === "unknown");
   if (unread) return { line: `no known test runner in the failed log of ${unread.job.name}` };
-  if (side.jobs.some(cancelled)) return { line: "the reproduction run was cancelled" };
+  if (side.jobs.some(cancelled)) return { line: CANCELLED_LINE };
   const idle = side.jobs.find(skipped2);
   if (idle) return { line: `job ${idle.name} skipped` };
   if (side.jobs.some(failed2)) return { line: `no failed log names ${test}` };
@@ -45621,9 +45622,7 @@ function rerunCancelled(exec, cwd, ask7, sides, tried) {
   if (ask7.fix === null || sides.fix === null || !finished(reproduction)) return null;
   return needsRerun({ sha: ask7.fix, jobs: sides.fix }) && rerunRuns(exec, cwd, sides.fix, tried) ? ask7.fix : null;
 }
-async function finishedSides(exec, cwd, ask7, { sleep: sleep3 = wait4, now: now2 = Date.now }) {
-  const deadline2 = now2() + ask7.waitMinutes * 6e4;
-  const tried = /* @__PURE__ */ new Set();
+async function finishedSides(exec, cwd, ask7, { sleep: sleep3 = wait4, now: now2 = Date.now }, { tried, deadline: deadline2 }) {
   for (; ; ) {
     const sides = readSides(exec, cwd, ask7);
     const rerunSha = rerunCancelled(exec, cwd, ask7, sides, tried);
@@ -45650,14 +45649,28 @@ function proofFiles(exec, cwd, ask7, sides) {
   const proof2 = proveCi({ pr: ask7.pr, test: ask7.test, reproduction, fix });
   return proof2.ok ? { files: { "red.txt": proof2.red, "green.txt": proof2.green } } : proof2;
 }
-async function prove(ask7, io) {
-  const { cwd, stdout, stderr, exec } = io;
-  const sides = await finishedSides(exec, cwd, ask7, io);
-  if (typeof sides === "string") {
-    println(ask7.once ? stdout : stderr, sides);
-    return ask7.once ? 3 : 1;
+function rerunHidden(exec, cwd, proof2, sides, tried) {
+  return "line" in proof2 && proof2.line === CANCELLED_LINE && rerunRuns(exec, cwd, sides.reproduction, tried);
+}
+async function readProof(ask7, io) {
+  const { cwd, exec } = io;
+  const budget2 = { tried: /* @__PURE__ */ new Set(), deadline: (io.now ?? Date.now)() + ask7.waitMinutes * 6e4 };
+  for (; ; ) {
+    const sides = await finishedSides(exec, cwd, ask7, io, budget2);
+    if (typeof sides === "string") return ask7.once ? { park: sides } : { line: sides };
+    const proof2 = proofFiles(exec, cwd, ask7, sides);
+    if (!rerunHidden(exec, cwd, proof2, sides, budget2.tried)) return proof2;
+    if (ask7.once) return { park: waitingLine2([{ sha: ask7.reproduction, jobs: [] }]) ?? "" };
+    await (io.sleep ?? wait4)(POLL_MS);
   }
-  const proof2 = proofFiles(exec, cwd, ask7, sides);
+}
+async function prove(ask7, io) {
+  const { cwd, stdout, stderr } = io;
+  const proof2 = await readProof(ask7, io);
+  if ("park" in proof2) {
+    println(stdout, proof2.park);
+    return 3;
+  }
   if ("line" in proof2) {
     println(stderr, proof2.line);
     return 1;

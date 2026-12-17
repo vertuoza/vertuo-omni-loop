@@ -1365,6 +1365,39 @@ describe('omni bug ci — level B reads the red and the green from CI (PRD 2578)
       expect(calls.some((args) => args[1] === 'rerun')).toBe(false);
     });
 
+    // A label gate that fails on every draft (a check run with no log) is no red, and must not keep the
+    // cancelled test run from being rerun.
+    describe('beside a failed check that names no test', () => {
+      const GATED: Commit = { runs: [1, 3], jobs: { 1: [done(10, 'stories', 'cancelled')], 3: [done(12, 'label gate', 'failure')] } };
+      const GATED_RED: Commit = { runs: [1, 3], jobs: { 1: [done(10, 'stories', 'failure')], 3: [done(12, 'label gate', 'failure')] } };
+
+      it('is rerun with gh run rerun, then read as the red', async () => {
+        let rerun = false;
+        const answer = (): Commit => (rerun ? GATED_RED : GATED);
+        const { code, out, calls, stderr } = await ci({ [RED_SHA]: answer, [FIX_SHA]: FIX_COMMIT }, [], { sleep: noSleep }, () => {
+          rerun = true;
+        });
+        expect(stderr).toBe('');
+        expect(code).toBe(0);
+        expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
+        expect(readFileSync(join(out, 'red.txt'), 'utf8')).toContain(FAIL_LINE);
+      });
+
+      it('--once parks on the reproduction after rerunning it', async () => {
+        const { code, stdout, calls } = await ci({ [RED_SHA]: GATED, [FIX_SHA]: FIX_COMMIT }, ['--once']);
+        expect(code).toBe(3);
+        expect(stdout).toBe('waiting: aaaaaaa');
+        expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
+      });
+
+      it('says the reproduction run was cancelled when the rerun is cancelled again, rerun once', async () => {
+        const { code, stderr, calls } = await ci({ [RED_SHA]: GATED, [FIX_SHA]: FIX_COMMIT }, [], { sleep: noSleep });
+        expect(code).toBe(1);
+        expect(stderr).toBe('the reproduction run was cancelled');
+        expect(calls.filter((args) => args[1] === 'rerun')).toEqual([['run', 'rerun', '1']]);
+      });
+    });
+
     it('reruns a cancelled fix run too, once the reproduction run has finished', async () => {
       const order: string[] = [];
       let fixRerun = false;

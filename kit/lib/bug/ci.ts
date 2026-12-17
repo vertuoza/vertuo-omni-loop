@@ -43,6 +43,9 @@ const skipped = (job: CiJob): boolean => job.conclusion === 'skipped';
 /** A job a CI's `cancel-in-progress` cancelled (or a person did): neither red nor green, so never read as either. */
 const cancelled = (job: CiJob): boolean => job.conclusion === 'cancelled';
 
+/** Level B's reason when a cancelled run hides whether the reproduction's test fails. */
+export const CANCELLED_LINE = 'the reproduction run was cancelled';
+
 /** Whether the side holds a cancelled job and no failed one: a run worth rerunning (the fix's push cancelled it). */
 export const needsRerun = (side: CiSide): boolean => finished(side) && side.jobs.some(cancelled) && !side.jobs.some(failed);
 
@@ -89,7 +92,7 @@ function redJob(side: CiSide, test: string): { job: CiJob } | { line: string } {
   }
   const unread = read.find(({ reading }) => reading.kind === 'unknown');
   if (unread) return { line: `no known test runner in the failed log of ${unread.job.name}` };
-  if (side.jobs.some(cancelled)) return { line: 'the reproduction run was cancelled' };
+  if (side.jobs.some(cancelled)) return { line: CANCELLED_LINE };
   const idle = side.jobs.find(skipped);
   if (idle) return { line: `job ${idle.name} skipped` };
   if (side.jobs.some(failed)) return { line: `no failed log names ${test}` };

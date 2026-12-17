@@ -16,7 +16,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { finished, logNames, needsRerun, proveCi, proveRed, waitingLine } from '../../lib/bug/ci.ts';
+import { CANCELLED_LINE, finished, logNames, needsRerun, proveCi, proveRed, waitingLine } from '../../lib/bug/ci.ts';
 import type { CiJob, CiSide } from '../../lib/bug/ci.ts';
 import { PrNumberSchema, type PrNumber } from '../../lib/ids.ts';
 import { errorMessage, issueArg, parseArgs, positiveInt, println, usageError } from '../args.ts';
@@ -133,6 +133,9 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 
 type Sides = { reproduction: IdJob[]; fix: IdJob[] | null };
 
+/** What one `omni bug ci` spends across its reads: the runs already rerun, each once, and when the wait runs out. */
+type Budget = { tried: Set<number>; deadline: number };
+
 /** The jobs of each side `ask` names, read once. */
 function readSides(exec: Exec, cwd: string, ask: Ask): Sides {
   return { reproduction: jobsOf(exec, cwd, ask.reproduction), fix: ask.fix === null ? null : jobsOf(exec, cwd, ask.fix) };
@@ -181,9 +184,7 @@ function rerunCancelled(exec: Exec, cwd: string, ask: Ask, sides: Sides, tried: 
 }
 
 /** Every side `ask` names, once each has finished; else the line saying why not (`--once`: which side waits; else the wait ran out). */
-async function finishedSides(exec: Exec, cwd: string, ask: Ask, { sleep = wait, now = Date.now }: CiOptions): Promise<Sides | string> {
-  const deadline = now() + ask.waitMinutes * 60_000;
-  const tried = new Set<number>();
+async function finishedSides(exec: Exec, cwd: string, ask: Ask, { sleep = wait, now = Date.now }: CiOptions, { tried, deadline }: Budget): Promise<Sides | string> {
   for (;;) {
     const sides = readSides(exec, cwd, ask);
     const rerunSha = rerunCancelled(exec, cwd, ask, sides, tried);
@@ -213,16 +214,40 @@ function proofFiles(exec: Exec, cwd: string, ask: Ask, sides: Sides): { files: R
   return proof.ok ? { files: { 'red.txt': proof.red, 'green.txt': proof.green } } : proof;
 }
 
+type Proof = ReturnType<typeof proofFiles>;
+
+/** Whether `proof` failed on a cancelled reproduction run and one of its runs not tried yet started again. */
+function rerunHidden(exec: Exec, cwd: string, proof: Proof, sides: Sides, tried: Set<number>): boolean {
+  return 'line' in proof && proof.line === CANCELLED_LINE && rerunRuns(exec, cwd, sides.reproduction, tried);
+}
+
+/**
+ * The proof once every side finished, or the line `finishedSides` gave (`park` when `--once` waits). A failed
+ * check that names no test (a label gate) keeps `needsRerun` from rerunning the cancelled run that hides the
+ * red: once the logs say the cancel is the reason, it is rerun all the same, each run once.
+ */
+async function readProof(ask: Ask, io: FreeIo & CiOptions): Promise<Proof | { park: string }> {
+  const { cwd, exec } = io;
+  const budget: Budget = { tried: new Set<number>(), deadline: (io.now ?? Date.now)() + ask.waitMinutes * 60_000 };
+  for (;;) {
+    const sides = await finishedSides(exec, cwd, ask, io, budget);
+    if (typeof sides === 'string') return ask.once ? { park: sides } : { line: sides };
+    const proof = proofFiles(exec, cwd, ask, sides);
+    if (!rerunHidden(exec, cwd, proof, sides, budget.tried)) return proof;
+    if (ask.once) return { park: waitingLine([{ sha: ask.reproduction, jobs: [] }]) ?? '' };
+    await (io.sleep ?? wait)(POLL_MS);
+  }
+}
+
 /** Reads the runs and writes the proof; the exit code. */
 async function prove(ask: Ask, io: FreeIo & CiOptions): Promise<number> {
-  const { cwd, stdout, stderr, exec } = io;
-  const sides = await finishedSides(exec, cwd, ask, io);
-  if (typeof sides === 'string') {
-    // `--once` prints the park on stdout and exits 3; a wait that ran out is level B's reason on stderr.
-    println(ask.once ? stdout : stderr, sides);
-    return ask.once ? 3 : 1;
+  const { cwd, stdout, stderr } = io;
+  const proof = await readProof(ask, io);
+  // `--once` prints the park on stdout and exits 3; any other reason is level B's, on stderr.
+  if ('park' in proof) {
+    println(stdout, proof.park);
+    return 3;
   }
-  const proof = proofFiles(exec, cwd, ask, sides);
   if ('line' in proof) {
     println(stderr, proof.line);
     return 1;
