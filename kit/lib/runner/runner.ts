@@ -98,7 +98,7 @@ import type { ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ExecText } from '../context.ts';
-import type { PrdNumber } from '../ids.ts';
+import type { IssueNumber, PrdNumber } from '../ids.ts';
 import { runnerJobVariables, runnerSenderVariables } from '../env/read.ts';
 import { runningBundle } from '../init/bundle.ts';
 import { RunnerRefused, RunnerUnreachable } from './api.ts';
@@ -214,6 +214,11 @@ export type RunnerOptions = {
   askUrl?: string | undefined;
   /** The PRD's slices merged of all, read in the job's worktree when a job ended `stopped` (PRD 2375): never read unless given. */
   slices?: ((prd: PrdNumber, cwd: string) => Promise<MergedCount>) | undefined;
+  /**
+   * `omni bug <issue>` run in the job's worktree when a `/omni:bug-fix` job ended `pr-opened`: `ok`, or the `not ok`
+   * lines it printed; `null` when it could not run. Never run unless given.
+   */
+  bugCheck?: ((issue: IssueNumber, cwd: string) => Promise<BugCheck>) | undefined;
   /** The accounts file's accounts (PRD 2537): the one fallback account (no file) unless given. */
   accounts?: Accounts | undefined;
   /** The states of the accounts, kept across restarts: `accounts-state.json` under the home unless given. */
@@ -816,6 +821,33 @@ function outcomeOf(log: string, line: string): RunOutcome | null {
   return prd === null ? null : runOutcome(log, prd, checked.skill);
 }
 
+/** What `omni bug <issue>` said of a bug fix's pull request: `ok`, or its `not ok` lines; `null` when it could not run. */
+export type BugCheck = { ok: true } | { ok: false; lines: string[] } | null;
+
+/** The characters of a refused bug check's lines the job keeps as its reason. */
+const BUG_CHECK_REASON_MAX = 500;
+
+/**
+ * `update` turned `blocked`, with the check's lines as its reason, when a `/omni:bug-fix` job said `pr-opened` but
+ * `omni bug <issue>` does not pass on its pull request: the skill marks it ready only on `ok`, so a job that skipped
+ * the check (its proof never made) reads Blocked and why on the Runners page instead of Done. As it is for any other job, an issue the line does not name, or a check
+ * that could not run.
+ */
+async function withBugCheck(loop: Loop, job: RunnerJob, place: Place, update: JobUpdate): Promise<JobUpdate> {
+  const issue = update.outcome === 'pr-opened' ? bugFixIssueOf(job.line) : null;
+  if (issue === null || loop.bugCheck === undefined) return update;
+  const check = await loop.bugCheck(issue, place.worktree).catch(() => null);
+  if (check === null || check.ok) return update;
+  const why = check.lines.join('; ') || 'not ok';
+  return { ...update, outcome: 'blocked', reason: `omni bug ${String(issue)}: ${why}`.slice(0, BUG_CHECK_REASON_MAX) };
+}
+
+/** The issue a `/omni:bug-fix` line names; `null` for any other skill, or a bug told in words. */
+function bugFixIssueOf(line: string): IssueNumber | null {
+  const checked = checkRunnerLine(line);
+  return checked.ok && checked.skill === 'bug-fix' ? fixIssueOf(checked.args) : null;
+}
+
 /** `update` with the PRD's slice count when a yolo job stopped mid-way (PRD 2375); as it is when the count cannot be read, which stops nothing. */
 async function withSlices(loop: Loop, job: RunnerJob, place: Place, update: JobUpdate): Promise<JobUpdate> {
   if (update.outcome !== 'stopped' || loop.slices === undefined) return update;
@@ -934,7 +966,7 @@ async function watch(loop: Loop, job: RunnerJob, place: Place, live: Live): Prom
     const log = readLog(loop, job.id, place.log);
     const end = endOf(loop, place);
     if (end === VANISHED) return vanished(readLog(loop, job.id, place.log), job);
-    if (end !== null) return withSlices(loop, job, place, ended(log, end, job, turnedOver(place)));
+    if (end !== null) return withBugCheck(loop, job, place, await withSlices(loop, job, place, ended(log, end, job, turnedOver(place))));
     if (loop.now() - started > loop.timeoutMs) return killed(loop, job.id, place, failedWithPrs({ status: 'failed', reason: 'timeout' }, log, job.line));
     const noApp = await appLacking(loop, job);
     if (noApp !== null) return killed(loop, job.id, place, { status: 'failed', reason: noApp });

@@ -25,11 +25,12 @@ import { homeTokens } from '../../lib/ask/client-tokens.ts';
 import { credentialsHost } from '../../lib/ask/credentials.ts';
 import { ensureLocalDir, LOCAL_DIR } from '../../lib/ask/local-state.ts';
 import { loadContext } from '../../lib/context.ts';
-import type { PrdNumber } from '../../lib/ids.ts';
+import type { IssueNumber, PrdNumber } from '../../lib/ids.ts';
 import { RunnerRefused, RunnerUnreachable, runnerApi } from '../../lib/runner/api.ts';
 import type { KitReads, PrdJob, SendTarget } from '../../lib/runner/api.ts';
 import { exitCodeOf, isEnded, milestones } from '../../lib/runner/follow.ts';
 import type { MergedCount, Seen } from '../../lib/runner/follow.ts';
+import type { BugCheck } from '../../lib/runner/runner.ts';
 import { checkRunnerLine, missionRefusal, prdOfRunnerLine } from '../../lib/runner/line.ts';
 import { parseArgs, prdArg, println, usageError } from '../args.ts';
 import type { FreeIo, Out } from '../io.ts';
@@ -63,6 +64,8 @@ export type FollowOptions = {
   followMs?: number;
   /** The board's count of merged slices; a test's own, else `omni board <n> --json` as it runs here. */
   mergedOf?: (prd: PrdNumber) => Promise<MergedCount>;
+  /** `omni bug <issue>` on a bug fix that said `pr-opened`; a test's own, else the runner's script run in the job's worktree. */
+  bugCheck?: (issue: IssueNumber, cwd: string) => Promise<BugCheck>;
 };
 
 type Io = FreeIo & FollowOptions;

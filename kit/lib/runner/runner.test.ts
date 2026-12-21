@@ -16,7 +16,7 @@ import type { HealthReport, JobUpdate, RunnerApi, RunnerJob } from './api.ts';
 import { DEFAULT_LIMITS } from './health.ts';
 import type { MachineReads } from './health.ts';
 import { runRunner } from './runner.ts';
-import type { RunnerOptions } from './runner.ts';
+import type { BugCheck, RunnerOptions } from './runner.ts';
 import type { JobSession, Terminal } from './terminal.ts';
 import { accountBook, accountsStateFile, DEFAULT_HANDOFF } from './accounts.ts';
 import type { Account, Accounts } from './accounts.ts';
@@ -583,6 +583,40 @@ describe('the bug fix report (PRD 2425, s2)', () => {
     const log = handOff('Outcome: pr-opened', 'Follow-up: acme/api · First thing.', 'Follow-up: acme/api,acme/web · Second thing.');
     const report = await last(line, log);
     expect(report).toMatchObject({ status: 'done', followUps: [{ repos: ['acme/api'], summary: 'First thing.' }, { repos: ['acme/api', 'acme/web'], summary: 'Second thing.' }] });
+  });
+
+  it('ends a pr-opened bug fix blocked, with the check\'s lines, when omni bug does not pass on its pull request', async () => {
+    const asked: [number, string][] = [];
+    const bugCheck = (issue: number, cwd: string): Promise<BugCheck> => {
+      asked.push([issue, cwd]);
+      return Promise.resolve({ ok: false, lines: ['no folder .omni-loop/delivery/bugs/612-<slug>/', '## Proof gives level B a reason omni bug ci does not print'] });
+    };
+    const report = await last('/omni:bug-fix 612', `10:00:00 PR: ${pr('acme/widgets', 40)}\n${handOff('Outcome: pr-opened')}`, '0\n', { over: { bugCheck } });
+    expect(report).toMatchObject({
+      status: 'done', outcome: 'blocked', prs: [pr('acme/widgets', 40)],
+      reason: 'omni bug 612: no folder .omni-loop/delivery/bugs/612-<slug>/; ## Proof gives level B a reason omni bug ci does not print',
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.[0]).toBe(612);
+    expect(asked[0]?.[1]).toContain('widgets-job-7');
+  });
+
+  it('keeps a bug fix pr-opened when omni bug passes or cannot run, and checks no other end, skill or unnamed issue', async () => {
+    const log = handOff('Outcome: pr-opened');
+    let calls = 0;
+    const check = (answer: BugCheck | Error) => (): Promise<BugCheck> => {
+      calls += 1;
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    };
+    for (const answer of [{ ok: true } as const, null, new Error('gh failed')]) {
+      expect(await last('/omni:bug-fix 612', log, '0\n', { over: { bugCheck: check(answer) } })).toMatchObject({ status: 'done', outcome: 'pr-opened' });
+    }
+    expect(calls).toBe(3);
+    const refusing = check({ ok: false, lines: ['x'] });
+    expect(await last('/omni:bug-fix 612', handOff('Outcome: need-human'), '0\n', { over: { bugCheck: refusing } })).toMatchObject({ outcome: 'need-human' });
+    expect(await last('/omni:mega-bug-fix 612', log, '0\n', { over: { bugCheck: refusing } })).toMatchObject({ outcome: 'pr-opened' });
+    expect(await last('/omni:bug-fix the basket is empty', log, '0\n', { over: { bugCheck: refusing } })).toMatchObject({ outcome: 'pr-opened' });
+    expect(calls).toBe(3);
   });
 
   it('sends no follow-ups for a bug fix with none, a refused report or a yolo job', async () => {
