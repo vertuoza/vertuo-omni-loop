@@ -73805,22 +73805,21 @@ var NOT_OK_EXIT = 1;
 function notOkLines(stdout) {
   return stdout.split("\n").map((line3) => line3.trim().replace(/^not ok\s*/, "")).filter((line3) => line3 !== "");
 }
+var statusOf4 = (error62) => typeof error62 === "object" && error62 !== null && "status" in error62 && typeof error62.status === "number" ? error62.status : null;
+function stdoutOf(error62) {
+  if (typeof error62 !== "object" || error62 === null || !("stdout" in error62)) return "";
+  const { stdout } = error62;
+  if (typeof stdout === "string") return stdout;
+  return Buffer.isBuffer(stdout) ? stdout.toString("utf8") : "";
+}
 function bugCheckOf(exec, node3, script2) {
   return (issue2, cwd) => {
     try {
-      exec(node3, [script2, "bug", String(issue2)], {
-        cwd,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"]
-      });
+      exec(node3, [script2, "bug", String(issue2)], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       return Promise.resolve({ ok: true });
     } catch (error62) {
-      const { status: status5, stdout } = error62;
-      if (status5 !== NOT_OK_EXIT) return Promise.resolve(null);
-      return Promise.resolve({
-        ok: false,
-        lines: notOkLines(String(stdout ?? ""))
-      });
+      if (statusOf4(error62) !== NOT_OK_EXIT) return Promise.resolve(null);
+      return Promise.resolve({ ok: false, lines: notOkLines(stdoutOf(error62)) });
     }
   };
 }
@@ -77965,7 +77964,7 @@ function leveled(check6, found3, level) {
   const shown6 = found3.length > 0 ? found3 : [green2(IN_SYNC)];
   return shown6.map(({ severity, text: text24, fix, does }) => ({ finding: { check: check6, severity: capped3(severity, level), text: text24, fix }, does }));
 }
-function statusOf4(findings2) {
+function statusOf5(findings2) {
   const worst = Math.max(...findings2.map(({ severity }) => SEVERITIES.indexOf(severity)), 0);
   return SEVERITIES[worst] ?? "green";
 }
@@ -77982,7 +77981,7 @@ function syncStatus(facts2, sync3) {
     const next2 = steps.find((step4) => !step4.done);
     return { checkedAt, status: "blue", headline: next2?.text ?? null, setupDoneAt: null, setup: { done, steps }, findings: findings2, fix: null };
   }
-  const status5 = statusOf4(findings2);
+  const status5 = statusOf5(findings2);
   const record3 = { checkedAt, status: status5, setupDoneAt: facts2.setupDoneAt ?? checkedAt, setup: null, findings: findings2 };
   if (status5 === "green") return { ...record3, headline: null, fix: null };
   const headline3 = headlineOf(findings2, sync3.order, status5);
