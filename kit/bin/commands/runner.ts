@@ -124,6 +124,7 @@ import { jobLogWords, readJobLog } from '../../lib/runner/job-log.ts';
 import { readJobQuestions, waitingLine } from '../../lib/runner/questions.ts';
 import type { JobQuestionList } from '../../lib/runner/questions.ts';
 import { releaser } from '../../lib/runner/release.ts';
+import { bugCheckOf } from '../../lib/runner/bug-check.ts';
 import { KEEP_LOGS_DAYS, runRunner } from '../../lib/runner/runner.ts';
 import { kitCheckoutOf } from '../../lib/runner/kit-checkout.ts';
 import { senderLine } from '../../lib/runner/sender.ts';
@@ -309,6 +310,7 @@ async function start(args: string[], io: FreeIo & RunnerCommandOptions): Promise
       accounts,
       release: releaser({ exec, checkouts, env: io.env }),
       slices: (prd, dir) => (io.mergedOf ?? ((n) => boardCount(n, { ...io, cwd: dir })))(prd),
+      bugCheck: io.bugCheck ?? bugCheckOf(exec, process.execPath, script),
       print: (line) => {
         println(stdout, line);
       },

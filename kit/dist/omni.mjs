@@ -73799,6 +73799,32 @@ function releaser({ exec, checkouts, env = {} }) {
   };
 }
 
+// kit/lib/runner/bug-check.ts
+init_define_OMNI_BUNDLE();
+var NOT_OK_EXIT = 1;
+function notOkLines(stdout) {
+  return stdout.split("\n").map((line3) => line3.trim().replace(/^not ok\s*/, "")).filter((line3) => line3 !== "");
+}
+function bugCheckOf(exec, node3, script2) {
+  return (issue2, cwd) => {
+    try {
+      exec(node3, [script2, "bug", String(issue2)], {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      return Promise.resolve({ ok: true });
+    } catch (error62) {
+      const { status: status5, stdout } = error62;
+      if (status5 !== NOT_OK_EXIT) return Promise.resolve(null);
+      return Promise.resolve({
+        ok: false,
+        lines: notOkLines(String(stdout ?? ""))
+      });
+    }
+  };
+}
+
 // kit/lib/runner/runner.ts
 init_define_OMNI_BUNDLE();
 import { existsSync as existsSync105, mkdirSync as mkdirSync50, readFileSync as readFileSync135, rmSync as rmSync27, writeFileSync as writeFileSync71 } from "node:fs";
@@ -75353,6 +75379,19 @@ function outcomeOf3(log, line3) {
   const prd2 = handOffPrd(args);
   return prd2 === null ? null : runOutcome(log, prd2, checked5.skill);
 }
+var BUG_CHECK_REASON_MAX = 500;
+async function withBugCheck(loop2, job2, place, update2) {
+  const issue2 = update2.outcome === "pr-opened" ? bugFixIssueOf(job2.line) : null;
+  if (issue2 === null || loop2.bugCheck === void 0) return update2;
+  const check6 = await loop2.bugCheck(issue2, place.worktree).catch(() => null);
+  if (check6 === null || check6.ok) return update2;
+  const why3 = check6.lines.join("; ") || "not ok";
+  return { ...update2, outcome: "blocked", reason: `omni bug ${String(issue2)}: ${why3}`.slice(0, BUG_CHECK_REASON_MAX) };
+}
+function bugFixIssueOf(line3) {
+  const checked5 = checkRunnerLine(line3);
+  return checked5.ok && checked5.skill === "bug-fix" ? fixIssueOf(checked5.args) : null;
+}
 async function withSlices(loop2, job2, place, update2) {
   if (update2.outcome !== "stopped" || loop2.slices === void 0) return update2;
   const checked5 = checkRunnerLine(job2.line);
@@ -75431,7 +75470,7 @@ async function watch3(loop2, job2, place, live) {
     const log = readLog(loop2, job2.id, place.log);
     const end3 = endOf2(loop2, place);
     if (end3 === VANISHED) return vanished(readLog(loop2, job2.id, place.log), job2);
-    if (end3 !== null) return withSlices(loop2, job2, place, ended(log, end3, job2, turnedOver(place)));
+    if (end3 !== null) return withBugCheck(loop2, job2, place, await withSlices(loop2, job2, place, ended(log, end3, job2, turnedOver(place))));
     if (loop2.now() - started > loop2.timeoutMs) return killed(loop2, job2.id, place, failedWithPrs({ status: "failed", reason: "timeout" }, log, job2.line));
     const noApp = await appLacking(loop2, job2);
     if (noApp !== null) return killed(loop2, job2.id, place, { status: "failed", reason: noApp });
@@ -76346,6 +76385,7 @@ async function start3(args, io) {
       accounts,
       release: releaser({ exec, checkouts, env: io.env }),
       slices: (prd2, dir) => (io.mergedOf ?? ((n) => boardCount(n, { ...io, cwd: dir })))(prd2),
+      bugCheck: io.bugCheck ?? bugCheckOf(exec, process.execPath, script2),
       print: (line3) => {
         println(stdout, line3);
       },
