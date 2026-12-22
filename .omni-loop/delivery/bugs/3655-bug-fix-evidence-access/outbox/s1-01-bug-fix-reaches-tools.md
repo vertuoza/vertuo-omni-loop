@@ -3,7 +3,7 @@ id: s1-01-bug-fix-reaches-tools
 prd: 3655
 slice: s1
 rank: high
-bears-on: BR-ACCESS-1
+bears-on: BR-ACCESS-1, BR-ACCESS-8
 raised: 2026-12-22
 wave: 1
 ---
@@ -36,6 +36,8 @@ C. A new role for evidence only, so a bug fix never reaches the other tools.
 
 BR-ACCESS-1 gives a bug fix its own repository alone. The branch widens it to the links with the role
 `tool`, and rewrites the rule's sentence to say so.
+
+BR-ACCESS-8 is unchanged: the new cases only sit in the test file that also proves it, beside its own.
 
 ## What I did meanwhile
 
