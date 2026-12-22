@@ -94,7 +94,7 @@ Kept id: moved from product, PRD 2346
 
 ## BR-ACCESS-1
 
-When a job an API key sends runs as the key's GitHub App, its token reaches only repositories the key may reach: the job's repository and, for a mega bug fix, its plan repository and the other repositories its product names, each only when it is in the key's allowed repositories and the App's installation holds it.
+When a job an API key sends runs as the key's GitHub App, its token reaches only repositories the key may reach: the job's repository; for a bug fix, also the repositories its product links with the role `tool`; and, for a mega bug fix, its plan repository and the other repositories its product names, each only when it is in the key's allowed repositories and the App's installation holds it.
 
 Serves: P-PRODUCT-58
 Source: .omni-loop/delivery/shipped/2433-api-key-github-app/outbox/settled.md, entry s7-01-token-covers-the-jobs-own-repository-only, PRD #2433

@@ -5,7 +5,7 @@ import { OTHER_INSTALLATION, stubGithub, type Installed } from './fixtures/githu
 import { API_KEY, fakeStore, jobRow, KEY_APP, OLGA, runnerRow, SHARED, T0, type KeyState, type ProductState } from './fixtures/store.fake';
 
 // Which repositories a job's Omni App token reaches (PRD 2433 s7, the outbox answer to s7-01, PRD 2573 s1, BR-PRODUCT-63): the
-// job's own repository; for a mega bug fix also every other repository of its plan repository's product that the App's
+// job's own repository; for a bug fix also the tool repositories of its product (where its evidence is published); for a mega bug fix also every other repository of its plan repository's product that the App's
 // installation holds, whoever sent it; and, for a key's job, never one outside the key's allow-list (agent_tokens.repos, which
 // api_key_github_app_of_job() hands the server; no list means every repository of the workspace), at the claim or at a refresh.
 // The service on the store's fake and a stubbed GitHub (./fixtures/github.fake.ts).
@@ -110,6 +110,42 @@ describe('a mega bug fix\'s token', () => {
     expect(value(await w.service.next(OLGA, SHARED))).toBeNull();
     expect(w.state.jobs[0]).toMatchObject({ status: 'failed', reason: `github app: ${down.message}` });
     expect(w.asked.minted).toEqual([]);
+  });
+});
+
+describe('a bug fix\'s token', () => {
+  const EVIDENCE = 'demo-org/evidence';
+  const FIX = { line: '/omni:bug-fix #12', repo: 'demo-org/api' };
+  const WITH_TOOL: ProductState = { ...SHOP, repositories: [...SHOP.repositories, EVIDENCE], tools: [EVIDENCE] };
+
+  it('covers its repository and its product\'s tool repositories, never the product\'s other code', async () => {
+    const w = world({ jobs: [keyJob(FIX)], products: [WITH_TOOL] });
+    value(await w.service.next(OLGA, SHARED));
+    expect(mintedFor(w.asked)).toEqual([['demo-org/api', EVIDENCE]]);
+  });
+
+  it('is as wide for a job no key sent, and at a refresh', async () => {
+    const w = world({ jobs: [running({ ...FIX, sent_by_key: null })], products: [WITH_TOOL] });
+    value(await w.service.githubToken(OLGA, w.state.jobs[0]?.id ?? ''));
+    expect(mintedFor(w.asked)).toEqual([['demo-org/api', EVIDENCE]]);
+  });
+
+  it.each([
+    ['its product has no tool repository', { products: [SHOP] }],
+    ['its product is archived', { products: [{ ...WITH_TOOL, archived: true }] }],
+    ['the tool belongs to a product that does not name its repository', { products: [SHOP, { id: 'other', repositories: ['demo-org/else', EVIDENCE], tools: [EVIDENCE] }] }],
+    ['the key\'s allow-list leaves the tool out', { products: [WITH_TOOL], repos: ['demo-org/api'] }],
+    ['the installation does not hold the tool', { products: [WITH_TOOL], installed: { ...INSTALLED, [EVIDENCE]: null } }],
+  ])('covers its repository alone when %s', async (_, setup) => {
+    const w = world({ jobs: [keyJob(FIX)], ...setup });
+    value(await w.service.next(OLGA, SHARED));
+    expect(mintedFor(w.asked)).toEqual([['demo-org/api']]);
+  });
+
+  it('gives another single-repository skill nothing more than its repository', async () => {
+    const w = world({ jobs: [keyJob({ ...FIX, line: '/omni:yolo 12' })], products: [WITH_TOOL] });
+    value(await w.service.next(OLGA, SHARED));
+    expect(mintedFor(w.asked)).toEqual([['demo-org/api']]);
   });
 });
 

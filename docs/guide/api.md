@@ -228,7 +228,8 @@ attach that App to a key.
    GitHub adds **Metadata:** Read-only itself. Note the **App ID** on the app's page, and generate
    a key for the app there: GitHub downloads it as a `.pem` file.
 2. **Install it** on the repositories the key's jobs work in, with those permissions. A bug fix needs
-   it on the job's repository. A mega bug fix needs it on the plan repository, and on each
+   it on the job's repository, and on each `tool` repository of its product that its proof hook
+   publishes evidence to. A mega bug fix needs it on the plan repository, and on each
    repository of the plan repository's product that a fix may change.
 3. **Attach it to the key.** A workspace owner opens **Settings › API keys**, chooses **Attach a
    GitHub App** on the key's row, gives the **App ID** and the app's `.pem` key file, and presses
@@ -264,7 +265,9 @@ for the job from the key's App, and the job writes with that token and nothing e
 - it lasts an hour, and the runner refreshes it before it ends, so a job that runs longer keeps
   writing as the app. A refresh reads the key's App as it is then: an owner who replaces the App
   while a job runs gives the later tokens to the new App;
-- it covers the job's repository. For a mega bug fix it covers the plan repository and every
+- it covers the job's repository. For a bug fix it also covers the repositories its product links
+  with the role `tool`, so a proof hook can publish its evidence there; one the app's installation
+  does not hold is left out, and the job still runs. For a mega bug fix it covers the plan repository and every
   repository its product names that the app's installation holds, each within the key's allow-list;
 - it holds `contents`, `pull_requests` and `issues` write and `metadata` read and, when the app's
   installation holds **Actions**, `actions` read, nothing more. A fix that changes a workflow file

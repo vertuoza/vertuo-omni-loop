@@ -274,11 +274,11 @@ export type AppOfJob = NonNullable<z.infer<typeof AppOfJobRow>>;
  * the repositories each product names (product_repositories) and the repositories the workspace still lists, every name `owner/name`. */
 export type ProductPlanReads = {
   products: { id: string; plan_repository: string | null }[];
-  links: { product_id: string; repository: string }[];
+  links: { product_id: string; repository: string; role: string | null }[];
   repositories: string[];
 };
 const PlanProductRows = z.array(z.object({ id: z.string(), plan_repository: z.string().nullable() }));
-const ProductLinkRows = z.array(z.object({ product_id: z.string(), repository: z.string() }));
+const ProductLinkRows = z.array(z.object({ product_id: z.string(), repository: z.string(), role: z.string().nullable() }));
 const ListedRows = z.array(z.object({ full_name: z.string() }));
 
 const MemberRow = z.object({ role: z.string() }).nullable();
@@ -361,7 +361,7 @@ export function runnersRepository(db: RunnersDb) {
     productPlans: async (workspaceId: string): Promise<ProductPlanReads> => {
       const [products, links, listed] = await Promise.all([
         parsed(db.from('products').select('id, plan_repository').eq('workspace_id', workspaceId).is('archived_at', null), PlanProductRows, 'products'),
-        parsed(db.from('product_repositories').select('product_id, repository').eq('workspace_id', workspaceId), ProductLinkRows, 'product_repositories'),
+        parsed(db.from('product_repositories').select('product_id, repository, role').eq('workspace_id', workspaceId), ProductLinkRows, 'product_repositories'),
         parsed(db.from('repositories').select('full_name').eq('workspace_id', workspaceId).is('removed_at', null), ListedRows, 'repositories'),
       ]);
       return { products, links, repositories: listed.map((row) => row.full_name) };
