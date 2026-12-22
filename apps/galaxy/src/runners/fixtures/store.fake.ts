@@ -61,8 +61,9 @@ export const KEY_APP: KeyApp = { app_id: 123456, slug: 'acme-bugs', bot_id: 777,
 export type KeyState = { id: string; app: KeyApp | null; working: boolean; repos?: string[] };
 
 /** A product of the workspace and the repositories it names (product_repositories), with its plan repository when it names one
- * (products.plan_repository, PRD 2873); an archived one is ignored, as the database ignores it. */
-export type ProductState = { id: string; repositories: string[]; plan?: string; archived?: boolean };
+ * (products.plan_repository, PRD 2873); an archived one is ignored, as the database ignores it. `tools` are those of its
+ * repositories linked with the role `tool`. */
+export type ProductState = { id: string; repositories: string[]; plan?: string; archived?: boolean; tools?: string[] };
 
 const FLEETS = [{ workspaceId: WORKSPACE, name: 'cia' }, { workspaceId: WORKSPACE, name: 'pirates' }];
 
@@ -294,7 +295,7 @@ export function fakeStore({ runners = RUNNERS, jobs = [], lines = [], samples = 
       const live = workspaceId === WORKSPACE ? products.filter((product) => product.archived !== true) : [];
       return Promise.resolve({
         products: live.map((product) => ({ id: product.id, plan_repository: product.plan ?? null })),
-        links: live.flatMap((product) => product.repositories.map((repository) => ({ product_id: product.id, repository }))),
+        links: live.flatMap((product) => product.repositories.map((repository) => ({ product_id: product.id, repository, role: product.tools?.includes(repository) === true ? 'tool' : null }))),
         repositories: [...new Set(live.flatMap((product) => [...product.repositories, ...(product.plan === undefined ? [] : [product.plan])]))],
       });
     },

@@ -244,15 +244,26 @@ export function spansProduct(line: string): boolean {
   return check.ok && check.kind === 'omni' && SPANS_PRODUCT.has(check.skill);
 }
 
-/** The live products as the ultra skills read them, each with its plan repository and its repositories, lower case, a repository the
+/** Whether a runner's line is a bug fix in one repository: its token also reaches its product's tool repositories, where a
+ * repository's proof hook publishes the evidence. */
+function isBugFix(line: string): boolean {
+  const check = checkLineShape(line);
+  return check.ok && check.kind === 'omni' && check.skill === 'bug-fix';
+}
+
+/** The live products as the ultra skills read them, each with its plan repository, its repositories and its tools among them, lower case, a repository the
  * workspace no longer lists left out (as productReposOf() leaves it out). */
-function plansOf(read: ProductPlanReads): { plan: string | null; repos: string[] }[] {
+function plansOf(read: ProductPlanReads): { plan: string | null; repos: string[]; tools: string[] }[] {
   const listed = new Set(read.repositories.map((name) => name.toLowerCase()));
   const kept = (name: string) => listed.has(name.toLowerCase());
-  return read.products.map((product) => ({
-    plan: product.plan_repository !== null && kept(product.plan_repository) ? product.plan_repository.toLowerCase() : null,
-    repos: read.links.filter((link) => link.product_id === product.id && kept(link.repository)).map((link) => link.repository.toLowerCase()),
-  }));
+  return read.products.map((product) => {
+    const links = read.links.filter((link) => link.product_id === product.id && kept(link.repository));
+    return {
+      plan: product.plan_repository !== null && kept(product.plan_repository) ? product.plan_repository.toLowerCase() : null,
+      repos: links.map((link) => link.repository.toLowerCase()),
+      tools: links.filter((link) => link.role === 'tool').map((link) => link.repository.toLowerCase()),
+    };
+  });
 }
 
 /** Why an ultra line may not be sent from `repo` (PRD 2873), or null when `repo` is a live product's plan repository: the refusal
@@ -264,6 +275,12 @@ function planRefusal(read: ProductPlanReads, repo: string, skill: string): strin
   const elsewhere = [...new Set(plans.filter((product) => product.repos.includes(named)).flatMap((product) => (product.plan === null ? [] : [product.plan])))].sort();
   const head = `/omni:${skill} runs from a product's plan repository`;
   return elsewhere.length > 0 ? `${head}: send it from ${elsewhere.join(' or ')}.` : `${head}: ${named} is no product's plan repository.`;
+}
+
+/** The repositories linked with the role `tool`, lower case, sorted and once each, of the live products that name `repo`, a
+ * repository the workspace no longer lists left out. */
+function toolReposOf(read: ProductPlanReads, repo: string): string[] {
+  return [...new Set(plansOf(read).filter((product) => product.repos.includes(repo.toLowerCase())).flatMap((product) => product.tools))].sort();
 }
 
 /** The repositories, lower case, sorted and once each, of the live products whose plan repository is `repo` (PRD 2873): a plan
@@ -867,21 +884,32 @@ export function runnersService(
   /**
    * What the job's token may reach beyond its own repository, and the App it runs as (PRD 2573, PRD 2915): for a job an API key sent, a key
    * that no longer works (revoked, or its maker left) fails it (BR-PRODUCT-64), and so does a job whose own repository the key may not
-   * reach; a skill that spans the product (a mega bug fix, an ultra skill: PRD 2873) also reaches the other repositories of its product
-   * within the key's allow-list, the others never even asked of GitHub (BR-PRODUCT-63). A job runs as its key's App when the key holds one,
+   * reach; a bug fix also reaches the tool repositories of its product, and a skill that spans the product (a mega bug fix, an ultra
+   * skill: PRD 2873) the other repositories of its product, each within the key's allow-list, the others never even asked of GitHub (BR-PRODUCT-63). A job runs as its key's App when the key holds one,
    * or held one when the job was queued (`needs_app`, BR-ACCESS-2); one whose App was removed since fails, and never falls back to the Omni
    * App. A job no key sent was checked against its workspace when it was sent: such a skill of it reaches its product's other repositories.
    */
   async function reachOf(job: Pick<JobRow, 'id' | 'repo' | 'line' | 'sent_by_key' | 'workspace_id'>): Promise<Reach> {
-    const spans = spansProduct(job.line);
-    if (job.sent_by_key === null) return { kind: 'reach', also: spans ? await productReach(job, { repos: [], product_repos: await products(job.workspace_id, job.repo) }) : [], keyApp: null };
+    if (job.sent_by_key === null) return { kind: 'reach', also: await alsoReached(job, null), keyApp: null };
     const read = await store.appOfJob(job.id);
     // No answer for a key's job is no allow-list: it never reads as an empty one, which allows everything.
     if (read?.working !== true) return failedMint(KEY_STOPPED);
     if (!allows(read.repos, job.repo)) return failedMint(outsideKey(job.repo));
     const keyApp = keyAppOf(read);
     if (keyApp.kind === 'failed') return keyApp;
-    return { kind: 'reach', also: spans ? await productReach(job, read) : [], keyApp: keyApp.app };
+    return { kind: 'reach', also: await alsoReached(job, read), keyApp: keyApp.app };
+  }
+
+  /** The repositories the job's token reaches beyond its own, by its skill; `read` is null for a job no key sent, which has no allow-list. */
+  async function alsoReached(job: Pick<JobRow, 'repo' | 'line' | 'workspace_id'>, read: Pick<AppOfJob, 'repos' | 'product_repos'> | null): Promise<string[]> {
+    if (isBugFix(job.line)) return toolReach(job, read?.repos ?? []);
+    if (!spansProduct(job.line)) return [];
+    return productReach(job, read ?? { repos: [], product_repos: await products(job.workspace_id, job.repo) });
+  }
+
+  /** The tool repositories a bug fix's token also reaches, each within the key's allow-list (an empty one is every repository). */
+  async function toolReach(job: Pick<JobRow, 'repo' | 'workspace_id'>, allowed: readonly string[]): Promise<string[]> {
+    return alsoFor(job, { repos: allowed, product_repos: toolReposOf(await store.productPlans(job.workspace_id), job.repo) });
   }
 
   /** The product's other repositories a job that spans it reaches, within the allow-list: those of the products that name its repository,
