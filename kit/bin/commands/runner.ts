@@ -371,14 +371,17 @@ function accountRunOf(id: string, where: string, exec: Exec, omni: readonly stri
   return { agent, account: agentAccountOf(account, where), turnover };
 }
 
-async function job(args: string[], { cwd, stdout, stderr, home, exec, script }: FreeIo & RunnerCommandOptions): Promise<number> {
+/** The bug check of the omni script that runs now; none when that script is unknown. */
+const ownBugCheck = (exec: Exec, script: string | undefined): RunnerCommandOptions['bugCheck'] => (script === undefined ? undefined : bugCheckOf(exec, process.execPath, script));
+
+async function job(args: string[], { cwd, stdout, stderr, home, exec, script, bugCheck = ownBugCheck(exec, script) }: FreeIo & RunnerCommandOptions): Promise<number> {
   const { positional, flags } = parseArgs('runner', args, { values: ['line', 'log', 'exit', 'account', 'plugin-dir'] });
   if (positional.length || !flags.line || !flags.log || !flags.exit) throw usageError('usage: omni runner job --line <file> --log <file> --exit <file> [--account <id>] [--plugin-dir <dir>]');
   const files = { line: flags.line, log: flags.log, exit: flags.exit };
   const plugin = flags['plugin-dir'];
-  if (flags.account === undefined) return runJobProcess({ cwd, files, out: stdout, plugin });
+  if (flags.account === undefined) return runJobProcess({ cwd, files, out: stdout, plugin, bugCheck });
   const run = accountRunOf(flags.account, home ?? homedir(), exec, script === undefined ? undefined : [process.execPath, script]);
-  return 'refusal' in run ? refused(stderr, run.refusal) : runJobProcess({ cwd, files, out: stdout, plugin, ...run });
+  return 'refusal' in run ? refused(stderr, run.refusal) : runJobProcess({ cwd, files, out: stdout, plugin, bugCheck, ...run });
 }
 
 /** All of `stdin`'s text. */

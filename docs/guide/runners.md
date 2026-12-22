@@ -103,6 +103,14 @@ nothing is stored: fix the cause, or answer again.
 A job that asked and then failed or was cancelled shows no **Need human** button: there is nothing
 left to resume.
 
+### When a bug fix has no proof
+
+A `/omni:bug-fix` job that says it opened its pull request is checked with `omni bug <n>` before it
+ends. When the check refuses the pull request, because the agent stopped before it made the proof,
+the runner resumes the same session once with the lines the check refused, and the job's log says so.
+The agent then finishes the proof, or parks until CI has run. When the check still refuses the pull
+request after that, the job reads **Blocked** with those lines, and the pull request stays a draft.
+
 ### When a bug fix stops mid-way
 
 A `/omni:mega-bug-fix` job on an issue can stop before its fix is done: a target still red after
