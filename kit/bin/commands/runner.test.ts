@@ -831,6 +831,39 @@ describe('omni runner', () => {
       expect(process.env.CLAUDE_CODE_OAUTH_TOKEN).not.toBe('sk-direct-secret');
     });
 
+    it('checks a bug fix that said pr-opened with the runner\'s omni bug, with an account named or not', async () => {
+      const f = fixture();
+      accountsAt(f.home, 'accounts:\n  - id: one\n    agent: claude\n');
+      const files = { line: join(f.root, 'job.line'), log: join(f.root, 'job.log'), exit: join(f.root, 'job.exit') };
+      writeFileSync(files.line, '/omni:bug-fix 41\n');
+      const bin = join(f.root, 'bin-bug-check');
+      mkdirSync(bin);
+      const printed = [
+        { type: 'system', subtype: 'init', session_id: 'c3a9e7f1-3449-4000-8000-000000000001', model: 'claude-opus-5-5' },
+        { type: 'result', subtype: 'success', is_error: false, session_id: 'c3a9e7f1-3449-4000-8000-000000000001', num_turns: 1, total_cost_usd: 0.1, duration_ms: 1, result: 'Outcome: pr-opened' },
+      ];
+      writeFileSync(join(f.root, 'printed.jsonl'), `${printed.map((event) => JSON.stringify(event)).join('\n')}\n`);
+      writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncat >/dev/null\ncat "${join(f.root, 'printed.jsonl')}"\n`);
+      chmodSync(join(bin, 'claude'), 0o755);
+      const path = process.env.PATH;
+      process.env.PATH = `${bin}:${String(path)}`;
+      try {
+        for (const account of [[], ['--account', 'one']]) {
+          writeFileSync(files.log, '');
+          const checked: number[] = [];
+          const code = await main(['runner', 'job', '--line', files.line, '--log', files.log, '--exit', files.exit, ...account], {
+            cwd: f.root, stdout: out().stream, stderr: out().stream, exec: fakeExec(), env: {}, home: f.home,
+            bugCheck: (issue: number) => { checked.push(issue); return Promise.resolve({ ok: false, lines: ['no ## Proof section'] }); },
+          });
+          expect(code).toBe(0);
+          expect(checked).toEqual([41]);
+          expect(readFileSync(files.log, 'utf8')).toContain('↻ omni bug 41 refuses the pull request: resumed once to finish its proof');
+        }
+      } finally {
+        process.env.PATH = path;
+      }
+    });
+
     it('turns the job over to the next account of the file at the usage limit (PRD 2537, s3)', async () => {
       const f = fixture();
       writeFileSync(join(f.root, 'one'), 'token-one\n');

@@ -35,21 +35,28 @@
 // did, since that line is how the runner learns its end (PRD 2425). Its session is resumed once, with a line
 // in the log, to write the line. Whatever that resume does, failed or still without the line, the job ends
 // as its run did: the work it asks about is finished.
+//
+// A bug fix that ends `pr-opened` while `omni bug <issue>` refuses its pull request stopped before its proof
+// (its pull request stays a draft nobody can merge). Its session is resumed once, with a line in the log and the
+// lines the check refused, to finish the proof; the end that resume writes is the job's. The runner runs the same
+// check again once the job ended (`withBugCheck`, ./runner.ts) and reports it Blocked when it still refuses.
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { processEnv } from '../env/read.ts';
+import type { IssueNumber } from '../ids.ts';
 import { chooseAccount, DEFAULT_HANDOFF } from './accounts.ts';
 import type { Account } from './accounts.ts';
 import type { Agent, AgentAccount, Interrupt, Limit, RunCommand, Usage } from './agents/agent.ts';
 import { fallbackAccount, fallbackAgent } from './agents/index.ts';
 import { runAcceptance } from './acceptance.ts';
 import { ACCEPTANCE_SKILL } from './acceptance-line.ts';
+import { bugFixIssueOf } from './bug-check.ts';
 import { checkRunnerLine } from './line.ts';
 import { BUG_FIX_OUTCOMES, bugFixReading, WAITING_CI } from './log.ts';
-import type { Out } from './runner.ts';
+import type { BugCheck, Out } from './runner.ts';
 import {
   CAP_REASON, FRESH_CAP_REASON, GUESSED_RESET_MS, handoffPath, LIMIT_WHY, masked, MAX_ACCOUNT_CHANGES, MAX_FRESH_SESSIONS, NOTE_TURN_MS, notePrompt, noTokensReason,
   partsPath, plannedHandoff, runnerNote, takeoverLine, tokensSince, writeParts,
@@ -87,6 +94,15 @@ const OUTCOME_PROMPT = [
   `Redo nothing. Write that line now, as the skill's outcome line says: plain text alone on its line, \`Outcome: <word>\`, its word the end this job took, one of ${[...BUG_FIX_OUTCOMES, WAITING_CI].join(', ')}.`,
   'After it, write the `Fixed by:`, `Blocked:`, `Waiting for CI:` and `Follow-up:` lines the skill asks for, if any, then end.',
 ].join(' ');
+
+/** The message a bug fix whose pull request `omni bug <issue>` refuses is resumed with, once: `lines` are what it refused. */
+const proofPrompt = (issue: IssueNumber, lines: readonly string[]): string => [
+  `The runner resumed this session: your job ended on \`Outcome: pr-opened\`, but \`omni bug ${String(issue)}\` refuses its pull request:`,
+  ...lines.map((line) => `- ${line}`),
+  "Redo nothing that is done: keep the fix, its reproduction and its pull request. Finish what the skill asks for after the fix is pushed: the record, the proof from the first level that works, the pull request's body.",
+  `Run \`omni bug ${String(issue)}\` until it prints \`ok\`, and mark the pull request ready only as the skill says. Never write a reason for a level you did not try.`,
+  `Then end on the skill's hand-off, its \`Outcome:\` line included: \`${WAITING_CI}\` when the proof waits for CI as the skill's parking says, \`blocked\` with its \`Blocked:\` line when the proof cannot be made.`,
+].join('\n');
 
 /** How long a note turn past its time has after SIGTERM before SIGKILL. */
 const KILL_GRACE_MS = 5000;
@@ -298,6 +314,33 @@ async function askOutcome(place: JobPlace, { line, runs, watch }: { line: string
   return { ...ran, printed: [...ran.printed, ...asked.printed] };
 }
 
+/** The issue of a bug fix that `once` ended on `pr-opened`, exiting 0 with no handoff called, as `log` reads; `null` for any other end or job. */
+const openedFix = (line: string, once: Once, log: string): IssueNumber | null =>
+  once.code === 0 && once.called === null && bugFixReading(textAt(log)).outcome === 'pr-opened' ? bugFixIssueOf(line) : null;
+
+/**
+ * The end of a part as `ran` left it, unless it is a bug fix's that said `pr-opened` while `omni bug <issue>`
+ * refuses its pull request: its session is then resumed once with {@link proofPrompt}, said in the log, and woken
+ * like any run when it waits on its own background work. The end stays `ran`'s, whatever the resume did: its
+ * lines are added, so an `Outcome:` line it wrote is the one the runner reads. A check that could not run
+ * resumes nothing. The resume is not watched for a handoff: a session stopped there would leave the proof half made.
+ */
+async function finishProof(place: JobPlace, { line, runs, parts }: { line: string; runs: Runs; parts: Parts }, ran: Once & { last: string[] }): Promise<Once & { last: string[] }> {
+  const { cwd, files, out, env, bugCheck } = place;
+  const issue = openedFix(line, ran, files.log);
+  if (issue === null || bugCheck === undefined) return ran;
+  const session = runs.agent.session({ cwd, lines: ran.printed, exit: ran.code });
+  if (session === null) return ran;
+  const check = await bugCheck(issue, cwd).catch(() => null);
+  if (check === null || check.ok) return ran;
+  say(files, out, `↻ omni bug ${String(issue)} refuses the pull request: resumed once to finish its proof`);
+  const command = runs.agent.resume({ line, cwd, plugin: place.plugin }, runs.account, session, proofPrompt(issue, check.lines));
+  const first = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command });
+  // A resume that never stops waiting fails its proof, not the job: the runner's own check judges the pull request.
+  const proved = await wakeWhileWaiting(place, { line, runs, parts: { ...parts, fail: () => undefined }, watch: undefined }, first);
+  return { ...ran, printed: [...ran.printed, ...proved.printed] };
+}
+
 /** The fixed skill a job's line runs, `null` for a repository's own: an account with `takes` never takes one over. */
 function skillOf(line: string): string | null {
   const checked = checkRunnerLine(line);
@@ -342,8 +385,11 @@ function endedPart(started: JobPart, { code, limit, usage, before, to }: { code:
   return { ...started, model: usage?.model ?? started.model, to, ended: endOf(code, limit), ...(tokens === null ? {} : { tokens }) };
 }
 
-/** Where a job's runs go: its worktree, files, pane and variables. */
-type JobPlace = { cwd: string; files: JobFiles; out: Out; env: Readonly<Record<string, string>> | undefined; plugin?: string | undefined };
+/** What `omni bug <issue>` says of a bug fix's pull request, run in the job's worktree. */
+type CheckBug = (issue: IssueNumber, cwd: string) => Promise<BugCheck>;
+
+/** Where a job's runs go: its worktree, files, pane and variables, and the check a bug fix's pull request takes. */
+type JobPlace = { cwd: string; files: JobFiles; out: Out; env: Readonly<Record<string, string>> | undefined; plugin?: string | undefined; bugCheck?: CheckBug | undefined };
 
 /** Who runs a part: the agent, and the account as it sees it. */
 type Runs = { agent: Agent; account: AgentAccount };
@@ -416,7 +462,8 @@ async function runPart(place: JobPlace, { line, runs, handoff, parts, turnover }
   const command = runs.agent.command({ line, cwd, plugin: place.plugin }, runs.account, handoff);
   const first = await runOnce({ cwd, files, out, env: runEnv(env, command), agent: runs.agent, command, watch });
   const woken = await wakeWhileWaiting(place, { line, runs, parts, watch }, first);
-  const { code, printed, called, last } = await askOutcome(place, { line, runs, watch }, woken);
+  const asked = await askOutcome(place, { line, runs, watch }, woken);
+  const { code, printed, called, last } = await finishProof(place, { line, runs, parts }, asked);
   const ran = { cwd, lines: printed, exit: code };
   const limit = code === 0 ? null : runs.agent.limit({ cwd, lines: last, exit: code });
   const part = endedPart(started, { code, limit, usage: runs.agent.usage(ran), before, to: parts.iso() });
@@ -638,9 +685,9 @@ async function carryOn(place: JobPlace, job: Omit<TurnArgs, 'runs' | 'ran'>, fir
  * `agent` (the fallback agent's one account, unless given), turning over to the next of `turnover`'s
  * accounts at the wall, or before it, when given. Writes the exit code last. `env`, when given, is the
  * variables every run starts with in place of the runner's own; `plugin`, when given, the Omni plugin every
- * run loads (bug #3620).
+ * run loads (bug #3620); `bugCheck`, when given, what a bug fix that says `pr-opened` is checked with.
  */
-export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover, plugin }: {
+export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover, plugin, bugCheck }: {
   cwd: string;
   files: JobFiles;
   out: Out;
@@ -649,6 +696,7 @@ export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgen
   account?: AgentAccount;
   turnover?: Turnover | undefined;
   plugin?: string | undefined;
+  bugCheck?: CheckBug | undefined;
 }): Promise<number> {
   const line = readFileSync(files.line, 'utf8').trim();
   if (checkRunnerLine(line).ok && skillOf(line) === ACCEPTANCE_SKILL) {
@@ -662,7 +710,7 @@ export async function runJobProcess({ cwd, files, out, env, agent = fallbackAgen
     appendFileSync(files.log, '$ pnpm install --frozen-lockfile\n');
     code = await run('pnpm', ['install', '--frozen-lockfile'], { cwd, stdin: null, log: files.log, out, env });
   }
-  if (code === 0) code = await runParts({ cwd, files, out, env, plugin }, { agent, account }, turnover);
+  if (code === 0) code = await runParts({ cwd, files, out, env, plugin, bugCheck }, { agent, account }, turnover);
   writeFileSync(files.exit, `${String(code)}\n`);
   return code;
 }

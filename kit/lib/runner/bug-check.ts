@@ -2,7 +2,15 @@
 // job said `pr-opened`, so a job that skipped the skill's own check never reads Done.
 import type { ExecText } from '../context.ts';
 import type { IssueNumber } from '../ids.ts';
+import { checkRunnerLine } from './line.ts';
+import { fixIssueOf } from './log.ts';
 import type { BugCheck } from './runner.ts';
+
+/** The issue a `/omni:bug-fix` line names; `null` for any other skill, or a bug told in words. */
+export function bugFixIssueOf(line: string): IssueNumber | null {
+  const checked = checkRunnerLine(line);
+  return checked.ok && checked.skill === 'bug-fix' ? fixIssueOf(checked.args) : null;
+}
 
 /** `omni bug` refuses a pull request with exit 1; any other failure means the check could not run. */
 const NOT_OK_EXIT = 1;

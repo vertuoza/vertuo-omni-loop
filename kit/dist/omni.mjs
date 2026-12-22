@@ -72833,6 +72833,9 @@ async function runAcceptance(line3, io) {
   }
 }
 
+// kit/lib/runner/bug-check.ts
+init_define_OMNI_BUNDLE();
+
 // kit/lib/runner/log.ts
 init_define_OMNI_BUNDLE();
 
@@ -73044,6 +73047,34 @@ function parseDuration(text24) {
   return amount > 0 ? amount * unit3 : null;
 }
 
+// kit/lib/runner/bug-check.ts
+function bugFixIssueOf(line3) {
+  const checked5 = checkRunnerLine(line3);
+  return checked5.ok && checked5.skill === "bug-fix" ? fixIssueOf(checked5.args) : null;
+}
+var NOT_OK_EXIT = 1;
+function notOkLines(stdout) {
+  return stdout.split("\n").map((line3) => line3.trim().replace(/^not ok\s*/, "")).filter((line3) => line3 !== "");
+}
+var statusOf4 = (error62) => typeof error62 === "object" && error62 !== null && "status" in error62 && typeof error62.status === "number" ? error62.status : null;
+function stdoutOf(error62) {
+  if (typeof error62 !== "object" || error62 === null || !("stdout" in error62)) return "";
+  const { stdout } = error62;
+  if (typeof stdout === "string") return stdout;
+  return Buffer.isBuffer(stdout) ? stdout.toString("utf8") : "";
+}
+function bugCheckOf(exec, node3, script2) {
+  return (issue2, cwd) => {
+    try {
+      exec(node3, [script2, "bug", String(issue2)], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      return Promise.resolve({ ok: true });
+    } catch (error62) {
+      if (statusOf4(error62) !== NOT_OK_EXIT) return Promise.resolve(null);
+      return Promise.resolve({ ok: false, lines: notOkLines(stdoutOf(error62)) });
+    }
+  };
+}
+
 // kit/lib/runner/turnover.ts
 init_define_OMNI_BUNDLE();
 import { readFileSync as readFileSync132, writeFileSync as writeFileSync67 } from "node:fs";
@@ -73225,6 +73256,13 @@ var OUTCOME_PROMPT = [
   `Redo nothing. Write that line now, as the skill's outcome line says: plain text alone on its line, \`Outcome: <word>\`, its word the end this job took, one of ${[...BUG_FIX_OUTCOMES, WAITING_CI].join(", ")}.`,
   "After it, write the `Fixed by:`, `Blocked:`, `Waiting for CI:` and `Follow-up:` lines the skill asks for, if any, then end."
 ].join(" ");
+var proofPrompt = (issue2, lines5) => [
+  `The runner resumed this session: your job ended on \`Outcome: pr-opened\`, but \`omni bug ${String(issue2)}\` refuses its pull request:`,
+  ...lines5.map((line3) => `- ${line3}`),
+  "Redo nothing that is done: keep the fix, its reproduction and its pull request. Finish what the skill asks for after the fix is pushed: the record, the proof from the first level that works, the pull request's body.",
+  `Run \`omni bug ${String(issue2)}\` until it prints \`ok\`, and mark the pull request ready only as the skill says. Never write a reason for a level you did not try.`,
+  `Then end on the skill's hand-off, its \`Outcome:\` line included: \`${WAITING_CI}\` when the proof waits for CI as the skill's parking says, \`blocked\` with its \`Blocked:\` line when the proof cannot be made.`
+].join("\n");
 var KILL_GRACE_MS = 5e3;
 function rawLogPath(log) {
   return `${log.replace(/\.log$/, "")}.jsonl`;
@@ -73382,6 +73420,21 @@ async function askOutcome(place, { line: line3, runs: runs3, watch: watch4 }, ra
   const asked = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, watch: watch4 });
   return { ...ran, printed: [...ran.printed, ...asked.printed] };
 }
+var openedFix = (line3, once2, log) => once2.code === 0 && once2.called === null && bugFixReading(textAt(log)).outcome === "pr-opened" ? bugFixIssueOf(line3) : null;
+async function finishProof(place, { line: line3, runs: runs3, parts: parts2 }, ran) {
+  const { cwd, files, out, env, bugCheck } = place;
+  const issue2 = openedFix(line3, ran, files.log);
+  if (issue2 === null || bugCheck === void 0) return ran;
+  const session2 = runs3.agent.session({ cwd, lines: ran.printed, exit: ran.code });
+  if (session2 === null) return ran;
+  const check6 = await bugCheck(issue2, cwd).catch(() => null);
+  if (check6 === null || check6.ok) return ran;
+  say2(files, out, `\u21BB omni bug ${String(issue2)} refuses the pull request: resumed once to finish its proof`);
+  const command2 = runs3.agent.resume({ line: line3, cwd, plugin: place.plugin }, runs3.account, session2, proofPrompt(issue2, check6.lines));
+  const first = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2 });
+  const proved = await wakeWhileWaiting(place, { line: line3, runs: runs3, parts: { ...parts2, fail: () => void 0 }, watch: void 0 }, first);
+  return { ...ran, printed: [...ran.printed, ...proved.printed] };
+}
 function skillOf(line3) {
   const checked5 = checkRunnerLine(line3);
   return checked5.ok && checked5.kind === "omni" ? checked5.skill : null;
@@ -73465,7 +73518,8 @@ async function runPart(place, { line: line3, runs: runs3, handoff: handoff2, par
   const command2 = runs3.agent.command({ line: line3, cwd, plugin: place.plugin }, runs3.account, handoff2);
   const first = await runOnce({ cwd, files, out, env: runEnv(env, command2), agent: runs3.agent, command: command2, watch: watch4 });
   const woken = await wakeWhileWaiting(place, { line: line3, runs: runs3, parts: parts2, watch: watch4 }, first);
-  const { code, printed: printed4, called: called3, last } = await askOutcome(place, { line: line3, runs: runs3, watch: watch4 }, woken);
+  const asked = await askOutcome(place, { line: line3, runs: runs3, watch: watch4 }, woken);
+  const { code, printed: printed4, called: called3, last } = await finishProof(place, { line: line3, runs: runs3, parts: parts2 }, asked);
   const ran = { cwd, lines: printed4, exit: code };
   const limit = code === 0 ? null : runs3.agent.limit({ cwd, lines: last, exit: code });
   const part = endedPart(started, { code, limit, usage: runs3.agent.usage(ran), before: before2, to: parts2.iso() });
@@ -73625,7 +73679,7 @@ async function carryOn(place, job2, first) {
     ({ runs: runs3, handoff: handoff2 } = next2);
   }
 }
-async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover, plugin }) {
+async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), account = fallbackAccount(), turnover, plugin, bugCheck }) {
   const line3 = readFileSync133(files.line, "utf8").trim();
   if (checkRunnerLine(line3).ok && skillOf(line3) === ACCEPTANCE_SKILL) {
     const ran = await runAcceptance(line3, { cwd, log: files.log, out, env: env ?? processEnv() });
@@ -73638,7 +73692,7 @@ async function runJobProcess({ cwd, files, out, env, agent = fallbackAgent(), ac
     appendFileSync3(files.log, "$ pnpm install --frozen-lockfile\n");
     code = await run("pnpm", ["install", "--frozen-lockfile"], { cwd, stdin: null, log: files.log, out, env });
   }
-  if (code === 0) code = await runParts({ cwd, files, out, env, plugin }, { agent, account }, turnover);
+  if (code === 0) code = await runParts({ cwd, files, out, env, plugin, bugCheck }, { agent, account }, turnover);
   writeFileSync68(files.exit, `${String(code)}
 `);
   return code;
@@ -73796,31 +73850,6 @@ function releaser({ exec, checkouts, env = {} }) {
       return { released: [], releaseError: `the config of ${ended2.repo} could not be read` };
     }
     return release(ended2, repo, ended2.reason, gh4);
-  };
-}
-
-// kit/lib/runner/bug-check.ts
-init_define_OMNI_BUNDLE();
-var NOT_OK_EXIT = 1;
-function notOkLines(stdout) {
-  return stdout.split("\n").map((line3) => line3.trim().replace(/^not ok\s*/, "")).filter((line3) => line3 !== "");
-}
-var statusOf4 = (error62) => typeof error62 === "object" && error62 !== null && "status" in error62 && typeof error62.status === "number" ? error62.status : null;
-function stdoutOf(error62) {
-  if (typeof error62 !== "object" || error62 === null || !("stdout" in error62)) return "";
-  const { stdout } = error62;
-  if (typeof stdout === "string") return stdout;
-  return Buffer.isBuffer(stdout) ? stdout.toString("utf8") : "";
-}
-function bugCheckOf(exec, node3, script2) {
-  return (issue2, cwd) => {
-    try {
-      exec(node3, [script2, "bug", String(issue2)], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-      return Promise.resolve({ ok: true });
-    } catch (error62) {
-      if (statusOf4(error62) !== NOT_OK_EXIT) return Promise.resolve(null);
-      return Promise.resolve({ ok: false, lines: notOkLines(stdoutOf(error62)) });
-    }
   };
 }
 
@@ -75387,10 +75416,6 @@ async function withBugCheck(loop2, job2, place, update2) {
   const why3 = check6.lines.join("; ") || "not ok";
   return { ...update2, outcome: "blocked", reason: `omni bug ${String(issue2)}: ${why3}`.slice(0, BUG_CHECK_REASON_MAX) };
 }
-function bugFixIssueOf(line3) {
-  const checked5 = checkRunnerLine(line3);
-  return checked5.ok && checked5.skill === "bug-fix" ? fixIssueOf(checked5.args) : null;
-}
 async function withSlices(loop2, job2, place, update2) {
   if (update2.outcome !== "stopped" || loop2.slices === void 0) return update2;
   const checked5 = checkRunnerLine(job2.line);
@@ -76427,14 +76452,15 @@ function accountRunOf(id, where2, exec, omni) {
   const turnover = turnoverOf({ accounts: accounts.accounts, book: accountBook({ file: accountsStateFile(where2) }), exec, home: where2, omni });
   return { agent, account: agentAccountOf(account, where2), turnover };
 }
-async function job(args, { cwd, stdout, stderr, home, exec, script: script2 }) {
+var ownBugCheck = (exec, script2) => script2 === void 0 ? void 0 : bugCheckOf(exec, process.execPath, script2);
+async function job(args, { cwd, stdout, stderr, home, exec, script: script2, bugCheck = ownBugCheck(exec, script2) }) {
   const { positional, flags } = parseArgs("runner", args, { values: ["line", "log", "exit", "account", "plugin-dir"] });
   if (positional.length || !flags.line || !flags.log || !flags.exit) throw usageError("usage: omni runner job --line <file> --log <file> --exit <file> [--account <id>] [--plugin-dir <dir>]");
   const files = { line: flags.line, log: flags.log, exit: flags.exit };
   const plugin = flags["plugin-dir"];
-  if (flags.account === void 0) return runJobProcess({ cwd, files, out: stdout, plugin });
+  if (flags.account === void 0) return runJobProcess({ cwd, files, out: stdout, plugin, bugCheck });
   const run2 = accountRunOf(flags.account, home ?? homedir11(), exec, script2 === void 0 ? void 0 : [process.execPath, script2]);
-  return "refusal" in run2 ? refused3(stderr, run2.refusal) : runJobProcess({ cwd, files, out: stdout, plugin, ...run2 });
+  return "refusal" in run2 ? refused3(stderr, run2.refusal) : runJobProcess({ cwd, files, out: stdout, plugin, bugCheck, ...run2 });
 }
 async function readAll3(stdin) {
   if (typeof stdin === "string") return stdin;

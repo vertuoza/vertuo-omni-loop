@@ -118,6 +118,7 @@ import { forgetGithubToken, githubCliDir, githubTokenFile, jobTokens, maskTokens
 import { checkRunnerLine, missionRefusal } from './line.ts';
 import { tokenSource } from './tokens.ts';
 import type { TokenSource } from './tokens.ts';
+import { bugFixIssueOf } from './bug-check.ts';
 import { bugFixReading, fixIssueOf, fixOutcome, handOffPrd, lastPullRequest, linesAfter, logTail, reportBatch, runOutcome, ultraOutcome } from './log.ts';
 import type { BugFixReading, HandOffSkill, RunOutcome } from './log.ts';
 import { pluginKeeper } from './plugin.ts';
@@ -840,12 +841,6 @@ async function withBugCheck(loop: Loop, job: RunnerJob, place: Place, update: Jo
   if (check === null || check.ok) return update;
   const why = check.lines.join('; ') || 'not ok';
   return { ...update, outcome: 'blocked', reason: `omni bug ${String(issue)}: ${why}`.slice(0, BUG_CHECK_REASON_MAX) };
-}
-
-/** The issue a `/omni:bug-fix` line names; `null` for any other skill, or a bug told in words. */
-function bugFixIssueOf(line: string): IssueNumber | null {
-  const checked = checkRunnerLine(line);
-  return checked.ok && checked.skill === 'bug-fix' ? fixIssueOf(checked.args) : null;
 }
 
 /** `update` with the PRD's slice count when a yolo job stopped mid-way (PRD 2375); as it is when the count cannot be read, which stops nothing. */
