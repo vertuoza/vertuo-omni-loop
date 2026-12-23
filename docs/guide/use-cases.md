@@ -177,7 +177,8 @@ no phase-0 pull request.
    [Flow](/docs/flow)): the hook builds the pull request's environment, captures the bug before and
    after, and says where the environment is and how long it lives. That proof is your repository's
    own: the **Proof** heading points at it with an **Evidence** line, and Omni adds no GIF beside it
-   ([one proof, never two](/docs/flow#one-proof-never-two)).
+   ([one proof, never two](/docs/flow#one-proof-never-two)). A hook that fails still owes its
+   evidence: the pull request stays a draft until its body holds it.
 2. **CI**: the run on the test alone failed, the run with the fix passed. The pull request links
    both runs.
 3. **The machine that made the fix**: a bug that shows in one component of a front end with

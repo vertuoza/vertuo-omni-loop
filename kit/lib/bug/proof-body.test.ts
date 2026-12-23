@@ -10,6 +10,7 @@ const PR = parsePr(34);
 const IMAGE = '![Before and after the fix](https://omni.example/api/proofs/9f0c1d2e/preview.gif)';
 const LINES = ['- **Before the fix** (red): `AssertionError`', '- **After the fix** (green, `a1b2c3d`): `✓ saves once`'];
 const PROVED = '- **Proved on:** the machine that made the fix · reproduction test only, the screen was not filmed';
+const PUBLISHED = ['', '## 🎥 Evidence', '', '![01 · Before the fix](https://omni.example/evidence/34/01-before.png)'];
 const D = 'GIF not produced - A: no bug-fix.proof hook; B: job story skipped; C: red not proven here';
 const file = (...lines: string[]): ProofSource => ({ kind: 'file', body: lines.join('\n') });
 const faults = (...lines: string[]) => proofFaults(file(...lines), ISSUE);
@@ -108,7 +109,7 @@ describe('proofFaults', () => {
     });
 
     it("passes once level A's reason is written", () => {
-      expect(hooked(PROVED, 'Level A not reached - hook failed: not ok bug-fix.proof evidence not captured: the email stack did not start')).toEqual([]);
+      expect(hooked(PROVED, 'Level A not reached - no env: line')).toEqual([]);
     });
 
     it('refuses an empty reason', () => {
@@ -134,7 +135,7 @@ describe('proofFaults', () => {
           'no before.* or after.* in out',
           'no env: line',
         ]) {
-          expect(hooked(PROVED, `Level A not reached - ${why}`), why).toEqual([]);
+          expect(hooked(PROVED, `Level A not reached - ${why}`, ...PUBLISHED), why).toEqual([]);
         }
       });
 
@@ -159,6 +160,40 @@ describe('proofFaults', () => {
       });
     });
 
+    describe('a hook that failed still owes its evidence', () => {
+      const WHY = 'not ok bug-fix.proof evidence unpublished: the screens were not rendered or published';
+      const FAILED = `Level A not reached - hook failed: ${WHY}`;
+      const owed =
+        `the pull request holds no evidence: bug-fix.proof's hook (.omni-loop/flow/bug-evidence-service.md) ended "${WHY}". ` +
+        'Run it again, the whole file, what it publishes and writes on the pull request included, until the body has an Evidence section with an https:// link; ' +
+        "when it still cannot, end blocked with the hook's reason";
+
+      it('refuses a capture that was never published, though the reason is the line flow verdict printed', () => {
+        expect(hooked(PROVED, FAILED)).toEqual([owed]);
+      });
+
+      it('refuses any other failure of the hook the same way, at level B too', () => {
+        const why = 'not ok bug-fix.proof evidence not captured: the stack runs no mail gateway';
+        expect(hooked('- **Proved on:** CI · reproduction test only, the screen was not filmed', `Level A not reached - hook failed: ${why}`)).toEqual([owed.replace(WHY, why)]);
+      });
+
+      it('passes once the evidence is on the pull request, whoever published it', () => {
+        expect(hooked(PROVED, FAILED, ...PUBLISHED)).toEqual([]);
+        expect(hooked(PROVED, FAILED, '', '### Evidence', '[the screens](https://omni.example/evidence/34)')).toEqual([]);
+      });
+
+      it('counts no empty Evidence section, no template comment, and no link of another section', () => {
+        for (const rest of [
+          ['## 🎥 Evidence', '_Not applicable._'],
+          ['## 🎥 Evidence', '<!-- Drop screenshots here, as https://omni.example/a.png -->'],
+          ['## 🎥 Evidence', '', '## Preview', 'https://pr-34.example'],
+          ['## Preview', 'https://pr-34.example'],
+        ]) {
+          expect(hooked(PROVED, FAILED, '', ...rest), rest.join(' ')).toEqual([owed]);
+        }
+      });
+    });
+
     it('passes at level A, and with no hook for the change', () => {
       expect(hooked('- **Proved on:** a preview environment', '- **Preview:** https://pr-34.example · until the pull request closes')).toEqual([]);
       expect(proofFaults(file('## Proof', IMAGE, ...LINES, PROVED), ISSUE, { proofHooks: [] })).toEqual([]);
@@ -177,6 +212,30 @@ describe('proofFaults', () => {
     it('counts as a produced proof, so a ready pull request keeps it', () => {
       const body = ['## Proof', EVIDENCE, A, PREVIEW, ...LINES].join('\n');
       expect(proofFaults({ kind: 'pull-request', body, pr: PR, isDraft: false }, ISSUE)).toEqual([]);
+    });
+
+    describe('the Evidence line leads to evidence', () => {
+      const nowhere =
+        '## Proof\'s "Evidence" line leads to no evidence: write the https:// link of what the hook published, ' +
+        "or keep the Evidence section it added to the pull request's body";
+      const proof = (evidence: string, ...rest: string[]) => faults('## Proof', `- **Evidence:** ${evidence}`, A, PREVIEW, ...LINES, ...rest);
+
+      it('refuses words with no link, when the body holds no evidence', () => {
+        expect(proof('the GraphQL answer before and after, from a disposable stack')).toEqual([nowhere]);
+        expect(proof("the repository's evidence in this pull request")).toEqual([nowhere]);
+        expect(proof('[Evidence](#-evidence)')).toEqual([nowhere]);
+      });
+
+      it('passes the same lines once the section they speak of is in the body', () => {
+        expect(proof("the repository's evidence in this pull request", ...PUBLISHED)).toEqual([]);
+        expect(proof('[Evidence](#-evidence)', ...PUBLISHED)).toEqual([]);
+      });
+
+      it('follows an anchor to a heading of any name, and to no other', () => {
+        const recorded = ['', '## Before & after, recorded', '[the clips](https://omni.example/evidence/34)'];
+        expect(proof('#before--after-recorded', ...recorded)).toEqual([]);
+        expect(proof('#recorded', ...recorded)).toEqual([nowhere]);
+      });
     });
 
     it('refuses a GIF beside it: one proof, never two', () => {

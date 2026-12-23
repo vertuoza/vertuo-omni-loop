@@ -455,8 +455,15 @@ reads `the repository's evidence in this pull request`. A hook that writes into 
 body wraps what it adds in `<!-- <name>:start -->` and `<!-- <name>:end -->` lines: the skill keeps
 every such block when it rewrites the body. `omni bug <n>` refuses a GIF beside an `Evidence` line.
 
+`omni bug <n>` follows that line: it refuses one with no `https://` link when the body has no
+Evidence section, or none under the anchor it names, with an `https://` link in it.
+
 When no hook applies, or level A fails, the Omni GIF (CI's logs, or the machine that made the fix,
-filmed by `omni bug film`) is the proof, alone.
+filmed by `omni bug film`) is the proof, alone. A hook that ended `fail` still owes its evidence:
+`omni bug <n>` refuses the pull request until its body has an Evidence section with an `https://`
+link, published by the hook's second run or by a person. Until then the pull request stays a draft,
+and a job on a runner is resumed once to publish it, then reads **Blocked** with the hook's reason.
+A hook that has nothing to show for a change ends `pass` and prints no `env:` line.
 
 ### A hook file
 

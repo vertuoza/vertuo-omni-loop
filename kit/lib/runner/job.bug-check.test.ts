@@ -93,6 +93,12 @@ describe('runJobProcess, a bug fix whose pull request omni bug refuses', () => {
     expect(bugFixReading(f.log()).outcome).toBe('blocked');
   });
 
+  it("tells the resumed job to run a repository's proof hook whole, with nothing it publishes forbidden to a sub-agent", async () => {
+    const f = fixture('/omni:bug-fix 41', [OPENED, OPENED]);
+    await f.run(refuses);
+    for (const line of ['read its whole file', 'never forbid a sub-agent', 'only once it has published']) expect(f.stdin(2)).toContain(line);
+  });
+
   it('resumes it once only, whatever the check would still say', async () => {
     const f = fixture('/omni:bug-fix 41', [OPENED, OPENED]);
     expect(await f.run(refuses)).toBe(0);
