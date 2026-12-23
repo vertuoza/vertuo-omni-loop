@@ -18,6 +18,7 @@ and the verdict. Nothing here is ever rewritten — see `.omni-loop/delivery/REA
 - Raised: 2026-12-09
 - Slice: s1
 - Wave: 1
+- Became: BR-PRODUCT-188, P-PRODUCT-139
 
 ### The answer, as it was given
 
@@ -95,6 +96,7 @@ One condition in one function: removing the exemption is a one-line change in th
 - Raised: 2026-12-09
 - Slice: s4
 - Wave: 1
+- Became: BR-PRODUCT-189, P-PRODUCT-140
 
 ### The answer, as it was given
 
@@ -174,6 +176,7 @@ A constant: the order of four checks in kit/lib/bug/runners.ts and their tests.
 - Raised: 2026-12-09
 - Slice: s4
 - Wave: 1
+- Became: BR-PRODUCT-190, P-PRODUCT-141
 
 ### The answer, as it was given
 
@@ -253,6 +256,7 @@ A constant: one line of readRed in kit/lib/bug/runners.ts and its test.
 - Raised: 2026-12-09
 - Slice: s4
 - Wave: 1
+- Stays here: A one-off choice about test fixture placement within this slice; nothing lasting about the product or its architecture to keep.
 
 ### The answer, as it was given
 
@@ -331,6 +335,7 @@ A constant: one test constant and seven expectations in kit/bin/bug.test.ts.
 - Raised: 2026-12-09
 - Slice: s2
 - Wave: 2
+- Became: ADR-0079
 
 ### The answer, as it was given
 

@@ -1113,3 +1113,39 @@ Source: .omni-loop/delivery/shipped/3480-bug-fix-parks-for-ci/outbox/settled.md,
 Enforced by: apps/galaxy/src/runners/runners.continue-ci.test.ts
 Stated: 2026-12-02
 Decided: @rossitto23, 2026-12-02
+
+## BR-PRODUCT-188
+
+The bug-fix evidence check refuses a reproduction commit that holds any path other than a test file, except the record file of the fix's own folder, which may ride along with the reproduction.
+
+Serves: P-PRODUCT-139
+Source: .omni-loop/delivery/shipped/3606-bug-fix-evidence-checked/outbox/settled.md, entry s1-01-repro-commit-may-carry-the-record, PRD #3606
+Enforced by: kit/lib/bug/evidence.test.ts, kit/lib/bug/test-paths.test.ts, kit/test/bug-evidence.test.ts
+Stated: 2026-12-09
+Decided: nobody — adopted when raised (medium), 2026-12-09
+Merged: @rossitto23, 2026-12-09, PR #3607
+Proposed: harvest 2026-12-09
+
+## BR-PRODUCT-189
+
+A bug fix's red test is refused as proof when it fails on a missing module or symbol, a fatal error, a suite that did not load or a failed setup hook, named in that order. A syntax error inside a test body is accepted as a red.
+
+Serves: P-PRODUCT-140
+Source: .omni-loop/delivery/shipped/3606-bug-fix-evidence-checked/outbox/settled.md, entry s4-01-refused-red-class-order, PRD #3606
+Enforced by: kit/lib/bug/runners.test.ts, kit/lib/bug/ci.test.ts
+Stated: 2026-12-09
+Decided: nobody — adopted when raised (medium), 2026-12-09
+Merged: @rossitto23, 2026-12-09, PR #3607
+Proposed: harvest 2026-12-09
+
+## BR-PRODUCT-190
+
+In bug-fix evidence, a failed job showing a file that did not load or a broken setup step refuses the red as proof for the named test, unless the same log lists that test as passed; the proof then moves to running the test on this machine.
+
+Serves: P-PRODUCT-141
+Source: .omni-loop/delivery/shipped/3606-bug-fix-evidence-checked/outbox/settled.md, entry s4-02-failure-around-tests-read-as-the-named-one, PRD #3606
+Enforced by: kit/lib/bug/runners.test.ts, kit/test/bug-evidence.test.ts
+Stated: 2026-12-09
+Decided: nobody — adopted when raised (medium), 2026-12-09
+Merged: @rossitto23, 2026-12-09, PR #3607
+Proposed: harvest 2026-12-09
