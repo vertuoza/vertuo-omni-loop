@@ -44,3 +44,12 @@ Why: Readers trust the changed date to show human edits, while the history must 
 Source: .omni-loop/delivery/shipped/2779-open-personas/outbox/settled.md, entry s1-04-rename-keeps-changed-date, PRD #2779
 Merged: @pierrederval, 2026-11-13, PR #2781
 Proposed: harvest 2026-11-13
+
+## P-PRODUCTKNOWLEDGE-7
+
+Copying a plan repository's repositories into a product carries everything the product needs to accept them, so a valid repository is never refused for something the copy left out.
+
+Why: The product refuses a tool with no description, so an import that dropped descriptions could not copy tool repositories at all.
+Source: .omni-loop/delivery/shipped/3594-tool-role/outbox/settled.md, entry s3-01-import-sends-description, PRD #3594
+Merged: @Serghok, 2026-12-09, PR #3595
+Proposed: harvest 2026-12-09
