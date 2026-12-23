@@ -31,6 +31,10 @@
  * gives (#3648): `hook failed:` then the line `omni flow verdict` printed, so a hook never run is never a
  * hook that failed.
  *
+ * A hook that failed still owes its evidence: the pull request passes only once its body has an Evidence
+ * section with an `https://` link, whoever published it. An `Evidence` line of level A leads there too: it
+ * holds the link, or the section it speaks of is in the body.
+ *
  * A proof that was not produced belongs to a draft: read from an open pull request that is not one,
  * it is one more fault. A record with a `## Fixes` section is never checked here (the caller skips it).
  */
@@ -66,7 +70,13 @@ const RE_PROVED = /^[ \t]*- \*\*Re-proved\*\*[ \t]*\(green,[ \t]*`([0-9a-f]{7,40
 const PROVED_ON = /^[ \t]*- \*\*Proved on:?\*\*:?[ \t]*(.*)$/m;
 const PREVIEW_LINE = /^[ \t]*- \*\*Preview:?\*\*:?[ \t]*\S/m;
 const CLIPS_LINE = /^[ \t]*Clips:[ \t]*\S/m;
-const EVIDENCE_LINE = /^[ \t]*- \*\*Evidence:?\*\*:?[ \t]*\S/m;
+const EVIDENCE_LINE = /^[ \t]*- \*\*Evidence:?\*\*:?[ \t]*(\S.*)$/m;
+const EVIDENCE_TITLE = /\bevidence\b/i;
+const HEADING = /^(#{2,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$/;
+const COMMENT = /<!--[\s\S]*?-->/g;
+const LINK = /https:\/\/[^\s)>\]]/;
+const ANCHOR = /(?:^|[\s(])#([\p{L}\p{N}_-]+)/u;
+const HOOK_FAILED = /^hook failed: /;
 const A_NOT_REACHED = /^[ \t]*Level A not reached - [ \t]*(\S.*?)[ \t]*$/m;
 /**
  * Level A's reasons while a `bug-fix.proof` hook applies (`/omni:bug-fix` step 12's table, #3648): a hook
@@ -176,26 +186,63 @@ function provedOnFaults(section: string): string[] {
   return ['## Proof\'s "Proved on" line names no level: a preview environment, CI or the machine that made the fix'];
 }
 
-/** The fault of level A's written reason `why` while `hooks` apply, none when the ladder gives it (#3648). */
-function levelAReasonFaults(why: string, hooks: readonly string[]): string[] {
-  if (LEVEL_A_REASONS.some((pattern) => pattern.test(why))) return [];
+/** The anchor GitHub gives a heading: lower case, its punctuation and emoji dropped, its spaces hyphens. */
+const anchorOf = (title: string): string => title.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+
+/** Whether a section of `body` titled Evidence, or the one `anchor` names, holds an `https://` link outside its comments. */
+function holdsEvidence(body: string, anchor?: string): boolean {
+  const lines = body.replace(COMMENT, '').split(/\r?\n/);
+  return lines.some((line, at) => {
+    const [, marks = '', title = ''] = HEADING.exec(line) ?? [];
+    if (!EVIDENCE_TITLE.test(title) && (anchor === undefined || anchorOf(title) !== anchor)) return false;
+    const rest = lines.slice(at + 1);
+    const end = rest.findIndex((next) => (HEADING.exec(next)?.[1] ?? '#######').length <= marks.length);
+    return LINK.test((end < 0 ? rest : rest.slice(0, end)).join('\n'));
+  });
+}
+
+/** The fault of level A's `Evidence` line `where` when it leads to nothing: no link in it, and no such section in `body`. */
+function evidenceLineFaults(where: string, body: string): string[] {
+  if (LINK.test(where) || holdsEvidence(body, ANCHOR.exec(where)?.[1])) return [];
+  return [
+    '## Proof\'s "Evidence" line leads to no evidence: write the https:// link of what the hook published, ' +
+      "or keep the Evidence section it added to the pull request's body",
+  ];
+}
+
+/** `bug-fix.proof's hook (<path>)`, or its hooks. */
+const namedHooks = (hooks: readonly string[]): string => `bug-fix.proof's ${hooks.length === 1 ? 'hook' : 'hooks'} (${hooks.join(', ')})`;
+
+/**
+ * The fault of level A's written reason `why` while `hooks` apply: one the ladder does not give (#3648), or a
+ * hook that failed while `body` holds no evidence, since the repository's own evidence stays owed.
+ */
+function levelAReasonFaults(why: string, hooks: readonly string[], body: string): string[] {
+  if (LEVEL_A_REASONS.some((pattern) => pattern.test(why))) {
+    if (!HOOK_FAILED.test(why) || holdsEvidence(body)) return [];
+    return [
+      `the pull request holds no evidence: ${namedHooks(hooks)} ended "${why.replace(HOOK_FAILED, '')}". ` +
+        'Run it again, the whole file, what it publishes and writes on the pull request included, until the body has an Evidence section with an https:// link; ' +
+        "when it still cannot, end blocked with the hook's reason",
+    ];
+  }
   return [
     `## Proof's level A reason is not one the ladder gives: "${why}". A hook that never ran has not failed: ` +
-      `run bug-fix.proof's ${hooks.length === 1 ? 'hook' : 'hooks'} (${hooks.join(', ')}), then write "hook failed: <the line omni flow verdict printed>", ` +
+      `run ${namedHooks(hooks)}, then write "hook failed: <the line omni flow verdict printed>", ` +
       '"no before.* or after.* in out" or "no env: line"',
   ];
 }
 
 /**
  * A level B or C proof while `bug-fix.proof` has hooks for the change: level A was skipped unless the
- * section says why it was not reached, with a reason the ladder gives (#3648).
+ * section says why it was not reached, with a reason the ladder gives (#3648), and `body` holds what a failed hook owes.
  */
-function skippedLevelAFaults(section: string, hooks: readonly string[]): string[] {
+function skippedLevelAFaults(section: string, hooks: readonly string[], body: string): string[] {
   if (hooks.length === 0) return [];
   const value = (PROVED_ON.exec(section)?.[1] ?? '').trim();
   if (!LEVEL_BC.test(value)) return [];
   const why = A_NOT_REACHED.exec(section)?.[1];
-  if (why !== undefined) return levelAReasonFaults(why, hooks);
+  if (why !== undefined) return levelAReasonFaults(why, hooks, body);
   const level = value.startsWith('CI') ? 'B' : 'C';
   return [
     `## Proof is level ${level} but bug-fix.proof has ${hooks.length === 1 ? 'a hook' : 'hooks'} for this change (${hooks.join(', ')}): ` +
@@ -246,11 +293,12 @@ function bodyFaults(body: string, head?: Head, proofHooks: readonly string[] = [
   if (section === undefined) return { faults: ['no ## Proof section'], produced: false };
   const hasImage = IMAGE.test(section);
   const imageLines = BEFORE_LINE.test(section) && AFTER_LINE.test(section);
-  if (EVIDENCE_LINE.test(section)) {
-    return { faults: [...repositoryProofFaults(section, hasImage, imageLines), ...headFaults(section, head)], produced: true };
+  const evidence = EVIDENCE_LINE.exec(section)?.[1];
+  if (evidence !== undefined) {
+    return { faults: [...repositoryProofFaults(section, hasImage, imageLines), ...evidenceLineFaults(evidence, body), ...headFaults(section, head)], produced: true };
   }
   if (hasImage && imageLines) {
-    return { faults: [...provedOnFaults(section), ...skippedLevelAFaults(section, proofHooks), ...headFaults(section, head)], produced: true };
+    return { faults: [...provedOnFaults(section), ...skippedLevelAFaults(section, proofHooks, body), ...headFaults(section, head)], produced: true };
   }
   return { faults: notProducedFaults(section, hasImage), produced: false };
 }
@@ -281,7 +329,7 @@ function noBody(issue: IssueNumber): string {
 /**
  * The verdict's lines for the proof of issue `issue`'s pull request, none when it carries one.
  * `proofHooks` are the `bug-fix.proof` hooks that apply to the change: with any, a level B or C
- * proof must say why level A was not reached.
+ * proof must say why level A was not reached, and a hook that failed still owes its evidence.
  */
 export function proofFaults(source: ProofSource, issue: IssueNumber, { proofHooks = [] }: { proofHooks?: readonly string[] } = {}): string[] {
   if (source.kind === 'none') return [noBody(issue)];

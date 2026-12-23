@@ -100,6 +100,7 @@ const proofPrompt = (issue: IssueNumber, lines: readonly string[]): string => [
   `The runner resumed this session: your job ended on \`Outcome: pr-opened\`, but \`omni bug ${String(issue)}\` refuses its pull request:`,
   ...lines.map((line) => `- ${line}`),
   "Redo nothing that is done: keep the fix, its reproduction and its pull request. Finish what the skill asks for after the fix is pushed: the record, the proof from the first level that works, the pull request's body.",
+  "When a line asks for a repository's evidence, run its proof hook again: read its whole file, never forbid a sub-agent the pushes, the publishing or the pull request edits it asks for, and take its environment down only once it has published.",
   `Run \`omni bug ${String(issue)}\` until it prints \`ok\`, and mark the pull request ready only as the skill says. Never write a reason for a level you did not try.`,
   `Then end on the skill's hand-off, its \`Outcome:\` line included: \`${WAITING_CI}\` when the proof waits for CI as the skill's parking says, \`blocked\` with its \`Blocked:\` line when the proof cannot be made.`,
 ].join('\n');

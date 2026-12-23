@@ -224,6 +224,23 @@ describe('step 12 takes the proof from the first level of the ladder that works'
     ])).toEqual([]);
   });
 
+  it('a hook is run whole, a sub-agent is forbidden nothing it does, and its evidence stays owed when it failed', () => {
+    const step = skillSection(read('bug-fix'), '12.');
+    expect(gaps(step, [
+      '**A hook is run whole.**',
+      'never through `head`, `tail` or a line range',
+      'hand it the file\'s path and add no ban of your own',
+      'what the hook pushes, publishes or edits on the pull request is part of it',
+      'only once it has published',
+      '**A failed hook still owes its evidence.**',
+      'Run it a second time',
+      'stop rule 10',
+      '**Level B, CI.**',
+    ])).toEqual([]);
+    expect(flat(skillSection(read('bug-fix'), 'Stop rules'))).toContain('its evidence is not on the pull request after its second run');
+    expect(tableRows(skillSection(read('bug-fix'), 'The outcome line')).some((row: string) => row.includes('`blocked`') && row.includes('stop rule 10'))).toBe(true);
+  });
+
   it('level B runs omni bug ci on the reproduction and the fix commits, and keeps its one line as B\'s reason', () => {
     expect(gaps(skillSection(read('bug-fix'), '12.'), [
       '**Level B, CI.**',

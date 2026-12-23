@@ -798,7 +798,19 @@ open step 7's draft on the reproduction alone first, and only then commit the fi
    Read the Before and After lines from `before.*` and `after.*`. The hook builds the environment and
    says how long it lives; the repository's own CI removes it on `pull_request: closed`. The skill
    never creates or deletes an environment. Anything else is level A's reason, and the ladder goes on
-   to B, whose GIF is then the only proof:
+   to B, whose GIF is then the only proof.
+
+   **A hook is run whole.** Read every line `flow show` prints, never through `head`, `tail` or a line
+   range: its last steps are the ones that publish. A sub-agent may run it: hand it the file's path and
+   add no ban of your own (never "do not push", never "do not edit the pull request"), because what the
+   hook pushes, publishes or edits on the pull request is part of it. An environment the hook built
+   comes down only once it has published.
+
+   **A failed hook still owes its evidence.** `omni bug <n>` refuses the pull request of a hook that
+   ended `fail` until its body has an Evidence section with an `https://` link. Run it a second time,
+   whole and from its first step, before level B, whatever it said the first time. When it fails again,
+   go on to B and C as written, so the pull request still shows the test's red and green, then end at
+   stop rule 10. Level A's reasons:
 
    | at level A | reason |
    |---|---|
@@ -1337,6 +1349,7 @@ never another.
 | `stuck` | at stop rule 5 |
 | `blocked` | at stop rule 6 or 7, or at stop rule 8 when no one was asked |
 | `blocked` | at stop rule 9: another open pull request is already on this defect |
+| `blocked` | at stop rule 10: a proof hook's evidence is not on the pull request |
 | `waiting-ci` | at a park of **Parking for CI** or **Parking on an outage**, on a runner only: it writes the `Waiting for CI:` or the `Waiting for outage:` line after it |
 
 A run that ends on the word `blocked` adds one line after its `Outcome:` line, `Blocked: <the reason>`: the stop's reason in the words its comment
@@ -1386,6 +1399,7 @@ carries (**The outcome line**):
 7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. The same when no test the repository runs reaches the bug's path (step 7, **On the user's path**) and no `commands.smoke` can run. `Outcome: blocked`.
 8. A git hook refuses a commit or a push because this machine cannot run its check (a tool it lacks or has at another version, a registry that refuses it), not because of the change: never pass its escape hatch on your own. A hook that refuses the change itself (a finding, a red test) is no stop: fix the cause (the briefing's **Hooks**). Keep the work on the fix branch, and comment on the issue, and on the draft pull request when it is open, with the hook, why it refused and the escape hatch it names (on a runner, ask first: **Asking on a runner**; in a terminal, ask in the chat, and carry on from the answer as **Resuming with answers** does after stop rule 8): `Outcome: blocked`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
 9. Another open pull request names this issue or its ticket and changes production code, or changes the suspect function for the same behaviour (**Open fixes**, step 3, before the branch or before the fix is pushed): stop, comment on the issue with its link, open nothing new (a draft already open stays a draft): `Outcome: blocked`.
+10. A `bug-fix.proof` hook applies and its evidence is not on the pull request after its second run (step 12, **A failed hook still owes its evidence**): the pull request stays a draft with the proof of level B or C, and a comment on it gives the hook's `fail` line and what a person can do: `Outcome: blocked`.
 
 For rules 3, 4 and 7, the reproduction is committed alone on the fix branch and the branch is pushed
 (step 7, **A stop keeps the reproduction**).
