@@ -1,6 +1,6 @@
 // Landing by pull request, on a GitHub played by bin/gh.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { project, SUM } from './project.mjs';
@@ -93,6 +93,8 @@ test('a key anywhere in what would be sent stops the push too', (t) => {
     message: (p, run) => run('commit', '-q', '--allow-empty', '-m', `use ${key}`),
     binary: (p, run, copy) => { p.put({ 'a.bin': `\0\n${key}` }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
     'under a diff in a message': (p, run) => run('commit', '-q', '--allow-empty', '-m', `x\n\ndiff --git a/x b/x\n${key}`),
+    'behind a strange character in a message': (p, run) => run('commit', '-q', '--allow-empty', '-m', `x\n\n\x01${key}`),
+    'the .omni folder as a link': (p, run, copy) => { symlinkSync('/tmp', join(copy, '.omni')); run('add', '-Af'); run('commit', '-qm', 'x'); },
     'the name of an empty file': (p, run, copy) => { p.put({ [key]: '' }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
     'after a proof': (p, run, copy, id) => { p.omni('prove', id); p.put({ 'k.js': key }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
     'behind a tag': (p, run, copy, id) => { run('tag', `omni/${id}`); p.put({ 'k.js': key }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
@@ -108,7 +110,9 @@ test('a key anywhere in what would be sent stops the push too', (t) => {
     p.init();
     const { id, copy } = p.build('Add a product', change);
     make(p, (...args) => p.run('git', args, copy), copy, id);
-    assert.match(p.omni('built', id).out, /Nothing was sent/, name);
+    const { out } = p.omni('built', id);
+    assert.match(out, /Nothing was sent|never leaves this machine/, name);
+    assert.ok(!out.includes(key), `${name}: the key is not shown`);
   }
 });
 
@@ -306,4 +310,17 @@ test('without the right to push, or on another kind of remote, nothing is starte
   p.git('config', 'remote.origin.url', '/srv/shop.git');
   assert.match(p.omni('idea', 'x', '--done', 'y').out, /not one of GitHub/);
   assert.equal(p.git('branch', '--list', 'omni/*'), '');
+});
+
+test('a no given while the branch is sent is kept', (t) => {
+  const p = project(t, SUM);
+  p.hub();
+  p.init();
+  const { id, copy } = p.build('Add a product', change), hook = join(p.root, '.git/hooks/pre-push');
+  const question = /Question: (\S+)/.exec(p.omni('ask', 'May I?', '--advice', 'x', '--work', id).out)[1];
+  writeFileSync(hook, `#!/bin/sh\ncd "${p.root}" && env -u GIT_DIR "${process.execPath}" "${join(import.meta.dirname, '../omni.mjs')}" answer ${question} no "not that"\n`);
+  chmodSync(hook, 0o755);
+  p.put({ 'more.js': 'x' }, copy); p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'more'], copy);
+  p.omni('built', id); p.omni('prove', id); p.check(id);
+  assert.match(p.omni('merge', id).out, /said no to exactly this: "not that"/);
 });
