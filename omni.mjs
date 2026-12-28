@@ -271,7 +271,8 @@ function checksOf(github, sha) {
   };
 }
 const LIMIT = 3600; // seconds we wait for the project's own checks
-const YOUNG = 30; // seconds GitHub may take to start them
+const YOUNG = 30; // seconds GitHub may take to start its own checks
+const OUTSIDE = 120; // seconds for those of another service, which we know of because the main branch had some
 
 /** Waits for the project's own checks, then says what still stops the pull request, or that it has landed already. */
 function pullReady(root, work) {
@@ -283,8 +284,9 @@ function pullReady(root, work) {
     if (now.state === 'closed') refuse(`the pull request was closed on GitHub without landing. Ask the person why, then: omni drop ${work.id}`);
     if (now.head.sha !== head) refuse('someone else pushed to its branch on GitHub: bring their commits into the copy, then built, prove and check again');
     if (now.mergeable_state === 'dirty') refuse(`it conflicts with ${work.into}: repair it in the copy, then built, prove and check again`);
-    const checks = checksOf(github, head), young = (Date.now() - Date.parse(work.pushed.at)) / 1000 < YOUNG;
-    const waiting = checks.running.length || now.mergeable_state === 'unknown' || (young && ((hasChecks && !checks.all) || now.mergeable_state === 'blocked'));
+    const checks = checksOf(github, head), age = (Date.now() - Date.parse(work.pushed.at)) / 1000;
+    const toCome = !checks.all && ((age < YOUNG && hasChecks) || (age < OUTSIDE && checksOf(github, baseOf(root, work)).all > 0));
+    const waiting = checks.running.length || toCome || now.mergeable_state === 'unknown' || (age < YOUNG && now.mergeable_state === 'blocked');
     if (checks.red.length) {
       // Red on the main branch too: this change is not the cause.
       const before = checksOf(github, baseOf(root, work)).red, ours = checks.red.filter((name) => !before.includes(name));

@@ -42,6 +42,7 @@ around a protection.
 
 - A check of your project that is already red on the main branch does not stop a change, and is named when it lands. It is known by its
   name only: a new fault behind the same red check is not seen.
+- Checks that have not started two minutes after a push are not waited for, unless your project requires them.
 - If the main branch moves in the second before GitHub merges, what lands is not exactly what was proven. You are told right after.
 - Passwords and keys are looked for before anything is pushed, by the shapes that are well known. One without such a shape is not seen.
 

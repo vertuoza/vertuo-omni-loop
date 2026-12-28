@@ -61,6 +61,7 @@ test('what is in the memory, a password or the .omni folder never goes to GitHub
   assert.doesNotMatch(JSON.stringify(hub.state().pulls), /Only for the memory/);
   assert.match(p.omni('built', id, '--body', `ghp_${'a'.repeat(36)}`).out, /password or a key/);
   assert.match(p.omni('idea', `Use ghp_${'b'.repeat(36)}`, '--done', 'x').out, /say the idea without it/);
+  assert.doesNotMatch(`${hub.git('for-each-ref')}${p.git('for-each-ref')}${p.omni('start').out}`, /ghp/i);
   p.put({ '.omni/handover.md': 'x' }, copy);
   p.run('git', ['add', '-f', '.omni'], copy);
   p.run('git', ['commit', '-qm', 'oops'], copy);
@@ -205,6 +206,12 @@ test('checks that GitHub has not started yet are waited for', (t) => {
   p.omni('prove', id);
   p.check(id);
   assert.match(p.omni('merge', id).out, /own checks are red: ci/);
+  assert.equal(hub.state().pulls[0].merged, false);
+});
+
+test('checks of another service are waited for when the main branch had some', (t) => {
+  const { p, hub, id } = ready(t, { mainChecks: { outside: 'success' }, checks: [{}, { outside: 'failure' }] });
+  assert.match(p.omni('merge', id).out, /own checks are red: outside/);
   assert.equal(hub.state().pulls[0].merged, false);
 });
 
