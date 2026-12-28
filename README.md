@@ -29,7 +29,7 @@ by Omni Loop, unless you say yes to the question below.
 
 In a cloud session of Claude Code the machine is thrown away. There, and only there, you are asked once whether the notes may be kept on a branch of your
 project, `omni-memory`, apart from the code. Those who can read your project can then read them; in a public one, that is everyone. With your yes, unfinished work is
-sent too, on its own branch, and a new session carries on from there. `omni keep no` stops it, and `remove` deletes the branch. If the session may not delete
+sent too, on its own branch, and a new session carries on from there. `omni keep no` stops it, and `remove` deletes the branch. If you delete that branch yourself, nothing is sent any more until you say yes again. If the session may not delete
 branches, it tells you which one to delete on GitHub.
 
 On GitHub, each piece of work is a branch `omni/...` and a pull request, under your name. It lands once our own proof and check

@@ -20,7 +20,7 @@ for (const kept of [false, true]) test(`every quick command answers within ${BUD
     writeFileSync(join(p.root, `.omni/work/old-${i}.json`), JSON.stringify({ id: `old-${i}`, idea: `Old idea ${i}`, done: 'x', branch: `omni/old-${i}`, into: 'main', started: day(i), ended: day(i + 0.5), state: 'merged', steps: [], proofs: [], verdicts: [] }));
   }
   for (let i = 0; i < 500; i++) writeFileSync(join(p.root, `.omni/memory/decision-${i}.md`), `kind: decision\nat: ${day(i)}\nby: supervisor\n\nDecision ${i}.\n`);
-  p.build('Open work', { 'a.txt': 'a' });
+  const open = p.build('Open work', { 'a.txt': 'a' }).id;
   if (kept) p.omni('keep', 'yes', 'x');
 
   const times = ([run, before = () => {}]) => {
@@ -28,21 +28,22 @@ for (const kept of [false, true]) test(`every quick command answers within ${BUD
     return all.sort((a, b) => a - b)[4];
   };
   // Each command, and what must be there before it, which is not timed.
+  const said = [], asked = [], last = (out) => out.split('\n')[0].split(': ')[1];
   const ready = (i) => { p.build(`Ready ${i}`, { [`ready-${i}.txt`]: 'x' }); p.omni('prove', `ready-${i}`); p.check(`ready-${i}`); };
   const quick = {
     start: [() => p.omni('start')],
     status: [() => p.omni('status')],
-    remember: [(i) => p.omni('remember', 'decision', `Decision number ${i}`)],
-    forget: [(i) => p.omni('forget', `decision-decision-number-${i}`)],
+    remember: [(i) => { const run = p.omni('remember', 'decision', `Decision number ${i}`); said.push(last(run.out)); return run; }],
+    forget: [(i) => p.omni('forget', said[i])],
     set: [() => p.omni('set', 'build', 'none')],
     handover: [() => p.omni('handover', 'carry on')],
-    ask: [(i) => p.omni('ask', `Question ${i}?`, '--advice', 'yes')],
-    answer: [(i) => p.omni('answer', `question-question-${i}`, 'yes', 'yes')],
+    ask: [(i) => { const run = p.omni('ask', `Question ${i}?`, '--advice', 'yes'); asked.push(last(run.out)); return run; }],
+    answer: [(i) => p.omni('answer', asked[i], 'yes', 'yes')],
     idea: [(i) => p.omni('idea', `Idea ${i}`, '--done', 'x')],
     drop: [(i) => p.omni('drop', `idea-${i}`)],
-    built: [() => p.omni('built', 'open-work')],
-    check: [() => p.omni('check', 'open-work')],
-    verdict: [() => p.omni('verdict', 'open-work', 'pass', '--saw', 'x'), () => p.omni('check', 'open-work')],
+    built: [() => p.omni('built', open)],
+    check: [() => p.omni('check', open)],
+    verdict: [() => p.omni('verdict', open, 'pass', '--saw', 'x'), () => p.omni('check', open)],
     merge: [(i) => p.omni('merge', `ready-${i}`), ready],
   };
   if (kept) for (const name of ['start', 'handover', 'idea', 'drop', 'built', 'merge']) delete quick[name]; // these ask GitHub
