@@ -6,6 +6,7 @@
 //   nothing to do                                  skipped, with why
 //   threw, tries left                              retry, waiting 1, then 5, then 30 minutes, then 2 hours
 //   threw on its last try (its own, 5 by default)  failed, with the error
+//   read more than a snapshot may hold             failed at once: the same commit is as large on every try
 //   GitHub's budget for the installation is low    waiting, 15 minutes later, its try given back
 //   asked to run again later (PRD omni-loop-3 s1)  later, at its date, with the progress its next run reads, its
 //                                                  try given back; the ledger fails its 21st
@@ -18,9 +19,9 @@
 // A claim the database refuses is thrown to the caller; a finish it refuses is logged and the run goes on: the
 // claim runs out and the job is due again.
 //
-// A kind may have a failure hook (PRD 2688 s1, spec "Failure, never stuck"): it runs once, when the 5th try
-// threw and the ledger kept the job `failed`, never on a finish refused, overtaken (`stale`) or queued again by a
-// refresh that came while it ran. A hook that throws is logged, and the run goes on.
+// A kind may have a failure hook (PRD 2688 s1, spec "Failure, never stuck"): it runs once, when the last try
+// threw (or one over the snapshot's bound) and the ledger kept the job `failed`, never on a finish refused,
+// overtaken (`stale`) or queued again by a refresh that came while it ran. A hook that throws is logged, and the run goes on.
 //
 // A run lives inside a function the host stops at its own time (bug #2756): `endsAt` says when. It claims no job
 // once less than 20 seconds of the function are left, and a job still running 5 seconds before the end is given
@@ -35,6 +36,7 @@
 import { GithubDeferred, GithubPaused } from '@omni/github';
 import { noteTo } from '../run-log/run-log.ts';
 import { jobSteps, memorySteps, type StepRun } from '../saved-step.ts';
+import { SnapshotBoundError } from '../snapshot/snapshot.ts';
 import type { ClaimedJob, FinishAnswer, JobFields, JobLedger, JobOutcome } from './ledger.ts';
 
 /** How long a run claims jobs for. */
@@ -188,7 +190,7 @@ async function settle(job: ClaimedJob, handler: JobHandler | undefined, run: Job
     const budget = budgetRefusal(error);
     if (budget) return { outcome: 'waiting', reason: firstLine(budget.message), retryAt: later(clock, WAIT_MINUTES) };
     const wait = RETRY_MINUTES[job.tries - 1];
-    if (job.tries >= (job.maxTries ?? MAX_TRIES) || wait === undefined) return { outcome: 'failed', reason, retryAt: null };
+    if (error instanceof SnapshotBoundError || job.tries >= (job.maxTries ?? MAX_TRIES) || wait === undefined) return { outcome: 'failed', reason, retryAt: null };
     return { outcome: 'retry', reason, retryAt: later(clock, wait) };
   }
 }

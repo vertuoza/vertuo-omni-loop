@@ -4,12 +4,14 @@
 // fetched: on a repository with a long shipped history, fetching them all cost a GitHub call per
 // file and drained the installation's budget. A knowledge PR's or an enforce PR's check reads the
 // knowledge alone, so it fetches no folder (issue 2210: past the snapshot's bound, every such check
-// failed). A pull request the check does not gate fetches everything, as before.
+// failed), whatever `laws.source` says: under another one a knowledge PR is still gated, for the
+// business law it may amend, whose files `law-locked` fetches itself. A pull request the check does
+// not gate fetches everything, as before.
 import { issuePrefix } from 'omni-loop/kit/lib/fix-verdict.ts';
 import { parsePrd } from 'omni-loop/kit/lib/ids.ts';
 import { parseFolderName } from 'omni-loop/kit/lib/layout.ts';
 import type { Config } from 'omni-loop/kit/lib/types.ts';
-import { pullKind, type PrFacts, type PullKind } from '../evaluate/evaluate.ts';
+import { isKnowledgePull, pullKind, type PrFacts, type PullKind } from '../evaluate/evaluate.ts';
 
 /**
  * Whether the file at a repository `path` is fetched: a file outside the delivery folder, or not in
@@ -18,8 +20,8 @@ import { pullKind, type PrFacts, type PullKind } from '../evaluate/evaluate.ts';
  */
 export function deliveryFetched(config: Config, pr: Pick<PrFacts, 'baseRef' | 'headRef'>): (path: string) => boolean {
   const kind = pullKind(pr, config);
-  if ('skip' in kind) return () => true;
-  const own = ownFolder(kind);
+  if ('skip' in kind && !isKnowledgePull(pr, config)) return () => true;
+  const own = 'skip' in kind ? noFolder : ownFolder(kind);
   const delivery = `${config.paths.delivery.replace(/\/+$/, '')}/`;
   return (path) => {
     if (!path.startsWith(delivery)) return true;
@@ -32,8 +34,10 @@ export function deliveryFetched(config: Config, pr: Pick<PrFacts, 'baseRef' | 'h
 function ownFolder(kind: PullKind): (folder: string) => boolean {
   if (kind.kind === 'feature') return featureFolder(kind.topic);
   if (kind.kind === 'fix') return fixFolder(kind.topic);
-  return () => false;
+  return noFolder;
 }
+
+const noFolder = (): boolean => false;
 
 /** A feature PR's folders: those named `<nnnn>-<topic>`, in whichever area they sit. */
 function featureFolder(topic: string): (folder: string) => boolean {

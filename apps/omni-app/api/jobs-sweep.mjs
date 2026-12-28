@@ -7473,6 +7473,10 @@ function pullKind(pr2, config) {
   }
   return { skip: `The head \`${pr2.headRef}\` does not match \`${branches.feature}\`.` };
 }
+function isKnowledgePull(pr2, config) {
+  const kind = pullKind(pr2, { ...config, laws: { ...config.laws, source: "knowledge" } });
+  return !("skip" in kind) && kind.kind === "knowledge";
+}
 function prdDirs(config) {
   const { inbox, shipped } = foldersLayout(".", config.paths).dirs;
   return [inbox, shipped];
@@ -7756,10 +7760,6 @@ async function checkTarget(octokit, { owner, repo, prNumber, headSha }) {
   for (const dir of prdDirs(config)) names.push(...await folderNamesAt(octokit, { owner, repo, ref, dir }));
   const prd = prdOfTopic(feature.topic, names, config);
   return "skip" in prd ? { active: true, name, gated: false, reason: prd.skip, deferTo } : { active: true, name, gated: true, reason: null };
-}
-function isKnowledgePull(pr2, config) {
-  const kind = pullKind(pr2, { ...config, laws: { ...config.laws, source: "knowledge" } });
-  return !("skip" in kind) && kind.kind === "knowledge";
 }
 function skippedUnlessKnowledge(pr2, config, { name, reason: reason2, deferTo }) {
   if (deferTo === null && isKnowledgePull(pr2, config)) return { active: true, name, gated: true, reason: null };
@@ -21045,8 +21045,8 @@ import { join as join72 } from "node:path";
 // apps/omni-app/src/outbox-check/delivery-scope.ts
 function deliveryFetched(config, pr2) {
   const kind = pullKind(pr2, config);
-  if ("skip" in kind) return () => true;
-  const own = ownFolder(kind);
+  if ("skip" in kind && !isKnowledgePull(pr2, config)) return () => true;
+  const own = "skip" in kind ? noFolder : ownFolder(kind);
   const delivery2 = `${config.paths.delivery.replace(/\/+$/, "")}/`;
   return (path) => {
     if (!path.startsWith(delivery2)) return true;
@@ -21057,8 +21057,9 @@ function deliveryFetched(config, pr2) {
 function ownFolder(kind) {
   if (kind.kind === "feature") return featureFolder(kind.topic);
   if (kind.kind === "fix") return fixFolder(kind.topic);
-  return () => false;
+  return noFolder;
 }
+var noFolder = () => false;
 function featureFolder(topic) {
   return (folder) => parseFolderName(folder)?.topic === topic;
 }
@@ -32302,7 +32303,7 @@ async function settle2(job, handler, run, clock) {
     const budget = budgetRefusal2(error);
     if (budget) return { outcome: "waiting", reason: firstLine6(budget.message), retryAt: later(clock, WAIT_MINUTES) };
     const wait2 = RETRY_MINUTES[job.tries - 1];
-    if (job.tries >= (job.maxTries ?? MAX_TRIES3) || wait2 === void 0) return { outcome: "failed", reason: reason2, retryAt: null };
+    if (error instanceof SnapshotBoundError || job.tries >= (job.maxTries ?? MAX_TRIES3) || wait2 === void 0) return { outcome: "failed", reason: reason2, retryAt: null };
     return { outcome: "retry", reason: reason2, retryAt: later(clock, wait2) };
   }
 }

@@ -48,6 +48,18 @@ describe('deliveryFetched — the pull request\'s own folder alone (issue 1968)'
     }
   });
 
+  it('a knowledge PR fetches no delivery folder under any laws.source: a business law it amends gates it there too', () => {
+    for (const source of ['none', 'claudeMdInvariants']) {
+      const other = parseConfig(`kit: 1\nrepo:\n  defaultBranch: main\nlaws:\n  source: ${source}\n`, '.omni-loop/config.yml');
+      const fetched = deliveryFetched(other, pr('docs/knowledge-widget'));
+      expect(fetched('.omni-loop/delivery/shipped/0007-gadget/spec.md')).toBe(false);
+      expect(fetched('.omni-loop/delivery/README.md')).toBe(true);
+      expect(fetched('.omni-loop/knowledge/product/rules.md')).toBe(true);
+      expect(deliveryFetched(other, pr('fix/77-crash'))('.omni-loop/delivery/shipped/0007-gadget/spec.md')).toBe(true);
+      expect(deliveryFetched(other, { baseRef: 'develop', headRef: 'docs/knowledge-widget' })('.omni-loop/delivery/shipped/0007-gadget/spec.md')).toBe(true);
+    }
+  });
+
   it('fetches everything for a pull request the check does not gate', () => {
     expect(deliveryFetched(config, pr('chore/tidy'))('.omni-loop/delivery/shipped/0007-gadget/spec.md')).toBe(true);
     expect(deliveryFetched(config, { baseRef: 'develop', headRef: 'feat/widget' })('.omni-loop/delivery/shipped/0007-gadget/spec.md')).toBe(true);
