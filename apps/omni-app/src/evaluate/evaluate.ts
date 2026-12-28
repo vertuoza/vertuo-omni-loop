@@ -199,6 +199,16 @@ export function pullKind(pr: Pick<PrFacts, 'baseRef' | 'headRef'>, config: Confi
   return { skip: `The head \`${pr.headRef}\` does not match \`${branches.feature}\`.` };
 }
 
+/**
+ * Whether the pull request is a knowledge PR into the default branch (`branches.knowledge`), whatever
+ * `laws.source` says: the branch a business law is amended on (PRD 2632), read from its refs alone. Under
+ * another source `pullKind` skips it, `evaluate` with it, and `law-locked` alone grades it.
+ */
+export function isKnowledgePull(pr: Pick<PrFacts, 'baseRef' | 'headRef'>, config: Config): boolean {
+  const kind = pullKind(pr, { ...config, laws: { ...config.laws, source: 'knowledge' } });
+  return !('skip' in kind) && kind.kind === 'knowledge';
+}
+
 /** The inbox and shipped folders a feature pull request's PRD folder lives in, under `paths.delivery`. */
 export function prdDirs(config: Config): string[] {
   const { inbox, shipped } = foldersLayout('.', config.paths).dirs;

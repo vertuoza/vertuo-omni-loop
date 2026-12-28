@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { GithubDeferred, GithubPaused } from '@omni/github';
 import { fakeStepLedger } from '../../test/saved-steps.ts';
 import { savedStep } from '../saved-step.ts';
+import { SnapshotBoundError } from '../snapshot/snapshot.ts';
 import type { ClaimedJob, Finish, FinishAnswer, JobLedger } from './ledger.ts';
 import { CLAIM_LEFT_MS, CUT_SHORT, FINISH_MARGIN_MS, LEASE_SECONDS, runDue, TIME_BUDGET_MS, type FailureHook, type JobHandler, type JobResult } from './worker.ts';
 
@@ -89,6 +90,13 @@ describe('runDue — each outcome of the spec\'s table (PRD 2676 s1)', () => {
     const summary = await run(ledger, throws(new Error('GitHub answered 502')));
     expect(finished).toEqual([{ id: 'job-1', claim: 'claim-1', outcome: 'failed', reason: 'GitHub answered 502', retryAt: null }]);
     expect(summary.failed).toBe(1);
+  });
+
+  it('a job over the snapshot\'s bound is failed on its first try: the same commit is as large on every other', async () => {
+    const { ledger, finished } = fakeLedger([{ tries: 1 }]);
+    const summary = await run(ledger, throws(new SnapshotBoundError('The snapshot holds too much.')));
+    expect(finished).toEqual([{ id: 'job-1', claim: 'claim-1', outcome: 'failed', reason: 'The snapshot holds too much.', retryAt: null }]);
+    expect(summary).toMatchObject({ failed: 1, retry: 0 });
   });
 
   it('a job that met a low GitHub budget waits 15 minutes and gives its try back, however deep Octokit wrapped it', async () => {

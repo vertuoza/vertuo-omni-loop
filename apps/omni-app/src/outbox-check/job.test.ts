@@ -7,6 +7,7 @@ import { GithubDeferred } from '@omni/github';
 import { parsePr } from 'omni-loop/kit/lib/ids.ts';
 import type { ClaimedJob, Finish, FinishAnswer, JobLedger } from '../jobs/ledger.ts';
 import { runDue } from '../jobs/worker.ts';
+import { SnapshotBoundError } from '../snapshot/snapshot.ts';
 import { fakeGitHub } from './fake-github.ts';
 import { OUTBOX_KIND, outboxFailureHook, outboxHandler } from './job.ts';
 
@@ -57,9 +58,9 @@ function work(tries: number, octokit: ReturnType<typeof featureGitHub>['octokit'
 }
 
 /** GitHub as it is, but the compare endpoint throws: the check starts, then its evaluation fails. */
-function failingGitHub() {
+function failingGitHub(error = new Error('GitHub is down')) {
   const github = featureGitHub();
-  const octokit = { request: (route: string, params?: Params) => (route === 'GET /repos/{owner}/{repo}/compare/{basehead}' ? Promise.reject(new Error('GitHub is down')) : github.octokit.request(route, params)) };
+  const octokit = { request: (route: string, params?: Params) => (route === 'GET /repos/{owner}/{repo}/compare/{basehead}' ? Promise.reject(error) : github.octokit.request(route, params)) };
   return { github, octokit };
 }
 
@@ -128,6 +129,15 @@ describe('pr-outbox — failure, never stuck', () => {
     expect(finished[0]).toMatchObject({ outcome: 'failed', reason: 'GitHub is down' });
     expect(github.state.checkRuns).toHaveLength(1);
     expect(github.state.checkRuns[0]).toMatchObject({ status: 'completed', conclusion: 'failure', output: { title: 'omni-loop could not evaluate: GitHub is down' } });
+  });
+
+  it('a snapshot over its bound completes the check run as failure on the first try, never left in progress for hours', async () => {
+    const { github, octokit } = failingGitHub(new SnapshotBoundError('The snapshot holds too much.'));
+    const { summary, finished } = work(1, octokit);
+    expect(await summary).toMatchObject({ failed: 1, retry: 0 });
+    expect(finished[0]).toMatchObject({ outcome: 'failed', reason: 'The snapshot holds too much.' });
+    expect(github.state.checkRuns).toEqual([expect.objectContaining({ status: 'completed', conclusion: 'failure' })]);
+    expect(github.state.checkRuns[0]).toMatchObject({ output: { title: 'omni-loop could not evaluate: The snapshot holds too much.' } });
   });
 
   it('the failure hook posts nothing on a repository without the loop\'s config', async () => {

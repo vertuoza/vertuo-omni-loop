@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { CONFIG_FILE, ConfigError, parseConfig } from 'omni-loop/kit/lib/config.ts';
 import type { Config } from 'omni-loop/kit/lib/types.ts';
 import type { CommentId, PrNumber } from 'omni-loop/kit/lib/ids.ts';
-import { deferredOutput, NOT_ACTIVE_ON_PR, planPrdOf, prdDirs, prdOfTopic, pullKind, type PlanPrd } from '../evaluate/evaluate.ts';
+import { deferredOutput, isKnowledgePull, NOT_ACTIVE_ON_PR, planPrdOf, prdDirs, prdOfTopic, pullKind, type PlanPrd } from '../evaluate/evaluate.ts';
 import { productPrdOf, type ProductPrdRef } from '../approved-check/state.ts';
 import { DEFAULT_CHECK_NAME } from '../publish/publish.ts';
 import { snapshot } from '../snapshot/snapshot.ts';
@@ -158,17 +158,6 @@ export async function checkTarget(
   for (const dir of prdDirs(config)) names.push(...(await folderNamesAt(octokit, { owner, repo, ref, dir })));
   const prd = prdOfTopic(feature.topic, names, config);
   return 'skip' in prd ? { active: true, name, gated: false, reason: prd.skip, deferTo } : { active: true, name, gated: true, reason: null };
-}
-
-/**
- * Whether the pull request is a knowledge PR into the default branch (`branches.knowledge`), whatever
- * `laws.source` says: the branch a business law is amended on (PRD 2632), read from its refs alone, so
- * a pull request the gate skips still reads nothing more. `evaluate` skips it under another source, and
- * `law-locked` alone grades it then.
- */
-function isKnowledgePull(pr: PullFacts, config: Config): boolean {
-  const kind = pullKind(pr, { ...config, laws: { ...config.laws, source: 'knowledge' } });
-  return !('skip' in kind) && kind.kind === 'knowledge';
 }
 
 /** A pull request `pullKind` skips: skipped for `reason`, unless it is a knowledge PR no plan repository grades, which is gated. */
