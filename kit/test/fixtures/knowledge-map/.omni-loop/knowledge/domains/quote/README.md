@@ -1,3 +1,0 @@
-# Quote
-
-Glossary term: Quote

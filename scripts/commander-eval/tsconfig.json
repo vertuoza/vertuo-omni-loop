@@ -1,5 +1,0 @@
-{
-  "extends": "../../apps/galaxy/tsconfig.json",
-  "compilerOptions": { "incremental": false, "plugins": [] },
-  "include": ["./**/*.ts"]
-}

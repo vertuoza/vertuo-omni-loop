@@ -1,3 +1,0 @@
-# Jev
-
-Glossary term: Jev

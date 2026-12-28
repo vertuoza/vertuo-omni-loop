@@ -1,5 +1,0 @@
-kit: 1
-repo:
-  slug: acme/widgets
-contracts:
-  declare: true

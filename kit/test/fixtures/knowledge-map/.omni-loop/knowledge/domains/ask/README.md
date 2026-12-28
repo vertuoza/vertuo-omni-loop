@@ -1,3 +1,0 @@
-# Ask
-
-Glossary term: Ask

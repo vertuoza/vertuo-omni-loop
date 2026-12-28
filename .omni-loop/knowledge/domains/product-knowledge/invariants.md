@@ -1,1 +1,0 @@
-# Product knowledge invariants
