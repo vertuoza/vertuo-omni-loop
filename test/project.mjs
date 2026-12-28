@@ -13,7 +13,7 @@ for (const name of Object.keys(env)) if (/^(GIT_(DIR|WORK_TREE|INDEX_FILE)|CLAUD
 /** `more.cloud`: a machine that is thrown away. `more.from`: another machine on the same project. */
 export function project(t, files = {}, { cloud = false, from } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-test-'))), hubDir = `${from ?? root}-hub`;
-  t.after(() => [root, `${root}-hub`].forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+  t.after(() => [root, `${root}-hub`].forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))); // a sending may still be ending there
   const mine = { ...env, HUB: hubDir, ...(cloud ? { CLAUDE_CODE_REMOTE: 'true' } : {}) };
   const run = (command, args, cwd = root) => {
     const r = spawnSync(command, args, { cwd, env: mine, encoding: 'utf8' });

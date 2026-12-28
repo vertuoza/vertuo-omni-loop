@@ -341,3 +341,10 @@ test('every shape of key that we know is seen, and ordinary words are not', (t) 
   for (const key of keys) assert.match(p.omni('remember', 'decision', `use ${key} here`).out, /looks like a password or a key/, key.slice(0, 11));
   for (const words of ['the task-list and the ask-me page', 'see https://example.com:8080/a', 'npm_config_cache']) assert.equal(p.omni('remember', 'decision', words).code, 0, words);
 });
+
+test('scan finds the tests written for node itself, with or without a package.json', (t) => {
+  const file = { 'sum.test.js': "import test from 'node:test';\ntest('x', () => {});\n" };
+  assert.match(project(t, file).omni('scan').out, /node --test/);
+  assert.match(project(t, { ...file, 'package.json': '{"type":"module"}' }).omni('scan').out, /node --test/);
+  assert.doesNotMatch(project(t, { 'sum.test.js': "import { test } from 'vitest';\n" }).omni('scan').out, /node --test/);
+});

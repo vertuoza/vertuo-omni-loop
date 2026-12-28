@@ -27,6 +27,14 @@ function offline(p) {
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 /** Until something is there: never a guess of how long it takes. */
 async function until(there) { for (let n = 0; n < 400; n++) { if (there()) return; await wait(25); } assert.fail('it never came'); }
+/** The last sign of this session is ten minutes old: as if it was gone since. */
+function silent(p, hub) {
+  const tip = hub.git('rev-parse', NOTES), machine = readFileSync(join(p.root, '.git/omni-loop/machine'), 'utf8').trim();
+  const made = p.run('env', [`GIT_COMMITTER_DATE=@${Math.floor(Date.now() / 1000) - 600} +0000`, 'git', 'commit-tree', `${tip}^{tree}`, '-p', tip, '-m', 'Notes', '-m', `machine: ${machine}`], join(`${p.root}-hub`, 'git'));
+  assert.match(made.out, /^[0-9a-f]{40}$/);
+  hub.git('update-ref', `refs/heads/${NOTES}`, made.out);
+}
+const record = (hub, id) => JSON.parse(hub.git('show', `${NOTES}:work/${id}.json`));
 const commit = (p, copy, files) => { p.put(files, copy); p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'x'], copy); };
 
 test('a machine goes, and a new one carries on with a decision, a correction and the unfinished work', (t) => {
@@ -39,11 +47,12 @@ test('a machine goes, and a new one carries on with a decision, a correction and
   p.omni('answer', question, 'no', 'never');
   commit(p, copy, { 'more.js': '2\n' });
   assert.equal(p.omni('save').out, 'Sent.');
+  silent(p, hub);
   rmSync(p.root, { recursive: true, force: true });
 
   const q = another(), { code, out } = q.omni('start');
   assert.equal(code, 0, out);
-  for (const known of [/Prices are in euros/, /Say it in French/, /"never" \(their no to: Round up\?\)/, /add-a-product-\w+: Add a product/, /proof stayed on another machine|not proven/]) assert.match(out, known);
+  for (const known of [/Prices are in euros/, /Say it in French/, /"never" \(their no to: Round up\?\)/, /add-a-product-\w+: Add a product/, /proof stayed on another machine|not proven/, /this session carries on with it/]) assert.match(out, known);
   assert.doesNotMatch(out, /Ask the person this first/, 'the question is asked once');
   assert.equal(readFileSync(join(q.root, '.omni/copies', id, 'more.js'), 'utf8'), '2\n');
   assert.equal(q.git('status', '--porcelain'), '', 'the project itself shows nothing');
@@ -86,9 +95,9 @@ test('before the answer nothing leaves, and a public project gets the advice no'
   }
 });
 
-test('two machines: nothing is overwritten, and the second is warned at its start', (t) => {
+test('two machines: nothing is overwritten', (t) => {
   const { p, hub, another } = cloud(t), q = another();
-  assert.match(q.omni('start').out, /Another machine was at work on this project \d+ min ago\. Before anything runs, ask the person/);
+  assert.doesNotMatch(q.omni('start').out, /[Aa]nother (session|machine)/, 'no work is open: nothing to say');
   p.omni('remember', 'decision', 'Same words', '--why', 'one');
   q.omni('remember', 'decision', 'Same words', '--why', 'two');
   p.omni('handover', 'from the first');
@@ -99,15 +108,132 @@ test('two machines: nothing is overwritten, and the second is warned at its star
   assert.match(all, /one/); assert.match(all, /two/);
 });
 
-test('the same work on two machines stops, and says so', (t) => {
-  const { p, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+test('while a session is at work, another one leaves its work alone, and takes it when the person says so', (t) => {
+  const { p, hub, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('save');
+  const q = another(), { out } = q.omni('start');
+  assert.match(out, /another session gave a sign of work on it \d+ s ago/);
+  assert.match(out, /if you closed it, say: carry on/);
+  for (const args of [['built', id], ['verdict', id, 'pass', '--saw', 'x'], ['merge', id], ['drop', id]]) assert.match(q.omni(...args).out, /another session carries on with/);
+  assert.equal(p.omni('prove', id).code, 0, 'the first goes on');
+  assert.match(q.omni('start', '--carry-on').out, /this session carries on with it/);
+  q.omni('built', id); q.omni('prove', id); q.check(id);
+  assert.equal(q.omni('merge', id).code, 0);
+  assert.match(p.omni('save').out, /another session finished it\. Stop the work/);
+  assert.equal(record(hub, id).state, 'merged');
+});
+
+test('a session that wakes after its work was taken is refused at each thing it writes', (t) => {
+  for (const write of ['built', 'save', 'verdict', 'merge', 'drop']) {
+    const { p, hub, another } = cloud(t), { id, copy } = p.build('Add a product', { 'product.js': '1\n' });
+    p.omni('prove', id); if (write === 'merge') p.check(id);
+    p.omni('save'); silent(p, hub);
+    const q = another();
+    assert.match(q.omni('start').out, /this session carries on with it/);
+    const pushed = hub.git('rev-parse', `omni/${id}`), main = hub.git('rev-parse', 'main'), { by } = record(hub, id);
+    if (['built', 'save'].includes(write)) commit(p, copy, { 'late.js': '1\n' });
+    const { code, out } = p.omni(...{ built: ['built', id], save: ['save'], verdict: ['verdict', id, 'fail', '--saw', 'late'], merge: ['merge', id], drop: ['drop', id] }[write]);
+    if (write !== 'verdict') { assert.notEqual(code, 0, write); assert.match(out, /another session carries on with/, write); }
+    p.omni('save');
+    assert.equal(hub.git('rev-parse', `omni/${id}`), pushed, `${write}: the branch`);
+    assert.equal(hub.git('rev-parse', 'main'), main, `${write}: main`);
+    assert.equal(record(hub, id).by, by, `${write}: who holds it`);
+    assert.equal(record(hub, id).verdicts.length, write === 'merge' ? 1 : 0);
+    assert.equal(hub.state().pulls[0].state, 'open', `${write}: the pull request`);
+    assert.match(p.omni('built', id).out, /another session carries on with/);
+    if (write === 'built') assert.equal(readFileSync(join(copy, 'late.js'), 'utf8'), '1\n', 'what was made late is still there');
+  }
+});
+
+test('two sessions take over at the same moment: one has it, and the other knows', async (t) => {
+  const { p, hub, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('save'); silent(p, hub);
+  const both = [another(), another()], hook = join(`${p.root}-hub`, 'git/hooks/pre-receive');
+  // Each sending waits until the other one has arrived too.
+  writeFileSync(hook, '#!/bin/sh\ntouch "arrived.$$"\nn=0; while [ "$(ls arrived.* | wc -l)" -lt 2 ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done\nexit 0\n'); chmodSync(hook, 0o755);
+  const outs = await Promise.all(both.map((q) => q.omniBeside(['start'])));
+  assert.equal(outs.filter(({ out }) => /this session carries on with it/.test(out)).length, 1, outs.map(({ out }) => out).join('\n=====\n'));
+  assert.equal(outs.filter(({ out }) => /another session gave a sign of work/.test(out)).length, 1);
+  const won = outs.findIndex(({ out }) => /this session carries on with it/.test(out));
+  assert.equal(both[won].omni('built', id).code, 0);
+  assert.match(both[1 - won].omni('built', id).out, /another session carries on with/);
+});
+
+test('a session at work gives signs without any command, and none once its work is over', async (t) => {
+  const { p, hub } = cloud(t), id = idea(p, 'Add a product'), signs = join(p.root, '.git/omni-loop/signs');
+  p.omni('save'); silent(p, hub); p.omni('save');
+  await until(() => existsSync(signs)); process.kill(Number(readFileSync(signs, 'utf8').split(' ')[0])); // the one that waits two minutes
+  const before = hub.git('rev-parse', NOTES), beside = p.omniBeside(['save', '--signs', '1']);
+  await until(() => hub.git('rev-parse', NOTES) !== before);
+  assert.equal(hub.git('rev-parse', `${NOTES}^{tree}`), hub.git('rev-parse', `${before}^{tree}`), 'nothing but a sign');
+  p.omni('drop', id);
+  assert.equal((await beside).code, 0);
+});
+
+test('a start that waits carries on by itself once the other session is silent', async (t) => {
+  const { p, hub, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
   p.omni('save');
   const q = another();
-  q.omni('start');
-  p.omni('prove', id); p.omni('save');
-  q.omni('check', id); q.omni('verdict', id, 'pass', '--saw', 'x');
-  assert.match(q.omni('handover', 'x').out, /worked on on two machines at the same time/);
-  assert.match(q.omni('merge', id).out, /bring them together/);
+  // Its last sign was given 297 seconds ago.
+  const tip = hub.git('rev-parse', NOTES), machine = readFileSync(join(p.root, '.git/omni-loop/machine'), 'utf8').trim();
+  hub.git('update-ref', `refs/heads/${NOTES}`, p.run('env', [`GIT_COMMITTER_DATE=@${Math.floor(Date.now() / 1000) - 297} +0000`, 'git', 'commit-tree', `${tip}^{tree}`, '-p', tip, '-m', 'Notes', '-m', `machine: ${machine}`], join(`${p.root}-hub`, 'git')).out);
+  const { out } = await q.omniBeside(['start', '--wait']);
+  assert.match(out, /this session carries on with it/);
+  assert.equal(q.omni('built', id).code, 0);
+});
+
+test('settings changed by another command meanwhile are kept', async (t) => {
+  const { p } = cloud(t), id = idea(p, 'Add a product'), bin = join(`${p.root}-hub`, 'bin');
+  commit(p, join(p.root, '.omni/copies', id), { 'a.js': `const url = 'https://me:${'x'.repeat(9)}@shop.example';\n` });
+  assert.match(p.omni('built', id).out, /looks like a password/);
+  // While `built` asks GitHub for the main branch, another command sets the build.
+  mkdirSync(bin);
+  const git = p.run('which', ['git']).out, tool = fileURLToPath(new URL('../omni.mjs', import.meta.url));
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *fetch*) if mkdir "${bin}/once" 2>/dev/null; then PATH="\${PATH#*:}" "${process.execPath}" "${tool}" set build true >/dev/null; fi;; esac\nexec "${git}" "$@"\n`); chmodSync(join(bin, 'git'), 0o755);
+  const path = p.run('sh', ['-c', 'echo "$PATH"']).out, { code, out } = await p.omniBeside(['built', id, '--no-secret', 'an example'], { PATH: `${bin}${delimiter}${path}` });
+  assert.equal(code, 0, out);
+  assert.ok(existsSync(join(bin, 'once')));
+  const settings = JSON.parse(readFileSync(join(p.root, '.omni/settings.json'), 'utf8'));
+  assert.equal(settings.build, 'true');
+  assert.equal(settings.notSecret.length, 1);
+});
+
+test('after the branch was taken out, a yes on both machines brings one work back, without a conflict', (t) => {
+  const { p, hub, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('save');
+  const q = another(); q.omni('start');
+  p.omni('prove', id); p.check(id); // q does not know this verdict
+  hub.git('update-ref', '-d', `refs/heads/${NOTES}`);
+  for (const one of [q, p]) { one.omni('save'); assert.equal(one.omni('keep', 'yes', 'again').code, 0); }
+  assert.doesNotMatch(p.omni('start').out, /two machines/);
+  assert.equal(record(hub, id).verdicts.length, 1);
+  assert.equal(p.omni('merge', id).code, 0);
+});
+
+test('remove after the branch was taken out names the branches that stay on GitHub', (t) => {
+  const { p, hub } = cloud(t), id = idea(p, 'Add a product'), hook = join(`${p.root}-hub`, 'git/hooks/pre-receive');
+  commit(p, join(p.root, '.omni/copies', id), { 'product.js': '1\n' });
+  p.omni('save');
+  assert.notEqual(hub.git('branch', '--list', `omni/${id}`), '');
+  hub.git('update-ref', '-d', `refs/heads/${NOTES}`);
+  p.omni('save');
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n'); chmodSync(hook, 0o755); // this machine may not delete a branch
+  hub.state({ push: false });
+  const { out } = p.omni('remove', '--yes');
+  assert.match(out, new RegExp(`omni/${id} stays on GitHub`));
+});
+
+test('a drop that was cut after it was written is ended by the next one', (t) => {
+  const { p, hub } = cloud(t), { id, copy } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('save');
+  const file = join(p.root, '.omni/work', `${id}.json`), head = p.git('rev-parse', `omni/${id}`);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), state: 'dropped', ended: new Date().toISOString(), head }));
+  const { code, out } = p.omni('drop', id);
+  assert.equal(code, 0, out);
+  assert.match(out, new RegExp(head.slice(0, 10)));
+  assert.equal(existsSync(copy), false);
+  assert.equal(hub.git('branch', '--list', `omni/${id}`), '');
+  assert.match(p.omni('drop', id).out, /dropped already/);
 });
 
 test('two answers to one question both stay, and the later one stands', (t) => {
@@ -521,4 +647,13 @@ test('built, refused after it opened the pull request, finds it the next time', 
   assert.equal(hub.state().pulls.length, 1);
   p.omni('prove', id); p.check(id);
   assert.equal(p.omni('merge', id).code, 0);
+});
+
+test('start says what is really missing: the commits are on GitHub, the pull request is not', (t) => {
+  const { p, hub, another } = cloud(t), id = idea(p, 'Add a product');
+  commit(p, join(p.root, '.omni/copies', id), { 'product.js': '1\n' });
+  p.omni('save'); silent(p, hub);
+  const { out } = another().omni('start');
+  assert.match(out, /it has no pull request yet/);
+  assert.doesNotMatch(out, /not on GitHub/);
 });

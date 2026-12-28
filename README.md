@@ -29,7 +29,9 @@ by Omni Loop, unless you say yes to the question below.
 
 In a cloud session of Claude Code the machine is thrown away. There, and only there, you are asked once whether the notes may be kept on a branch of your
 project, `omni-memory`, apart from the code. Those who can read your project can then read them; in a public one, that is everyone. With your yes, unfinished work is
-sent too, on its own branch, and a new session carries on from there. `omni keep no` stops it, and `remove` deletes the branch. If you delete that branch yourself, nothing is sent any more until you say yes again. If the session may not delete
+sent too, on its own branch, and a new session carries on from there. A piece of work belongs to one session at a time: while
+another one gives signs of work, yours leaves it alone, and takes it over once there was none for five minutes, or at once if you say so. A session that wakes
+after that is refused, and what it had not sent stays in its copy. `omni keep no` stops it, and `remove` deletes the branch. If you delete that branch yourself, nothing is sent any more until you say yes again. If the session may not delete
 branches, it tells you which one to delete on GitHub.
 
 On GitHub, each piece of work is a branch `omni/...` and a pull request, under your name. It lands once our own proof and check
@@ -61,8 +63,8 @@ around a protection.
 ## Not proven yet
 
 - A project's own check that turns green on the real GitHub: seen only on a GitHub we play in our tests. A red one was seen for real.
-- A cloud session: its parts were tried in one, but no real session has yet carried on from another. How the plugin gets into a cloud session is not written here
-  until it was seen to work.
+- A cloud session that carries on from another was seen for real once, on a small project. Taking work over while the other session is still open: seen only in
+  our tests.
 - A required review, or another protection, on the real GitHub: seen only on the one we play.
 
 ## Work on it
