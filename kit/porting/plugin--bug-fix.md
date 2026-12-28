@@ -146,6 +146,10 @@ Bug section are PRD 556's spec, carried whole.
   A body with no image and refuses a GIF beside an `Evidence` line (`kit/lib/bug/proof-body.ts`).
   Levels B and C keep the GIF, alone. Its tests are `kit/lib/bug/proof-body.test.ts` and
   `kit/test/bug-fix-proof.test.ts`.
+- **The open-fix comment has one form**: stop rule 9's comment starts with `<!-- omni-bug:open-fix -->`
+  and names the pull request by its full link, and its `Blocked:` line names it too. An app that waits
+  on that pull request reads them; written freely, the comment was missed and the fix read as failed.
+  Its test is `kit/test/bug-fix-users-path.test.ts`.
 - **The search for an open fix is one command** (bug #3627: a runner skipped step 3's three `gh pr list`
   commands, made the branch and opened a second draft on a defect an open pull request already fixed):
   **Open fixes** runs `omni bug open-fixes <n> <suspect file>... [--keys <KEY>,...]` before the branch,
