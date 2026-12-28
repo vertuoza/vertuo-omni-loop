@@ -96,7 +96,7 @@ function workOf(root, id, open = true) {
 
 // A memory entry is one small text file, so that git can merge what several people wrote.
 const KINDS = ['decision', 'correction', 'question'];
-const SECRET = /(?<![A-Za-z0-9])(?:gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16}\b|sk-[\w-]{20,}|sk_live_\w{16,}|xox[abprs]-[\w-]{10,}|AIza[\w-]{35}|glpat-[\w-]{20,}|npm_\w{36})|-----BEGIN [A-Z ]*PRIVATE KEY|:\/\/[^/\s:@]*:[^/\s@]+@/;
+const SECRET = /(?<![A-Za-z0-9])(?:gh[pousr]_\w{20,}|github_pinCopy\w+|AKIA[0-9A-Z]{16}\b|sk-[\w-]{20,}|sk_live_\w{16,}|xox[abprs]-[\w-]{10,}|AIza[\w-]{35}|glpat-[\w-]{20,}|npm_\w{36})|-----BEGIN [A-Z ]*PRIVATE KEY|:\/\/[^/\s:@]*:[^/\s@]+@/;
 const SECRET_FILE = /(^|\/)(\.env(\.(?!example$|sample$|template$|dist$)[^/]+)?|id_(rsa|dsa|ecdsa|ed25519))$/;
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 function entry(file, root) {
@@ -444,7 +444,7 @@ const commandsOf = ({ setup, build, test }) => [setup, build, test];
 
 function landed(root, work, commit, passed, keep = false) {
   finish(work);
-  Object.assign(work, { state: 'merged', ended: now(), merged: commit, let: passed });
+  Object.assign(work, { state: 'merged', ended: now(), merged: commit, let: passed, ...(keep ? { kept: headOf(root, work) } : {}) });
   save(root, work);
   if (!keep) clean(root, work);
   const { work: spent } = took(root, work);
@@ -458,7 +458,8 @@ function folderOn(root, branch) {
   return found && found.slice('worktree '.length).split('\0')[0];
 }
 function nothingLeft(root, work) {
-  const left = git(['status', '--porcelain'], { cwd: at(root, 'copies', work.id), may: true });
+  const cwd = at(root, 'copies', work.id), left = git(['status', '--porcelain'], { cwd, may: true }), inCopy = git(['rev-parse', 'HEAD'], { cwd, may: true });
+  if (inCopy && !git(['branch', '--contains', inCopy, '--list', work.branch], { cwd: root, may: true })) refuse(`the copy holds commits that are not on its branch, and landing would lose them. In ${cwd}: git branch -f ${work.branch} HEAD, then built, prove and check`);
   if (left) refuse(`the copy holds work that is not committed, and landing would delete it:\n${left}`);
 }
 function mergeOnGitHub(root, work, settings, complete) {
@@ -487,7 +488,7 @@ function mergeOnGitHub(root, work, settings, complete) {
   if (!proof?.lands || treeOf(root, commit) !== treeOf(root, proof.lands)) notes.push(`What landed is not exactly what was proven: something else came in with it. Run the tests on ${work.into} now.`);
   notes.push(...deletePushed(root, work));
   const folder = folderOn(root, work.into);
-  if (folder && git(['merge', '-q', '--ff-only', '--no-overwrite-ignore', baseRef(work)], { cwd: folder, may: true }) === null) notes.push('The person has changes of their own in the project folder: it was left as it is, without this change.');
+  if (folder && git(['merge', '-q', '--ff-only', '--no-autostash', '--no-overwrite-ignore', baseRef(work)], { cwd: folder, may: true }) === null) notes.push('The person has changes of their own in the project folder: it was left as it is, without this change.');
   return [...landed(root, work, commit, passed, later), ...notes];
 }
 
@@ -695,7 +696,7 @@ const COMMANDS = {
     const { lands, base } = work.proofs.at(-1); // what lands is the very commit that was proven
     nothingLeft(root, work);
     const folder = folderOn(root, work.into);
-    if (folder) git(['merge', '-q', '--ff-only', '--no-overwrite-ignore', lands], { cwd: folder });
+    if (folder) git(['merge', '-q', '--ff-only', '--no-autostash', '--no-overwrite-ignore', lands], { cwd: folder });
     else git(['update-ref', `refs/heads/${work.into}`, lands, base], { cwd: root });
     return landed(root, work, lands, passed);
   },
@@ -703,14 +704,15 @@ const COMMANDS = {
   drop([id]) {
     const root = project(), work = workOf(root, id), copy = at(root, 'copies', id);
     if (git(['status', '--porcelain'], { cwd: copy, may: true })) { git(['add', '-A'], { cwd: copy }); git(['commit', '-q', '--no-verify', '--no-gpg-sign', '-m', 'Not finished'], { cwd: copy }); }
-    const head = headOf(root, work);
+    const head = headOf(root, work), beside = git(['rev-parse', 'HEAD'], { cwd: copy, may: true });
+    const back = [head, ...(beside && beside !== head ? [beside] : [])].map((commit) => `git branch <name> ${commit.slice(0, 10)}`).join(', and: ');
     if (work.pull) must(hub(work.github, 'PATCH', `/pulls/${work.pull.number}`, { state: 'closed' }), 'close the pull request');
     const stays = deletePushed(root, work);
     finish(work);
     Object.assign(work, { state: 'dropped', ended: now(), head });
     save(root, work);
     clean(root, work);
-    return [`Dropped: ${work.idea}`, `To bring it back, within two weeks: git branch <name> ${head.slice(0, 10)}`, ...(work.pull ? [`Closed: ${work.pull.url}`] : []), ...stays];
+    return [`Dropped: ${work.idea}`, `To bring it back, within two weeks: ${back}`, ...(work.pull ? [`Closed: ${work.pull.url}`] : []), ...stays];
   },
 
   ask(args) {
@@ -770,14 +772,14 @@ const COMMANDS = {
     const { flags } = parse(args, { yes: false });
     const root = project();
     settingsOf(root); // never a folder that is not ours
-    const all = works(root), left = new Set(git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/omni/'], { cwd: root }).split('\n').map((b) => b.replace(/^heads\//, '')));
-    const open = all.filter((w) => !w.ended || left.has(w.branch)), pulls = open.filter((w) => w.pull && !w.ended).map((w) => `- ${w.pull.url}`);
+    const all = works(root), kept = (w) => w.kept && git(['rev-parse', '-q', '--verify', headRef(w)], { cwd: root, may: true }) === w.kept; // else that branch is the person's own by now
+    const open = all.filter((w) => !w.ended || kept(w)), pulls = open.filter((w) => w.pull && !w.ended).map((w) => `- ${w.pull.url}`);
     const stay = pulls.length ? `\nThese pull requests stay open on GitHub:\n${pulls.join('\n')}` : '';
     if (!flags.yes) refuse(`this deletes the .omni folder: ${memory(root).length} memory entries, ${all.length} records of work${open.length ? `, and work not merged:\n${open.map((w) => `- ${w.idea}`).join('\n')}` : ''}\nYour own files and what was merged stay.${stay}\nTo do it: omni remove --yes`);
     for (const work of open) clean(root, work);
     for (const { id } of all) git(['update-ref', '-d', `refs/omni/${id}`], { cwd: root, may: true }); // where the first version kept its proofs
     // The copy of a proof whose terminal was closed is still there.
-    for (const note of list(at(root, 'running'))) { const dir = text(at(root, 'running', note)); dropCopy(root, dir); rmSync(dirname(dir), { recursive: true, force: true }); }
+    for (const note of list(at(root, 'running'))) { const dir = text(at(root, 'running', note)); if (basename(dir) !== 'copy' || !basename(dirname(dir)).startsWith('omni-')) continue; dropCopy(root, dir); rmSync(dirname(dir), { recursive: true, force: true }); }
     const hidden = settingsOf(root).hidden;
     rmSync(at(root), { recursive: true, force: true });
     try { rmdirSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'refs/omni-loop'], { cwd: root })); } catch { /* git took it away, or it was never there */ }

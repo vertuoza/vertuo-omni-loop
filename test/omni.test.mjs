@@ -404,3 +404,38 @@ test('when main is open in another folder, that folder follows', (t) => {
   assert.equal(p.run('git', ['status', '--porcelain'], other).out, '');
   assert.ok(existsSync(join(other, 'a.js')));
 });
+
+test('commits made beside the branch are not lost', (t) => {
+  const p = project(t, SUM);
+  p.init();
+  const { id, copy } = p.build('Add a file', { 'a.js': '1\n' });
+  p.omni('prove', id); p.check(id);
+  p.run('git', ['checkout', '-q', '--detach'], copy);
+  p.put({ 'b.js': '2\n' }, copy);
+  p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'beside'], copy);
+  assert.match(p.omni('merge', id).out, /commits that are not on its branch/);
+  const beside = p.run('git', ['rev-parse', '--short=10', 'HEAD'], copy).out;
+  assert.ok(p.omni('drop', id).out.includes(`git branch <name> ${beside}`));
+});
+
+test('unsaved changes of the person are not moved aside by git', (t) => {
+  const p = project(t, SUM);
+  p.git('config', 'merge.autostash', 'true');
+  p.init();
+  const { id } = p.build('Change the sum', { 'sum.js': 'export const sum = (a, b) => b + a;\n' });
+  p.omni('prove', id); p.check(id);
+  p.put({ 'sum.js': 'mine' });
+  assert.equal(p.omni('merge', id).code, 2);
+  assert.equal(readFileSync(join(p.root, 'sum.js'), 'utf8'), 'mine');
+});
+
+test('taken out, it leaves the branches the person made', (t) => {
+  const p = project(t, SUM);
+  p.init();
+  const { id } = p.build('Add a file', { 'a.js': '1\n' });
+  p.omni('prove', id); p.check(id); p.omni('merge', id);
+  p.git('branch', `omni/${id}`);
+  p.put({ '.omni/running/empty': '' });
+  assert.equal(p.omni('remove', '--yes').code, 0);
+  assert.match(p.git('branch', '--list', `omni/${id}`), /omni/);
+});
