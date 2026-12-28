@@ -1,5 +1,5 @@
 // A throwaway project to try the tool on, with its own git settings: nothing of the machine's leaks in.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -14,8 +14,9 @@ for (const name of Object.keys(env)) if (/^(GIT_(DIR|WORK_TREE|INDEX_FILE)|CLAUD
 export function project(t, files = {}, { cloud = false, from } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-test-'))), hubDir = `${from ?? root}-hub`;
   t.after(() => [root, `${root}-hub`].forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+  const mine = { ...env, HUB: hubDir, ...(cloud ? { CLAUDE_CODE_REMOTE: 'true' } : {}) };
   const run = (command, args, cwd = root) => {
-    const r = spawnSync(command, args, { cwd, env: { ...env, HUB: hubDir, ...(cloud ? { CLAUDE_CODE_REMOTE: 'true' } : {}) }, encoding: 'utf8' });
+    const r = spawnSync(command, args, { cwd, env: mine, encoding: 'utf8' });
     return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() };
   };
   const git = (...args) => run('git', args).out;
@@ -25,6 +26,13 @@ export function project(t, files = {}, { cloud = false, from } = {}) {
   put(files);
   if (Object.keys(files).length) { git('add', '-A'); git('commit', '-qm', 'start'); }
   const omni = (...args) => run(process.execPath, [TOOL, ...args]);
+  /** The same, while the test goes on: what a test needs to hold a command between two steps. */
+  const omniBeside = (args, more = {}) => new Promise((done) => {
+    const child = spawn(process.execPath, [TOOL, ...args], { cwd: root, env: { ...mine, ...more } });
+    let out = '';
+    for (const from of [child.stdout, child.stderr]) from.on('data', (part) => { out += part; });
+    child.on('close', (code) => done({ code, out: out.trim() }));
+  });
   const init = (...more) => omni('init', '--ask-before', 'data deleted for good', ...more);
   /** Opens a piece of work and commits `files` on it, as a builder would. */
   const build = (idea, change) => {
@@ -32,7 +40,8 @@ export function project(t, files = {}, { cloud = false, from } = {}) {
     put(change, copy);
     run('git', ['add', '-A'], copy);
     run('git', ['commit', '-qm', idea], copy);
-    omni('built', id);
+    const built = omni('built', id);
+    if (built.code !== 0 && !/nothing is committed/.test(built.out)) throw new Error(`built: ${built.out}`); // else a later step fails, and hides why
     return { id, copy };
   };
   const check = (id, result = 'pass', ...more) => { omni('check', id); return omni('verdict', id, result, '--saw', 'ran it', ...more); };
@@ -47,7 +56,7 @@ export function project(t, files = {}, { cloud = false, from } = {}) {
     writeFileSync(file, JSON.stringify({ push: true, mergeable: 'clean', methods: ['squash', 'merge'], checks: [{ ci: 'success' }], mainChecks: {}, pulls: [], calls: [], ...says }));
     return { state, git: (...args) => run('git', args, join(dir, 'git')).out };
   };
-  return { root, run, git, put, omni, init, build, check, hub };
+  return { root, run, git, put, omni, omniBeside, init, build, check, hub };
 }
 /** A project whose test passes while `sum.js` adds up. */
 export const SUM = {

@@ -1,8 +1,9 @@
 // A machine that is thrown away: what the person agreed to keep is on a branch of the project, and a new machine carries on from it.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { project, SUM } from './project.mjs';
 
 const NOTES = 'omni-memory';
@@ -23,6 +24,9 @@ function offline(p) {
   p.git('config', 'url./nowhere/.insteadOf', 'https://github.com/');
   return () => { p.git('config', '--unset', 'url./nowhere/.insteadOf'); p.git('config', key, 'https://github.com/acme/shop.git'); };
 }
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+/** Until something is there: never a guess of how long it takes. */
+async function until(there) { for (let n = 0; n < 400; n++) { if (there()) return; await wait(25); } assert.fail('it never came'); }
 const commit = (p, copy, files) => { p.put(files, copy); p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'x'], copy); };
 
 test('a machine goes, and a new one carries on with a decision, a correction and the unfinished work', (t) => {
@@ -215,7 +219,6 @@ test('without an answer from GitHub, a no is not said done, and is done the next
 
 test('a no is the end, also for a sending that was waiting its turn', async (t) => {
   const { p, hub } = cloud(t), lock = join(p.root, '.git/omni-loop/lock'), settings = join(p.root, '.omni/settings.json');
-  const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
   const sent = hub.git('rev-parse', NOTES);
   writeFileSync(lock, String(process.pid)); // another sending is on its way
   p.omni('remember', 'decision', 'One');
@@ -373,7 +376,6 @@ test('our own cut sending, then another machine: only what both changed is a con
 
 test('the branch of dropped work does not come back with a sending that was on its way', async (t) => {
   const { p, hub } = cloud(t), hook = join(`${p.root}-hub`, 'git/hooks/pre-receive');
-  const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
   const id = idea(p, 'Add a product');
   p.omni('save');
   writeFileSync(hook, '#!/bin/sh\ngrep -q refs/heads/omni/ && touch arrived && sleep 1.5\nexit 0\n'); chmodSync(hook, 0o755);
@@ -384,4 +386,120 @@ test('the branch of dropped work does not come back with a sending that was on i
   assert.equal(code, 0, out);
   await wait(2000);
   assert.equal(hub.git('branch', '--list', `omni/${id}`), '');
+});
+
+// Each race is held open by the test: between a read and a write, whatever the speed of the machine.
+
+/** Runs before the tool: stops it where it asks whether the holder of the lock is alive, says so, and then answers that it is not. */
+const HOLD_KILL = `import { existsSync, writeFileSync } from 'node:fs';
+const { HOLD } = process.env, real = process.kill.bind(process);
+process.kill = (pid, signal) => {
+  if (signal !== 0 || existsSync(HOLD + '.done')) return real(pid, signal);
+  writeFileSync(HOLD + '.here', '');
+  while (!existsSync(HOLD + '.go')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  writeFileSync(HOLD + '.done', '');
+  throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+};
+`;
+test('the lock of a dead command is taken over, never the one of the next', async (t) => {
+  const { p } = cloud(t), lock = join(p.root, '.git/omni-loop/lock'), hold = join(`${p.root}-hub`, 'hold');
+  writeFileSync(`${hold}.mjs`, HOLD_KILL);
+  p.omni('save');
+  await until(() => !existsSync(lock));
+  writeFileSync(lock, '999999999'); // it ends while the next command looks at it
+  const running = p.omniBeside(['save'], { HOLD: hold, NODE_OPTIONS: `--import=${hold}.mjs` });
+  await until(() => existsSync(`${hold}.here`));
+  rmSync(lock); writeFileSync(lock, String(process.pid)); // and another has it by now, alive
+  writeFileSync(`${hold}.go`, '');
+  await until(() => existsSync(`${hold}.done`));
+  await wait(400);
+  assert.equal(existsSync(lock) && readFileSync(lock, 'utf8'), String(process.pid));
+  rmSync(lock);
+  assert.equal((await running).out, 'Sent.');
+});
+
+test('built, while the same commit is on its way already', async (t) => {
+  const { p, hub } = cloud(t), hook = join(`${p.root}-hub`, 'git/hooks/pre-receive'), here = join(`${p.root}-hub`, 'here'), go = join(`${p.root}-hub`, 'go');
+  const id = idea(p, 'Add a product'), copy = join(p.root, '.omni/copies', id);
+  p.omni('save');
+  commit(p, copy, { 'product.js': '1\n' });
+  // The first sending of the branch is held at GitHub; a second one beside it is held as long.
+  writeFileSync(hook, `#!/bin/sh\nif grep -q refs/heads/omni/; then touch ${here}; while [ ! -f ${go} ]; do sleep 0.05; done; fi\nexit 0\n`); chmodSync(hook, 0o755);
+  const sending = p.omniBeside(['save']);
+  await until(() => existsSync(here));
+  const building = p.omniBeside(['built', id]);
+  await wait(1000);
+  writeFileSync(go, '');
+  const { code, out } = await building;
+  assert.equal(code, 0, out);
+  assert.equal((await sending).code, 0);
+  assert.equal(hub.git('rev-parse', `omni/${id}`), p.run('git', ['rev-parse', 'HEAD'], copy).out);
+});
+
+test('a record that changed while a command ran is never written over', async (t) => {
+  const { p } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('prove', id); p.omni('check', id); p.omni('save');
+  const record = join(p.root, '.omni/work', `${id}.json`), hub = `${p.root}-hub`, bin = join(hub, 'bin'), real = p.run('sh', ['-c', 'command -v git']).out;
+  // Holds the verdict after it read the record, at its first call of git from the copy of the checker.
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$PWD" in *-check) touch ${hub}/here; while [ ! -f ${hub}/go ]; do sleep 0.05; done;; esac\nexec ${real} "$@"\n`); chmodSync(join(bin, 'git'), 0o755);
+  const verdict = ['verdict', id, 'pass', '--saw', 'x'];
+  const running = p.omniBeside(verdict, { PATH: `${bin}${delimiter}${dirname(fileURLToPath(import.meta.url))}/bin${delimiter}${process.env.PATH}` });
+  await until(() => existsSync(join(hub, 'here')));
+  writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, 'utf8')), both: true })); // as the joining of the notes does
+  writeFileSync(join(hub, 'go'), '');
+  const { code, out } = await running;
+  assert.equal(code, 2);
+  assert.match(out, /changed while this ran: nothing was written/);
+  assert.equal(JSON.parse(readFileSync(record, 'utf8')).both, true);
+  assert.equal(p.omni(...verdict).code, 0, 'the same again works');
+});
+
+test('a yes said right after the branch was deleted by hand is the one that counts', (t) => {
+  for (const anew of [false, true]) {
+    const { p, hub, another } = cloud(t), q = another();
+    q.omni('start');
+    p.omni('remember', 'decision', 'Prices are in euros'); p.omni('save');
+    hub.git('branch', '-D', NOTES);
+    if (anew) { q.omni('handover', 'x'); q.omni('keep', 'yes', 'again'); }
+    const { out } = p.omni('keep', 'yes', 'I deleted it, go on');
+    assert.doesNotMatch(out, /was taken out/);
+    assert.match(out, /Written\. The notes are on the branch/);
+    assert.match(hub.git('ls-tree', '-r', '--name-only', NOTES), /decision-prices-are-in-euros/);
+  }
+});
+
+test('removed while others wait their turn: nothing of ours stays, and nothing fails', async (t) => {
+  const { p, hub } = cloud(t), lock = join(p.root, '.git/omni-loop/lock');
+  p.omni('save');
+  await until(() => !existsSync(lock));
+  writeFileSync(lock, String(process.pid));
+  const waiting = Array.from({ length: 6 }, () => p.omniBeside(['save', '--later']));
+  await wait(800);
+  const removing = p.omniBeside(['remove', '--yes']);
+  await wait(300);
+  rmSync(lock);
+  const { code, out } = await removing;
+  assert.equal(code, 0, out);
+  await Promise.all(waiting);
+  assert.equal(existsSync(join(p.root, '.omni')), false);
+  assert.equal(hub.git('branch', '--list', NOTES), '');
+});
+
+test('a lock that is given back while it is looked at stops nobody', async (t) => {
+  // Runs before the tool: takes the lock away just before it is read, the first time.
+  const vanish = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+const real = fs.readFileSync; let done = false;
+fs.readFileSync = (file, ...more) => { if (!done && String(file).endsWith('/omni-loop/lock')) { done = true; fs.rmSync(file); fs.writeFileSync(process.env.SEEN, ''); } return real(file, ...more); };
+syncBuiltinESMExports();`;
+  for (const command of [['save'], ['handover', 'x'], ['remove', '--yes']]) {
+    const { p } = cloud(t), lock = join(p.root, '.git/omni-loop/lock'), seen = join(`${p.root}-hub`, 'seen');
+    writeFileSync(`${seen}.mjs`, vanish);
+    p.omni('save');
+    await until(() => !existsSync(lock));
+    writeFileSync(lock, String(process.pid));
+    const { code, out } = await p.omniBeside(command, { SEEN: seen, NODE_OPTIONS: `--import=${seen}.mjs` });
+    assert.equal(existsSync(seen), true, 'the moment was held');
+    assert.equal(code, 0, out);
+  }
 });

@@ -3,7 +3,7 @@
 // Everything it keeps is in the project's `.omni/` folder, as plain files hidden from git on this machine only.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
@@ -42,7 +42,9 @@ const refuse = (text) => { throw new Refused(text); };
 const now = () => new Date().toISOString();
 const seconds = (from, to) => (Date.parse(to) - Date.parse(from)) / 1000;
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const text = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+/** Null when it is not there, or was just taken away by another command. */
+const readIf = (file) => { try { return readFileSync(file, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; return null; } };
+const text = (file) => readIf(file) ?? '';
 /** Written whole or not at all: the terminal may close at any moment. */
 function write(file, content) {
   mkdirSync(dirname(file), { recursive: true });
@@ -91,13 +93,24 @@ const settingsOf = (root) => (existsSync(at(root, 'settings.json')) ? read(at(ro
 const recordFile = (root, id) => at(root, 'work', `${id}.json`);
 const list = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => !f.endsWith('.new')).sort() : []);
 const works = (root) => list(at(root, 'work')).map((f) => read(at(root, 'work', f))).sort((a, b) => a.started.localeCompare(b.started));
-const save = (root, work) => write(recordFile(root, work.id), work);
+const asRead = new WeakMap();
+/** Never over what another command, or another machine, wrote since it was read. */
+function save(root, work) {
+  const file = recordFile(root, work.id), before = asRead.get(work);
+  if (before !== undefined && text(file) !== before) refuse(`${work.id} changed while this ran: nothing was written. Run the same again`);
+  write(file, work);
+  asRead.set(work, text(file));
+}
 function workOf(root, id, open = true) {
   if (!id || !/^[a-z0-9-]+$/.test(id) || !existsSync(recordFile(root, id))) refuse(`no work called ${id ?? '(nothing)'}. See: omni status`);
-  const work = read(recordFile(root, id));
+  const before = text(recordFile(root, id)), work = JSON.parse(before);
+  asRead.set(work, before);
   if (open && work.ended) refuse(`${id} is ${work.state} already`);
   return work;
 }
+
+/** What was written in it meanwhile. */
+function again(root, work) { const before = text(recordFile(root, work.id)); Object.assign(work, JSON.parse(before)); asRead.set(work, before); }
 
 // A memory entry is one small text file, so that git can merge what several people wrote.
 const KINDS = ['decision', 'correction', 'question'];
@@ -111,7 +124,7 @@ function entry(file, root) {
   const fields = Object.fromEntries(head.split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
   return { id: file.replace(/\.md$/, ''), ...fields, text: body.join('\n\n').trim() };
 }
-const memory = (root) => list(at(root, 'memory')).map((f) => entry(f, root)).sort((a, b) => a.at.localeCompare(b.at));
+const memory = (root) => list(at(root, 'memory')).map((f) => entry(f, root)).filter((e) => e.at).sort((a, b) => a.at.localeCompare(b.at));
 function writeEntry(root, { id, text: words, ...fields }) {
   const all = Object.entries(fields).filter(([, v]) => v !== undefined);
   if ([words, ...all.map(([, v]) => v)].some((v) => SECRET.test(v))) refuse('this looks like a password or a key: it never goes in the memory');
@@ -265,7 +278,8 @@ function deletePushed(root, work) {
 /** The end of a piece of work, once nothing is being sent: a sending on its way would bring its branch back. */
 function inTurn(root, job) {
   let begun = false;
-  try { return keeps(root) ? alone(root, () => { begun = true; return job(); }) : job(); } catch (error) { if (begun || !(error instanceof Refused) || !keeps(root)) throw error; return job(); }
+  const begin = () => { begun = true; return job(); };
+  try { return keeps(root) ? alone(root, begin) : begin(); } catch (error) { if (begun || !(error instanceof Refused) || !keeps(root)) throw error; return job(); }
 }
 
 /**
@@ -503,24 +517,36 @@ function askKeep(root) {
     : repo ? 'This project is public: everyone could read what we decide. My advice: no.' : 'I could not see who can read the project: if it is public, everyone could read what we decide.';
   return ['# Ask the person this first', `This machine will be thrown away, and my notes with it: decisions, corrections, unfinished work. Shall I keep them on a branch of your project, ${NOTES}? ${who}`, 'Then: omni keep <yes|no> "<their words>"', ''];
 }
+/** Still at work: not only a process with that number, but the one that began then. */
+function atWork(holder) {
+  const [pid, began] = holder.split(' ');
+  try { process.kill(Number(pid) || 2 ** 30, 0); } catch (error) { return error.code === 'EPERM'; }
+  const [state, start] = beganAt(pid);
+  return state !== 'Z' && (!began || !start || began === start);
+}
+const beganAt = (pid) => { try { const all = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' '); return [all[0], all[19]]; } catch { return []; } };
 /** One at a time, also between the commands and what they left running behind. */
 function alone(root, job) {
-  const lock = local(root, 'lock');
+  const lock = local(root, 'lock'), mine = `${lock}.${process.pid}`, taking = `${lock}.taking`;
   mkdirSync(dirname(lock), { recursive: true });
-  for (const from = Date.now(); ; pause(0.1)) {
-    try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; } catch (error) {
-      if (error.code === 'ENOENT') refuse('Omni Loop was taken out meanwhile');
-      if (error.code !== 'EEXIST') throw error;
+  writeFileSync(mine, `${process.pid} ${beganAt(process.pid)[1] ?? ''}`);
+  try {
+    for (const from = Date.now(); ; pause(0.1)) {
+      try { linkSync(mine, lock); break; } catch (error) { // there at once with its number in it, or not at all
+        if (error.code === 'ENOENT') refuse('Omni Loop was taken out meanwhile');
+        if (error.code !== 'EEXIST') throw error;
+      }
+      const holder = readIf(lock);
+      if (holder !== null && !atWork(holder)) {
+        // Read again, with nobody else taking it: it may be another's by now.
+        try { mkdirSync(taking); } catch { try { if (Date.now() - statSync(taking).mtimeMs > 10_000) rmdirSync(taking); } catch { /* it is done */ } continue; }
+        try { if (readIf(lock) === holder) rmSync(lock, { force: true }); } finally { rmdirSync(taking); }
+        continue;
+      }
+      if (Date.now() - from > 60_000) refuse(`another command still sends the notes. If none does, delete ${lock}`);
     }
-    const holder = Number(text(lock));
-    let age = 0;
-    try { age = Date.now() - statSync(lock).mtimeMs; } catch { /* it was just given back */ }
-    // Its writer was killed before it wrote its number, or the machine began again and the number is another's by now.
-    if (age > (holder ? 600_000 : 5000)) rmSync(lock, { force: true });
-    else if (holder) try { process.kill(holder, 0); } catch (error) { if (error.code === 'ESRCH') rmSync(lock, { force: true }); }
-    if (Date.now() - from > 60_000) refuse(`another command still sends the notes. If none does, delete ${lock}`);
-  }
-  try { return job(); } finally { rmSync(lock, { force: true }); }
+    try { return job(); } finally { rmSync(lock, { force: true }); }
+  } finally { rmSync(mine, { force: true }); }
 }
 /** The notes as git holds them, without ever checking them out. */
 function treeOfNotes(root) {
@@ -596,7 +622,7 @@ const sendAll = (root, sure = false) => alone(root, () => {
 /** What the last sending met, and what only a command with nothing beside it may do about it. */
 function meet(root, why) {
   if (why.startsWith('gone')) return takenBack(root);
-  return why.startsWith('behind') ? [...joinNotes(root), ...bringCopies(root)] : [];
+  return why.startsWith('behind') ? [...joinNotes(root), ...inTurn(root, () => bringCopies(root))] : [];
 }
 /** Waits until it is sent, and takes in first what another machine wrote. */
 function sendNow(root) {
@@ -699,7 +725,7 @@ function takeIn(root) {
   if (!keeps(root)) return out;
   const [when, , ...rest] = (refOf(root, BASE) ? git(['log', '-1', '--format=%ct%n%B', BASE], { cwd: root }) : '0').split('\n'), minutes = Math.round((Date.now() / 1000 - when) / 60);
   if (minutes < 15 && !rest.join('\n').includes(`machine: ${machineOf(root)}`)) out.unshift(`Another machine was at work on this project ${minutes} min ago. Before anything runs, ask the person: is another session still open? Two at once would do the same work twice.`);
-  out.push(...bringCopies(root));
+  out.push(...inTurn(root, () => bringCopies(root)));
   rmSync(local(root, 'unread'), { force: true });
   sendLater(root);
   return out;
@@ -757,6 +783,7 @@ const clearPlace = (p) => p.trim().replace(/^(\.?\/)+/, '').replace(/\/?\*+$/, '
 const commandsOf = ({ setup, build, test }) => [setup, build, test].map((c) => c && masked(c));
 
 function landed(root, work, commit, passed, keep = false) {
+  again(root, work);
   finish(work);
   Object.assign(work, { state: 'merged', ended: now(), merged: commit, let: passed, ...(keep ? { kept: headOf(root, work) } : {}) });
   save(root, work);
@@ -943,7 +970,7 @@ const COMMANDS = {
         remember(root, 'decision', `Not a secret: ${secrets.map(([, where]) => where).join('; ')}. Answer: ${notSecret}`, { by: 'person', work: id });
         write(at(root, 'settings.json'), { ...settings, notSecret: [...(settings.notSecret ?? []), ...secrets.map(([id]) => id)] });
       }
-      if (work.pushed?.head !== head) git(['push', '-q', '--no-follow-tags', '--recurse-submodules=no', 'origin', `${head}:refs/heads/${work.branch}`], { cwd: root });
+      if (work.pushed?.head !== head) inTurn(root, () => git(['push', '-q', '--no-follow-tags', '--recurse-submodules=no', 'origin', `${head}:refs/heads/${work.branch}`], { cwd: root })); // it may be on its way already
       if (work.pushed?.head !== head || !work.pull) work.pushed = { head, at: now() };
       if (work.pull) { if (words.title || words.body) must(hub(work.github, 'PATCH', `${path}/${work.pull.number}`, said), 'change the pull request'); }
       else {
@@ -1040,6 +1067,7 @@ const COMMANDS = {
     const back = [head, ...(beside && beside !== head ? [beside] : [])].map((commit) => `git branch <name> ${commit.slice(0, 10)}`).join(', and: ');
     if (work.pull) must(hub(work.github, 'PATCH', `/pulls/${work.pull.number}`, { state: 'closed' }), 'close the pull request');
     const stays = inTurn(root, () => {
+      again(root, work);
       finish(work);
       Object.assign(work, { state: 'dropped', ended: now(), head });
       save(root, work);
@@ -1113,6 +1141,7 @@ const COMMANDS = {
     if (!['yes', 'no'].includes(said) || !words?.trim()) refuse('say yes or no, then their words: omni keep <yes|no> "<their words>"');
     if (!git(['remote', 'get-url', 'origin'], { cwd: root, may: true })) refuse('this project has no remote called origin to keep them on');
     if (said === 'yes' && !thrownAway()) refuse('this machine stays, and the notes with it: there is nothing to keep elsewhere');
+    if (said === 'yes' && refOf(root, BASE) && look(root)?.out) forgetSent(root); // this yes is newer than that
     const kept = settings.keep === 'yes' || refOf(root, BASE);
     write(at(root, 'settings.json'), { ...settings, keep: said });
     remember(root, 'decision', `Notes kept on a branch of the project: ${said}. Answer: ${words}`, { by: 'person' });
@@ -1121,7 +1150,7 @@ const COMMANDS = {
       return ['Written. The notes stay on this machine, and are lost with it.', ...(kept ? alone(root, () => deleteNotes(root, 'Run the same again, or delete it on GitHub.')) : []), ...(kept && open.length ? [`The unfinished work that was sent stays on GitHub: ${open.join(', ')}`] : [])];
     }
     const { news, why } = sendNow(root);
-    return [...news, why.length ? `Written, but not all could be sent: ${why.join('; ')}` : `Written. The notes are on the branch ${NOTES}, and each change follows.`];
+    return [...news, ...(!keeps(root) ? [] : [why.length ? `Written, but not all could be sent: ${why.join('; ')}` : `Written. The notes are on the branch ${NOTES}, and each change follows.`])];
   },
 
   save(args) {
@@ -1154,7 +1183,7 @@ const COMMANDS = {
     // The copy of a proof whose terminal was closed is still there.
     for (const note of list(at(root, 'running'))) { const dir = text(at(root, 'running', note)); if (basename(dir) !== 'copy' || !basename(dirname(dir)).startsWith('omni-')) continue; dropCopy(root, dir); rmSync(dirname(dir), { recursive: true, force: true }); }
     const hidden = settingsOf(root).hidden;
-    for (const dir of [at(root), local(root)]) rmSync(dir, { recursive: true, force: true });
+    for (const dir of [at(root), local(root)]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // what waits its turn may still write there
     try { rmdirSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'refs/omni-loop'], { cwd: root })); } catch { /* git took it away, or it was never there */ }
     if (hidden === false) return [`Removed. Your files and what was merged are untouched.${stay}${left}`];
     const file = excludeFile(root);
