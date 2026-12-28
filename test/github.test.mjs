@@ -87,11 +87,15 @@ test('a key in any commit stops the push, and the person says once that it is no
   assert.equal(readFileSync(join(p.root, '.omni/settings.json'), 'utf8').includes(key), false);
 });
 
-test('a key in a message, a merge, a binary file or a .env stops the push too', (t) => {
+test('a key anywhere in what would be sent stops the push too', (t) => {
   const key = `AKIA${'D'.repeat(16)}`;
   const tries = {
     message: (p, run) => run('commit', '-q', '--allow-empty', '-m', `use ${key}`),
     binary: (p, run, copy) => { p.put({ 'a.bin': `\0\n${key}` }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
+    'under a diff in a message': (p, run) => run('commit', '-q', '--allow-empty', '-m', `x\n\ndiff --git a/x b/x\n${key}`),
+    'the name of an empty file': (p, run, copy) => { p.put({ [key]: '' }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
+    'after a proof': (p, run, copy, id) => { p.omni('prove', id); p.put({ 'k.js': key }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
+    'behind a tag': (p, run, copy, id) => { run('tag', `omni/${id}`); p.put({ 'k.js': key }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
     env: (p, run, copy) => { p.put({ '.env': 'A=b\n' }, copy); run('add', '-Af'); run('commit', '-qm', 'x'); },
     merge: (p, run, copy) => {
       run('checkout', '-q', '-b', 'side', 'HEAD~1'); run('commit', '-q', '--allow-empty', '-m', 'side'); run('checkout', '-q', '-');
@@ -103,9 +107,31 @@ test('a key in a message, a merge, a binary file or a .env stops the push too', 
     p.hub();
     p.init();
     const { id, copy } = p.build('Add a product', change);
-    make(p, (...args) => p.run('git', args, copy), copy);
+    make(p, (...args) => p.run('git', args, copy), copy, id);
     assert.match(p.omni('built', id).out, /Nothing was sent/, name);
   }
+});
+
+test('a yes to "no secret" is for what was seen, not for what comes after', (t) => {
+  const p = project(t, SUM), hub = p.hub(), [one, two] = ['E', 'F'].map((c) => `AKIA${c.repeat(16)}`);
+  p.init();
+  const { id, copy } = p.build('Add a product', change);
+  const send = (files, ...more) => { p.put(files, copy); p.run('git', ['add', '-Af'], copy); p.run('git', ['commit', '-qm', 'x'], copy); return p.omni('built', id, ...more); };
+  assert.match(send({ k: `${one} ${two}`, '.env': 'PORT=1\n' }).out, /- k, in commit \w+: 2 of them/);
+  assert.equal(p.omni('built', id, '--no-secret', 'examples').code, 0);
+  assert.match(send({ '.env': 'PORT=1\nDB_PASSWORD=x\n' }).out, /- \.env, in commit/);
+  assert.doesNotMatch(hub.git('show', `omni/${id}:.env`), /DB_PASSWORD/);
+});
+
+test('what was made after a person landed it is kept', (t) => {
+  const { p, hub, id, copy } = ready(t);
+  const sha = hub.git('rev-parse', `omni/${id}`);
+  hub.git('update-ref', 'refs/heads/main', sha);
+  const [pull] = hub.state().pulls;
+  hub.state({ pulls: [{ ...pull, merged: true, merge_commit_sha: sha, state: 'closed' }] });
+  p.put({ 'later.js': 'x' }, copy); p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'later'], copy);
+  assert.match(p.omni('merge', id).out, /is kept on this machine, on the branch/);
+  assert.equal(p.git('show', `refs/heads/omni/${id}:later.js`), 'x');
 });
 
 test('it waits for the checks of the project, then lands', (t) => {
@@ -254,6 +280,17 @@ test('taking Omni Loop out says which pull requests stay open', (t) => {
   assert.match(p.omni('remove').out, /stay open on GitHub:\n- https:\/\/github.com\/acme\/shop\/pull\/1/);
   assert.match(p.omni('remove', '--yes').out, /stay open/);
   assert.equal(hub.state().pulls[0].state, 'open');
+});
+
+test('a project that is still empty on GitHub gets its first commit', (t) => {
+  const p = project(t), hub = p.hub();
+  p.init();
+  const { id } = p.build('Say hello', SUM);
+  p.omni('set', 'test', 'npm test');
+  p.omni('prove', id);
+  p.check(id);
+  assert.equal(p.omni('merge', id).code, 0);
+  assert.equal(hub.git('rev-list', '--count', 'main'), '2');
 });
 
 test('without the right to push, or on another kind of remote, nothing is started', (t) => {

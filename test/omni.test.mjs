@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { project, SUM } from './project.mjs';
@@ -209,7 +209,7 @@ test('after a no, the work does not land before it changed and was checked again
   const question = /Question: (\S+)/.exec(p.omni('ask', 'Delete it for good?', '--advice', 'No.', '--work', id).out)[1];
   assert.match(p.omni('answer', question, 'Keep it').out, /say yes or no/);
   assert.equal(p.omni('answer', question, 'no', 'Keep it').code, 0);
-  assert.match(again('--risk', 'harmless').out, /the person said no: Delete it for good\? Answer: Keep it/);
+  assert.match(again('--risk', 'harmless').out, /the person said no: Delete it for good\? Answer: "Keep it"/);
   commit('--allow-empty');
   assert.match(again('--risk', 'harmless').out, /the person said no/, 'an empty commit is not a change');
   p.put({ 'migrations/2.sql': 'rename' }, copy);
@@ -295,4 +295,100 @@ test('the memory refuses a password or a key', (t) => {
     assert.match(p.omni('handover', secret).out, /password or a key/);
   }
   assert.equal(existsSync(join(p.root, '.omni/memory')), false);
+});
+
+/** Work with an ordinary change the person refused. */
+function refused(t) {
+  const p = project(t, SUM);
+  p.init();
+  const work = p.build('New sum', { 'a.js': '1\n' }), question = /Question: (\S+)/.exec(p.omni('ask', 'May I?', '--advice', 'x', '--work', work.id).out)[1];
+  p.omni('answer', question, 'no', 'not that');
+  const elsewhere = () => { p.put({ 'other.txt': 'x' }); p.git('add', 'other.txt'); p.git('commit', '-qm', 'main moves'); };
+  const land = (id = work.id) => { p.omni('built', id); p.check(id); p.omni('prove', id); return p.omni('merge', id).out; };
+  return { p, ...work, question, elsewhere, land };
+}
+
+test('a no holds when only something else moved', (t) => {
+  const said = /the person said no: May I\?/;
+  const moves = {
+    'main moved after a proof': ({ land, elsewhere }) => { land(); elsewhere(); return land(); },
+    'main was brought into the copy': ({ p, copy, land, elsewhere }) => { elsewhere(); p.run('git', ['merge', '-q', '--no-edit', 'main'], copy); return land(); },
+    'the question was forgotten': ({ p, question, land }) => { p.omni('forget', question); return land(); },
+    'the work was dropped and started again': ({ p, id, land }) => { p.omni('drop', id); return land(p.build('New sum', { 'a.js': '1\n' }).id); },
+    'other work took the change with it': ({ p, id, land }) => {
+      const other = p.build('Other', { 'z.js': '1\n' });
+      p.run('git', ['merge', '-q', '--no-edit', `omni/${id}`], other.copy);
+      return land(other.id);
+    },
+  };
+  for (const [name, move] of Object.entries(moves)) assert.match(move(refused(t)), said, name);
+});
+
+test('a no given before anything was built is put to the checker, and shown when it lands', (t) => {
+  const p = project(t, SUM);
+  p.init();
+  const id = /Work: (\S+)/.exec(p.omni('idea', 'Clean up', '--done', 'x').out)[1], copy = join(p.root, '.omni/copies', id);
+  p.omni('answer', /Question: (\S+)/.exec(p.omni('ask', 'May I delete old orders?', '--advice', 'No.', '--work', id).out)[1], 'no', 'never');
+  p.put({ 'a.js': '1\n' }, copy);
+  p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'x'], copy);
+  p.omni('built', id);
+  assert.match(p.omni('check', id).out, /May I delete old orders\? no: never/);
+  p.omni('verdict', id, 'pass', '--saw', 'x');
+  p.omni('prove', id);
+  assert.match(p.omni('merge', id).out, /the no to "May I delete old orders\?": ask the person/);
+  p.check(id, 'pass', '--risk', 'No order is deleted.');
+  assert.match(p.omni('merge', id).out, /the no to "May I delete old orders\?": No order is deleted\./);
+});
+
+test('a risky place is known however it is written, and when it is new', (t) => {
+  for (const risky of [['--risky', './migrations/**'], ['--risky', 'Migrations'], []]) {
+    const p = project(t, risky.length ? { ...SUM, 'migrations/1.sql': 'x' } : SUM);
+    p.init(...risky);
+    const { id } = p.build('Drop it', { 'migrations/2.sql': 'drop' });
+    p.omni('prove', id);
+    p.check(id);
+    assert.match(p.omni('merge', id).out, /it touches migrations\/2\.sql/, risky.join(' '));
+  }
+});
+
+test('folders, files and unfinished work of the person are never lost', (t) => {
+  const p = project(t, { ...SUM, '.gitignore': 'local.cfg\n' }), own = join(p.root, '../', `omni-own-${p.root.slice(-6)}`);
+  t.after(() => rmSync(own, { recursive: true, force: true }));
+  p.git('worktree', 'add', '-q', '--detach', join(own, 'copy'));
+  p.put({ 'notes.txt': 'mine' }, own);
+  p.init();
+  const { id, copy } = p.build('Add settings', { 'local.cfg': 'theirs' });
+  p.run('git', ['add', '-f', 'local.cfg'], copy); p.run('git', ['commit', '-qm', 'x'], copy);
+  p.omni('built', id); p.omni('prove', id); p.check(id);
+  p.put({ 'local.cfg': 'mine' });
+  assert.equal(p.omni('merge', id).code, 2);
+  assert.equal(readFileSync(join(p.root, 'local.cfg'), 'utf8'), 'mine');
+  p.put({ 'draft.js': 'x' }, copy);
+  assert.match(p.omni('merge', id).out, /landing would delete it/);
+  const last = /git branch <name> (\w+)/.exec(p.omni('drop', id).out)[1];
+  assert.equal(p.git('show', `${last}:draft.js`), 'x');
+  assert.equal(p.omni('remove', '--yes').code, 0);
+  assert.equal(readFileSync(join(own, 'notes.txt'), 'utf8'), 'mine');
+  assert.ok(existsSync(join(own, 'copy/sum.js')));
+});
+
+test('a proof made with other commands is no proof', (t) => {
+  const p = project(t, SUM);
+  p.init('--test', 'true');
+  const { id } = p.build('Break it', { 'sum.js': 'broken' });
+  p.omni('prove', id); p.check(id);
+  p.omni('set', 'test', 'node test.js');
+  assert.match(p.omni('merge', id).out, /the commands changed since the proof/);
+});
+
+test('when main is open in another folder, that folder follows', (t) => {
+  const p = project(t, SUM), other = `${p.root}-hub`;
+  p.git('checkout', '-q', '-b', 'mine');
+  p.git('worktree', 'add', '-q', other, 'main');
+  p.init();
+  const { id } = p.build('Add a file', { 'a.js': '1\n' });
+  p.omni('prove', id); p.check(id);
+  assert.equal(p.omni('merge', id).code, 0);
+  assert.equal(p.run('git', ['status', '--porcelain'], other).out, '');
+  assert.ok(existsSync(join(other, 'a.js')));
 });

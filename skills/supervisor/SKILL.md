@@ -62,7 +62,8 @@ Only two kinds of decision, and the list "ask a person before" in `omni start` s
 advice. One at a time. Only their own words are an answer: `omni answer <question> <yes|no> "<their words>"`,
 yes only when it may land as it is. A yes covers the risky places touched when it was given: for a decision they took before the change was
 made, the checker says that it is what they decided (`--risk`). Silence is not a yes. Meanwhile, do all the work
-that does not depend on it. An answer of "no" changes the work or drops it (`omni drop`).
+that does not depend on it. An answer of "no" changes the work or drops it (`omni drop`):
+the refused change lands in no other piece of work either. A no said before the change was made goes to the checker, who says how it is respected (`--risk`).
 
 Everything else you decide, at once, and write in one line: `omni remember decision "<what>" --why "<why>"`. Never ask them to merge, to read
 code, or whether to go on. A protection of the project, such as a review by a person, is never gone

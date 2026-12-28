@@ -44,6 +44,8 @@ around a protection.
   name only: a new fault behind the same red check is not seen.
 - Checks that have not started two minutes after a push are not waited for, unless your project requires them.
 - If the main branch moves in the second before GitHub merges, what lands is not exactly what was proven. You are told right after.
+- A no holds for the change it was said about, in any piece of work, until that change is another one. A check then says whether the new one
+  respects it: read its reason when a risky place lands.
 - Passwords and keys are looked for before anything is pushed, by the shapes that are well known. One without such a shape is not seen.
 
 ## Work on it
