@@ -38,6 +38,13 @@ around a protection.
 | Any command, except the scan and those that run your build or tests or ask GitHub | 0.25 seconds |
 | A small change, from idea to merged | 1 hour |
 
+## Known limits
+
+- A check of your project that is already red on the main branch does not stop a change, and is named when it lands. It is known by its
+  name only: a new fault behind the same red check is not seen.
+- If the main branch moves in the second before GitHub merges, what lands is not exactly what was proven. You are told right after.
+- Passwords and keys are looked for before anything is pushed, by the shapes that are well known. One without such a shape is not seen.
+
 ## Work on it
 
 `node --test test/*.test.mjs` runs everything, the speed of each command included. No install, no build.

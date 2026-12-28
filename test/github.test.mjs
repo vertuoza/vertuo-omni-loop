@@ -60,14 +60,51 @@ test('what is in the memory, a password or the .omni folder never goes to GitHub
   const { id, copy } = p.build('Add a product', change);
   assert.doesNotMatch(JSON.stringify(hub.state().pulls), /Only for the memory/);
   assert.match(p.omni('built', id, '--body', `ghp_${'a'.repeat(36)}`).out, /password or a key/);
-  const secret = p.build(`Use ghp_${'b'.repeat(36)}`, { 'b.txt': 'b' });
-  assert.equal(hub.state().pulls.length, 1, 'nothing was opened with it');
-  assert.equal(p.omni('built', secret.id, '--title', 'Use the key', '--body', 'x').code, 0);
+  assert.match(p.omni('idea', `Use ghp_${'b'.repeat(36)}`, '--done', 'x').out, /say the idea without it/);
   p.put({ '.omni/handover.md': 'x' }, copy);
   p.run('git', ['add', '-f', '.omni'], copy);
   p.run('git', ['commit', '-qm', 'oops'], copy);
   assert.match(p.omni('built', id).out, /never leaves this machine/);
   assert.equal(hub.git('ls-tree', '-r', '--name-only', `omni/${id}`, '.omni'), '');
+});
+
+test('a key in any commit stops the push, and the person says once that it is none', (t) => {
+  const p = project(t, SUM), hub = p.hub(), key = `ghp_${'c'.repeat(36)}`;
+  p.init();
+  const { id, copy } = p.build('Add a product', change);
+  const commit = (files, message = 'more') => { p.put(files, copy); p.run('git', ['add', '-A', '-f'], copy); p.run('git', ['commit', '-qm', message], copy); return p.omni('built', id); };
+  const sent = hub.git('rev-parse', `omni/${id}`);
+  commit({ 'config.js': `export const key = '${key}';\n` });
+  const { code, out } = commit({ 'config.js': 'export const key = process.env.KEY;\n' });
+  assert.equal(code, 2);
+  assert.match(out, /Nothing was sent:\n- config\.js, in commit \w+\nTake it out of every commit/);
+  assert.equal(out.includes(key), false, 'the key itself is not shown');
+  assert.equal(hub.git('rev-parse', `omni/${id}`), sent);
+  assert.equal(p.omni('built', id, '--no-secret', 'It is an example').code, 0);
+  assert.equal(commit({ 'b.txt': 'b' }).code, 0, 'said once');
+  assert.match(commit({ 'other.js': key }).out, /- other\.js/, 'another place is asked again');
+  assert.equal(readFileSync(join(p.root, '.omni/settings.json'), 'utf8').includes(key), false);
+});
+
+test('a key in a message, a merge, a hidden file or a .env stops the push too', (t) => {
+  const key = `AKIA${'D'.repeat(16)}`;
+  const tries = {
+    message: (p, run) => run('commit', '-q', '--allow-empty', '-m', `use ${key}`),
+    attributes: (p, run, copy) => { p.put({ '.gitattributes': '*.bin -diff\n', 'a.bin': key }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
+    env: (p, run, copy) => { p.put({ '.env': 'A=b\n' }, copy); run('add', '-Af'); run('commit', '-qm', 'x'); },
+    merge: (p, run, copy) => {
+      run('checkout', '-q', '-b', 'side', 'HEAD~1'); run('commit', '-q', '--allow-empty', '-m', 'side'); run('checkout', '-q', '-');
+      run('merge', '-q', '--no-commit', '--no-ff', 'side'); p.put({ 'product.js': key }, copy); run('commit', '-qam', 'joined');
+    },
+  };
+  for (const [name, make] of Object.entries(tries)) {
+    const p = project(t, SUM);
+    p.hub();
+    p.init();
+    const { id, copy } = p.build('Add a product', change);
+    make(p, (...args) => p.run('git', args, copy), copy);
+    assert.match(p.omni('built', id).out, /Nothing was sent/, name);
+  }
 });
 
 test('it waits for the checks of the project, then lands', (t) => {
@@ -107,7 +144,7 @@ test('a risky place that lands without asking is shown', (t) => {
   const { id } = p.build('Add a column', { 'migrations/2.sql': 'add' });
   p.omni('prove', id);
   p.check(id, 'pass', '--risk', 'An empty column.');
-  assert.match(p.omni('merge', id).out, /not asked to the person: migrations\/2.sql: An empty column/);
+  assert.match(p.omni('merge', id).out, /let through on the checker's reason: migrations\/2.sql: An empty column/);
 });
 
 test('it lands the way the project allows', (t) => {

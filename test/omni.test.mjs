@@ -192,7 +192,7 @@ test('a risky place with the checker\'s reason needs no person', (t) => {
   const { id } = p.build('Add a column', { 'migrations/2.sql': 'add' });
   p.omni('prove', id);
   p.check(id, 'pass', '--risk', 'It only adds an empty column.');
-  const seen = /A risky place, not asked to the person: migrations\/2.sql: It only adds an empty column\./;
+  const seen = /A risky place, let through on the checker's reason: migrations\/2.sql: It only adds an empty column\./;
   assert.match(p.omni('status').out, seen);
   const { code, out } = p.omni('merge', id);
   assert.equal(code, 0, out);
@@ -217,6 +217,50 @@ test('after a no, the work does not land before it changed and was checked again
   assert.match(p.omni('merge', id).out, /not checked/);
   assert.match(again().out, /ask the person, or have the checker say why/, 'a no opens nothing');
   assert.equal(again('--risk', 'Nothing is deleted now.').code, 0);
+});
+
+/** A risky change, with what a person says and what the builder does next. */
+function risky(t) {
+  const p = project(t, { ...SUM, 'migrations/1.sql': 'create' });
+  p.init();
+  const { id, copy } = p.build('Change the tables', { 'migrations/2.sql': 'drop' });
+  const said = (text, ...answer) => p.omni('answer', /Question: (\S+)/.exec(p.omni('ask', text, '--advice', 'x', '--work', id).out)[1], ...answer);
+  const change = (files) => { p.put(files, copy); p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'more'], copy); };
+  const merge = () => { p.omni('built', id); p.omni('prove', id); p.check(id); return p.omni('merge', id); };
+  return { said, change, merge };
+}
+
+test('two questions: a no holds, whatever is answered to the other', (t) => {
+  for (const order of [['A?', 'B?'], ['B?', 'A?']]) {
+    const { said, merge } = risky(t);
+    for (const question of order) said(question, question === 'A?' ? 'no' : 'yes', 'x');
+    assert.match(merge().out, /the person said no: A\?/, order.join());
+  }
+});
+
+test('a no is lifted by a yes to that very question', (t) => {
+  const { said, merge } = risky(t);
+  said('Drop it?', 'no', 'not now');
+  said('drop it?', 'yes', 'now it is fine');
+  assert.equal(merge().code, 0);
+});
+
+test('a no takes back the yes given before it on the same places', (t) => {
+  const { said, change, merge } = risky(t);
+  said('B?', 'yes', 'x');
+  said('A?', 'no', 'x');
+  change({ 'migrations/2.sql': 'rename' });
+  assert.match(merge().out, /it touches migrations\/2.sql: ask the person/);
+});
+
+test('a yes covers the risky files that were there, and a repair in them, but none that comes later', (t) => {
+  const { said, change, merge } = risky(t);
+  said('Drop it?', 'yes', 'x');
+  change({ 'migrations/2.sql': 'drop, repaired' });
+  change({ 'migrations/3 été.sql': 'drop more' });
+  assert.match(merge().out, /it touches migrations\/3 été\.sql: ask the person/);
+  said('And this one?', 'yes', 'x');
+  assert.equal(merge().code, 0);
 });
 
 test('the .omni folder is never in a change', (t) => {

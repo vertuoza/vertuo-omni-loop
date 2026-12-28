@@ -2,6 +2,7 @@
 // Omni Loop: the supervisor's hands. One file, no dependency, no server. `node omni.mjs help` lists the commands.
 // Everything it keeps is in the project's `.omni/` folder, as plain files hidden from git on this machine only.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,7 +16,8 @@ const HELP = `omni <command>, run from inside the project
   start                               all a new session needs to carry on
   status                              the same, for the person
   idea "<idea>" --done "<how we know>"   open a piece of work: its branch, its copy, its clock
-  built <work> [--title t] [--body b] the builder is done: ready to prove; on GitHub, pushes it and opens its pull request
+  built <work> [--title t] [--body b] [--no-secret "<the person's words>"]
+                                      the builder is done: ready to prove; on GitHub, pushes it and opens its pull request
   prove <work>                        run setup, build and test on exactly what would land
   check <work>                        a separate copy for the checker, and what it must read
   verdict <work> <pass|fail> --saw "<what was run and seen>" [--risk "<why no decision is needed>"]
@@ -94,7 +96,8 @@ function workOf(root, id, open = true) {
 
 // A memory entry is one small text file, so that git can merge what several people wrote.
 const KINDS = ['decision', 'correction', 'question'];
-const SECRET = /\bgh[pousr]_\w{20,}|\bgithub_pat_\w+|\bAKIA[0-9A-Z]{16}\b|\bsk-[\w-]{20,}|-----BEGIN |:\/\/[^/\s:]+:[^/\s@]+@/;
+const SECRET = /\bgh[pousr]_\w{20,}|\bgithub_pat_\w+|\bAKIA[0-9A-Z]{16}\b|\bsk-[\w-]{20,}|\bsk_live_\w{16,}|\bxox[abprs]-[\w-]{10,}|\bAIza[\w-]{35}|\bglpat-[\w-]{20,}|\bnpm_\w{36}|-----BEGIN [A-Z ]*PRIVATE KEY|:\/\/[^/\s:]+:[^/\s@]+@/;
+const SECRET_FILE = /(^|\/)(\.env(\.(?!example$|sample$|template$|dist$)[^/]+)?|id_(rsa|dsa|ecdsa|ed25519))$/;
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 function entry(file, root) {
   const [head, ...body] = text(at(root, 'memory', file)).split('\n\n');
@@ -148,7 +151,7 @@ const RISKS = [
   [/^(.*\/)?(deploy|deployment|infra|terraform|k8s|helm)(\/|$)/i, 'how it is deployed changed'],
 ];
 function scan(root) {
-  const files = (git(['ls-files'], { cwd: root }) || '').split('\n').filter(Boolean);
+  const files = git(['ls-files', '-z'], { cwd: root }).split('\0').filter(Boolean);
   const risky = new Map();
   for (const file of files) for (const [pattern, ask] of RISKS) {
     const found = pattern.exec(file);
@@ -226,6 +229,21 @@ const fetchBase = (root, work) => work.github && git(['fetch', '-q', 'origin', `
 /** Only the commit we know: what someone else pushed there is never lost. */
 const deletePushed = (root, work) => work.pushed && git(['push', '-q', `--force-with-lease=${work.branch}:${work.pushed.head}`, 'origin', `:refs/heads/${work.branch}`], { cwd: root, may: true });
 
+/** What looks like a password or a key in what the branch would send: each commit, its message, and the lines it adds. */
+function secretsIn(root, work) {
+  const found = new Map();
+  const add = (commit, file, what) => { const id = createHash('sha256').update(`${file}\n${what}`).digest('hex').slice(0, 16); if (!found.has(id)) found.set(id, `${file}, in commit ${commit}`); };
+  const log = git(['-c', 'core.quotepath=false', 'log', '-p', '--cc', '--text', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--format=%x00%h%n%B', `${baseRef(work)}..${work.branch}`], { cwd: root });
+  let commit, file, inside; // inside the changed lines of a file, or in what git writes above them
+  for (const line of log.split('\n')) {
+    if (line.startsWith('\0')) { commit = line.slice(1); file = 'the message'; inside = false; }
+    else if (/^diff --(git|cc) /.test(line)) { file = null; inside = false; }
+    else if (!inside && line.startsWith('+++ ')) { file = line.slice(4).replace(/^b\//, '').replace(/\t$/, ''); if (SECRET_FILE.test(file)) add(commit, file, ''); }
+    else if (file && line.startsWith('@@')) inside = true;
+    else if (file === 'the message' || (inside && /^ *\+/.test(line))) { const what = SECRET.exec(line)?.[0]; if (what) add(commit, file, what); }
+  }
+  return found;
+}
 /** The project's own checks on a commit: which still run, and which are red. */
 function checksOf(github, sha) {
   const runs = [], states = must(hub(github, 'GET', `/commits/${sha}/status?per_page=100`), 'show the checks').statuses;
@@ -292,20 +310,32 @@ const headOf = (root, work) => git(['rev-parse', `refs/heads/${work.branch}`], {
 const baseRef = (work) => (work.github ? `refs/remotes/origin/${work.into}` : `refs/heads/${work.into}`);
 const baseOf = (root, work) => git(['rev-parse', baseRef(work)], { cwd: root });
 function riskyFiles(root, work, settings) {
-  const files = (git(['diff', '--name-only', '--no-renames', `${baseRef(work)}...${work.branch}`], { cwd: root }) || '').split('\n').filter(Boolean);
+  const files = git(['diff', '-z', '--name-only', '--no-renames', `${baseRef(work)}...${work.branch}`], { cwd: root }).split('\0').filter(Boolean); // -z: else git writes "é" as a code
   return files.filter((f) => settings.riskyPlaces.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p || f.startsWith(`${p}/`))));
 }
 const openQuestions = (root, id) => memory(root).filter((e) => e.kind === 'question' && !e.answered && (id === undefined || e.work === id));
-/** What the person last said about this work, and the no that still holds: the change is the one they refused. */
+/**
+ * What the person said about this work. A no holds until the content changed, or until that very question got a yes.
+ * A yes covers the risky files that were there when it was given; a later no takes back those that were there then.
+ */
 function answersOf(root, work) {
   const all = memory(root).filter((e) => e.kind === 'question' && e.work === work.id && e.answered).sort((a, b) => a.answered.localeCompare(b.answered));
-  return { yes: all.at(-1)?.said === 'yes', refused: all.at(-1)?.said === 'no' && all.at(-1).tree === treeOf(root, work.branch) ? all.at(-1) : null };
+  const same = (a, b) => oneLine(a.text).toLowerCase() === oneLine(b.text).toLowerCase(), covered = new Set();
+  for (const e of all) for (const f of JSON.parse(e.covers ?? '[]')) if (e.said === 'yes') covered.add(f); else covered.delete(f);
+  const noes = all.filter((e, i) => e.said === 'no' && !all.slice(i + 1).some((later) => later.said === 'yes' && same(e, later)));
+  const tree = noes.length ? treeOf(root, work.branch) : null;
+  return { covered, refused: noes.filter((e) => e.tree === tree) };
+}
+/** The risky files of the change that no yes covers. */
+function notCovered(root, work, settings) {
+  const { covered } = answersOf(root, work);
+  return riskyFiles(root, work, settings).filter((f) => !covered.has(f));
 }
 const treeOf = (root, commit) => git(['rev-parse', `${commit}^{tree}`], { cwd: root, may: true });
 /** A risky place that lands on the checker's word alone: always shown to the person. */
 function letThrough(root, work, settings) {
-  const risky = riskyFiles(root, work, settings), why = work.verdicts.at(-1)?.risk;
-  return risky.length && why && !answersOf(root, work).yes ? `${risky.join(', ')}: ${why}` : undefined;
+  const why = work.verdicts.at(-1)?.risk, risky = why ? notCovered(root, work, settings) : [];
+  return risky.length ? `${risky.join(', ')}: ${why}` : undefined;
 }
 function missing(root, work, settings) {
   const out = [], head = headOf(root, work), base = baseOf(root, work);
@@ -318,11 +348,10 @@ function missing(root, work, settings) {
   if (!verdict || verdict.head !== head) out.push(`its last commit is not checked: omni check ${work.id}`);
   else if (verdict.result === 'fail') out.push('the checker said fail: repair, then prove and check again');
   else {
-    const risky = riskyFiles(root, work, settings);
-    if (risky.length && !answersOf(root, work).yes && !verdict.risk) out.push(`it touches ${risky.join(', ')}: ask the person, or have the checker say why no decision is needed (--risk)`);
+    const risky = notCovered(root, work, settings);
+    if (risky.length && !verdict.risk) out.push(`it touches ${risky.join(', ')}: ask the person, or have the checker say why no decision is needed (--risk)`);
   }
-  const { refused } = answersOf(root, work);
-  if (refused) out.push(`the person said no: ${refused.text} Answer: ${refused.answer} Change it, then prove and check again, or: omni drop ${work.id}`);
+  for (const refused of answersOf(root, work).refused) out.push(`the person said no: ${refused.text} Answer: ${refused.answer} Change it, then prove and check again, or: omni drop ${work.id}`);
   for (const q of openQuestions(root, work.id)) out.push(`it waits for an answer: ${q.text}`);
   return out;
 }
@@ -351,7 +380,7 @@ function clean(root, work) {
   for (const ref of [`refs/omni/${work.id}`, `refs/remotes/origin/${work.branch}`]) git(['update-ref', '-d', ref], { cwd: root, may: true });
 }
 
-const NOT_ASKED = 'A risky place, not asked to the person:';
+const NOT_ASKED = 'A risky place, let through on the checker\'s reason:';
 const shown = (passed) => (passed ? `\n  ${NOT_ASKED} ${passed}` : '');
 const excludeFile = (root) => git(['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], { cwd: root });
 const HIDDEN = '/.omni/';
@@ -471,6 +500,7 @@ const COMMANDS = {
     const root = project();
     settingsOf(root);
     if (!idea?.trim() || !flags.done?.trim()) refuse('say the idea, and how we will know it is done: omni idea "<idea>" --done "<how we know>"');
+    if (SECRET.test(`${idea}\n${flags.done}`)) refuse('this looks like a password or a key: say the idea without it. It would be in the name of the branch');
     let into, github;
     if (git(['remote'], { cwd: root })) {
       github = addressOf(root);
@@ -491,20 +521,27 @@ const COMMANDS = {
   },
 
   built(args) {
-    const { flags, rest: [id] } = parse(args, { title: '', body: '' });
-    const root = project(), work = workOf(root, id), copy = at(root, 'copies', id);
+    const { flags, rest: [id] } = parse(args, { title: '', body: '', 'no-secret': '' });
+    const { 'no-secret': notSecret, ...words } = flags, root = project(), settings = settingsOf(root), work = workOf(root, id), copy = at(root, 'copies', id);
     const left = git(['status', '--porcelain'], { cwd: copy });
     if (left) refuse(`not everything is committed in the copy:\n${left}`);
     if (headOf(root, work) === git(['merge-base', work.branch, baseRef(work)], { cwd: root })) refuse('nothing is committed on its branch yet');
     // Every commit is read: a file added then taken out again would still leave with the branch.
-    const ours = git(['log', '--format=', '--name-only', `${baseRef(work)}..${work.branch}`, '--', '.omni'], { cwd: root });
+    const ours = git(['log', '--cc', '--format=', '--name-only', `${baseRef(work)}..${work.branch}`, '--', '.omni'], { cwd: root });
     if (ours) refuse(`the .omni folder never leaves this machine. Take it out of every commit of the branch: ${[...new Set(ours.split('\n'))].join(', ')}`);
     if (work.github) {
-      const head = headOf(root, work), path = '/pulls', said = work.pull ? flags : { title: work.idea, body: `${work.idea}\n\nDone when: ${work.done}`, ...flags };
+      const head = headOf(root, work), path = '/pulls', said = work.pull ? words : { title: work.idea, body: `${work.idea}\n\nDone when: ${work.done}`, ...words };
       if (SECRET.test(Object.values(said).join('\n'))) refuse('this looks like a password or a key: it never goes in a pull request. Give a --title and a --body without it');
+      // What is pushed cannot be taken back. Read again each time: a repair may have brought one in.
+      const known = settings.notSecret ?? [], secrets = [...secretsIn(root, work)].filter(([id]) => !known.includes(id));
+      if (secrets.length && !notSecret?.trim()) refuse(`this looks like a password or a key, and what is pushed cannot be taken back. Nothing was sent:\n${secrets.map(([, where]) => `- ${where}`).join('\n')}\nTake it out of every commit, not only the last. If it is no secret, ask the person, then: omni built ${id} --no-secret "<their words>"`);
+      if (secrets.length) {
+        remember(root, 'decision', `Not a secret: ${secrets.map(([, where]) => where).join('; ')}. Answer: ${notSecret}`, { by: 'person', work: id });
+        write(at(root, 'settings.json'), { ...settings, notSecret: [...known, ...secrets.map(([id]) => id)] });
+      }
       if (work.pushed?.head !== head) git(['push', '-q', 'origin', `refs/heads/${work.branch}`], { cwd: root });
       if (work.pushed?.head !== head) work.pushed = { head, at: now() };
-      if (work.pull) { if (flags.title || flags.body) must(hub(work.github, 'PATCH', `${path}/${work.pull.number}`, said), 'change the pull request'); }
+      if (work.pull) { if (words.title || words.body) must(hub(work.github, 'PATCH', `${path}/${work.pull.number}`, said), 'change the pull request'); }
       else {
         // Opened now, so that the project's own checks run beside ours.
         const opened = hub(work.github, 'POST', path, { ...said, head: work.branch, base: work.into });
@@ -610,7 +647,7 @@ const COMMANDS = {
     if (!words?.trim()) refuse('say the answer, in their own words');
     const work = found.work && workOf(root, found.work, false);
     remember(root, 'decision', `${found.text} Answer: ${words}`, { by: 'person', work: found.work });
-    writeEntry(root, { ...found, answered: now(), said, answer: words, tree: work ? treeOf(root, work.branch) ?? undefined : undefined });
+    writeEntry(root, { ...found, answered: now(), said, answer: words, ...(work && !work.ended ? { tree: treeOf(root, work.branch), covers: JSON.stringify(riskyFiles(root, work, settingsOf(root))) } : {}) });
     return ['Written, with the decision.'];
   },
 
