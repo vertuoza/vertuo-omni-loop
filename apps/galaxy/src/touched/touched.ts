@@ -1,6 +1,6 @@
 // A touch (PRD 902, s3): omni-app saw a webhook say something changed on GitHub — an issue, a comment, a
 // pull request, a review, a check suite, a push into the delivery folder or onto a feature or phase-0
-// branch — and POSTs `{ repository, issue?, pr?, branch? }` here, read from the payload alone, signed
+// branch — and POSTs `{ repository, issue?, issues?, pr?, branch? }` here, read from the payload alone, signed
 // with the stage event's HMAC (STAGE_EVENT_SECRET, ../stages/event/event.ts).
 //
 //   - a missing secret, or a bad or missing signature → 401, nothing marked;
@@ -14,6 +14,10 @@
 // PRD's number is its issue's), the PRD the branch's topic is in prd_topics, or the phase-0, feature or
 // retro pull request the snapshot holds. Only a dossier with a snapshot can be stale: one with none is
 // read on its first visit anyway.
+//
+// One push can change hundreds of PRD folders: its touch names them all (`issues`). Past MAX_REFRESHES dossiers
+// matched, the touch marks them all stale and starts no refresh: hundreds at once stalled the database for every
+// route. The 15-minute sync refreshes what is stale, a few at a time, and a page visited before then refreshes its own.
 //
 // PRD 2213 (s2): an `issues` touch whose issue is a concept's (a concept dossier of the repository, its
 // number the issue's) also refreshes that concept's stored facts after the response, so a close or a
@@ -42,7 +46,10 @@ import { refreshSnapshot, staleSnapshot, type SnapshotDeps, type SnapshotDossier
 import { log as runLog, type LogEntry } from 'omni-loop/kit/lib/log/log.ts';
 import { STAGE_SIGNATURE_HEADER, verifySignature } from '../stages/event/event';
 
-export type Touch = { repository: string; issue?: IssueNumber; pr?: PrNumber; branch?: string };
+export type Touch = { repository: string; issue?: IssueNumber; issues?: IssueNumber[]; pr?: PrNumber; branch?: string };
+
+/** How many dossiers one touch refreshes itself; past it, they are marked stale and left to the sync. */
+export const MAX_REFRESHES = 3;
 
 /** A dossier's snapshot, as a touch is matched against it: its home repository, and the keys its summary
  * holds, the PRD's number, its issue's (null when it read none) and its pull requests' (#2970). */
@@ -82,6 +89,7 @@ const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const TouchBody = z.object({
   repository: z.string().regex(REPOSITORY),
   issue: IssueNumberSchema.optional(),
+  issues: z.array(IssueNumberSchema).min(1).optional(),
   pr: PrNumberSchema.optional(),
   branch: z.string().min(1).optional(),
 });
@@ -90,9 +98,12 @@ const TouchBody = z.object({
 export function parseTouch(value: unknown): Touch | null {
   const parsed = TouchBody.safeParse(value);
   if (!parsed.success) return null;
-  const { repository, issue, pr, branch } = parsed.data;
-  return { repository, ...(issue === undefined ? {} : { issue }), ...(pr === undefined ? {} : { pr }), ...(branch === undefined ? {} : { branch }) };
+  const { repository, issue, issues, pr, branch } = parsed.data;
+  return { repository, ...(issue === undefined ? {} : { issue }), ...(issues === undefined ? {} : { issues }), ...(pr === undefined ? {} : { pr }), ...(branch === undefined ? {} : { branch }) };
 }
+
+/** Every issue the touch names, once each. */
+const issuesOf = ({ issue, issues = [] }: Touch): Set<IssueNumber> => new Set(issue === undefined ? issues : [issue, ...issues]);
 
 /** The kit's default branch shapes: the webhook cannot read a repository's own config, and nor can this. */
 const BRANCHES = (() => {
@@ -119,20 +130,23 @@ const why = (error: unknown) => (error instanceof Error ? error.message.split('\
 /** The workspace's dossiers the touch names, each as the snapshot refreshes it. */
 async function resolve(touch: Touch, workspace: string, deps: TouchedDeps): Promise<SnapshotDossier[]> {
   const prds = new Set<number>();
-  const asPrd = PrdNumberSchema.safeParse(touch.issue);
-  if (asPrd.success) prds.add(asPrd.data);
+  const issues = issuesOf(touch);
+  for (const named of issues) {
+    const asPrd = PrdNumberSchema.safeParse(named);
+    if (asPrd.success) prds.add(asPrd.data);
+  }
   const topic = touch.branch === undefined ? null : topicOfBranch(touch.branch);
   const byTopic = topic === null ? null : await deps.prdByTopic(workspace, touch.repository, topic);
   if (byTopic !== null) prds.add(byTopic);
 
   // A touch that names no PRD, pull request or issue matches no snapshot: none is read.
-  if (prds.size === 0 && touch.pr === undefined && touch.issue === undefined) return [];
+  if (prds.size === 0 && touch.pr === undefined && issues.size === 0) return [];
   const repository = touch.repository.toLowerCase();
   return (await deps.snapshotsOf(workspace, touch.repository))
     .filter(({ repo }) => repo.toLowerCase() === repository)
     .filter(({ prd, issue, pulls }) => prds.has(prd)
       || (touch.pr !== undefined && pulls.includes(touch.pr))
-      || (touch.issue !== undefined && issue === touch.issue))
+      || (issue !== null && issues.has(issue)))
     .map(({ dossierId, repo, prd }) => ({ id: dossierId, workspace_id: workspace, home_repo: repo, prd }));
 }
 
@@ -143,6 +157,12 @@ async function markTouched(dossier: SnapshotDossier, deps: SnapshotDeps): Promis
   const kept = await deps.store.read(dossier.id);
   if (kept?.refreshingUntil && kept.refreshingUntil >= now) await deps.store.current(dossier.id, now);
   await staleSnapshot(dossier.id, deps);
+}
+
+/** Marks every snapshot stale at once, past the start of any refresh that runs. Throws when it cannot. */
+async function markAllTouched(dossiers: readonly SnapshotDossier[], deps: SnapshotDeps): Promise<void> {
+  for (const { id } of dossiers) deps.reader.forget(id);
+  await deps.store.touchAll(dossiers.map(({ id }) => id), new Date(deps.now()).toISOString());
 }
 
 /** The refresh a touch starts, after the response: none when the snapshot is current again or another
@@ -233,21 +253,52 @@ function signedTouch({ body, headers }: { body: string; headers: Headers }, secr
   return refused(400, 'the body is not a touch');
 }
 
-/** Starts, after the response, the refresh of the concept the touch's issue is; 1 when there is one, else 0. */
-async function refreshConceptOf(touch: Touch, workspace: string, deps: TouchedDeps): Promise<number> {
+/** Starts, after the response, the refresh of the concept `issue` is; 1 when there is one, else 0. */
+async function refreshConceptOf(repository: string, issue: IssueNumber, workspace: string, deps: TouchedDeps): Promise<number> {
   const { conceptOf, refreshConcept } = deps;
-  if (touch.issue === undefined || !conceptOf || !refreshConcept) return 0;
-  const concept = await conceptOf(workspace, touch.repository, touch.issue);
+  if (!conceptOf || !refreshConcept) return 0;
+  const concept = await conceptOf(workspace, repository, issue);
   if (!concept) return 0;
   const log = deps.log ?? console.error;
   deps.snapshot.later(async () => {
     try {
       await refreshConcept(workspace, concept);
     } catch (error) {
-      log(`touch: the concept ${touch.repository}#${touch.issue ?? ''} could not be refreshed — ${why(error)}`);
+      log(`touch: the concept ${repository}#${String(issue)} could not be refreshed — ${why(error)}`);
     }
   });
   return 1;
+}
+
+/** Starts the refresh of each concept the touch names, and counts them; past MAX_REFRESHES issues none is
+ * looked up, the sync reads them. */
+async function refreshConceptsOf(touch: Touch, workspace: string, deps: TouchedDeps): Promise<number> {
+  const issues = issuesOf(touch);
+  if (issues.size > MAX_REFRESHES) return 0;
+  let started = 0;
+  for (const issue of issues) started += await refreshConceptOf(touch.repository, issue, workspace, deps);
+  return started;
+}
+
+/** The touch in words, for the log. */
+const nameOf = (touch: Touch): string => `${touch.repository}${touch.issue ? ` issue #${touch.issue}` : ''}${touch.issues ? ` ${touch.issues.length} PRDs` : ''}${touch.pr ? ` pull request #${touch.pr}` : ''}${touch.branch ? ` on ${touch.branch}` : ''}`;
+
+/** Marks the matched dossiers stale and starts the refresh of each after the response; past MAX_REFRESHES of
+ * them, marks them all at once and starts none, the sync refreshes them. */
+async function markMatched(touch: Touch, dossiers: readonly SnapshotDossier[], deps: TouchedDeps): Promise<void> {
+  if (dossiers.length > MAX_REFRESHES) {
+    await markAllTouched(dossiers, deps.snapshot);
+    (deps.note ?? runLog.info)({
+      event: 'touch', outcome: 'ok', status: 200, repo: touch.repository, message: `${nameOf(touch)}: ${dossiers.length} dossiers marked stale, left to the sync`,
+    });
+    return;
+  }
+  for (const dossier of dossiers) {
+    await markTouched(dossier, deps.snapshot);
+    deps.snapshot.later(async () => {
+      if (await refreshAfterTouch(dossier, deps.snapshot)) await continueAfterRead(dossier, deps);
+    });
+  }
 }
 
 export async function receiveTouch(request: { body: string; headers: Headers }, deps: TouchedDeps): Promise<Reply> {
@@ -260,25 +311,20 @@ export async function receiveTouch(request: { body: string; headers: Headers }, 
   if ('status' in touch) return touch;
   continueParkedAfter(touch, deps);
 
-  const what = `${touch.repository}${touch.issue ? ` issue #${touch.issue}` : ''}${touch.pr ? ` pull request #${touch.pr}` : ''}${touch.branch ? ` on ${touch.branch}` : ''}`;
+  const what = nameOf(touch);
   try {
     const dossiers: SnapshotDossier[] = [];
     let concepts = 0;
     for (const workspace of await deps.workspacesOf(touch.repository)) {
       dossiers.push(...(await resolve(touch, workspace, deps)));
-      concepts += await refreshConceptOf(touch, workspace, deps);
+      concepts += await refreshConceptsOf(touch, workspace, deps);
     }
     if (dossiers.length === 0 && concepts > 0) return { status: 200, body: { ok: true, stale: 0 } };
     if (dossiers.length === 0) {
       (deps.note ?? runLog.info)({ event: 'touch', outcome: 'ok', status: 202, repo: touch.repository, message: `${what} matched no dossier` });
       return { status: 202, body: { stale: 0 } };
     }
-    for (const dossier of dossiers) {
-      await markTouched(dossier, deps.snapshot);
-      deps.snapshot.later(async () => {
-        if (await refreshAfterTouch(dossier, deps.snapshot)) await continueAfterRead(dossier, deps);
-      });
-    }
+    await markMatched(touch, dossiers, deps);
     return { status: 200, body: { ok: true, stale: dossiers.length } };
   } catch (error) {
     log(`touch: ${what} could not be resolved — ${why(error)}`);

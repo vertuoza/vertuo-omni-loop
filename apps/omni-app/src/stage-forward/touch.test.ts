@@ -47,11 +47,23 @@ describe('toTouches — one touch per event, from the payload alone', () => {
     expect(toTouches('check_suite', { ...base, action: 'completed', check_suite: { head_branch: null, pull_requests: [] } })).toEqual([]);
   });
 
-  it('push into the delivery folder: one touch per PRD folder it changes, on any branch', () => {
+  it('push into the delivery folder: one touch naming every PRD folder it changes, on any branch', () => {
     expect(toTouches('push', push('refs/heads/main', [
       { modified: ['.omni-loop/delivery/outbox/0902-github-budget/settled.md'] },
       { added: ['.omni-loop/delivery/inbox/0903-other/spec.md'], removed: ['.omni-loop/delivery/outbox/0902-github-budget/s1-01.md'] },
-    ]))).toEqual([{ repository: 'acme/widgets', issue: 902, branch: 'main' }, { repository: 'acme/widgets', issue: 903, branch: 'main' }]);
+    ]))).toEqual([{ repository: 'acme/widgets', issues: [902, 903], branch: 'main' }]);
+  });
+
+  it('push into one PRD folder: that PRD alone, as its issue', () => {
+    expect(toTouches('push', push('refs/heads/main', [{ modified: ['.omni-loop/delivery/outbox/0902-github-budget/settled.md'] }])))
+      .toEqual([{ repository: 'acme/widgets', issue: 902, branch: 'main' }]);
+  });
+
+  it('push that removes hundreds of PRD folders: still one touch, never one POST per PRD', () => {
+    const removed = Array.from({ length: 400 }, (_, i) => `.omni-loop/delivery/shipped/${String(i + 1).padStart(4, '0')}-topic/spec.md`);
+    const touches = toTouches('push', push('refs/heads/feature/version-2', [{ removed }]));
+    expect(touches).toHaveLength(1);
+    expect(touches[0]?.issues).toHaveLength(400);
   });
 
   it('push into the delivery folder outside any PRD folder: the branch alone', () => {

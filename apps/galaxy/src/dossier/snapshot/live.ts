@@ -26,6 +26,7 @@ function lazyStore(): SnapshotStore {
     read: (id) => get().read(id),
     write: (row) => get().write(row),
     markStale: (id, at) => get().markStale(id, at),
+    touchAll: (ids, at) => get().touchAll(ids, at),
     current: (id, before) => get().current(id, before),
     lease: (id, now, until) => get().lease(id, now, until),
     release: (id) => get().release(id),

@@ -32309,8 +32309,9 @@ var pushTouches = (repository, payload) => {
   if (!read2.success || !read2.data.ref.startsWith("refs/heads/")) return [];
   const branch = read2.data.ref.slice("refs/heads/".length);
   const inDelivery = (read2.data.commits ?? []).flatMap(({ added, modified, removed }) => [added, modified, removed].flatMap((files) => files ?? [])).filter((path) => path.startsWith(`${DEFAULTS2.delivery}/`));
-  const prds = prdsIn(inDelivery);
-  if (prds.length > 0) return prds.map((issue) => ({ repository, issue, branch }));
+  const issues = prdsIn(inDelivery);
+  const [issue] = issues;
+  if (issue !== void 0) return [issues.length === 1 ? { repository, issue, branch } : { repository, issues, branch }];
   return inDelivery.length > 0 || isFeatureOrPhase0(branch) ? [{ repository, branch }] : [];
 };
 var READERS2 = /* @__PURE__ */ new Map([
@@ -32331,7 +32332,7 @@ function touchedUrl(galaxyUrl) {
   return `${galaxyUrl.replace(/\/+$/, "")}/api/github/touched`;
 }
 function forwardTouch(touch, post2) {
-  const what = `touch of ${touch.repository}${touch.issue ? ` #${touch.issue}` : ""}${touch.pr ? ` pull request #${touch.pr}` : ""}${touch.branch ? ` on ${touch.branch}` : ""}`;
+  const what = `touch of ${touch.repository}${touch.issue ? ` #${touch.issue}` : ""}${touch.issues ? ` ${touch.issues.length} PRDs` : ""}${touch.pr ? ` pull request #${touch.pr}` : ""}${touch.branch ? ` on ${touch.branch}` : ""}`;
   return postSigned(touch, post2, { name: "touch", what });
 }
 
