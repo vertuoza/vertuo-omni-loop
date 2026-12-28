@@ -48,6 +48,11 @@ around a protection.
   respects it: read its reason when a risky place lands.
 - Passwords and keys are looked for before anything is pushed, by the shapes that are well known. One without such a shape is not seen.
 
+## Not proven yet
+
+- A project's own check that turns green on the real GitHub: seen only on a GitHub we play in our tests. A red one was seen for real.
+- A required review, or another protection, on the real GitHub: seen only on the one we play.
+
 ## Work on it
 
 `node --test test/*.test.mjs` runs everything, the speed of each command included. No install, no build.

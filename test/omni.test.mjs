@@ -44,6 +44,18 @@ test('set up and removed, a project is as it was', (t) => {
   assert.deepEqual(seen(), before);
 });
 
+test('set up by the first version and removed by this one, a project is as it was', (t) => {
+  const p = project(t, SUM), file = join(p.root, '.omni/settings.json'), before = p.git('for-each-ref');
+  p.init();
+  const { id } = p.build('Add a file', { 'a.js': '1\n' });
+  const { hidden, seenPlaces, ...first } = JSON.parse(readFileSync(file, 'utf8'));
+  p.put({ '.omni/settings.json': JSON.stringify(first) });
+  p.git('update-ref', `refs/omni/${id}`, 'main');
+  assert.equal(p.omni('remove', '--yes').code, 0);
+  assert.equal(p.git('for-each-ref'), before);
+  assert.doesNotMatch(readFileSync(join(p.root, '.git/info/exclude'), 'utf8'), /omni/);
+});
+
 test('the copy of a proof cut in the middle is removed too', (t) => {
   const p = project(t, SUM);
   p.init();

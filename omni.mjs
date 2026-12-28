@@ -775,6 +775,7 @@ const COMMANDS = {
     const stay = pulls.length ? `\nThese pull requests stay open on GitHub:\n${pulls.join('\n')}` : '';
     if (!flags.yes) refuse(`this deletes the .omni folder: ${memory(root).length} memory entries, ${all.length} records of work${open.length ? `, and work not merged:\n${open.map((w) => `- ${w.idea}`).join('\n')}` : ''}\nYour own files and what was merged stay.${stay}\nTo do it: omni remove --yes`);
     for (const work of open) clean(root, work);
+    for (const { id } of all) git(['update-ref', '-d', `refs/omni/${id}`], { cwd: root, may: true }); // where the first version kept its proofs
     // The copy of a proof whose terminal was closed is still there.
     for (const note of list(at(root, 'running'))) { const dir = text(at(root, 'running', note)); dropCopy(root, dir); rmSync(dirname(dir), { recursive: true, force: true }); }
     const hidden = settingsOf(root).hidden;
