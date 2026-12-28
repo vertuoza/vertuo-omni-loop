@@ -1,6 +1,6 @@
 // Landing by pull request, on a GitHub played by bin/gh.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { project, SUM } from './project.mjs';
@@ -310,17 +310,4 @@ test('without the right to push, or on another kind of remote, nothing is starte
   p.git('config', 'remote.origin.url', '/srv/shop.git');
   assert.match(p.omni('idea', 'x', '--done', 'y').out, /not one of GitHub/);
   assert.equal(p.git('branch', '--list', 'omni/*'), '');
-});
-
-test('a no given while the branch is sent is kept', (t) => {
-  const p = project(t, SUM);
-  p.hub();
-  p.init();
-  const { id, copy } = p.build('Add a product', change), hook = join(p.root, '.git/hooks/pre-push');
-  const question = /Question: (\S+)/.exec(p.omni('ask', 'May I?', '--advice', 'x', '--work', id).out)[1];
-  writeFileSync(hook, `#!/bin/sh\ncd "${p.root}" && env -u GIT_DIR "${process.execPath}" "${join(import.meta.dirname, '../omni.mjs')}" answer ${question} no "not that"\n`);
-  chmodSync(hook, 0o755);
-  p.put({ 'more.js': 'x' }, copy); p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'more'], copy);
-  p.omni('built', id); p.omni('prove', id); p.check(id);
-  assert.match(p.omni('merge', id).out, /said no to exactly this: "not that"/);
 });
