@@ -1,7 +1,6 @@
-// PRD 2578, s5: `/omni:mega-bug-fix` makes one proof. The point `bug-fix.proof` fires once, in the target
-// where the bug shows, handed every target's pull request; the record's pull request carries the proof
-// (a product bug's sits on that target's fix pull request); `omni bug` checks it; with no hook there,
-// each target keeps its CI red and the `Proved on` line says the screen was not filmed.
+// Bug 3661: `/omni:mega-bug-fix` proves each target on its own pull request, as `/omni:bug-fix` would there:
+// the repository's own evidence where a `bug-fix.proof` hook applies, the GIF otherwise. The record's pull
+// request repeats the proof of the target where the bug shows. It replaces PRD 2578's one proof for them all.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -39,32 +38,49 @@ const gaps = (text: string, mentions: string[]) => {
 
 const PROOF = section(TEXT, '7b.');
 
-describe('/omni:mega-bug-fix makes one proof (PRD 2578)', () => {
-  it('puts the proof after the targets and before the record', () => {
-    expect(gaps(TEXT, ['## 7. Each target', '## 7b. The one proof', '## 8. The record', '## 9. Ship the record'])).toEqual([]);
+describe('/omni:mega-bug-fix proves each target on its own pull request (bug 3661)', () => {
+  it('puts the proofs after the targets and before the record', () => {
+    expect(gaps(TEXT, ['## 7. Each target', "## 7b. Each target's proof", '## 8. The record', '## 9. Ship the record'])).toEqual([]);
   });
 
-  it("fires bug-fix.proof once, in the target the triage says the bug shows in, handed every target's pull request", () => {
+  it("runs the ladder once per target, with that target's own hooks, handed every target's pull request", () => {
     expect(flat(section(TEXT, '3. Triage'))).toContain('- **Shows in:** <name>');
     expect(gaps(PROOF, [
+      'one proof per target',
       "once every target's PR holds its fix",
-      "in the target the triage's **Shows in** line names",
-      '**once**',
+      "once per target, in the plan's order",
+      "with that target's own hooks",
       'flow show bug-fix.proof',
       "`{targets}` **every** target's repository and pull request",
     ])).toEqual([]);
   });
 
-  it('carries the proof on the record pull request, and the target pull requests carry none', () => {
-    expect(flat(PROOF)).toContain('it goes on the record PR; the target PRs carry none');
-    expect(flat(section(TEXT, '7. Each target'))).toContain('a target PR carries none');
-    expect(flat(section(TEXT, '9. Ship the record'))).toContain('with the `## Proof` of step 7b');
+  it('gives each target the proof its repository asks for: its own evidence, else the GIF, never another target\'s', () => {
+    expect(gaps(PROOF, [
+      "the repository's own evidence",
+      'the GIF of its red and green',
+      "never another target's proof",
+    ])).toEqual([]);
+  });
+
+  it('carries each proof on its target\'s pull request, checked before it is marked ready', () => {
+    expect(TEXT).not.toMatch(/target PRs?\s+carr(?:y|ies)\s+none/);
+    expect(flat(section(TEXT, '7. Each target'))).toContain('its `## Proof` is written at step 7b');
+    expect(gaps(PROOF, [
+      'omni.mjs bug check --body-file <body> --pr <slug>#<pr>',
+      'gh pr edit <pr> --repo <slug> --body-file <body>',
+      'never marked ready before',
+    ])).toEqual([]);
+  });
+
+  it('repeats on the record the proof of the target where the bug shows', () => {
+    expect(flat(section(TEXT, '9. Ship the record'))).toContain('with the `## Proof` of the **Shows in** target');
   });
 
   it("falls back to each target's CI red, then the ladder's levels, and says the screen was not filmed", () => {
     expect(gaps(PROOF, [
       '**No hook in that target**',
-      "each target keeps **today's CI red**",
+      "the target keeps **today's CI red**",
       'bug ci <n>',
       'level C',
       'level D',
@@ -80,16 +96,16 @@ describe('/omni:mega-bug-fix makes one proof (PRD 2578)', () => {
     expect(ship).not.toContain('is exempt from the proof check');
   });
 
-  it("puts a product bug's proof on the fix pull request of the target where the bug shows, checked by omni bug check --product", () => {
+  it("puts each product bug's proof on its own fix pull request, checked by omni bug check --product", () => {
     const product = flat(section(TEXT, 'From a product'));
     expect(gaps(product, [
-      'goes on the fix PR of the target where the bug shows',
+      'Each proof (step 7b) goes on its own fix PR',
       'omni.mjs bug check --product <key> <file> --body-file <body>',
       'gh pr edit <pr> --repo <slug> --body-file <body>',
     ])).toEqual([]);
   });
 
   it('says so in its description', () => {
-    expect(/^description: (.*)$/m.exec(TEXT)?.[1] ?? '').toContain('Makes one proof');
+    expect(/^description: (.*)$/m.exec(TEXT)?.[1] ?? '').toContain('Proves each target on its own pull request');
   });
 });

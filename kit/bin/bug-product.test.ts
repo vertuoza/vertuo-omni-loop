@@ -206,6 +206,45 @@ describe('omni bug check --product --body-file (PRD 2578)', () => {
   });
 });
 
+describe('omni bug check --body-file, with no --product: the proof of one target of a mega bug fix (bug 3661)', () => {
+  const HEAD = 'a1b2c3d'.padEnd(40, '0');
+  const GIF = 'https://omni.example/api/proofs/9f0c1d2e-0000-4000-8000-000000000001/preview.gif';
+  const PROVEN = [
+    'Part of acme/plan#12', '', '## Proof', '', `![Before and after the fix](${GIF})`, '',
+    '- **Proved on:** CI · reproduction test only, the screen was not filmed',
+    '- **Before the fix** (red): `boom`',
+    '- **After the fix** (green, `a1b2c3d`): `ok`', '',
+  ].join('\n');
+  const CHECK = ['bug', 'check', '--body-file', 'body.md'];
+  const exec: FakeExec = (file, args, options) =>
+    file === 'gh' ? JSON.stringify({ headRefOid: HEAD, commits: [{ oid: HEAD }] }) : realExec(file, args, options);
+
+  function repoWithBody(body: string) {
+    const root = repoWith(record('acme/api'));
+    writeFileSync(join(root, 'body.md'), body);
+    return root;
+  }
+
+  it('passes a body whose proof cites the head of the pull request, asking the server nothing', async () => {
+    const { code, out } = await omni([...CHECK, '--pr', 'acme/api#41'], repoWithBody(PROVEN), () => Promise.reject(new Error('called')), exec);
+    expect(code).toBe(0);
+    expect(out).toContain('acme/api#41 carries its proof');
+  });
+
+  it('refuses a body without its proof', async () => {
+    const { code, out } = await omni([...CHECK, '--pr', 'acme/api#41'], repoWithBody('Part of acme/plan#12\n'), app().fetch, exec);
+    expect(code).toBe(1);
+    expect(out).toContain('acme/api#41: no ## Proof section');
+  });
+
+  it('is a usage error without --pr, without a body, or with a record and no --product', async () => {
+    const root = repoWithBody(PROVEN);
+    for (const args of [CHECK, ['bug', 'check', '--pr', 'acme/api#41'], [...CHECK, '--pr', 'acme/api#41', 'bug.md']]) {
+      expect((await omni(args, root, app().fetch, exec)).code).toBe(2);
+    }
+  });
+});
+
 describe('omni bug push --product', () => {
   it('creates the next bug and prints its id first', async () => {
     const { calls, fetch } = app();
