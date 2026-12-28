@@ -3,14 +3,16 @@
 // commits and the PRD issue) and the check run's `external_id`. No test calls GitHub.
 import { parsePr } from 'omni-loop/kit/lib/ids.ts';
 import { createHmac } from 'node:crypto';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { assertDefined } from 'omni-loop/kit/test/assert.ts';
 import { INBOX_EXTERNAL_ID } from '../jobs/payloads.ts';
 import type { RefreshJob } from '../jobs/ledger.ts';
-import { checkRunAt, claimedJob, fakeGitHub, outputOf } from '../outbox-check/fake-github.ts';
+import { checkRunAt, claimedJob, commitOf, fakeGitHub, outputOf } from '../outbox-check/fake-github.ts';
+import { MAX_BYTES } from '../snapshot/snapshot.ts';
 import { receiveWebhook } from '../webhook/webhook.ts';
 import type { CanonGrader } from './evaluate-inbox.ts';
 import { PR_INBOX_KIND, inboxFailureHook, inboxHandler } from './inbox-check.ts';
@@ -43,9 +45,10 @@ function inboxGitHub({
   commits = SIGNED,
   issue = OPEN_ISSUE,
   issues = [issue],
-}: { base?: string; head?: string; headRef?: string; files?: typeof COMPLETE_FILES; commits?: typeof SIGNED; issue?: typeof OPEN_ISSUE; issues?: (typeof OPEN_ISSUE)[] } = {}) {
+  headDir = fixture(head),
+}: { headDir?: string; base?: string; head?: string; headRef?: string; files?: typeof COMPLETE_FILES; commits?: typeof SIGNED; issue?: typeof OPEN_ISSUE; issues?: (typeof OPEN_ISSUE)[] } = {}) {
   const pull = { number: parsePr(12), base: { ref: 'main', sha: 'base1' }, head: { ref: headRef, sha: 'head1' }, labels: [] };
-  const github = fakeGitHub({ commits: { base1: fixture(base), head1: fixture(head) }, pull });
+  const github = fakeGitHub({ commits: { base1: fixture(base), head1: headDir }, pull });
   const inner = github.octokit;
   const extra: Partial<Record<string, Extra>> = {
     'GET /repos/{owner}/{repo}/compare/{basehead}': (params) => ({ data: params.page === 1 ? { files, commits } : { files: [], commits: [] } }),
@@ -191,6 +194,64 @@ describe('inbox-check — a phase-0 PR gets the inbox check', () => {
     const blobs = github.state.requests.filter((r) => r.route.endsWith('/git/blobs/{file_sha}')).map((r) => String(r.file_sha));
     expect(blobs.length).toBeGreaterThan(0);
     for (const sha of blobs) expect(sha === 'base1:.omni-loop/config.yml' || sha.startsWith('head1:.omni-loop/delivery/inbox/')).toBe(true);
+  });
+});
+
+describe('inbox-check — a shipped PRD is listed, its contents left unread', () => {
+  const DELIVERY = '.omni-loop/delivery';
+  const made: string[] = [];
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const headOf = (name: string): string => {
+    const dir = commitOf([fixture(name)]);
+    made.push(dir);
+    return dir;
+  };
+  const put = (root: string, path: string, content: string | Buffer): void => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  };
+  const blobsUnder = (github: ReturnType<typeof inboxGitHub>, dir: string): string[] =>
+    github.state.requests
+      .filter((request) => request.route.endsWith('/git/blobs/{file_sha}'))
+      .map((request) => String(request.file_sha))
+      .filter((sha) => sha.startsWith(`head1:${dir}/`));
+
+  it('grades a phase-0 PR whose repository shipped more than a snapshot may hold', async () => {
+    const headDir = headOf('inbox-head-complete');
+    put(headDir, `${DELIVERY}/shipped/0007-gadget/before-after.html`, Buffer.alloc(MAX_BYTES + 1));
+    const github = inboxGitHub({ headDir });
+    expect(await run(github)).toEqual({ outcome: 'done' });
+    expect(checkRunAt(github.state, 0)).toMatchObject({ conclusion: 'success' });
+    expect(blobsUnder(github, `${DELIVERY}/shipped`)).toEqual([]);
+  });
+
+  it('a blocked-by still finds the shipped PRD it names, and still refuses one no folder carries', async () => {
+    const headDir = headOf('inbox-head-complete');
+    const spec = `${FOLDER}/spec.md`;
+    const text = readFileSync(join(headDir, spec), 'utf8').replace(/^blocked-by:.*$/m, 'blocked-by: [7]');
+    expect(text).toContain('blocked-by: [7]');
+    put(headDir, spec, text);
+    const absent = inboxGitHub({ headDir });
+    await run(absent);
+    expect(outputOf(checkRunAt(absent.state, 0)).summary).toContain('blocked-by names PRD #7, which no inbox or shipped folder carries');
+
+    put(headDir, `${DELIVERY}/shipped/0007-gadget/spec.md`, 'shipped');
+    const shipped = inboxGitHub({ headDir });
+    await run(shipped);
+    expect(checkRunAt(shipped.state, 0)).toMatchObject({ conclusion: 'success' });
+  });
+
+  it('a roadmap reads the spec of a row already shipped, and nothing else of its folder', async () => {
+    const headDir = headOf('inbox-head-roadmap');
+    const shipped = `${DELIVERY}/shipped/0010-alpha`;
+    mkdirSync(join(headDir, DELIVERY, 'shipped'), { recursive: true });
+    renameSync(join(headDir, DELIVERY, 'inbox/0010-alpha'), join(headDir, shipped));
+    const github = inboxGitHub({ headDir, headRef: 'docs/phase-0-roadmap-crew' });
+    await run(github);
+    expect(outputOf(checkRunAt(github.state, 0)).summary).toContain('- ok — roadmap: 2 PRDs in 2 waves');
+    expect(blobsUnder(github, `${DELIVERY}/shipped`)).toEqual([`head1:${shipped}/spec.md`]);
   });
 });
 

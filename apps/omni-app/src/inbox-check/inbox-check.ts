@@ -4,7 +4,8 @@
 //   step "in-progress"  read the base config; a head branch of the `branches.phase0` shape gets the
 //                       check run, `in_progress`, named `ci.inboxContext` — any other PR, and a base
 //                       without config, get nothing at all, not even `skipped`
-//   step "evaluate"     snapshot the head's inbox, shipped folders and knowledge domains into /tmp, read
+//   step "evaluate"     snapshot the head's inbox, shipped folders (their contents left unread, `shippedFetched`)
+//                       and knowledge domains into /tmp, read
 //                       the compare and the PRD issue, and let `evaluateInbox` grade the five gates:
 //                       the four of the kit, and canon (PRD 839) through `canon`, the spec against the
 //                       business of the repository and its product's constituents (PRD 871); with `laws`
@@ -33,7 +34,7 @@ import type { OctokitFor } from '../octokit-for.ts';
 import { readBaseConfig, readPull, type GitHubClient } from '../outbox-check/github.ts';
 import { publish } from '../publish/publish.ts';
 import { snapshot } from '../snapshot/snapshot.ts';
-import { evaluateInbox, phase0Prds, phase0Topic, type CanonGrader, type InboxVerdict, type IssueFacts, type LawsGrader } from './evaluate-inbox.ts';
+import { evaluateInbox, phase0Prds, phase0Topic, roadmapTopic, type CanonGrader, type InboxVerdict, type IssueFacts, type LawsGrader } from './evaluate-inbox.ts';
 import { canonActions } from './canon-actions.ts';
 import { addCheckActions, compareFacts, completeInboxAsFailure, readIssue, startInboxCheck } from './github.ts';
 
@@ -130,6 +131,17 @@ export async function phase0CheckName(
   }
 }
 
+/**
+ * Whether the file at a repository `path` is fetched for the phase-0 PR of `topic`. A shipped folder is listed for
+ * its PRD number alone (a `blocked-by` may name it), so its files stay unread: fetched whole, a long shipped history
+ * passed the snapshot's bound and every inbox check failed. A roadmap's grade reads the spec of each of its PRDs,
+ * shipped ones included, so its PR fetches the shipped specs.
+ */
+function shippedFetched(shipped: string, topic: string): (path: string) => boolean {
+  const specs = roadmapTopic(topic) !== null;
+  return (path) => !path.startsWith(`${shipped}/`) || (specs && path.endsWith('/spec.md'));
+}
+
 /** The step "evaluate": the base config, the head's folders, the compare and the PRD issue, graded. */
 async function evaluateAt(
   octokit: GitHubClient,
@@ -145,7 +157,7 @@ async function evaluateAt(
 
     const ctx = createContext(head, config);
     const { dirs } = ctx.layout;
-    await snapshot(octokit, { owner, repo, ref: headSha, paths: [dirs.inbox, dirs.shipped, domainsDir(ctx)], dest: head });
+    await snapshot(octokit, { owner, repo, ref: headSha, paths: [dirs.inbox, dirs.shipped, domainsDir(ctx)], dest: head, fetchIf: shippedFetched(dirs.shipped, topic) });
     const prds = phase0Prds({ head, config, topic });
     const read = await Promise.all(prds.map(async (prd) => [prd, await readIssue(octokit, { owner, repo, number: prd })] as const));
     const issues = new Map<PrdNumber, IssueFacts>(read);

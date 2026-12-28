@@ -20815,6 +20815,10 @@ async function phase0CheckName(octokit, { owner, repo, prNumber }) {
     rmSync16(folder, { recursive: true, force: true });
   }
 }
+function shippedFetched(shipped, topic) {
+  const specs = roadmapTopic(topic) !== null;
+  return (path) => !path.startsWith(`${shipped}/`) || specs && path.endsWith("/spec.md");
+}
 async function evaluateAt(octokit, { owner, repo, prNumber, headSha, canon, laws }) {
   const pr2 = await readPull2(octokit, { owner, repo, prNumber });
   const base = mkdtempSync12(join68(tmpdir12(), "omni-inbox-base-"));
@@ -20825,7 +20829,7 @@ async function evaluateAt(octokit, { owner, repo, prNumber, headSha, canon, laws
     if (!config || topic === null) return null;
     const ctx = createContext(head, config);
     const { dirs } = ctx.layout;
-    await snapshot(octokit, { owner, repo, ref: headSha, paths: [dirs.inbox, dirs.shipped, domainsDir(ctx)], dest: head });
+    await snapshot(octokit, { owner, repo, ref: headSha, paths: [dirs.inbox, dirs.shipped, domainsDir(ctx)], dest: head, fetchIf: shippedFetched(dirs.shipped, topic) });
     const prds = phase0Prds({ head, config, topic });
     const read2 = await Promise.all(prds.map(async (prd) => [prd, await readIssue(octokit, { owner, repo, number: prd })]));
     const issues = new Map(read2);
