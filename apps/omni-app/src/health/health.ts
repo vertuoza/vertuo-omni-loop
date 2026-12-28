@@ -9,7 +9,7 @@
 //   - GET, a job is late                         → 503 `{ ok: false, …, checks: { env: "ok", jobs: "late" } }`
 //   - any other method                           → 405, `Allow: GET`
 // `commit` is `VERCEL_GIT_COMMIT_SHA`, `null` when unset. `jobs` is `ok`; `late` (a job due over an hour ago, or
-// a failed one no later job of its repository made up for); `unknown` (the database cannot be read in time:
+// one failed in the last 24 hours that no later job of its repository made up for); `unknown` (the database cannot be read in time:
 // a database that blinked is not a jam, so `ok` stays as it was); or `off` (no database here). Never a
 // repository's name, a job's key or an error's text.
 import { readCommit, readEnv, type EnvSource } from '../env.ts';
