@@ -40,6 +40,7 @@ if (merge) {
 }
 if (number && method === 'PATCH') { Object.assign(pull, body, { head: { sha: head(pull) } }); end(show(pull)); }
 if (number) end(show(pull));
+if (method === 'DELETE' && state.deletes) { git('update-ref', '-d', path.replace('/git/', '')); end(null); }
 const [, sha, what] = /^\/commits\/(\w+)\/(status|check-runs)$/.exec(path) ?? [];
 if (what === 'status') end({ statuses: [] });
 if (what) {

@@ -226,8 +226,19 @@ function hub({ host, repo }, method, path, body) {
 }
 const must = (answer, what) => (answer.ok ? answer.data : refuse(`GitHub did not ${what}: ${answer.message}`));
 const fetchBase = (root, work) => work.github && git(['fetch', '-q', 'origin', `+refs/heads/${work.into}:refs/remotes/origin/${work.into}`], { cwd: root });
-/** Only the commit we know: what someone else pushed there is never lost. */
-const deletePushed = (root, work) => work.pushed && git(['push', '-q', `--force-with-lease=${work.branch}:${work.pushed.head}`, 'origin', `:refs/heads/${work.branch}`], { cwd: root, may: true });
+/**
+ * Takes our branch off GitHub, and says so when it stays. Only the commit we know: what someone else pushed there is never lost.
+ * Some machines, those of a cloud session among them, may push but not delete: then GitHub is asked directly.
+ */
+function deletePushed(root, work) {
+  if (!work.pushed) return [];
+  const ref = `refs/heads/${work.branch}`, there = () => git(['ls-remote', 'origin', ref], { cwd: root, may: true })?.split('\t')[0];
+  if (git(['push', '-q', `--force-with-lease=${work.branch}:${work.pushed.head}`, 'origin', `:${ref}`], { cwd: root, may: true }) !== null) return [];
+  const now = there();
+  if (now === '') return [];
+  if (now === work.pushed.head && hub(work.github, 'DELETE', `/git/${ref}`).ok) return [];
+  return [now && now !== work.pushed.head ? `Its branch ${work.branch} stays on GitHub: someone else pushed to it.` : `Its branch ${work.branch} stays on GitHub: this machine may not delete it.`];
+}
 
 /** What looks like a password or a key in what the branch would send: each commit, its message, and the lines it adds. */
 function secretsIn(root, work) {
@@ -416,7 +427,7 @@ function mergeOnGitHub(root, work, settings, complete) {
   fetchBase(root, work);
   const proof = work.proofs.at(-1);
   if (!proof?.lands || treeOf(root, commit) !== treeOf(root, proof.lands)) notes.push(`What landed is not exactly what was proven: something else came in with it. Run the tests on ${work.into} now.`);
-  deletePushed(root, work);
+  notes.push(...deletePushed(root, work));
   if (git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, may: true }) === work.into && git(['merge', '-q', '--ff-only', baseRef(work)], { cwd: root, may: true }) === null) notes.push('The person has changes of their own in the project folder: it was left as it is, without this change.');
   return [...landed(root, work, commit, passed), ...notes];
 }
@@ -622,12 +633,12 @@ const COMMANDS = {
   drop([id]) {
     const root = project(), work = workOf(root, id), head = headOf(root, work);
     if (work.pull) must(hub(work.github, 'PATCH', `/pulls/${work.pull.number}`, { state: 'closed' }), 'close the pull request');
-    deletePushed(root, work);
+    const stays = deletePushed(root, work);
     finish(work);
     Object.assign(work, { state: 'dropped', ended: now(), head });
     save(root, work);
     clean(root, work);
-    return [`Dropped: ${work.idea}`, `Its last commit was ${head.slice(0, 10)}`, ...(work.pull ? [`Closed: ${work.pull.url}`] : [])];
+    return [`Dropped: ${work.idea}`, `Its last commit was ${head.slice(0, 10)}`, ...(work.pull ? [`Closed: ${work.pull.url}`] : []), ...stays];
   },
 
   ask(args) {

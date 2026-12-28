@@ -86,11 +86,11 @@ test('a key in any commit stops the push, and the person says once that it is no
   assert.equal(readFileSync(join(p.root, '.omni/settings.json'), 'utf8').includes(key), false);
 });
 
-test('a key in a message, a merge, a hidden file or a .env stops the push too', (t) => {
+test('a key in a message, a merge, a binary file or a .env stops the push too', (t) => {
   const key = `AKIA${'D'.repeat(16)}`;
   const tries = {
     message: (p, run) => run('commit', '-q', '--allow-empty', '-m', `use ${key}`),
-    attributes: (p, run, copy) => { p.put({ '.gitattributes': '*.bin -diff\n', 'a.bin': key }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
+    binary: (p, run, copy) => { p.put({ 'a.bin': `\0\n${key}` }, copy); run('add', '-A'); run('commit', '-qm', 'x'); },
     env: (p, run, copy) => { p.put({ '.env': 'A=b\n' }, copy); run('add', '-Af'); run('commit', '-qm', 'x'); },
     merge: (p, run, copy) => {
       run('checkout', '-q', '-b', 'side', 'HEAD~1'); run('commit', '-q', '--allow-empty', '-m', 'side'); run('checkout', '-q', '-');
@@ -167,7 +167,7 @@ test('what someone else pushed to its branch is neither landed nor lost', (t) =>
   const theirs = hub.git('-c', 'user.name=O', '-c', 'user.email=o@example.com', 'commit-tree', `omni/${id}^{tree}`, '-p', `omni/${id}`, '-m', 'theirs');
   hub.git('update-ref', `refs/heads/omni/${id}`, theirs);
   assert.match(p.omni('merge', id).out, /someone else pushed/);
-  assert.equal(p.omni('drop', id).code, 0);
+  assert.match(p.omni('drop', id).out, /stays on GitHub: someone else pushed/);
   assert.equal(hub.git('rev-parse', `omni/${id}`), theirs);
 });
 
@@ -229,6 +229,17 @@ test('dropped, its pull request is closed and its branch is gone', (t) => {
   assert.match(p.omni('drop', id).out, /Closed: https/);
   assert.equal(hub.state().pulls[0].state, 'closed');
   assert.equal(hub.git('branch', '--list', 'omni/*'), '');
+});
+
+test('where git may not delete a branch, GitHub is asked, and a branch that stays is said', (t) => {
+  for (const deletes of [true, false]) {
+    const { p, hub, id } = ready(t, { deletes });
+    hub.git('config', 'receive.denyDeletes', 'true');
+    const { code, out } = p.omni('merge', id);
+    assert.equal(code, 0, out);
+    assert.equal(/may not delete it/.test(out), !deletes);
+    assert.equal(hub.git('branch', '--list', 'omni/*') === '', deletes);
+  }
 });
 
 test('taking Omni Loop out says which pull requests stay open', (t) => {
