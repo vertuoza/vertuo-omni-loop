@@ -68,6 +68,10 @@ function problems(text: string): Record<string, string[]> {
     'open fixes': lacks(triage, '**Open fixes.** Before the branch', 'Stop rule 9 is a hit', 'open no branch and no pull request'),
     'open fixes, one command': openFixesCommand(text),
     'stop rule 9': lacks(stopRule(text, 9) + section(text, 'The outcome line'), '**Open fixes**', '`Outcome: blocked`', '| `blocked` | at stop rule 9: another open pull request is already on this defect |'),
+    'the open-fix comment': [
+      ...lacks(triage, '**The open-fix comment.**', '<!-- omni-bug:open-fix -->', 'Another open pull request already fixes this defect: <full pull request URL>', 'never shortened to `#<m>`'),
+      ...lacks(stopRule(text, 9), '**The open-fix comment**', '`Blocked: open pull request <full pull request URL> already fixes this defect`'),
+    ],
     "on the user's path": lacks(prove, "**On the user's path.**", 'never calls a function, class, file or parameter the fix will add', 'its commit holds test files only', "is no red, here or in CI's `red.txt`"),
     'stop rules 5 and 7 on the path': lacks(stopRule(text, 5) + stopRule(text, 7), "mends of a reproduction whose red is not yet the issue's", "no test the repository runs reaches the bug's path"),
     'a red only CI sees': lacks(prove, '**A red only CI sees.**', "no fix is written before CI's red is read", 'in a terminal, the same command without `--once` (it waits)', 'is **It passes**, never level B\'s reason'),
@@ -94,6 +98,10 @@ describe("/omni:bug-fix proves its red on the user's path, traces callers and lo
 
   it('stops at rule 9, blocked, when another open pull request is on this defect', () => {
     expect(found['stop rule 9']).toEqual([]);
+  });
+
+  it('names the open fix the same way at every stop, with a marker and its full link, for the app that waits on it', () => {
+    expect(found['the open-fix comment']).toEqual([]);
   });
 
   it("reproduces through code already on the base that the user's request runs, never through the fix's", () => {
@@ -130,5 +138,10 @@ describe("/omni:bug-fix proves its red on the user's path, traces callers and lo
   it('fails the copy of the skill with no open-fixes stop', () => {
     const broken = TEXT.replace(/^9\. Another open pull request.*$/m, '');
     expect(problems(broken)['stop rule 9']).toEqual(['**Open fixes**', '`Outcome: blocked`']);
+  });
+
+  it('fails the copy of the skill that leaves the open-fix comment unmarked', () => {
+    const broken = TEXT.replace('<!-- omni-bug:open-fix -->', '');
+    expect(problems(broken)['the open-fix comment']).toEqual(['<!-- omni-bug:open-fix -->']);
   });
 });

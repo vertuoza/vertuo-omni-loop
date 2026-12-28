@@ -222,11 +222,24 @@ current branch, this run's own draft, never counts. Exit 2 is a usage error.
 Read each hit's body and its patch of the suspect files only (`gh api
 repos/<repo.slug>/pulls/<m>/files -q '.[] | select(.filename == "<file>") | .patch'`). Stop rule 9 is
 a hit whose body or title names this issue or its ticket and that changes any production code, or a
-hit found by file that changes the suspect function for the same behaviour: comment on the issue with
-its link, what it covers or lacks, and that closing it lets a new run start; open no branch and no pull
+hit found by file that changes the suspect function for the same behaviour: post **The open-fix
+comment** on the issue; open no branch and no pull
 request. Any other hit is a line of the body's **Open pull requests** (step 12), with why it is not the
 same defect. Before step 12 pushes the fix, run the search again on the files the fix changed and
 judge each new hit the same way. The pull request this run opened, or resumes, never counts.
+
+**The open-fix comment.** A program reads it to wait on that pull request, so its first two lines are
+these, word for word, the marker first, the link in full and never shortened to `#<m>`:
+
+```markdown
+<!-- omni-bug:open-fix -->
+Another open pull request already fixes this defect: <full pull request URL>
+
+<what it covers or lacks, and that closing it lets a new run start>
+```
+
+With several such pull requests, that line names the one that covers the defect best; the others go
+below it.
 
 ## 4. The boundary
 
@@ -1398,7 +1411,7 @@ carries (**The outcome line**):
    line and touch nothing: `Outcome: blocked`. An Omni app out of reach is no reason of this rule: the guard's exit 75 parks (**Parking on an outage**).
 7. The bug lives in the build and the repository commits no `commands.smoke` it can run: stop, keep the reproduction, comment on the issue with the suspect, the production evidence and the line to commit. Never fix without red. The same when no test the repository runs reaches the bug's path (step 7, **On the user's path**) and no `commands.smoke` can run. `Outcome: blocked`.
 8. A git hook refuses a commit or a push because this machine cannot run its check (a tool it lacks or has at another version, a registry that refuses it), not because of the change: never pass its escape hatch on your own. A hook that refuses the change itself (a finding, a red test) is no stop: fix the cause (the briefing's **Hooks**). Keep the work on the fix branch, and comment on the issue, and on the draft pull request when it is open, with the hook, why it refused and the escape hatch it names (on a runner, ask first: **Asking on a runner**; in a terminal, ask in the chat, and carry on from the answer as **Resuming with answers** does after stop rule 8): `Outcome: blocked`, or `Outcome: need-human` on a runner whose `omni runner ask` exited 0.
-9. Another open pull request names this issue or its ticket and changes production code, or changes the suspect function for the same behaviour (**Open fixes**, step 3, before the branch or before the fix is pushed): stop, comment on the issue with its link, open nothing new (a draft already open stays a draft): `Outcome: blocked`.
+9. Another open pull request names this issue or its ticket and changes production code, or changes the suspect function for the same behaviour (**Open fixes**, step 3, before the branch or before the fix is pushed): stop, post **The open-fix comment** (step 3) on the issue, open nothing new (a draft already open stays a draft): `Outcome: blocked`, then `Blocked: open pull request <full pull request URL> already fixes this defect`.
 10. A `bug-fix.proof` hook applies and its evidence is not on the pull request after its second run (step 12, **A failed hook still owes its evidence**): the pull request stays a draft with the proof of level B or C, and a comment on it gives the hook's `fail` line and what a person can do: `Outcome: blocked`.
 
 For rules 3, 4 and 7, the reproduction is committed alone on the fix branch and the branch is pushed
