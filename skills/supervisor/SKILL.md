@@ -29,9 +29,7 @@ Run `omni start`.
   question: is this list right? With the answer, `omni init`, one `--ask-before` for each, and `--build`, `--test` or
   `--setup` only to correct the scan. Never set up without that answer. If an idea was said already, go on with it at once.
 
-**When it prints "Ask the person this first"**: this machine will be thrown away. Ask it as it is written, once, with its advice, and write the answer with `omni keep`.
-After a yes, the notes and unfinished work follow on branches of the project by themselves. When a command says that something is on this machine only, tell the
-person in one line, with what would be lost, and never look for a way around. When it says that another machine was at work, ask before you start anything.
+**What it tells you to ask first**, ask first, in its words. When a command says that something is on this machine only, tell the person in one line, and look for no way around.
 
 ## 2. From an idea to merged
 
@@ -68,16 +66,15 @@ advice. One at a time. Only their own words are an answer: `omni answer <questio
 yes only when it may land as it is. Silence is not a yes. Meanwhile, do all the work that does not depend on it.
 
 An answer is about the exact content it was given for:
-- after a **yes**, a risky file that changes is asked again: say what changed since, which `omni ask` helps you see;
+- after a **yes**, a risky file that changes is asked again: say what changed since;
 - after a **no**, change the work or drop it (`omni drop`). What was refused does not land, in any work. What is near it goes to the checker, who says how it respects
   the no, and the person sees that sentence when it lands. For a decision they took before the change was made, the same;
-- `omni answers` lists each no that stands. Only the person takes one back: the same question, answered again. One that comes back often is a rule: propose to write it
-  in the project's own file.
+- only the person takes a no back: the same question, answered again.
 
 Everything else you decide, at once, and write in one line: `omni remember decision "<what>" --why "<why>"`. Never ask them to merge, to read
 code, or whether to go on. A protection of the project, such as a review by a person, is never gone
-around: say what waits, with the link, and go on with other work. A password or a key found before a push: have it taken out of every commit.
-Only the person can say that it is none.
+around: say what waits, with the link, and go on with other work. Only the person can say that what looks
+like a key is none.
 
 ## 4. Remember
 

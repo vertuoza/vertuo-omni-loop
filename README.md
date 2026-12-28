@@ -54,6 +54,8 @@ around a protection.
   against an agent that wants to get around it.
 - What you refused does not land as it was. Once it is changed, an agent says how the new version respects your no. It can be wrong: read its sentence
   when the work lands, with the command that undoes it.
+- A no about work that was then dropped goes to the checker of all later work, even work that has nothing to do with it, until you take it back.
+- Harmless text can look like a key. The push then waits for you to say once that it is none.
 - Passwords and keys are looked for before anything is pushed, by the shapes that are well known. One without such a shape is not seen.
 
 ## Not proven yet
