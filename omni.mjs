@@ -22,7 +22,7 @@ const HELP = `omni <command>, run from inside the project
   merge <work>                        land it, when the proof is there; on GitHub, waits for the project's own checks first
   drop <work>                         give a piece of work up
   ask "<question>" --advice "<advice>" [--work <work>]     a decision only a person can take
-  answer <question> "<their words>"
+  answer <question> <yes|no> "<their words>"   yes: it may land as it is; no: not before it changed
   remember <decision|correction> "<text>" [--why "<why>"] [--by person]
   forget <entry>
   handover "<what the next session must know>"
@@ -296,6 +296,17 @@ function riskyFiles(root, work, settings) {
   return files.filter((f) => settings.riskyPlaces.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p || f.startsWith(`${p}/`))));
 }
 const openQuestions = (root, id) => memory(root).filter((e) => e.kind === 'question' && !e.answered && (id === undefined || e.work === id));
+/** What the person last said about this work, and the no that still holds: the change is the one they refused. */
+function answersOf(root, work) {
+  const all = memory(root).filter((e) => e.kind === 'question' && e.work === work.id && e.answered).sort((a, b) => a.answered.localeCompare(b.answered));
+  return { yes: all.at(-1)?.said === 'yes', refused: all.at(-1)?.said === 'no' && all.at(-1).tree === treeOf(root, work.branch) ? all.at(-1) : null };
+}
+const treeOf = (root, commit) => git(['rev-parse', `${commit}^{tree}`], { cwd: root, may: true });
+/** A risky place that lands on the checker's word alone: always shown to the person. */
+function letThrough(root, work, settings) {
+  const risky = riskyFiles(root, work, settings), why = work.verdicts.at(-1)?.risk;
+  return risky.length && why && !answersOf(root, work).yes ? `${risky.join(', ')}: ${why}` : undefined;
+}
 function missing(root, work, settings) {
   const out = [], head = headOf(root, work), base = baseOf(root, work);
   const proof = work.proofs.at(-1), verdict = work.verdicts.at(-1);
@@ -308,9 +319,10 @@ function missing(root, work, settings) {
   else if (verdict.result === 'fail') out.push('the checker said fail: repair, then prove and check again');
   else {
     const risky = riskyFiles(root, work, settings);
-    const answered = memory(root).some((e) => e.kind === 'question' && e.work === work.id && e.answered);
-    if (risky.length && !answered && !verdict.risk) out.push(`it touches ${risky.join(', ')}: ask the person, or have the checker say why no decision is needed (--risk)`);
+    if (risky.length && !answersOf(root, work).yes && !verdict.risk) out.push(`it touches ${risky.join(', ')}: ask the person, or have the checker say why no decision is needed (--risk)`);
   }
+  const { refused } = answersOf(root, work);
+  if (refused) out.push(`the person said no: ${refused.text} Answer: ${refused.answer} Change it, then prove and check again, or: omni drop ${work.id}`);
   for (const q of openQuestions(root, work.id)) out.push(`it waits for an answer: ${q.text}`);
   return out;
 }
@@ -339,25 +351,27 @@ function clean(root, work) {
   for (const ref of [`refs/omni/${work.id}`, `refs/remotes/origin/${work.branch}`]) git(['update-ref', '-d', ref], { cwd: root, may: true });
 }
 
+const NOT_ASKED = 'A risky place, not asked to the person:';
+const shown = (passed) => (passed ? `\n  ${NOT_ASKED} ${passed}` : '');
 const excludeFile = (root) => git(['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], { cwd: root });
 const HIDDEN = '/.omni/';
 
-function landed(root, work, commit) {
+function landed(root, work, commit, passed) {
   finish(work);
-  Object.assign(work, { state: 'merged', ended: now(), merged: commit });
+  Object.assign(work, { state: 'merged', ended: now(), merged: commit, let: passed });
   save(root, work);
   clean(root, work);
   const { work: spent } = took(root, work);
   const joins = git(['rev-list', '--parents', '-1', commit], { cwd: root }).split(' ').length > 2;
-  return [`Merged: ${work.idea}`, `Time: ${length(spent)}. Target: 1 hour, ${spent <= BUDGET ? 'met' : 'MISSED'}. Full test runs: ${work.proofs.length}.`, `To undo: git revert ${joins ? '-m 1 ' : ''}${commit.slice(0, 10)}`];
+  return [`Merged: ${work.idea}`, `Time: ${length(spent)}. Target: 1 hour, ${spent <= BUDGET ? 'met' : 'MISSED'}. Full test runs: ${work.proofs.length}.`, ...(passed ? [`${NOT_ASKED} ${passed}`] : []), `To undo: git revert ${joins ? '-m 1 ' : ''}${commit.slice(0, 10)}`];
 }
 
-function mergeOnGitHub(root, work, complete) {
+function mergeOnGitHub(root, work, settings, complete) {
   const notes = [];
   if (!work.pull) complete(); // says what is missing
   // A person may have landed it on GitHub already: then there is nothing left to ask.
   const seen = must(hub(work.github, 'GET', `/pulls/${work.pull.number}`), 'show the pull request');
-  let commit = seen.merged ? seen.merge_commit_sha : null;
+  let passed, commit = seen.merged ? seen.merge_commit_sha : null;
   if (commit) notes.push('A person landed it on GitHub.');
   else {
     complete();
@@ -365,16 +379,17 @@ function mergeOnGitHub(root, work, complete) {
     if (byPerson) { commit = byPerson; notes.push('A person landed it on GitHub.'); }
     else {
       complete(); // the wait may have been long: is it still what was proven?
+      passed = letThrough(root, work, settings);
       commit = landPull(root, work);
       if (alreadyRed.length) notes.push(`Red on ${work.into} before this change too: ${alreadyRed.join(', ')}.`);
     }
   }
   fetchBase(root, work);
-  const proof = work.proofs.at(-1), tree = (c) => git(['rev-parse', `${c}^{tree}`], { cwd: root, may: true });
-  if (!proof?.lands || tree(commit) !== tree(proof.lands)) notes.push(`What landed is not exactly what was proven: something else came in with it. Run the tests on ${work.into} now.`);
+  const proof = work.proofs.at(-1);
+  if (!proof?.lands || treeOf(root, commit) !== treeOf(root, proof.lands)) notes.push(`What landed is not exactly what was proven: something else came in with it. Run the tests on ${work.into} now.`);
   deletePushed(root, work);
   if (git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, may: true }) === work.into && git(['merge', '-q', '--ff-only', baseRef(work)], { cwd: root, may: true }) === null) notes.push('The person has changes of their own in the project folder: it was left as it is, without this change.');
-  return [...landed(root, work, commit), ...notes];
+  return [...landed(root, work, commit, passed), ...notes];
 }
 
 // ---- the commands
@@ -438,15 +453,14 @@ const COMMANDS = {
 
   status() {
     const root = project();
-    settingsOf(root);
-    const entries = memory(root), all = works(root), open = all.filter((w) => !w.ended), landed = all.filter((w) => w.state === 'merged');
+    const settings = settingsOf(root), entries = memory(root), all = works(root), open = all.filter((w) => !w.ended), landed = all.filter((w) => w.state === 'merged');
     const questions = openQuestions(root), waits = open.filter((w) => w.waits), out = [];
     if (questions.length || waits.length) out.push('Needs you:', ...questions.map((q) => `- ${q.text} My advice: ${q.advice}`), ...waits.map((w) => `- ${w.idea}: ${w.waits}`));
     else out.push('You have nothing to do.');
-    if (open.length) out.push('Running:', ...open.map((w) => `- ${w.idea} (${w.state}, for ${length(took(root, w, entries).work)})`));
+    if (open.length) out.push('Running:', ...open.map((w) => `- ${w.idea} (${w.state}, for ${length(took(root, w, entries).work)})${shown(letThrough(root, w, settings))}`));
     if (landed.length) {
       const last = landed.sort((a, b) => a.ended.localeCompare(b.ended)).slice(-5), middle = median(last.map((w) => took(root, w, entries).work));
-      out.push('Landed:', ...last.map((w) => `- ${w.idea} (${hour(w.ended)}, in ${length(took(root, w, entries).work)})`));
+      out.push('Landed:', ...last.map((w) => `- ${w.idea} (${hour(w.ended)}, in ${length(took(root, w, entries).work)})${shown(w.let)}`));
       out.push(`Time from idea to merged: ${length(middle)}, the middle of the last ${last.length}. Target: 1 hour, ${middle <= BUDGET ? 'met' : 'MISSED'}.`);
     }
     return out;
@@ -482,14 +496,18 @@ const COMMANDS = {
     const left = git(['status', '--porcelain'], { cwd: copy });
     if (left) refuse(`not everything is committed in the copy:\n${left}`);
     if (headOf(root, work) === git(['merge-base', work.branch, baseRef(work)], { cwd: root })) refuse('nothing is committed on its branch yet');
+    // Every commit is read: a file added then taken out again would still leave with the branch.
+    const ours = git(['log', '--format=', '--name-only', `${baseRef(work)}..${work.branch}`, '--', '.omni'], { cwd: root });
+    if (ours) refuse(`the .omni folder never leaves this machine. Take it out of every commit of the branch: ${[...new Set(ours.split('\n'))].join(', ')}`);
     if (work.github) {
-      const head = headOf(root, work), path = '/pulls', said = { title: flags.title, body: flags.body };
+      const head = headOf(root, work), path = '/pulls', said = work.pull ? flags : { title: work.idea, body: `${work.idea}\n\nDone when: ${work.done}`, ...flags };
+      if (SECRET.test(Object.values(said).join('\n'))) refuse('this looks like a password or a key: it never goes in a pull request. Give a --title and a --body without it');
       if (work.pushed?.head !== head) git(['push', '-q', 'origin', `refs/heads/${work.branch}`], { cwd: root });
       if (work.pushed?.head !== head) work.pushed = { head, at: now() };
       if (work.pull) { if (flags.title || flags.body) must(hub(work.github, 'PATCH', `${path}/${work.pull.number}`, said), 'change the pull request'); }
       else {
         // Opened now, so that the project's own checks run beside ours.
-        const opened = hub(work.github, 'POST', path, { title: said.title ?? work.idea, body: said.body ?? `${work.idea}\n\nDone when: ${work.done}`, head: work.branch, base: work.into });
+        const opened = hub(work.github, 'POST', path, { ...said, head: work.branch, base: work.into });
         const [there] = opened.ok ? [opened.data] : hub(work.github, 'GET', `${path}?state=open&head=${work.github.repo.split('/')[0]}:${work.branch}`).data ?? [];
         const pull = there ?? must(opened, 'open the pull request');
         work.pull = { number: pull.number, url: pull.html_url };
@@ -555,12 +573,13 @@ const COMMANDS = {
   merge([id]) {
     const root = project(), settings = settingsOf(root), work = workOf(root, id);
     const complete = () => { fetchBase(root, work); const gaps = missing(root, work, settings); if (gaps.length) refuse(`not yet:\n${gaps.map((g) => `- ${g}`).join('\n')}`); };
-    if (work.github) return mergeOnGitHub(root, work, complete);
+    if (work.github) return mergeOnGitHub(root, work, settings, complete);
     complete();
+    const passed = letThrough(root, work, settings); // read before it lands: after, there is no difference left
     const { lands, base } = work.proofs.at(-1); // what lands is the very commit that was proven
     if (git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, may: true }) === work.into) git(['merge', '-q', '--ff-only', lands], { cwd: root });
     else git(['update-ref', `refs/heads/${work.into}`, lands, base], { cwd: root });
-    return landed(root, work, lands);
+    return landed(root, work, lands, passed);
   },
 
   drop([id]) {
@@ -583,13 +602,15 @@ const COMMANDS = {
     return [`Question: ${remember(root, 'question', question, { work: flags.work, advice: flags.advice })}`];
   },
 
-  answer([id, words]) {
+  answer([id, said, words]) {
     const root = project(), found = memory(root).find((e) => e.id === id && e.kind === 'question');
     if (!found) refuse(`no question called ${id ?? '(nothing)'}`);
     if (found.answered) refuse('it is answered already');
+    if (!['yes', 'no'].includes(said)) refuse('say yes or no, then their words: yes when it may land as it is, no when it may not');
     if (!words?.trim()) refuse('say the answer, in their own words');
+    const work = found.work && workOf(root, found.work, false);
     remember(root, 'decision', `${found.text} Answer: ${words}`, { by: 'person', work: found.work });
-    writeEntry(root, { ...found, answered: now(), answer: words });
+    writeEntry(root, { ...found, answered: now(), said, answer: words, tree: work ? treeOf(root, work.branch) ?? undefined : undefined });
     return ['Written, with the decision.'];
   },
 

@@ -53,6 +53,23 @@ test('its title and text can follow the rules of the project, and change later',
   assert.deepEqual([pulls.length, pulls[0].title, pulls[0].body], [1, 'feat: product', 'Why']);
 });
 
+test('what is in the memory, a password or the .omni folder never goes to GitHub', (t) => {
+  const p = project(t, SUM), hub = p.hub();
+  p.init();
+  p.omni('remember', 'decision', 'Only for the memory');
+  const { id, copy } = p.build('Add a product', change);
+  assert.doesNotMatch(JSON.stringify(hub.state().pulls), /Only for the memory/);
+  assert.match(p.omni('built', id, '--body', `ghp_${'a'.repeat(36)}`).out, /password or a key/);
+  const secret = p.build(`Use ghp_${'b'.repeat(36)}`, { 'b.txt': 'b' });
+  assert.equal(hub.state().pulls.length, 1, 'nothing was opened with it');
+  assert.equal(p.omni('built', secret.id, '--title', 'Use the key', '--body', 'x').code, 0);
+  p.put({ '.omni/handover.md': 'x' }, copy);
+  p.run('git', ['add', '-f', '.omni'], copy);
+  p.run('git', ['commit', '-qm', 'oops'], copy);
+  assert.match(p.omni('built', id).out, /never leaves this machine/);
+  assert.equal(hub.git('ls-tree', '-r', '--name-only', `omni/${id}`, '.omni'), '');
+});
+
 test('it waits for the checks of the project, then lands', (t) => {
   const { p, hub, id } = ready(t, { checks: [{ ci: null }, { ci: 'success' }] });
   assert.equal(p.omni('merge', id).code, 0);
@@ -81,6 +98,16 @@ test('a protection is respected: the person sees what it waits for, and it lands
   hub.state({ refuses: undefined });
   assert.equal(p.omni('merge', id).code, 0);
   assert.match(p.omni('status').out, /^You have nothing to do/);
+});
+
+test('a risky place that lands without asking is shown', (t) => {
+  const p = project(t, { ...SUM, 'migrations/1.sql': 'create' });
+  p.hub();
+  p.init();
+  const { id } = p.build('Add a column', { 'migrations/2.sql': 'add' });
+  p.omni('prove', id);
+  p.check(id, 'pass', '--risk', 'An empty column.');
+  assert.match(p.omni('merge', id).out, /not asked to the person: migrations\/2.sql: An empty column/);
 });
 
 test('it lands the way the project allows', (t) => {

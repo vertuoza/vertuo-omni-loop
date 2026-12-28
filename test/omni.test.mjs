@@ -180,7 +180,7 @@ test('a risky place waits for an answer or a reason, and other work goes on', (t
   p.omni('prove', other.id);
   p.check(other.id);
   assert.equal(p.omni('merge', other.id).code, 0);
-  assert.equal(p.omni('answer', question, 'Yes, delete it').code, 0);
+  assert.equal(p.omni('answer', question, 'yes', 'Yes, delete it').code, 0);
   p.omni('prove', id);
   assert.equal(p.omni('merge', id).code, 0);
   assert.match(p.omni('start').out, /Delete the old table for good\? Answer: Yes, delete it \(person/);
@@ -192,7 +192,44 @@ test('a risky place with the checker\'s reason needs no person', (t) => {
   const { id } = p.build('Add a column', { 'migrations/2.sql': 'add' });
   p.omni('prove', id);
   p.check(id, 'pass', '--risk', 'It only adds an empty column.');
-  assert.equal(p.omni('merge', id).code, 0);
+  const seen = /A risky place, not asked to the person: migrations\/2.sql: It only adds an empty column\./;
+  assert.match(p.omni('status').out, seen);
+  const { code, out } = p.omni('merge', id);
+  assert.equal(code, 0, out);
+  assert.match(out, seen);
+  assert.match(p.omni('status').out, seen);
+});
+
+test('after a no, the work does not land before it changed and was checked again', (t) => {
+  const p = project(t, { ...SUM, 'migrations/1.sql': 'create' });
+  p.init();
+  const { id, copy } = p.build('Drop the old table', { 'migrations/2.sql': 'drop' });
+  const again = (...risk) => { p.omni('built', id); p.omni('prove', id); p.check(id, 'pass', ...risk); return p.omni('merge', id); };
+  const commit = (...args) => { p.run('git', ['add', '-A'], copy); p.run('git', ['commit', '-qm', 'more', ...args], copy); };
+  const question = /Question: (\S+)/.exec(p.omni('ask', 'Delete it for good?', '--advice', 'No.', '--work', id).out)[1];
+  assert.match(p.omni('answer', question, 'Keep it').out, /say yes or no/);
+  assert.equal(p.omni('answer', question, 'no', 'Keep it').code, 0);
+  assert.match(again('--risk', 'harmless').out, /the person said no: Delete it for good\? Answer: Keep it/);
+  commit('--allow-empty');
+  assert.match(again('--risk', 'harmless').out, /the person said no/, 'an empty commit is not a change');
+  p.put({ 'migrations/2.sql': 'rename' }, copy);
+  commit();
+  assert.match(p.omni('merge', id).out, /not checked/);
+  assert.match(again().out, /ask the person, or have the checker say why/, 'a no opens nothing');
+  assert.equal(again('--risk', 'Nothing is deleted now.').code, 0);
+});
+
+test('the .omni folder is never in a change', (t) => {
+  const p = project(t, SUM);
+  p.init();
+  const { id, copy } = p.build('Add a file', { 'a.txt': 'a' });
+  p.put({ '.omni/handover.md': 'x' }, copy);
+  p.run('git', ['add', '-f', '.omni'], copy);
+  p.run('git', ['commit', '-qm', 'oops'], copy);
+  assert.match(p.omni('built', id).out, /never leaves this machine.*\.omni\/handover\.md/);
+  p.run('git', ['rm', '-q', '--cached', '.omni/handover.md'], copy);
+  p.run('git', ['commit', '-qm', 'taken out'], copy);
+  assert.match(p.omni('built', id).out, /never leaves this machine/, 'it is still in an earlier commit');
 });
 
 test('a new session knows the handover, the corrections, the decisions and the work open', (t) => {

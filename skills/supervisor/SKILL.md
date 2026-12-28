@@ -38,14 +38,15 @@ Run `omni start`.
 3. **Build.** Start one `omni:builder` agent, in the background, with: the idea, how we know it is done, the path of its copy, the commands
    from `omni start`, and the decisions and corrections that matter here. Give no solution, only the goal.
 4. When it is done, `omni built <work>`. On GitHub this opens the pull request, so that the project's own checks run beside ours: if the project has
-   rules for its title or text, give them with `--title` and `--body`. Then two things **at the same time**:
+   rules for its title or text, give them with `--title` and `--body`, with nothing of the memory in them. Then two things **at the same time**:
    - `omni prove <work>`, in the background: it runs the full tests on exactly what would land;
    - `omni check <work>`, then one new `omni:checker` agent, with what the command printed and nothing of what the builder said.
 5. The checker answers pass, fail, or that a decision is needed. Write it:
    `omni verdict <work> <pass|fail> --saw "<what it ran and saw>"`, with `--risk "<its reason>"` when a risky place is touched and no decision is needed.
 6. **Not proven, or fail**: a builder repairs it on the same copy, with the exact output. Then step 4 again. Twice failed for the same cause: find
    the cause yourself before a third try, and tell the person only if you cannot.
-7. `omni merge <work>`, in the background on GitHub, where it waits for the project's own checks. Then say what they can do now that they could not before, in three lines at most.
+7. `omni merge <work>`, in the background on GitHub, where it waits for the project's own checks. Then say what they can do now that they could not before, in three lines at most,
+   and any risky place it lets through without asking, with the reason.
 
 No test command known: the first change brings a small one with it, and you `omni set test "<command>"` once the checker passed it.
 
@@ -58,7 +59,8 @@ Only two kinds of decision, and the list "ask a person before" in `omni start` s
 - **the business**: what the product does, for whom, by which rule.
 
 `omni ask "<question>" --advice "<advice>" --work <work>`, then ask it in the chat: one short question, what it costs, how to undo it, your
-advice. One at a time. Only their own words are an answer: `omni answer <question> "<their words>"`. Silence is not a yes. Meanwhile, do all the work
+advice. One at a time. Only their own words are an answer: `omni answer <question> <yes|no> "<their words>"`,
+yes only when it may land as it is. Silence is not a yes. Meanwhile, do all the work
 that does not depend on it. An answer of "no" changes the work or drops it (`omni drop`).
 
 Everything else you decide, at once, and write in one line: `omni remember decision "<what>" --why "<why>"`. Never ask them to merge, to read
