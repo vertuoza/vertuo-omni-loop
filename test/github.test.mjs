@@ -146,6 +146,11 @@ test('a red check of the project stops it, even when GitHub would let it land', 
   assert.equal(hub.state().pulls[0].merged, false);
 });
 
+test('a red check says why, when GitHub knows', (t) => {
+  const { p, id } = ready(t, { checks: [{ ci: 'failure' }], why: 'The job was not started: see the billing settings' });
+  assert.match(p.omni('merge', id).out, /red: ci \(The job was not started: see the billing settings\)\. Repair/);
+});
+
 test('a check that is red on the main branch too does not stop it, and is said', (t) => {
   const { p, id } = ready(t, { mergeable: 'unstable', checks: [{ preview: 'failure' }], mainChecks: { preview: 'failure' } });
   const { code, out } = p.omni('merge', id);

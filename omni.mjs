@@ -780,7 +780,7 @@ const COMMANDS = {
     const hidden = settingsOf(root).hidden;
     rmSync(at(root), { recursive: true, force: true });
     try { rmdirSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'refs/omni-loop'], { cwd: root })); } catch { /* git took it away, or it was never there */ }
-    if (!hidden) return [`Removed. Your files and what was merged are untouched.${stay}`];
+    if (hidden === false) return [`Removed. Your files and what was merged are untouched.${stay}`];
     const file = excludeFile(root);
     const rest = text(file).split('\n').filter((l) => l !== HIDDEN).join('\n');
     if (rest) write(file, rest);

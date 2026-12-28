@@ -40,13 +40,14 @@ if (merge) {
 }
 if (number && method === 'PATCH') { Object.assign(pull, body, { head: { sha: head(pull) } }); end(show(pull)); }
 if (number) end(show(pull));
+if (path === '/check-runs/7/annotations') end([{ message: state.why }]);
 if (method === 'DELETE' && state.deletes) { git('update-ref', '-d', path.replace('/git/', '')); end(null); }
 const [, sha, what] = /^\/commits\/(\w+)\/(status|check-runs)$/.exec(path) ?? [];
 if (what === 'status') end({ statuses: [] });
 if (what) {
   // The checks of a commit: what the test says for `main`, else the next of its list, the last one staying.
   const runs = sha === git('rev-parse', 'main') ? state.mainChecks : state.checks.length > 1 ? state.checks.shift() : state.checks[0];
-  const check_runs = Object.entries(runs).map(([name, conclusion]) => ({ name, status: conclusion ? 'completed' : 'in_progress', conclusion }));
+  const check_runs = Object.entries(runs).map(([name, conclusion]) => ({ id: 7, name, output: { annotations_count: conclusion === 'failure' && state.why ? 1 : 0 }, status: conclusion ? 'completed' : 'in_progress', conclusion }));
   end({ total_count: check_runs.length, check_runs });
 }
 end({ message: `Not Found: ${method} ${path}` }, 404);
