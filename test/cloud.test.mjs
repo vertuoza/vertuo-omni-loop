@@ -503,3 +503,22 @@ syncBuiltinESMExports();`;
     assert.equal(code, 0, out);
   }
 });
+
+test('built, refused after it opened the pull request, finds it the next time', async (t) => {
+  const { p, hub } = cloud(t), id = idea(p, 'Add a product'), copy = join(p.root, '.omni/copies', id), record = join(p.root, '.omni/work', `${id}.json`);
+  commit(p, copy, { 'product.js': '1\n' });
+  // The played GitHub opens the pull request, and at that moment another machine's notes change the record.
+  const bin = join(`${p.root}-hub`, 'bin'), real = join(dirname(fileURLToPath(import.meta.url)), 'bin/gh');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in *POST*pulls*) "${real}" "$@"; code=$?; printf ' ' >> "${record}"; exit $code;; esac\nexec "${real}" "$@"\n`); chmodSync(join(bin, 'gh'), 0o755);
+  const first = await p.omniBeside(['built', id], { PATH: `${bin}${delimiter}${dirname(real)}${delimiter}${process.env.PATH}` });
+  assert.equal(first.code, 2);
+  assert.match(first.out, /changed while this ran/);
+  assert.equal(hub.state().pulls.length, 1);
+  const { code, out } = p.omni('built', id);
+  assert.equal(code, 0, out);
+  assert.match(out, /Pull request: .*\/pull\/1$/m);
+  assert.equal(hub.state().pulls.length, 1);
+  p.omni('prove', id); p.check(id);
+  assert.equal(p.omni('merge', id).code, 0);
+});
