@@ -262,6 +262,12 @@ function deletePushed(root, work) {
   return [now && now !== known ? `Its branch ${work.branch} stays on GitHub: someone else pushed to it.` : `Its branch ${work.branch} stays on GitHub: this machine may not delete it.`];
 }
 
+/** The end of a piece of work, once nothing is being sent: a sending on its way would bring its branch back. */
+function inTurn(root, job) {
+  let begun = false;
+  try { return keeps(root) ? alone(root, () => { begun = true; return job(); }) : job(); } catch (error) { if (begun || !(error instanceof Refused) || !keeps(root)) throw error; return job(); }
+}
+
 /**
  * Reads all that the branch would send, commit by commit: a file added then taken out again still leaves with it.
  * Says what looks like a password or a key, and which files of `.omni` are in it. A file of secrets counts line by line.
@@ -659,7 +665,9 @@ function bringCopies(root) {
       const sent = known && refOf(root, there);
       if (!existsSync(copy)) {
         if (!refOf(root, headRef(work))) git(['branch', '--no-track', work.branch, sent || baseRef(work)], { cwd: root });
-        rmSync(`${copy}.new`, { recursive: true, force: true }); // cut while it was made
+        // Cut while it was made: git keeps it locked.
+        git(['worktree', 'unlock', `${copy}.new`], { cwd: root, may: true });
+        rmSync(`${copy}.new`, { recursive: true, force: true });
         git(['worktree', 'prune', '--expire=now'], { cwd: root, may: true });
         git(['worktree', 'add', '-q', `${copy}.new`, work.branch], { cwd: root });
         git(['worktree', 'move', `${copy}.new`, copy], { cwd: root });
@@ -802,10 +810,9 @@ function mergeOnGitHub(root, work, settings, complete) {
   if (later) notes.push(`What was made after that is not in it. It is kept on this machine, on the branch ${work.branch}: open a new piece of work for it.`);
   const proof = work.proofs.at(-1);
   if (!proof?.lands || treeOf(root, commit) !== treeOf(root, proof.lands)) notes.push(`What landed is not exactly what was proven: something else came in with it. Run the tests on ${work.into} now.`);
-  notes.push(...deletePushed(root, work));
   const folder = folderOn(root, work.into);
   if (folder && git(['merge', '-q', '--ff-only', '--no-autostash', '--no-overwrite-ignore', baseRef(work)], { cwd: folder, may: true }) === null) notes.push('The person has changes of their own in the project folder: it was left as it is, without this change.');
-  return [...landed(root, work, commit, passed, later), ...notes];
+  return inTurn(root, () => { const stays = deletePushed(root, work); return [...landed(root, work, commit, passed, later), ...notes, ...stays]; });
 }
 
 // ---- the commands
@@ -1032,10 +1039,12 @@ const COMMANDS = {
     const head = headOf(root, work), beside = git(['rev-parse', 'HEAD'], { cwd: copy, may: true });
     const back = [head, ...(beside && beside !== head ? [beside] : [])].map((commit) => `git branch <name> ${commit.slice(0, 10)}`).join(', and: ');
     if (work.pull) must(hub(work.github, 'PATCH', `/pulls/${work.pull.number}`, { state: 'closed' }), 'close the pull request');
-    const stays = deletePushed(root, work);
-    finish(work);
-    Object.assign(work, { state: 'dropped', ended: now(), head });
-    save(root, work);
+    const stays = inTurn(root, () => {
+      finish(work);
+      Object.assign(work, { state: 'dropped', ended: now(), head });
+      save(root, work);
+      return deletePushed(root, work);
+    });
     clean(root, work);
     return [`Dropped: ${work.idea}`, `To bring it back, within two weeks: ${back}`, ...(work.pull ? [`Closed: ${work.pull.url}`] : []), ...stays];
   },

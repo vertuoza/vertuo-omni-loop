@@ -350,6 +350,7 @@ test('a copy that was cut while it was made is made again, whole', (t) => {
   const q = another(), copy = join(q.root, '.omni/copies', id);
   q.omni('start');
   q.git('worktree', 'move', copy, `${copy}.new`);
+  q.git('worktree', 'lock', `${copy}.new`); // as git leaves it
   rmSync(join(`${copy}.new`, 'product.js'));
   assert.match(q.omni('start').out, /was made again/);
   assert.equal(q.run('git', ['status', '--porcelain'], copy).out, '');
@@ -368,4 +369,19 @@ test('our own cut sending, then another machine: only what both changed is a con
   assert.match(p.omni('start').out, /From the other/);
   const { code, out } = p.omni('merge', id);
   assert.equal(code, 0, out);
+});
+
+test('the branch of dropped work does not come back with a sending that was on its way', async (t) => {
+  const { p, hub } = cloud(t), hook = join(`${p.root}-hub`, 'git/hooks/pre-receive');
+  const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const id = idea(p, 'Add a product');
+  p.omni('save');
+  writeFileSync(hook, '#!/bin/sh\ngrep -q refs/heads/omni/ && touch arrived && sleep 1.5\nexit 0\n'); chmodSync(hook, 0o755);
+  commit(p, join(p.root, '.omni/copies', id), { 'product.js': '1\n' });
+  p.omni('remember', 'decision', 'One'); // sends this commit too, for the first time
+  for (let n = 0; n < 100 && !existsSync(join(`${p.root}-hub`, 'git/arrived')); n++) await wait(50);
+  const { code, out } = p.omni('drop', id);
+  assert.equal(code, 0, out);
+  await wait(2000);
+  assert.equal(hub.git('branch', '--list', `omni/${id}`), '');
 });
