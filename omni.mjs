@@ -15,11 +15,11 @@ const HELP = `omni <command>, run from inside the project
   start                               all a new session needs to carry on
   status                              the same, for the person
   idea "<idea>" --done "<how we know>"   open a piece of work: its branch, its copy, its clock
-  built <work>                        the builder is done: its commits are ready to prove
+  built <work> [--title t] [--body b] the builder is done: ready to prove; on GitHub, pushes it and opens its pull request
   prove <work>                        run setup, build and test on exactly what would land
   check <work>                        a separate copy for the checker, and what it must read
   verdict <work> <pass|fail> --saw "<what was run and seen>" [--risk "<why no decision is needed>"]
-  merge <work>                        land it, when the proof is there
+  merge <work>                        land it, when the proof is there; on GitHub, waits for the project's own checks first
   drop <work>                         give a piece of work up
   ask "<question>" --advice "<advice>" [--work <work>]     a decision only a person can take
   answer <question> "<their words>"
@@ -47,6 +47,8 @@ const length = (s) => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(
 /** In the time zone of the person's own machine. */
 const hour = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const slug = (words) => words.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 5).join('-').slice(0, 40) || 'work';
+
+const pause = (s) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
 
 function git(args, { cwd = process.cwd(), may = false } = {}) {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -197,12 +199,100 @@ function inCopy(root, commit, job) {
 }
 const showRuns = (runs) => runs.map((r) => `${r.ok ? 'ok    ' : 'FAILED'} ${r.name}: ${r.command} (${length(r.seconds)})${r.ok ? '' : `\n${r.end}`}`);
 
+// ---- GitHub, through its own command line, `gh`, signed in as the person
+
+/** "owner/name" and the host, from the address as it is written in the settings of git. */
+function addressOf(root) {
+  const url = git(['config', '--get', 'remote.origin.url'], { cwd: root, may: true }) ?? refuse('the remote of this project is not called origin: landing there is not built yet');
+  const [, host, repo] = /^(?:\w+:\/\/)?(?:[^@/]*@)?([^/:]+)(?::\d+(?=\/))?[:/](?:.*\/)?([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(url) ?? refuse('the address of origin is not one of GitHub: landing there is not built yet');
+  return { host, repo };
+}
+/** One request. Reading is tried three times when the network fails; writing never is. */
+function hub({ host, repo }, method, path, body) {
+  const args = ['api', '-X', method, ...(host.includes('.') && host !== 'github.com' ? ['--hostname', host] : []), `repos/${repo}${path}`, ...(body ? ['--input', '-'] : [])];
+  for (let left = method === 'GET' ? 3 : 1; ; pause(2)) {
+    const run = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, input: body && JSON.stringify(body) });
+    if (run.error?.code === 'ENOENT') refuse('landing on GitHub needs its command line, gh, signed in: https://cli.github.com');
+    let data = null;
+    try { data = JSON.parse(run.stdout); } catch { /* nothing, or not JSON */ }
+    if (run.status === 0) return { ok: true, data };
+    const status = Number(/HTTP (\d+)/.exec(run.stderr)?.[1] ?? 0);
+    if (--left > 0 && (status === 0 || status >= 500)) continue;
+    return { ok: false, status, message: [data?.message, ...(data?.errors ?? []).map((e) => e.message ?? e)].filter(Boolean).join(' ') || run.stderr.trim() };
+  }
+}
+const must = (answer, what) => (answer.ok ? answer.data : refuse(`GitHub did not ${what}: ${answer.message}`));
+const fetchBase = (root, work) => work.github && git(['fetch', '-q', 'origin', `+refs/heads/${work.into}:refs/remotes/origin/${work.into}`], { cwd: root });
+/** Only the commit we know: what someone else pushed there is never lost. */
+const deletePushed = (root, work) => work.pushed && git(['push', '-q', `--force-with-lease=${work.branch}:${work.pushed.head}`, 'origin', `:refs/heads/${work.branch}`], { cwd: root, may: true });
+
+/** The project's own checks on a commit: which still run, and which are red. */
+function checksOf(github, sha) {
+  const runs = [], states = must(hub(github, 'GET', `/commits/${sha}/status?per_page=100`), 'show the checks').statuses;
+  for (let page = 1, total = 1; runs.length < total; page++) {
+    const { total_count, check_runs } = must(hub(github, 'GET', `/commits/${sha}/check-runs?per_page=100&page=${page}`), 'show the checks');
+    if (!check_runs.length) break;
+    total = total_count;
+    runs.push(...check_runs);
+  }
+  return {
+    all: runs.length + states.length,
+    running: [...runs.filter((r) => r.status !== 'completed').map((r) => r.name), ...states.filter((s) => s.state === 'pending').map((s) => s.context)],
+    red: [...runs.filter((r) => r.status === 'completed' && !['success', 'neutral', 'skipped'].includes(r.conclusion)).map((r) => r.name), ...states.filter((s) => ['failure', 'error'].includes(s.state)).map((s) => s.context)],
+  };
+}
+const LIMIT = 3600; // seconds we wait for the project's own checks
+const YOUNG = 30; // seconds GitHub may take to start them
+
+/** Waits for the project's own checks, then says what still stops the pull request, or that it has landed already. */
+function pullReady(root, work) {
+  const from = Date.now(), { github, pull } = work, head = headOf(root, work);
+  const hasChecks = Boolean(git(['ls-tree', '--name-only', head, '.github/workflows/'], { cwd: root }));
+  for (let wait = 1; ; wait = Math.min(wait * 2, 15), pause(wait)) {
+    const now = must(hub(github, 'GET', `/pulls/${pull.number}`), 'show the pull request');
+    if (now.merged) return { landed: now.merge_commit_sha };
+    if (now.state === 'closed') refuse(`the pull request was closed on GitHub without landing. Ask the person why, then: omni drop ${work.id}`);
+    if (now.head.sha !== head) refuse('someone else pushed to its branch on GitHub: bring their commits into the copy, then built, prove and check again');
+    if (now.mergeable_state === 'dirty') refuse(`it conflicts with ${work.into}: repair it in the copy, then built, prove and check again`);
+    const checks = checksOf(github, head), young = (Date.now() - Date.parse(work.pushed.at)) / 1000 < YOUNG;
+    const waiting = checks.running.length || now.mergeable_state === 'unknown' || (young && ((hasChecks && !checks.all) || now.mergeable_state === 'blocked'));
+    if (checks.red.length) {
+      // Red on the main branch too: this change is not the cause.
+      const before = checksOf(github, baseOf(root, work)).red, ours = checks.red.filter((name) => !before.includes(name));
+      if (ours.length) refuse(`the project's own checks are red: ${ours.join(', ')}. Repair it, then built, prove and check again.\n${pull.url}/checks`);
+    }
+    if (waiting) {
+      if ((Date.now() - from) / 1000 > LIMIT) refuse(`the project's own checks still run after ${length(LIMIT)}: ${checks.running.join(', ') || 'GitHub does not say which'}. Later: omni merge ${work.id}`);
+      continue;
+    }
+    if (now.mergeable_state === 'behind') refuse(`the project wants the last ${work.into} in the branch: merge origin/${work.into} into it in the copy, then built, prove and check again`);
+    if (now.mergeable_state === 'blocked') stopped(root, work, 'the project asks for something more before it lands, usually a review by a person');
+    return { alreadyRed: checks.red };
+  }
+}
+/** A protection of the project: never gone around. The person sees it in `omni status`. */
+function stopped(root, work, why) {
+  save(root, { ...work, waits: `${why}: ${work.pull.url}` });
+  refuse(`${why}. Tell the person: ${work.pull.url}\nOnce it is done: omni merge ${work.id}`);
+}
+/** The way the project lands its changes, then the others: GitHub refuses those the project does not allow. */
+function landPull(root, work) {
+  const tip = git(['rev-list', '--parents', '-1', baseOf(root, work)], { cwd: root }).split(' ');
+  for (const merge_method of tip.length > 2 ? ['merge', 'squash', 'rebase'] : ['squash', 'merge', 'rebase']) {
+    const answer = hub(work.github, 'PUT', `/pulls/${work.pull.number}/merge`, { sha: headOf(root, work), merge_method });
+    if (answer.ok) return answer.data.sha;
+    if (!/not allowed on this repository/i.test(answer.message)) stopped(root, work, `GitHub did not let it land (${oneLine(answer.message)})`);
+  }
+  return stopped(root, work, 'the project allows no way of merging that we know');
+}
+
 // ---- what a piece of work still misses
 
 const headOf = (root, work) => git(['rev-parse', `refs/heads/${work.branch}`], { cwd: root });
-const baseOf = (root, work) => git(['rev-parse', `refs/heads/${work.into}`], { cwd: root });
+const baseRef = (work) => (work.github ? `refs/remotes/origin/${work.into}` : `refs/heads/${work.into}`);
+const baseOf = (root, work) => git(['rev-parse', baseRef(work)], { cwd: root });
 function riskyFiles(root, work, settings) {
-  const files = (git(['diff', '--name-only', '--no-renames', `${work.into}...${work.branch}`], { cwd: root }) || '').split('\n').filter(Boolean);
+  const files = (git(['diff', '--name-only', '--no-renames', `${baseRef(work)}...${work.branch}`], { cwd: root }) || '').split('\n').filter(Boolean);
   return files.filter((f) => settings.riskyPlaces.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p || f.startsWith(`${p}/`))));
 }
 const openQuestions = (root, id) => memory(root).filter((e) => e.kind === 'question' && !e.answered && (id === undefined || e.work === id));
@@ -210,6 +300,7 @@ function missing(root, work, settings) {
   const out = [], head = headOf(root, work), base = baseOf(root, work);
   const proof = work.proofs.at(-1), verdict = work.verdicts.at(-1);
   if (head === git(['merge-base', head, base], { cwd: root })) return ['nothing is committed on its branch yet'];
+  if (work.github && work.pushed?.head !== head) out.push(`its last commit is not on GitHub: omni built ${work.id}`);
   if (!proof || proof.head !== head) out.push(`its last commit is not proven: omni prove ${work.id}`);
   else if (!proof.ok) out.push('the proof failed: repair, then prove again');
   else if (proof.base !== base) out.push(`${work.into} moved since the proof: omni prove ${work.id}`);
@@ -245,11 +336,46 @@ function clean(root, work) {
   }
   git(['worktree', 'prune'], { cwd: root, may: true });
   git(['branch', '-D', work.branch], { cwd: root, may: true });
-  git(['update-ref', '-d', `refs/omni/${work.id}`], { cwd: root, may: true });
+  for (const ref of [`refs/omni/${work.id}`, `refs/remotes/origin/${work.branch}`]) git(['update-ref', '-d', ref], { cwd: root, may: true });
 }
 
 const excludeFile = (root) => git(['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], { cwd: root });
 const HIDDEN = '/.omni/';
+
+function landed(root, work, commit) {
+  finish(work);
+  Object.assign(work, { state: 'merged', ended: now(), merged: commit });
+  save(root, work);
+  clean(root, work);
+  const { work: spent } = took(root, work);
+  const joins = git(['rev-list', '--parents', '-1', commit], { cwd: root }).split(' ').length > 2;
+  return [`Merged: ${work.idea}`, `Time: ${length(spent)}. Target: 1 hour, ${spent <= BUDGET ? 'met' : 'MISSED'}. Full test runs: ${work.proofs.length}.`, `To undo: git revert ${joins ? '-m 1 ' : ''}${commit.slice(0, 10)}`];
+}
+
+function mergeOnGitHub(root, work, complete) {
+  const notes = [];
+  if (!work.pull) complete(); // says what is missing
+  // A person may have landed it on GitHub already: then there is nothing left to ask.
+  const seen = must(hub(work.github, 'GET', `/pulls/${work.pull.number}`), 'show the pull request');
+  let commit = seen.merged ? seen.merge_commit_sha : null;
+  if (commit) notes.push('A person landed it on GitHub.');
+  else {
+    complete();
+    const { landed: byPerson, alreadyRed = [] } = pullReady(root, work);
+    if (byPerson) { commit = byPerson; notes.push('A person landed it on GitHub.'); }
+    else {
+      complete(); // the wait may have been long: is it still what was proven?
+      commit = landPull(root, work);
+      if (alreadyRed.length) notes.push(`Red on ${work.into} before this change too: ${alreadyRed.join(', ')}.`);
+    }
+  }
+  fetchBase(root, work);
+  const proof = work.proofs.at(-1), tree = (c) => git(['rev-parse', `${c}^{tree}`], { cwd: root, may: true });
+  if (!proof?.lands || tree(commit) !== tree(proof.lands)) notes.push(`What landed is not exactly what was proven: something else came in with it. Run the tests on ${work.into} now.`);
+  deletePushed(root, work);
+  if (git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, may: true }) === work.into && git(['merge', '-q', '--ff-only', baseRef(work)], { cwd: root, may: true }) === null) notes.push('The person has changes of their own in the project folder: it was left as it is, without this change.');
+  return [...landed(root, work, commit), ...notes];
+}
 
 // ---- the commands
 
@@ -260,7 +386,7 @@ const COMMANDS = {
     const from = c.from ? `, from ${c.from}` : '';
     out.push(`Files: ${found.files}`);
     for (const k of ['setup', 'build', 'test']) out.push(`${k}: ${c[k] ? c[k] + from : 'not known'}`);
-    out.push(`Lands on: ${found.lands.branch}${found.lands.remote ? ', and has a remote' : ', on this machine only'}`);
+    out.push(`Lands on: ${found.lands.branch}${found.lands.remote ? ', by pull request on its remote' : ', on this machine only'}`);
     if (found.lands.lastTitles.length) out.push(`Last changes: ${found.lands.lastTitles.join(' | ')}`);
     out.push(`Rules already written: ${found.rules.join(', ') || 'none found'}`);
     out.push('Risky places:', ...(found.risky.length ? found.risky.map(([p, ask]) => `- ${p}: ${ask}`) : ['- none found']));
@@ -314,8 +440,8 @@ const COMMANDS = {
     const root = project();
     settingsOf(root);
     const entries = memory(root), all = works(root), open = all.filter((w) => !w.ended), landed = all.filter((w) => w.state === 'merged');
-    const questions = openQuestions(root), out = [];
-    if (questions.length) out.push('Needs you:', ...questions.map((q) => `- ${q.text} My advice: ${q.advice}`));
+    const questions = openQuestions(root), waits = open.filter((w) => w.waits), out = [];
+    if (questions.length || waits.length) out.push('Needs you:', ...questions.map((q) => `- ${q.text} My advice: ${q.advice}`), ...waits.map((w) => `- ${w.idea}: ${w.waits}`));
     else out.push('You have nothing to do.');
     if (open.length) out.push('Running:', ...open.map((w) => `- ${w.idea} (${w.state}, for ${length(took(root, w, entries).work)})`));
     if (landed.length) {
@@ -331,37 +457,60 @@ const COMMANDS = {
     const root = project();
     settingsOf(root);
     if (!idea?.trim() || !flags.done?.trim()) refuse('say the idea, and how we will know it is done: omni idea "<idea>" --done "<how we know>"');
-    if (git(['remote'], { cwd: root })) refuse('this project has a remote, and landing through a remote is not built yet. Nothing was started');
-    if (!git(['rev-parse', '-q', '--verify', 'HEAD'], { cwd: root, may: true })) git(['commit', '-q', '--allow-empty', '-m', 'First commit'], { cwd: root });
+    let into, github;
+    if (git(['remote'], { cwd: root })) {
+      github = addressOf(root);
+      const repo = must(hub(github, 'GET', ''), 'show this project. Nothing was started');
+      if (!repo.permissions?.push) refuse('this account may not push to this project on GitHub. Nothing was started');
+      into = repo.default_branch;
+      fetchBase(root, { github, into });
+    } else if (!git(['rev-parse', '-q', '--verify', 'HEAD'], { cwd: root, may: true })) git(['commit', '-q', '--allow-empty', '-m', 'First commit'], { cwd: root });
     const base = slug(idea);
     let id = base;
     for (let n = 2; existsSync(recordFile(root, id)) || git(['rev-parse', '-q', '--verify', `refs/heads/omni/${id}`], { cwd: root, may: true }); n++) id = `${base}-${n}`;
-    const into = defaultBranch(root), work = { id, idea: oneLine(idea), done: oneLine(flags.done), branch: `omni/${id}`, into, started: now(), state: 'build', steps: [], proofs: [], verdicts: [] };
-    git(['worktree', 'add', '-q', '-b', work.branch, at(root, 'copies', id), into], { cwd: root });
+    into ??= defaultBranch(root);
+    const work = { id, idea: oneLine(idea), done: oneLine(flags.done), branch: `omni/${id}`, into, github, started: now(), state: 'build', steps: [], proofs: [], verdicts: [] };
+    git(['worktree', 'add', '-q', '--no-track', '-b', work.branch, at(root, 'copies', id), baseRef(work)], { cwd: root });
     begin(work, 'build');
     save(root, work);
     return [`Work: ${id}`, `Copy: ${at(root, 'copies', id)}`, `Branch: ${work.branch}`];
   },
 
-  built([id]) {
+  built(args) {
+    const { flags, rest: [id] } = parse(args, { title: '', body: '' });
     const root = project(), work = workOf(root, id), copy = at(root, 'copies', id);
     const left = git(['status', '--porcelain'], { cwd: copy });
     if (left) refuse(`not everything is committed in the copy:\n${left}`);
-    if (headOf(root, work) === git(['merge-base', work.branch, work.into], { cwd: root })) refuse('nothing is committed on its branch yet');
+    if (headOf(root, work) === git(['merge-base', work.branch, baseRef(work)], { cwd: root })) refuse('nothing is committed on its branch yet');
+    if (work.github) {
+      const head = headOf(root, work), path = '/pulls', said = { title: flags.title, body: flags.body };
+      if (work.pushed?.head !== head) git(['push', '-q', 'origin', `refs/heads/${work.branch}`], { cwd: root });
+      if (work.pushed?.head !== head) work.pushed = { head, at: now() };
+      if (work.pull) { if (flags.title || flags.body) must(hub(work.github, 'PATCH', `${path}/${work.pull.number}`, said), 'change the pull request'); }
+      else {
+        // Opened now, so that the project's own checks run beside ours.
+        const opened = hub(work.github, 'POST', path, { title: said.title ?? work.idea, body: said.body ?? `${work.idea}\n\nDone when: ${work.done}`, head: work.branch, base: work.into });
+        const [there] = opened.ok ? [opened.data] : hub(work.github, 'GET', `${path}?state=open&head=${work.github.repo.split('/')[0]}:${work.branch}`).data ?? [];
+        const pull = there ?? must(opened, 'open the pull request');
+        work.pull = { number: pull.number, url: pull.html_url };
+      }
+      delete work.waits;
+    }
     begin(work, 'prove and check');
     save(root, work);
-    return [`Ready to prove and check: ${git(['rev-parse', '--short', work.branch], { cwd: root })}`];
+    return [`Ready to prove and check: ${git(['rev-parse', '--short', work.branch], { cwd: root })}`, ...(work.pull ? [`Pull request: ${work.pull.url}`] : [])];
   },
 
   prove([id]) {
     const root = project(), settings = settingsOf(root), work = workOf(root, id);
     if (!settings.test) refuse('no test command is known, so nothing can be proven. The change must bring a test and a way to run it, then: omni set test "<command>"');
+    fetchBase(root, work);
     const head = headOf(root, work), base = baseOf(root, work);
     if (head === git(['merge-base', head, base], { cwd: root })) refuse('nothing is committed on its branch yet');
     const start = now();
     const result = inCopy(root, base, (dir) => {
       const joined = git(['merge', '-q', '--no-ff', '-m', work.idea, head], { cwd: dir, may: true });
-      if (joined === null) return { runs: [{ name: 'join', command: `merge into ${work.into}`, ok: false, seconds: 0, end: `It conflicts with ${work.into}. Merge ${work.into} into ${work.branch} in the copy, and prove again.` }] };
+      if (joined === null) return { runs: [{ name: 'join', command: `merge into ${work.into}`, ok: false, seconds: 0, end: `It conflicts with ${work.into}. Merge ${baseRef(work).replace(/^refs\/(heads|remotes)\//, '')} into ${work.branch} in the copy, and prove again.` }] };
       const lands = git(['rev-parse', 'HEAD'], { cwd: dir });
       git(['update-ref', `refs/omni/${id}`, lands], { cwd: root });
       return { lands, runs: runAll([['setup', settings.setup], ['build', settings.build], ['test', settings.test]], dir) };
@@ -381,7 +530,7 @@ const COMMANDS = {
     git(['worktree', 'add', '-q', '--detach', dir, headOf(root, work)], { cwd: root });
     const risky = riskyFiles(root, work, settings);
     return [
-      `Asked: ${work.idea}`, `Done when: ${work.done}`, `Your copy: ${dir}`, `The change: git diff ${work.into}...HEAD`,
+      `Asked: ${work.idea}`, `Done when: ${work.done}`, `Your copy: ${dir}`, `The change: git diff ${baseRef(work).replace(/^refs\/(heads|remotes)\//, '')}...HEAD`,
       ...['setup', 'build', 'test'].filter((k) => settings[k]).map((k) => `${k}: ${settings[k]}`),
       'Ask a person before:', ...settings.askBefore.map((a) => `- ${a}`),
       ...(risky.length ? ['Risky places it touches:', ...risky.map((f) => `- ${f}`)] : []),
@@ -404,26 +553,25 @@ const COMMANDS = {
   },
 
   merge([id]) {
-    const root = project(), settings = settingsOf(root), work = workOf(root, id), gaps = missing(root, work, settings);
-    if (gaps.length) refuse(`not yet:\n${gaps.map((g) => `- ${g}`).join('\n')}`);
+    const root = project(), settings = settingsOf(root), work = workOf(root, id);
+    const complete = () => { fetchBase(root, work); const gaps = missing(root, work, settings); if (gaps.length) refuse(`not yet:\n${gaps.map((g) => `- ${g}`).join('\n')}`); };
+    if (work.github) return mergeOnGitHub(root, work, complete);
+    complete();
     const { lands, base } = work.proofs.at(-1); // what lands is the very commit that was proven
     if (git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: root, may: true }) === work.into) git(['merge', '-q', '--ff-only', lands], { cwd: root });
     else git(['update-ref', `refs/heads/${work.into}`, lands, base], { cwd: root });
-    finish(work);
-    Object.assign(work, { state: 'merged', ended: now(), merged: lands });
-    save(root, work);
-    clean(root, work);
-    const { work: spent } = took(root, work);
-    return [`Merged: ${work.idea}`, `Time: ${length(spent)}. Target: 1 hour, ${spent <= BUDGET ? 'met' : 'MISSED'}. Full test runs: ${work.proofs.length}.`, `To undo: git revert -m 1 ${lands.slice(0, 10)}`];
+    return landed(root, work, lands);
   },
 
   drop([id]) {
     const root = project(), work = workOf(root, id), head = headOf(root, work);
+    if (work.pull) must(hub(work.github, 'PATCH', `/pulls/${work.pull.number}`, { state: 'closed' }), 'close the pull request');
+    deletePushed(root, work);
     finish(work);
     Object.assign(work, { state: 'dropped', ended: now(), head });
     save(root, work);
     clean(root, work);
-    return [`Dropped: ${work.idea}`, `Its last commit was ${head.slice(0, 10)}`];
+    return [`Dropped: ${work.idea}`, `Its last commit was ${head.slice(0, 10)}`, ...(work.pull ? [`Closed: ${work.pull.url}`] : [])];
   },
 
   ask(args) {
@@ -474,8 +622,9 @@ const COMMANDS = {
     const { flags } = parse(args, { yes: false });
     const root = project();
     settingsOf(root); // never a folder that is not ours
-    const all = works(root), open = all.filter((w) => !w.ended);
-    if (!flags.yes) refuse(`this deletes the .omni folder: ${memory(root).length} memory entries, ${all.length} records of work${open.length ? `, and work not merged:\n${open.map((w) => `- ${w.idea}`).join('\n')}` : ''}\nYour own files and what was merged stay. To do it: omni remove --yes`);
+    const all = works(root), open = all.filter((w) => !w.ended), pulls = open.filter((w) => w.pull).map((w) => `- ${w.pull.url}`);
+    const stay = pulls.length ? `\nThese pull requests stay open on GitHub:\n${pulls.join('\n')}` : '';
+    if (!flags.yes) refuse(`this deletes the .omni folder: ${memory(root).length} memory entries, ${all.length} records of work${open.length ? `, and work not merged:\n${open.map((w) => `- ${w.idea}`).join('\n')}` : ''}\nYour own files and what was merged stay.${stay}\nTo do it: omni remove --yes`);
     for (const work of open) clean(root, work);
     // The copy of a proof whose terminal was closed is still there.
     for (const [, dir] of git(['worktree', 'list', '--porcelain'], { cwd: root }).matchAll(/^worktree (.*[\\/]omni-[^\\/]+[\\/]copy)$/gm)) rmSync(dirname(dir), { recursive: true, force: true });
@@ -485,7 +634,7 @@ const COMMANDS = {
     const rest = text(file).split('\n').filter((l) => l !== HIDDEN).join('\n');
     if (rest) write(file, rest);
     else rmSync(file, { force: true });
-    return ['Removed. Your files and what was merged are untouched.'];
+    return [`Removed. Your files and what was merged are untouched.${stay}`];
   },
 
   help: () => [HELP],

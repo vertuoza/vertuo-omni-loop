@@ -1,19 +1,20 @@
 // A throwaway project to try the tool on, with its own git settings: nothing of the machine's leaks in.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TOOL = fileURLToPath(new URL('../omni.mjs', import.meta.url));
-const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' };
+const FAKE = fileURLToPath(new URL('bin', import.meta.url));
+const env = { ...process.env, PATH: `${FAKE}${delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' };
 for (const name of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(name)) delete env[name];
 
 export function project(t, files = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-test-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => [root, `${root}-hub`].forEach((dir) => rmSync(dir, { recursive: true, force: true })));
   const run = (command, args, cwd = root) => {
-    const r = spawnSync(command, args, { cwd, env, encoding: 'utf8' });
+    const r = spawnSync(command, args, { cwd, env: { ...env, HUB: `${root}-hub` }, encoding: 'utf8' });
     return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() };
   };
   const git = (...args) => run('git', args).out;
@@ -33,7 +34,18 @@ export function project(t, files = {}) {
     return { id, copy };
   };
   const check = (id, result = 'pass', ...more) => { omni('check', id); return omni('verdict', id, result, '--saw', 'ran it', ...more); };
-  return { root, run, git, put, omni, init, build, check };
+  /** Puts the project on a GitHub played by `bin/gh`. What it returns reads, and changes, what that GitHub says. */
+  const hub = (says = {}) => {
+    const dir = `${root}-hub`, file = join(dir, 'state.json'), url = 'https://github.com/acme/shop.git';
+    mkdirSync(dir);
+    git('clone', '-q', '--bare', root, join(dir, 'git'));
+    git('remote', 'add', 'origin', url);
+    git('config', `url.${join(dir, 'git')}.insteadOf`, url);
+    const state = (change = {}) => { const all = { ...JSON.parse(readFileSync(file, 'utf8')), ...change }; writeFileSync(file, JSON.stringify(all)); return all; };
+    writeFileSync(file, JSON.stringify({ push: true, mergeable: 'clean', methods: ['squash', 'merge'], checks: [{ ci: 'success' }], mainChecks: {}, pulls: [], calls: [], ...says }));
+    return { state, git: (...args) => run('git', args, join(dir, 'git')).out };
+  };
+  return { root, run, git, put, omni, init, build, check, hub };
 }
 /** A project whose test passes while `sum.js` adds up. */
 export const SUM = {

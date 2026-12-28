@@ -3,11 +3,12 @@
 From an idea to a safe change, fast. You say what you want. Coding agents build it, check it and merge it, and come to
 you only for a decision that is very hard to undo, or a business one. The [five rules](PRINCIPLES.md) say the rest.
 
-Early version: it works on one machine, in a project without a remote. Landing through GitHub comes next.
+Early version. A project on GitHub lands by pull request; a project on your machine alone lands on its main branch.
 
 ## Use it
 
-You need [Claude Code](https://claude.com/claude-code), git, and Node 20 or later. In your project's folder:
+You need [Claude Code](https://claude.com/claude-code), git, and Node 20 or later; for a project on GitHub, its command line
+[gh](https://cli.github.com) too, signed in. In your project's folder:
 
 ```
 git clone -b feature/version-2 https://github.com/vertuoza/vertuo-omni-loop ~/omni-loop-2
@@ -23,14 +24,18 @@ To take it out, tell it so, or run `node ~/omni-loop-2/omni.mjs remove`.
 ## What it keeps
 
 One folder in your project, `.omni/`, hidden from git on your machine: the settings, the memory (one small text file for
-each decision, correction or question), a handover note, and the times of each piece of work. Nothing is sent anywhere
+each decision, correction or question), a handover note, and the times of each piece of work. None of it is sent anywhere
 by Omni Loop.
+
+On GitHub, each piece of work is a branch `omni/...` and a pull request, under your name. It lands once our own proof and check
+are there and the project's own checks are green. If your project asks for a review, it waits for one: Omni Loop never goes
+around a protection.
 
 ## What it holds itself to
 
 | What | Target |
 |---|---|
-| Any command, except those that run your build or tests, and the scan | 0.25 seconds |
+| Any command, except the scan and those that run your build or tests or ask GitHub | 0.25 seconds |
 | A small change, from idea to merged | 1 hour |
 
 ## Work on it

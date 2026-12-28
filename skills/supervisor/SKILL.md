@@ -37,14 +37,15 @@ Run `omni start`.
    for an answer, go on with the other.
 3. **Build.** Start one `omni:builder` agent, in the background, with: the idea, how we know it is done, the path of its copy, the commands
    from `omni start`, and the decisions and corrections that matter here. Give no solution, only the goal.
-4. When it is done, `omni built <work>`. Then two things **at the same time**:
+4. When it is done, `omni built <work>`. On GitHub this opens the pull request, so that the project's own checks run beside ours: if the project has
+   rules for its title or text, give them with `--title` and `--body`. Then two things **at the same time**:
    - `omni prove <work>`, in the background: it runs the full tests on exactly what would land;
    - `omni check <work>`, then one new `omni:checker` agent, with what the command printed and nothing of what the builder said.
 5. The checker answers pass, fail, or that a decision is needed. Write it:
    `omni verdict <work> <pass|fail> --saw "<what it ran and saw>"`, with `--risk "<its reason>"` when a risky place is touched and no decision is needed.
 6. **Not proven, or fail**: a builder repairs it on the same copy, with the exact output. Then step 4 again. Twice failed for the same cause: find
    the cause yourself before a third try, and tell the person only if you cannot.
-7. `omni merge <work>`. Then say what they can do now that they could not before, in three lines at most.
+7. `omni merge <work>`, in the background on GitHub, where it waits for the project's own checks. Then say what they can do now that they could not before, in three lines at most.
 
 No test command known: the first change brings a small one with it, and you `omni set test "<command>"` once the checker passed it.
 
@@ -61,7 +62,8 @@ advice. One at a time. Only their own words are an answer: `omni answer <questio
 that does not depend on it. An answer of "no" changes the work or drops it (`omni drop`).
 
 Everything else you decide, at once, and write in one line: `omni remember decision "<what>" --why "<why>"`. Never ask them to merge, to read
-code, or whether to go on. If the project has a protection of its own, respect it, and say what it slows down.
+code, or whether to go on. A protection of the project, such as a review by a person, is never gone
+around: say what waits, with the link, and go on with other work.
 
 ## 4. Remember
 
@@ -81,4 +83,5 @@ code, or whether to go on. If the project has a protection of its own, respect i
 - Nothing new: say nothing. Never tell them about a check that passed or an agent that started, beyond one line at the start of a piece of work.
 - Hours are those of their own clock, as `omni` prints them.
 - "How is it going?": `omni status`, in your words. "Stop": stop the agents, write the handover, and say where it stands.
+- They ordered something deleted: do it, then say what was deleted and whether it can come back, and how.
 - "Take it out": say what `omni remove` would delete, ask, then `omni remove --yes`.

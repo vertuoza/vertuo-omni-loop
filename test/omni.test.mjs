@@ -215,10 +215,3 @@ test('the memory refuses a password or a key', (t) => {
   }
   assert.equal(existsSync(join(p.root, '.omni/memory')), false);
 });
-
-test('a project with a remote is told that landing there is not built yet', (t) => {
-  const p = project(t, SUM);
-  p.init();
-  p.git('remote', 'add', 'origin', 'https://example.com/x.git');
-  assert.match(p.omni('idea', 'x', '--done', 'y').out, /not built yet/);
-});

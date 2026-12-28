@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// Plays GitHub for the tests: the few requests the tool makes, on a bare repository, with GitHub's own words when it refuses.
+// $HUB is a folder with `git/` (the repository) and `state.json` (what a test decides, and what happened).
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const file = join(process.env.HUB, 'state.json'), state = JSON.parse(readFileSync(file, 'utf8'));
+const git = (...args) => spawnSync('git', args, { cwd: join(process.env.HUB, 'git'), encoding: 'utf8' }).stdout.trim();
+const [, , method, full] = process.argv.slice(2), [path, query = ''] = full.replace('repos/acme/shop', '').split('?');
+const body = process.argv.includes('--input') ? JSON.parse(readFileSync(0, 'utf8')) : {};
+const end = (data, status = 200) => {
+  state.calls.push(`${method} ${path}`);
+  writeFileSync(file, JSON.stringify(state));
+  console.log(JSON.stringify(data));
+  if (status >= 400) { console.error(`gh: ${data.message} (HTTP ${status})`); process.exit(1); }
+  process.exit(0);
+};
+const head = (pull) => git('rev-parse', '-q', '--verify', `refs/heads/${pull.branch}`) || pull.head.sha;
+const show = (pull) => ({ ...pull, head: { sha: head(pull) }, mergeable_state: state.mergeable });
+
+if (path === '') end({ default_branch: 'main', permissions: { push: state.push } });
+if (path === '/pulls' && method === 'POST') {
+  if (state.pulls.some((p) => p.branch === body.head && p.state === 'open')) end({ message: 'Validation Failed', errors: [{ message: 'A pull request already exists' }] }, 422);
+  const number = state.pulls.length + 1;
+  state.pulls.push({ number, branch: body.head, title: body.title, body: body.body, state: 'open', merged: false, merge_commit_sha: null, head: {}, html_url: `https://github.com/acme/shop/pull/${number}` });
+  end(show(state.pulls.at(-1)));
+}
+if (path === '/pulls') end(state.pulls.filter((p) => p.state === 'open' && query.endsWith(`:${p.branch}`)).map(show));
+const [, number, merge] = /^\/pulls\/(\d+)(\/merge)?$/.exec(path) ?? [], pull = state.pulls[number - 1];
+if (merge) {
+  if (!state.methods.includes(body.merge_method)) end({ message: `${body.merge_method === 'merge' ? 'Merge commits' : 'Squash merges'} are not allowed on this repository.` }, 405);
+  if (state.refuses) end({ message: state.refuses }, 405);
+  if (body.sha !== head(pull)) end({ message: 'Head branch was modified. Review and try the merge again.' }, 409);
+  const main = git('rev-parse', 'main'), tree = git('merge-tree', '--write-tree', 'main', body.sha);
+  const sha = git('-c', 'user.name=H', '-c', 'user.email=h@example.com', 'commit-tree', tree, '-p', main, ...(body.merge_method === 'merge' ? ['-p', body.sha] : []), '-m', pull.title);
+  git('update-ref', 'refs/heads/main', sha);
+  Object.assign(pull, { state: 'closed', merged: true, merge_commit_sha: sha, head: { sha: body.sha } });
+  end({ sha, merged: true });
+}
+if (number && method === 'PATCH') { Object.assign(pull, body, { head: { sha: head(pull) } }); end(show(pull)); }
+if (number) end(show(pull));
+const [, sha, what] = /^\/commits\/(\w+)\/(status|check-runs)$/.exec(path) ?? [];
+if (what === 'status') end({ statuses: [] });
+if (what) {
+  // The checks of a commit: what the test says for `main`, else the next of its list, the last one staying.
+  const runs = sha === git('rev-parse', 'main') ? state.mainChecks : state.checks.length > 1 ? state.checks.shift() : state.checks[0];
+  const check_runs = Object.entries(runs).map(([name, conclusion]) => ({ name, status: conclusion ? 'completed' : 'in_progress', conclusion }));
+  end({ total_count: check_runs.length, check_runs });
+}
+end({ message: `Not Found: ${method} ${path}` }, 404);
