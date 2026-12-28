@@ -309,3 +309,63 @@ test('only the notes leave, and never from a machine that stays', (t) => {
   r.hub(); r.init();
   assert.equal(r.omni('keep', 'yes', 'x').code, 2);
 });
+
+test('the branch was taken out and written anew: a machine still open loses nothing', (t) => {
+  for (const how of ['deleted', 'emptied']) {
+    const { p, hub, another } = cloud(t), q = another();
+    q.omni('start');
+    q.omni('answer', ask(q, 'Round up?'), 'no', 'never');
+    const { id } = q.build('Add a product', { 'product.js': '1\n' });
+    q.omni('save');
+    if (how === 'emptied') hub.git('config', 'receive.denyDeletes', 'true');
+    p.omni('keep', 'no', 'stop'); p.omni('keep', 'yes', 'on again');
+    assert.match(q.omni('save').out, /was taken out on GitHub.*Ask the person/);
+    assert.match(q.omni('status').out, /Ask the person/, 'said until it is answered');
+    q.omni('keep', 'yes', 'yes, both');
+    for (const one of [p, q]) { const { out } = one.omni('start'); assert.match(out, /"never"/); assert.match(out, new RegExp(id)); assert.doesNotMatch(out, /was taken out/); }
+  }
+});
+
+test('taken out is the end, also for a sending that waits, and after a no that did not reach GitHub', async (t) => {
+  const { p, hub } = cloud(t), hook = join(`${p.root}-hub`, 'git/hooks/pre-receive');
+  for (const n of ['one', 'two', 'three', 'four']) p.build(n, { [`${n}.js`]: '1\n' });
+  p.omni('save');
+  writeFileSync(hook, '#!/bin/sh\nsleep 0.3\n'); chmodSync(hook, 0o755);
+  for (const words of ['One', 'Two', 'Three', 'Four']) p.omni('remember', 'decision', words);
+  assert.match(p.omni('remove', '--yes').out, /^Removed/);
+  await new Promise((done) => { setTimeout(done, 2000); });
+  assert.equal(hub.git('branch', '--list', NOTES), '');
+  assert.equal(existsSync(join(p.root, '.omni')), false);
+
+  const { p: r, hub: rhub } = cloud(t), back = offline(r);
+  r.omni('keep', 'no', 'stop');
+  back();
+  r.omni('remove', '--yes');
+  assert.equal(rhub.git('branch', '--list', NOTES), '');
+});
+
+test('a copy that was cut while it was made is made again, whole', (t) => {
+  const { p, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('save');
+  const q = another(), copy = join(q.root, '.omni/copies', id);
+  q.omni('start');
+  q.git('worktree', 'move', copy, `${copy}.new`);
+  rmSync(join(`${copy}.new`, 'product.js'));
+  assert.match(q.omni('start').out, /was made again/);
+  assert.equal(q.run('git', ['status', '--porcelain'], copy).out, '');
+  assert.equal(existsSync(`${copy}.new`), false);
+});
+
+test('our own cut sending, then another machine: only what both changed is a conflict', (t) => {
+  const { p, another } = cloud(t), { id } = p.build('Add a product', { 'product.js': '1\n' });
+  p.omni('save');
+  const before = p.git('rev-parse', 'refs/omni-notes/base'), q = another();
+  p.omni('prove', id); p.omni('save');
+  q.omni('start'); q.omni('remember', 'decision', 'From the other'); q.omni('save');
+  p.git('update-ref', 'refs/omni-notes/base', before);
+  p.check(id, 'pass');
+  assert.equal(p.omni('save').code, 0);
+  assert.match(p.omni('start').out, /From the other/);
+  const { code, out } = p.omni('merge', id);
+  assert.equal(code, 0, out);
+});
