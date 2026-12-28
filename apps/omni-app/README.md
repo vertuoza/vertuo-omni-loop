@@ -437,7 +437,8 @@ Ledger ──▶ job "pr-outbox", in one try
 Ledger ──▶ job "pr-inbox", in one try
               "in-progress"  the base config; a phase-0 head branch gets the check run, in_progress
                              (no base config, or another branch shape: stop here, post nothing, the job skipped)
-              "evaluate"     snapshot the head's inbox + shipped folders into /tmp; the compare and
+              "evaluate"     snapshot the head's inbox + shipped folders into /tmp (a shipped folder's files
+                             are listed, not read; a roadmap's PR reads their specs); the compare and
                              the PRD issue; evaluateInbox grades the five gates (canon: one
                              OpenRouter call unless cached)
               "publish"      complete the check run; no comment

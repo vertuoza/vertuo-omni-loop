@@ -128,7 +128,7 @@ export function inboxPrd({ head, config, topic }: { head: string; config: Config
 }
 
 /** The topic a roadmap's phase-0 branch names after `roadmap-`, or `null` for any other topic. */
-function roadmapTopic(topic: string): string | null {
+export function roadmapTopic(topic: string): string | null {
   return topic.startsWith(ROADMAP_PREFIX) && topic.length > ROADMAP_PREFIX.length ? topic.slice(ROADMAP_PREFIX.length) : null;
 }
 
