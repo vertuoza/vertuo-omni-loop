@@ -10,10 +10,15 @@ const FAKE = fileURLToPath(new URL('bin', import.meta.url));
 const env = { ...process.env, PATH: `${FAKE}${delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' };
 for (const name of Object.keys(env)) if (/^(GIT_(DIR|WORK_TREE|INDEX_FILE)|CLAUDE_CODE_REMOTE)$/.test(name)) delete env[name];
 
+/** A sending may still be ending there: then what is there is read again. */
+function deleteAll(dir) {
+  for (const from = Date.now(); ;) try { rmSync(dir, { recursive: true, force: true }); return; } catch (error) { if (error.code !== 'ENOTEMPTY' || Date.now() - from > 10_000) throw error; }
+}
+
 /** `more.cloud`: a machine that is thrown away. `more.from`: another machine on the same project. */
 export function project(t, files = {}, { cloud = false, from } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-test-'))), hubDir = `${from ?? root}-hub`;
-  t.after(() => [root, `${root}-hub`].forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))); // a sending may still be ending there
+  t.after(() => [root, `${root}-hub`].forEach((dir) => deleteAll(dir)));
   const mine = { ...env, HUB: hubDir, ...(cloud ? { CLAUDE_CODE_REMOTE: 'true' } : {}) };
   const run = (command, args, cwd = root) => {
     const r = spawnSync(command, args, { cwd, env: mine, encoding: 'utf8' });

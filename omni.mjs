@@ -284,6 +284,12 @@ function deletePushed(root, work) {
   return [now && now !== known ? `Its branch ${work.branch} stays on GitHub: someone else pushed to it.` : `Its branch ${work.branch} stays on GitHub: this machine may not delete it.`];
 }
 
+/** What waits its turn may still write there: then what is there is read again. Node's own retries do not. */
+function deleteAll(dir) {
+  for (const from = Date.now(); ; pause(0.02)) {
+    try { rmSync(dir, { recursive: true, force: true }); return; } catch (error) { if (error.code !== 'ENOTEMPTY' || Date.now() - from > 10_000) throw error; }
+  }
+}
 /** The end of a piece of work, once nothing is being sent: a sending on its way would bring its branch back. */
 function inTurn(root, job) {
   let begun = false;
@@ -1291,7 +1297,7 @@ const COMMANDS = {
     // The copy of a proof whose terminal was closed is still there.
     for (const note of list(at(root, 'running'))) { const dir = text(at(root, 'running', note)); if (basename(dir) !== 'copy' || !basename(dirname(dir)).startsWith('omni-')) continue; dropCopy(root, dir); rmSync(dirname(dir), { recursive: true, force: true }); }
     const hidden = settingsOf(root).hidden;
-    for (const dir of [at(root), local(root)]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // what waits its turn may still write there
+    for (const dir of [at(root), local(root)]) deleteAll(dir);
     try { rmdirSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'refs/omni-loop'], { cwd: root })); } catch { /* git took it away, or it was never there */ }
     if (hidden === false) return [`Removed. Your files and what was merged are untouched.${stay}${left}`];
     const file = excludeFile(root);

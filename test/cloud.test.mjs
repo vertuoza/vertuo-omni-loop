@@ -657,3 +657,13 @@ test('start says what is really missing: the commits are on GitHub, the pull req
   assert.match(out, /it has no pull request yet/);
   assert.doesNotMatch(out, /not on GitHub/);
 });
+
+test('remove ends even when something is still written beside it', async (t) => {
+  const { p } = cloud(t), dir = join(p.root, '.git/omni-loop');
+  // Many small files, without a pause, for a second: what a sending that ends could leave at the wrong moment.
+  const writer = p.run('sh', ['-c', `(end=$(( $(date +%s) + 2 )); n=0; while [ $(date +%s) -lt $end ]; do for k in 1 2 3 4 5 6 7 8 9; do n=$((n+1)); : 2>/dev/null > '${dir}'/late.$n; done; done) >/dev/null 2>&1 &`]);
+  assert.equal(writer.code, 0);
+  const { code, out } = p.omni('remove', '--yes');
+  assert.equal(code, 0, out);
+  assert.equal(existsSync(dir), false);
+});
