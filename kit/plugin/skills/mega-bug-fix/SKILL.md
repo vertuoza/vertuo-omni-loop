@@ -1,6 +1,6 @@
 ---
 name: mega-bug-fix
-description: The bug fix of a plan repository — takes a bug that shows in one target repository and whose cause may sit in another, from one line or a bug issue of the plan repository, to one fix pull request per target and one record pull request a person merges last. Opens (or reads) the issue in the plan repository, with --prd linking it to a PRD, classifies and triages it with a Repositories line, locates the cause in the targets' read-only clones, posts a fix plan in merge order, provider first, then proves red in each target with its own committed setup and preflight or its CI run before fixing it there, each target PR saying Part of the issue and Merge after the PRs before it, and records the fix with a Fixes table in a record PR that closes the issue, proven by omni bug. All or nothing across targets; a contract change that would break today's consumer hands over the /omni:mega-brainstorm line, after asking the person on its job with omni runner ask when it runs on a runner (OMNI_UNATTENDED set); --answers <job> resumes from what they answered on the Omni page. A rerun of an issue whose fix plan names a pull request resumes the stopped fix on its branches, never starting over, and a stop a rerun can finish ends on the line that resumes it, which a runner reads as stopped mid-way. Makes one proof, not one per target (the point bug-fix.proof fires once, in the target where the bug shows, handed every target's pull request, and the record PR carries it, checked by omni bug <n> --body-file (a product bug's proof sits on that target's fix PR, checked by omni bug check --product <key> <file> --body-file <body>), and with no hook there, each target keeps its CI red and the proof says the screen was not filmed. Runs nothing in a target but its own committed setup, then its own committed preflight, never merges. With --product <key>, runs from any kitted checkout of a product's repository instead, the bug being recorded on the server as <key>-B<n> with its Fixes rows, each fix PR's body starts with Fixes <key>-B<n> and a link, and there is no record PR and no plan-repository issue. Triggers on "fix this bug across the repositories", "the front-end shows it, the back-end causes it", "mega bug fix", "/omni:mega-bug-fix".
+description: The bug fix of a plan repository — takes a bug that shows in one target repository and whose cause may sit in another, from one line or a bug issue of the plan repository, to one fix pull request per target and one record pull request a person merges last. Opens (or reads) the issue in the plan repository, with --prd linking it to a PRD, classifies and triages it with a Repositories line, locates the cause in the targets' read-only clones, posts a fix plan in merge order, provider first, then proves red in each target with its own committed setup and preflight or its CI run before fixing it there, each target PR saying Part of the issue and Merge after the PRs before it, and records the fix with a Fixes table in a record PR that closes the issue, proven by omni bug. All or nothing across targets; a contract change that would break today's consumer hands over the /omni:mega-brainstorm line, after asking the person on its job with omni runner ask when it runs on a runner (OMNI_UNATTENDED set); --answers <job> resumes from what they answered on the Omni page. A rerun of an issue whose fix plan names a pull request resumes the stopped fix on its branches, never starting over, and a stop a rerun can finish ends on the line that resumes it, which a runner reads as stopped mid-way. Proves each target on its own pull request, as /omni:bug-fix would there (the point bug-fix.proof fires once per target, with that target's own hooks, handed every target's pull request; with no hook, the GIF of its red and green), checked by omni bug check --body-file before it is marked ready; the record PR repeats the proof of the target where the bug shows, checked by omni bug <n> --body-file, and a product bug's proofs are checked by omni bug check --product <key> <file> --body-file <body>. Runs nothing in a target but its own committed setup, then its own committed preflight, never merges. With --product <key>, runs from any kitted checkout of a product's repository instead, the bug being recorded on the server as <key>-B<n> with its Fixes rows, each fix PR's body starts with Fixes <key>-B<n> and a link, and there is no record PR and no plan-repository issue. Triggers on "fix this bug across the repositories", "the front-end shows it, the back-end causes it", "mega bug fix", "/omni:mega-bug-fix".
 ---
 
 # Mega bug fix: one bug, one PR per target, one record
@@ -171,12 +171,12 @@ Reproduction and one Guard line per row, each keyed by the repository. Then:
 whose repository and PR match when a fix PR merges, and the record ships when the last row is merged.
 A person merges the PRs in the order the `Merge after` lines give.
 
-**The one proof (step 7b) goes on the fix PR of the target where the bug shows**, there being no
-record PR: write that PR's body with its `## Proof` to a file, and run
+**Each proof (step 7b) goes on its own fix PR**, and no record PR repeats one: for each target, write
+its PR's body with its `## Proof` to a file, and run
 `node .omni-loop/bin/omni.mjs bug check --product <key> <file> --body-file <body> --pr <owner/repo>#<n>`, until it prints
 `ok`: it grades the proof by the same rule as `omni bug <n>`, and runs as before without the flag (add
 `--bug <n>` when the record has a `## Still open` section).
-Then `gh pr edit <pr> --repo <slug> --body-file <body>`. The other target PRs carry none.
+Then `gh pr edit <pr> --repo <slug> --body-file <body>`.
 
 The proof's After line cites the head at the moment the body is checked, and `omni bug` refuses any
 other commit. A product proof is graded against the fix pull request's head, so give
@@ -224,8 +224,8 @@ comment adds one line, after **Domain**, naming every target that must change, b
 - **Shows in:** <name>
 ```
 
-**Shows in** names the one target where the bug is seen, among the **Repositories**: it is where the
-one proof is made (step 7b).
+**Shows in** names the one target where the bug is seen, among the **Repositories**: its
+proof is the one the record repeats (step 7b).
 
 Its **Reproduction** and **Branch** lines name one per target, `<name>: <path>` and
 `<name>: <fix branch>`. A regression's evidence is read in the target it happened in, and so is the
@@ -359,7 +359,7 @@ differs:
   (`<plan slug>` is the plan repository's `repo.slug`), **never a closing keyword**, so it never
   closes the plan repository's issue. A consumer's PR adds one `Merge after <slug>#<pr>` line per
   PR before it in the plan. Then `/omni:bug-fix`'s body from **What was wrong** on,
-  without its `## Proof` section (a target PR carries none: the proof is made once, step 7b), its `## Bug`
+  without its `## Proof` section yet (its `## Proof` is written at step 7b, once every target holds its fix), its `## Bug`
   section with one more line, `- **Fix plan:** <the fix-plan comment's link>`, and its **Record**
   line naming the record in the plan repository. `labels.bug` is added only when the target has
   it; a label is never created in a target.
@@ -373,18 +373,21 @@ differs:
 
 Push nothing to any target before every earlier target's worktree is ready: a target that cannot be
 pushed to stops the whole fix (**All or nothing across targets**). Remove each worktree
-(`git -C <clone> worktree remove`) once its PR is open.
+(`git -C <clone> worktree remove`) once its proof is on its PR (step 7b).
 
-## 7b. The one proof
+## 7b. Each target's proof
 
-A mega bug fix makes **one** proof, not one per target: a bug across two repositories is seen only
-with both fixes together. It runs once every target's PR holds its fix (step 7 is done for every
-row, each PR pushed), in the target the triage's **Shows in** line names, and it goes on the record
-PR; the target PRs carry none (a product run has no record PR: **From a product** puts it on the
-fix PR of that target). It is `/omni:bug-fix` step 12.4's ladder, taken once:
+A mega bug fix makes **one proof per target**, on that target's PR, as `/omni:bug-fix` would in that
+repository alone: a person reviews each PR in its own repository, and must see there what its change
+does. The proof is the repository's own evidence where a `bug-fix.proof` hook applies to the change (a
+back-end's, most often), and the GIF of its red and green otherwise (a front-end's, most often). It is
+never another target's proof, nor a link to one.
 
-1. **Level A, point `bug-fix.proof`,** fires **once**, in the **Shows in** target, with that
-   target's own hooks, read from its default branch's committed `.omni-loop/config.yml` as the
+The proofs start once every target's PR holds its fix (step 7 is done for every row, each PR pushed),
+so a hook can build one environment holding them all. Then take `/omni:bug-fix` step 12.4's ladder
+once per target, in the plan's order:
+
+1. **Level A, point `bug-fix.proof`,** fires in the target, with that target's own hooks, read from its default branch's committed `.omni-loop/config.yml` as the
    other points are: run
    `(cd <target worktree> && node <plan repository root>/.omni-loop/bin/omni.mjs flow show bug-fix.proof --path <p>)`
    once per territory path, follow each hook, and end it with `omni flow verdict bug-fix.proof` run
@@ -399,20 +402,33 @@ fix PR of that target). It is `/omni:bug-fix` step 12.4's ladder, taken once:
    Anything else is level A's reason. The kit never creates or deletes an
    environment.
 2. **No hook in that target** (`flow show` prints `hooks none`), or a level A that fell through:
-   each target keeps **today's CI red** (step 7), and level B is
+   the target keeps **today's CI red** (step 7), and level B is
    `node .omni-loop/bin/omni.mjs bug ci <n> --pr <that target's PR> --reproduction <its reproduction sha> --fix <its fix head> --test <the reproduction's test name> --out <run folder>/ci/`
    as `/omni:bug-fix` step 12.4 runs it; then level C, the red and green outputs of that target's
-   preflight, reached whenever both exist, whatever the kind of bug; and level D,
-   `GIF not produced - A: <why>; B: <why>; C: <why>`, the record PR left a **draft**. B's and C's
-   reasons are `/omni:bug-fix` step 12.4's, the only ones `omni bug <n>` takes: C's
-   `reproduction test only` is the wording of its `Proved on` line, never its reason.
+   preflight, reached whenever both exist, whatever the kind of bug. B and C film their two files with
+   `omni.mjs bug film` and send them with `omni.mjs proof push --kind bug <n> <folder>`, one GIF per
+   target, each with its own link. Then level D,
+   `GIF not produced - A: <why>; B: <why>; C: <why>`, that target's PR left a **draft**, and the other
+   targets go on. B's and C's reasons are `/omni:bug-fix` step 12.4's, the only ones `omni bug` takes:
+   C's `reproduction test only` is the wording of its `Proved on` line, never its reason.
 3. **The `Proved on` line** is `/omni:bug-fix`'s: `a preview environment` at level A (with its
    `Preview` line), and at B and C `CI · reproduction test only, the screen was not filmed` or
-   `the machine that made the fix · reproduction test only, the screen was not filmed`: with no hook
-   in the target, the record's `Proved on` line says the screen was not filmed.
+   `the machine that made the fix · reproduction test only, the screen was not filmed`. When a hook
+   applied and level A was not reached, the `Level A not reached - <why>` line goes with it. A hook
+   that failed still owes its evidence, as `/omni:bug-fix` step 12.4 says: that PR stays a draft.
+4. **Write it on that target's PR.** Add the `## Proof` section to the PR's body, in a file outside every
+   repository, check it until it exits 0, then put it on the PR:
 
-The proof is the record PR's `## Proof` section (step 9), checked there. A failed hook is one line in
-the record PR, and the fix goes on.
+   ```bash
+   node .omni-loop/bin/omni.mjs bug check --body-file <body> --pr <slug>#<pr>
+   gh pr edit <pr> --repo <slug> --body-file <body>
+   ```
+
+   Each run folder is the target's own (`<run folder>/<name>/`), so no target reads another's files.
+   A target's PR is never marked ready before that check exits 0 and its proof is on it. A commit
+   pushed to it later voids its proof: run its reproduction again and add the `Re-proved` line.
+
+The record PR repeats, word for word, the `## Proof` of the **Shows in** target (step 9).
 
 ## 8. The record
 
@@ -458,7 +474,7 @@ For a `--product <key>` record, `omni bug check --product <key> --bug <n> <file>
 As `/omni:bug-fix` step 12, in the plan repository:
 
 1. **Commit** the record, signed.
-2. **Prove it:** write the record PR's body (item 5's shape, its `## Proof` from step 7b) to a file
+2. **Prove it:** write the record PR's body (item 5's shape, its `## Proof` the **Shows in** target's) to a file
    outside the repository, then run `node .omni-loop/bin/omni.mjs bug <n> --body-file <file>`, until it
    prints `ok`. It checks the `## Fixes` rows against `plan.targets`, in order 1..k, each with its PR
    and its Reproduction and Guard lines, and the body's `## Proof` as any other bug fix's: a `## Fixes`
@@ -468,7 +484,7 @@ As `/omni:bug-fix` step 12, in the plan repository:
 4. **Send the record to its page:** follow `/omni:dossier-push <n> --kind bug`.
 5. **The record PR,** through `/omni:pr --issue <n>`, a standalone PR into `repo.defaultBranch`: its body
    starts with `Closes #<n>` and one `Merge after <slug>#<pr>` line per target PR, in the plan's
-   order, then `/omni:bug-fix`'s body, with the `## Proof` of step 7b (a target PR carries none). **The record PR is the only one
+   order, then `/omni:bug-fix`'s body, with the `## Proof` of the **Shows in** target (step 7b). **The record PR is the only one
    that closes the issue, and it merges last.**
 
    ```markdown
@@ -619,7 +635,8 @@ alone.
 Then fix as step 7 says, on top of the branch: commits go after the stopped run's, never in place of
 them. A rerun is a job of its own, so `limits.attempts` starts again. **Green:** commit, push
 (`git push <clone remote> <fix branch>`, never forced), write the PR's body as step 7's PR says
-(`gh pr edit <pr> --body-file <file>`), mark it ready (`gh pr ready <pr>`, once step 9 item 6's hold lets it), remove `labels.needsFix`
+(`gh pr edit <pr> --body-file <file>`), prove it as step 7b says when its body has no proof at its head, mark it
+ready (`gh pr ready <pr>`, once step 9 item 6's hold lets it), remove `labels.needsFix`
 (`gh pr edit <pr> --remove-label "<labels.needsFix>"`), and comment on the PR with one line,
 `Resumed: green at <sha>`. **Red again `limits.attempts` times:** stop rule 5, as written, and the
 hand-off ends on the line that resumes it again (step 10).

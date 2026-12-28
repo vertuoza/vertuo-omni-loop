@@ -64,6 +64,7 @@ const USAGE = [
   'usage: omni bug <n> [--base <ref>] [--body-file <file>]',
   '       omni bug film <n> --before <file> --after <file> [--out <dir>]',
   '       omni bug open-fixes <n> [<file>...] [--keys <KEY>,...]',
+  '       omni bug check --body-file <body> --pr <owner/repo>#<n>',
   '       omni bug check --product <key> (--bug <n> | --new) <file> [--body-file <body> --pr <owner/repo>#<n>]',
   '       omni bug push --product <key> (--new | --bug <n>) <file>',
 ].join('\n');
@@ -376,6 +377,25 @@ async function checkProduct(rest: string[], io: ProductIo): Promise<number> {
   return 0;
 }
 
+/**
+ * Grades the `## Proof` of one target's pull request of a mega bug fix (bug 3661): the body in a file,
+ * against the head of the pull request `--pr` names. It reads no record and asks the server nothing.
+ */
+function checkTarget(rest: string[], io: CommandIo): number {
+  const { positional, flags } = parseArgs('bug check', rest, { values: ['body-file', 'pr'] });
+  const fault = checkFault(flags);
+  if (fault !== null) throw usageError(fault);
+  const pr = pullArg(flags.pr);
+  if (pr === null || flags['body-file'] === undefined || positional.length > 0) throw usageError(USAGE);
+  const label = `${pr.repo}#${pr.number}`;
+  const head = readPullHead({ exec: io.exec, root: io.ctx.root, ...pr });
+  const faults = proofFaults({ kind: 'file', body: readUserFile('bug check', io.ctx, flags['body-file']), head }, parseIssue(1));
+  println(io.stdout, faults.length === 0
+    ? formatPass(`omni bug check — ${label} carries its proof.`)
+    : formatFailure(`omni bug check — ${label}: violation(s):`, faults.map((line) => `${label}: ${line}`)));
+  return faults.length === 0 ? 0 : 1;
+}
+
 async function pushProduct(rest: string[], io: ProductIo): Promise<number> {
   const prepared = await prepare('push', rest, io);
   if (typeof prepared === 'number') return prepared;
@@ -405,6 +425,7 @@ export const bug = {
       }
     }
     const commandIo: CommandIo = { ctx: loadContext(io.cwd, { exec: io.exec }), stdout: io.stdout, stderr: io.stderr, exec: io.exec, env: io.env, vars: io.vars };
+    if (args[0] === 'check') return synchronous(checkTarget)(args.slice(1), commandIo);
     if (args[0] === 'open-fixes') return synchronous(openFixes)(args.slice(1), commandIo);
     return args[0] === 'film' ? synchronous(film)(args.slice(1), commandIo) : synchronous(grade)(args, commandIo);
   },

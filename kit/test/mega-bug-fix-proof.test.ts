@@ -67,8 +67,8 @@ describe('/omni:mega-bug-fix proves each target on its own pull request (bug 366
     expect(TEXT).not.toMatch(/target PRs?\s+carr(?:y|ies)\s+none/);
     expect(flat(section(TEXT, '7. Each target'))).toContain('its `## Proof` is written at step 7b');
     expect(gaps(PROOF, [
-      'gh pr edit <pr> --repo <slug> --body-file <body>',
       'omni.mjs bug check --body-file <body> --pr <slug>#<pr>',
+      'gh pr edit <pr> --repo <slug> --body-file <body>',
       'never marked ready before',
     ])).toEqual([]);
   });
@@ -80,7 +80,7 @@ describe('/omni:mega-bug-fix proves each target on its own pull request (bug 366
   it("falls back to each target's CI red, then the ladder's levels, and says the screen was not filmed", () => {
     expect(gaps(PROOF, [
       '**No hook in that target**',
-      "each target keeps **today's CI red**",
+      "the target keeps **today's CI red**",
       'bug ci <n>',
       'level C',
       'level D',
