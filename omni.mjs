@@ -597,7 +597,8 @@ function bringCopies(root) {
 function takeIn(root) {
   const out = [];
   if (!existsSync(at(root))) {
-    if (!thrownAway() || !git(['ls-remote', 'origin', `refs/heads/${NOTES}`], { cwd: root, may: true })) return out;
+    if (!thrownAway() || git(['fetch', '-q', '--no-tags', 'origin', `+refs/heads/${NOTES}:${THEIRS}`], { cwd: root, may: true }) === null) return out;
+    if (!refOf(root, `${THEIRS}:settings.json`)) { git(['update-ref', '-d', THEIRS], { cwd: root }); return out; } // taken out
     hide(root);
     out.push('These notes come from the branch of the project.');
   } else if (!keeps(root)) return out;
@@ -609,12 +610,17 @@ function takeIn(root) {
   sendLater(root);
   return out;
 }
-/** Deletes the branch of the notes, and says when it stays. */
+/** Deletes the branch of the notes, and says when it stays: emptied then, so that no later session takes them in. */
 function deleteNotes(root) {
   const ref = `refs/heads/${NOTES}`, there = () => git(['ls-remote', 'origin', ref], { cwd: root, may: true });
   if (!there()) return [];
   if (git(['push', '-q', 'origin', `:${ref}`], { cwd: root, may: true }) === null) { try { hub(addressOf(root), 'DELETE', `/git/${ref}`); } catch (error) { if (!(error instanceof Refused)) throw error; } }
-  return there() ? [`The branch ${NOTES} stays on GitHub, with the notes: this machine may not delete it. Delete it there.`] : [];
+  const stays = there();
+  if (!stays) return [];
+  git(['fetch', '-q', '--no-tags', 'origin', `+${ref}:${THEIRS}`], { cwd: root, may: true });
+  const empty = git(['commit-tree', git(['mktree'], { cwd: root }), '-p', stays.split('\t')[0], '-m', 'Taken out'], { cwd: root, may: true });
+  const emptied = empty && git(['push', '-q', 'origin', `${empty}:${ref}`], { cwd: root, may: true }) !== null;
+  return [`The branch ${NOTES} stays on GitHub: this machine may not delete it. ${emptied ? 'It is empty now, but its history still holds the notes' : 'It still holds the notes'}. Delete it there.`];
 }
 
 // ---- time

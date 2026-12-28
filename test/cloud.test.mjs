@@ -148,7 +148,7 @@ test('what is forgotten can be taken out of the history, by deleting the branch'
 
 test('taken out, the branches go too, or the one that stays is named', (t) => {
   for (const denied of [false, true]) {
-    const { p, hub } = cloud(t);
+    const { p, hub, another } = cloud(t);
     const before = p.git('for-each-ref', 'refs/omni-notes', 'refs/omni-loop');
     assert.notEqual(before, '');
     const id = /Work: (\S+)/.exec(p.omni('idea', 'Add', '--done', 'x').out)[1];
@@ -158,9 +158,13 @@ test('taken out, the branches go too, or the one that stays is named', (t) => {
     if (denied) hub.git('config', 'receive.denyDeletes', 'true');
     const { code, out } = p.omni('remove', '--yes');
     assert.equal(code, 0, out);
-    assert.equal(/The branch omni-memory stays on GitHub, with the notes/.test(out), denied);
+    assert.equal(/The branch omni-memory stays on GitHub: .* It is empty now/.test(out), denied);
     assert.equal(hub.git('branch', '--list', 'omni*') === '', !denied);
     assert.equal(p.git('for-each-ref', 'refs/omni-notes', 'refs/omni-loop'), '');
     assert.equal(existsSync(join(p.root, '.omni')), false);
+    const next = another();
+    assert.match(next.omni('start').out, /not set up here/, 'a later session does not take them in');
+    assert.equal(next.init().code, 0);
+    assert.match(next.omni('keep', 'yes', 'again').out, /The notes are on the branch/);
   }
 });
