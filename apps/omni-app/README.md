@@ -688,7 +688,8 @@ else is 401, and with no `CRON_SECRET` set every call is) and has two crons in `
    lists the jobs; add `where kind = 'pr-stats'` (or any kind) for one kind, and `lane`, `max_tries` and
    `progress` to the columns for its lane, its tries and what its last `later` kept.
    `select outcome, error, started_at from background_job_attempts where job_id = '<id>'`
-   lists a job's tries. `/api/health` says `checks.jobs` `late` when one is jammed, or when a schedule
+   lists a job's tries. `/api/health` says `checks.jobs` `late` when one is jammed, when one
+   failed in the last 24 hours with no later `done` job of its kind and repository, or when a schedule
    has had no `done` job for three of its periods.
 3. **Replay a failed job:**
    `curl -X POST -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" -d '{"replay": "<job id>"}' https://<this app>/api/jobs-sweep`.

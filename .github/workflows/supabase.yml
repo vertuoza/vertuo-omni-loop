@@ -288,8 +288,8 @@ jobs:
       - name: The job ledger holds jobs and survives failure
         # One job per key; a claim that ran out is due again and writes `lost`, the 5th lost claim is
         # `failed`; a stale claim cannot finish; `waiting` gives its try back and a 5th `retry` fails; a
-        # replay keeps the attempts; the health is `late` for a job due over an hour or a failure with no
-        # later done job, with counts and no name; forgetting keeps what is under 90 days; two workers at
+        # replay keeps the attempts; the health is `late` for a job due over an hour or a failure of the last
+        # 24 hours with no later done job, with counts and no name; forgetting keeps what is under 90 days; two workers at
         # once, through dblink, never hold one job; nobody but the service role reads or calls any of it
         # (PRD 2676).
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f supabase/checks/background_jobs.sql

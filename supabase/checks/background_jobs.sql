@@ -368,6 +368,16 @@ begin
   if (pg_temp.health() ->> 'failed')::integer <> 2 then
     raise exception 'FAIL: a done job finished before the failure answered it: %', pg_temp.health();
   end if;
+  -- A failure counts for 24 hours, answered or not: d still does at 23 hours, no longer at 25.
+  perform pg_temp.ended(pg_temp.key('d'), interval '23 hours');
+  if (pg_temp.health() ->> 'failed')::integer <> 2 then
+    raise exception 'FAIL: a failure of 23 hours ago no longer counts: %', pg_temp.health();
+  end if;
+  perform pg_temp.ended(pg_temp.key('d'), interval '25 hours');
+  if (pg_temp.health() ->> 'failed')::integer <> 1 then
+    raise exception 'FAIL: a failure of 25 hours ago still counts: %', pg_temp.health();
+  end if;
+  perform pg_temp.ended(pg_temp.key('d'), interval '1 hour');
   perform pg_temp.ended(pg_temp.key('b'), interval '3 hours');
   if (pg_temp.health() ->> 'failed')::integer <> 1 then
     raise exception 'FAIL: a later done job of the same repository did not answer the failure: %', pg_temp.health();
