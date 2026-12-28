@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Omni Loop: the supervisor's hands. One file, no dependency, no server. `node omni.mjs help` lists the commands.
 // Everything it keeps is in the project's `.omni/` folder, as plain files hidden from git on this machine only.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
@@ -30,6 +30,8 @@ const HELP = `omni <command>, run from inside the project
   remember <decision|correction> "<text>" [--why "<why>"] [--by person]
   forget <entry>
   handover "<what the next session must know>"
+  keep <yes|no> "<their words>"       keep the notes and unfinished work on a branch of the project too, for a machine that is thrown away
+  save                                send them now
   remove --yes                        take Omni Loop out of the project`;
 
 class Refused extends Error {}
@@ -54,8 +56,9 @@ const slug = (words) => words.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]
 
 const pause = (s) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
 
-function git(args, { cwd = process.cwd(), may = false } = {}) {
-  const run = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' } });
+function git(args, { cwd = process.cwd(), may = false, env = {}, why = false } = {}) {
+  const run = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1', ...env } });
+  if (why) return { ok: run.status === 0, why: oneLine((run.stderr || String(run.error ?? '')).replace(/^(remote|To|hint):?.*$/gm, '')).slice(0, 300) };
   if (run.status !== 0 && !may) refuse(`git ${args[0]} failed: ${(run.stderr || run.stdout || String(run.error)).trim()}`);
   return run.status === 0 ? run.stdout.trim() : null;
 }
@@ -188,7 +191,7 @@ function runAll(steps, cwd) {
     const from = now();
     const run = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: 3_600_000, maxBuffer: 1 << 28, env: { ...process.env, CI: '1' } });
     const ok = run.status === 0;
-    runs.push({ name, command, ok, seconds: Math.round(seconds(from, now()) * 10) / 10, end: `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? run.error.message : ''}`.trim().split('\n').slice(-15).join('\n') });
+    runs.push({ name, command, ok, seconds: Math.round(seconds(from, now()) * 10) / 10, end: `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? run.error.message : ''}`.trim().split('\n').slice(-15).join('\n').replace(new RegExp(SECRET, 'g'), '(a key)') });
     if (!ok) break;
   }
   return runs;
@@ -244,13 +247,15 @@ const fetchBase = (root, work) => work.github && git(['fetch', '-q', 'origin', `
  * Some machines, those of a cloud session among them, may push but not delete: then GitHub is asked directly.
  */
 function deletePushed(root, work) {
-  if (!work.pushed) return [];
+  const seen = git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${work.branch}`], { cwd: root, may: true });
+  const known = seen && isIn(root, seen, headRef(work)) ? seen : work.pushed?.head;
+  if (!known) return [];
   const ref = `refs/heads/${work.branch}`, there = () => git(['ls-remote', 'origin', ref], { cwd: root, may: true })?.split('\t')[0];
-  if (git(['push', '-q', `--force-with-lease=${work.branch}:${work.pushed.head}`, 'origin', `:${ref}`], { cwd: root, may: true }) !== null) return [];
+  if (git(['push', '-q', `--force-with-lease=${work.branch}:${known}`, 'origin', `:${ref}`], { cwd: root, may: true }) !== null) return [];
   const now = there();
   if (now === '') return [];
-  if (now === work.pushed.head && hub(work.github, 'DELETE', `/git/${ref}`).ok) return [];
-  return [now && now !== work.pushed.head ? `Its branch ${work.branch} stays on GitHub: someone else pushed to it.` : `Its branch ${work.branch} stays on GitHub: this machine may not delete it.`];
+  if (now === known && hub(work.github, 'DELETE', `/git/${ref}`).ok) return [];
+  return [now && now !== known ? `Its branch ${work.branch} stays on GitHub: someone else pushed to it.` : `Its branch ${work.branch} stays on GitHub: this machine may not delete it.`];
 }
 
 /**
@@ -278,6 +283,11 @@ function readBranch(root, work) {
     else if (inside && /^ *\+/.test(line)) SECRET_FILE.test(file) ? add(commit, file, line) : look(commit, file, line);
   }
   return { secrets, ours: [...ours] };
+}
+const isIn = (root, commit, ref) => git(['merge-base', '--is-ancestor', commit, ref], { cwd: root, may: true }) !== null;
+/** What the person did not say yet to be no secret, in what the branch would send. */
+function unknownSecrets(root, work, settings, { secrets } = readBranch(root, work)) {
+  return [...secrets].filter(([id]) => !(settings.notSecret ?? []).includes(id));
 }
 /** The project's own checks on a commit: which still run, and which are red. */
 function checksOf(github, sha) {
@@ -421,8 +431,10 @@ function missing(root, work, settings) {
   const out = [], head = headOf(root, work), base = baseOf(root, work);
   const proof = work.proofs.at(-1), verdict = work.verdicts.at(-1);
   if (head === git(['merge-base', head, base], { cwd: root })) return ['nothing is committed on its branch yet'];
+  if (work.both) out.push(`two machines worked on it at the same time: look at both versions of ${work.branch}, here and on GitHub, bring them together in the copy, then omni built ${work.id}`);
   if (work.github && work.pushed?.head !== head) out.push(`its last commit is not on GitHub: omni built ${work.id}`);
   if (!proof || proof.head !== head) out.push(`its last commit is not proven: omni prove ${work.id}`);
+  else if (proof.gone) out.push(`its proof stayed on another machine: omni prove ${work.id}`);
   else if (!proof.ok) out.push('the proof failed: repair, then prove again');
   else if (JSON.stringify(proof.commands) !== JSON.stringify(commandsOf(settings))) out.push(`the commands changed since the proof: omni prove ${work.id}`);
   else if (proof.base !== base) out.push(`${work.into} moved since the proof: omni prove ${work.id}`);
@@ -436,6 +448,173 @@ function missing(root, work, settings) {
   for (const a of again) out.push(`${a.file} is not what the person said yes to any more: ask again with omni ask, --work ${work.id}`);
   for (const q of openQuestions(root, work.id)) out.push(`it waits for an answer: ${q.text}`);
   return out;
+}
+
+// ---- a machine that is thrown away: the notes and the unfinished work, on branches of the project. Nothing here runs before the person said yes
+
+const NOTES = 'omni-memory', BASE = 'refs/omni-notes/base', THEIRS = 'refs/omni-notes/theirs';
+/** The one place that knows such machines. */
+const thrownAway = () => process.env.CLAUDE_CODE_REMOTE === 'true';
+const keeps = (root) => existsSync(at(root, 'settings.json')) && settingsOf(root).keep === 'yes';
+const local = (root, name) => at(root, 'local', name);
+const refOf = (root, ref) => git(['rev-parse', '-q', '--verify', ref], { cwd: root, may: true });
+const IN_NOTES = /^(settings\.json|handover\.md|(memory|answers|asked|work)\/[^/]+)$/;
+/** What to ask, once, and only on such a machine. */
+function askKeep(root) {
+  if (!thrownAway() || settingsOf(root).keep || !git(['remote', 'get-url', 'origin'], { cwd: root, may: true })) return [];
+  let repo;
+  try { repo = hub(addressOf(root), 'GET', '').data; } catch (error) { if (!(error instanceof Refused)) throw error; }
+  const who = repo?.private ? 'Those who can read the project can read them. My advice: yes.'
+    : repo ? 'This project is public: everyone could read what we decide. My advice: no.' : 'I could not see who can read the project: if it is public, everyone could read what we decide.';
+  return ['# Ask the person this first', `This machine will be thrown away, and my notes with it: decisions, corrections, unfinished work. Shall I keep them on a branch of your project, ${NOTES}? ${who}`, 'Then: omni keep <yes|no> "<their words>"', ''];
+}
+/** One at a time, also between the commands and what they left running behind. */
+function alone(root, job) {
+  const lock = local(root, 'lock');
+  mkdirSync(dirname(lock), { recursive: true });
+  for (const from = Date.now(); ; pause(0.1)) {
+    try { writeFileSync(lock, '', { flag: 'wx' }); break; } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    let age = 0;
+    try { age = Date.now() - statSync(lock).mtimeMs; } catch { /* it was just given back */ }
+    if (age > 120_000) rmSync(lock, { force: true });
+    else if (Date.now() - from > 130_000) refuse('another command still sends the notes');
+  }
+  try { return job(); } finally { rmSync(lock, { force: true }); }
+}
+/** The notes as git holds them, without ever checking them out. */
+function treeOfNotes(root) {
+  const env = { GIT_INDEX_FILE: local(root, 'index') }, cwd = at(root), where = [`--git-dir=${git(['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root })}`, `--work-tree=${cwd}`, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false'];
+  git([...where, 'add', '-A', '-f', '--', '.', ':(exclude)copies', ':(exclude)running', ':(exclude)local', ':(exclude,glob)**/*.new'], { cwd, env });
+  return git([...where, 'write-tree'], { cwd, env });
+}
+const filesOf = (root, tree) => new Map((tree ? git(['ls-tree', '-r', '-z', tree], { cwd: root }) : '').split('\0').filter(Boolean).map((l) => [l.slice(l.indexOf('\t') + 1), l.split(/[ \t]/)[2]]));
+const machineOf = (root) => { if (!existsSync(local(root, 'machine'))) write(local(root, 'machine'), randomUUID().slice(0, 8)); return text(local(root, 'machine')); };
+/** Sends the notes. Never by force: what another machine wrote in between is joined first. Gives back why it did not pass, or nothing. */
+function sendNotes(root) {
+  for (let tries = 0; tries < 5; tries++) {
+    const base = refOf(root, BASE), tree = treeOfNotes(root);
+    if (base && tree === treeOf(root, base) && !tries) return null;
+    const found = git(['diff', '--text', '--no-ext-diff', '--no-textconv', '--no-color', base ?? git(['mktree'], { cwd: root }), tree], { cwd: root }).split('\n').find((l) => l[0] === '+' && SECRET.test(l));
+    if (found) return 'something in them looks like a password or a key: take it out of the .omni folder';
+    const commit = git(['commit-tree', tree, ...(base ? ['-p', base] : []), '-m', 'Notes', '-m', `machine: ${machineOf(root)}`], { cwd: root });
+    const pushed = git(['push', '-q', '--no-follow-tags', `--force-with-lease=${NOTES}:${base ?? ''}`, 'origin', `${commit}:refs/heads/${NOTES}`], { cwd: root, may: true, why: true });
+    if (pushed.ok) { git(['update-ref', BASE, commit], { cwd: root }); return null; }
+    const there = git(['ls-remote', 'origin', `refs/heads/${NOTES}`], { cwd: root, may: true });
+    if (there === null) return 'the project on GitHub did not answer';
+    if (there.split('\t')[0] === base || (!there && !base)) return `GitHub refused it: ${pushed.why}`;
+    if (!there) git(['update-ref', '-d', BASE], { cwd: root }); // the person deleted the branch: written again, without its history
+    else return 'behind';
+  }
+  return 'it kept changing';
+}
+/** Sends the commits of the open work that are nowhere else, after the same search for keys as before any push. */
+function sendWork(root) {
+  const settings = settingsOf(root), out = [];
+  for (const work of works(root).filter((w) => !w.ended && w.github)) {
+    const head = refOf(root, headRef(work)), base = refOf(root, baseRef(work));
+    if (!head || !base || isIn(root, head, base) || head === refOf(root, `refs/remotes/origin/${work.branch}`)) continue;
+    const found = readBranch(root, work);
+    if (found.ours.length || unknownSecrets(root, work, settings, found).length) { out.push(`the commits of ${work.id} hold what looks like a key, or our own folder: omni built ${work.id} says where`); continue; }
+    const pushed = git(['push', '-q', '--no-follow-tags', '--recurse-submodules=no', 'origin', `${head}:refs/heads/${work.branch}`], { cwd: root, may: true, why: true });
+    if (!pushed.ok) out.push(`the commits of ${work.id} did not pass: ${pushed.why}`);
+  }
+  return out;
+}
+/** Sends everything, and writes down what did not pass, for the next command to say. */
+const sendAll = (root) => alone(root, () => {
+  const notes = sendNotes(root), why = [...(notes ? [notes] : []), ...sendWork(root)];
+  if (why.length) write(local(root, 'why'), why.join('; '));
+  else for (const name of ['why', 'changed']) rmSync(local(root, name), { force: true });
+  return why;
+});
+/** Waits until it is sent, and takes in first what another machine wrote. */
+function sendNow(root) {
+  const news = [];
+  let why = sendAll(root);
+  for (let tries = 0; why[0] === 'behind' && tries < 3; tries++) { news.push(...joinNotes(root), ...bringCopies(root)); why = sendAll(root); }
+  return { news, why };
+}
+const sendLater = (root) => spawn(process.execPath, [process.argv[1], 'save'], { cwd: root, detached: true, stdio: 'ignore' }).unref();
+/** What is on this machine only. Silent while the last sending is still on its way. */
+function notSent(root) {
+  const changed = text(local(root, 'changed')), why = text(local(root, 'why'));
+  if (!why && !(changed && seconds(changed, now()) > 60)) return [];
+  return [`Your notes since ${hour(changed || now())} are on this machine only: ${why.startsWith('behind') ? 'another machine wrote some too' : why || 'they were not sent yet'}. What is not sent is lost with the machine. Again: omni save`];
+}
+const withUnread = (root, words) => { const other = text(local(root, 'unread')); return `${words.trim()}\n${other ? `\nFrom another machine:\n${other}` : ''}`; };
+/** Takes in what another machine wrote. Each entry is a file, so that nearly nothing meets; what does is never thrown away in silence. */
+const joinNotes = (root) => alone(root, () => {
+  if (git(['fetch', '-q', '--no-tags', 'origin', `+refs/heads/${NOTES}:${THEIRS}`], { cwd: root, may: true }) === null) return [];
+  const before = refOf(root, BASE), after = refOf(root, THEIRS), out = [];
+  if (before === after) return out;
+  const [was, ours, theirs] = [before, treeOfNotes(root), after].map((t) => filesOf(root, t));
+  const content = (id) => git(['cat-file', 'blob', id], { cwd: root });
+  for (const file of new Set([...was.keys(), ...theirs.keys()])) {
+    const [b, o, t] = [was, ours, theirs].map((m) => m.get(file));
+    if (!IN_NOTES.test(file) || t === b || t === o) continue;
+    if (file === 'handover.md' && t) write(local(root, 'unread'), `${content(t)}\n`); // until a session starts, and so reads it
+    if (o === b) { t ? write(at(root, file), `${content(t)}\n`) : rmSync(at(root, file), { force: true }); continue; }
+    if (!t) continue; // they took it out, and it changed here: it stays
+    if (!o) { write(at(root, file), `${content(t)}\n`); continue; }
+    const mine = text(at(root, file)), other = `${content(t)}\n`, id = file.replace(/^.*\/|\.\w+$/g, '');
+    if (file === 'handover.md') write(at(root, file), withUnread(root, mine));
+    else if (file.startsWith('answers/')) {
+      // Two answers to one question: both stay, and the later one stands.
+      const both = [JSON.parse(mine), JSON.parse(other)].sort((x, y) => x.at.localeCompare(y.at));
+      const from = both[0].n, last = Math.max(from, ...[...ours.keys(), ...theirs.keys()].map((f) => (f.startsWith(`answers/${both[0].id}.`) ? Number(f.split('.').at(-2)) : 0)));
+      write(at(root, file), both[0]);
+      write(at(root, 'answers', `${both[0].id}.${last + 1}.json`), { ...both[1], n: last + 1 });
+    } else if (file.startsWith('memory/') && !file.startsWith('memory/question-')) { write(at(root, 'memory', `${freeName(root, id)}.md`), mine); write(at(root, file), other); }
+    else if (file.startsWith('work/')) { write(at(root, file), { ...JSON.parse(other), both: true }); out.push(`${id} was worked on on two machines at the same time. It stops until the two are brought together.`); }
+    else if (file === 'settings.json') {
+      const [m, o2] = [JSON.parse(mine), JSON.parse(other)];
+      write(at(root, file), { ...o2, askBefore: [...new Set([...o2.askBefore, ...m.askBefore])], riskyPlaces: [...new Set([...o2.riskyPlaces, ...m.riskyPlaces])], notSecret: [...new Set([...(o2.notSecret ?? []), ...(m.notSecret ?? [])])] });
+      out.push('The settings changed on two machines: the commands of the other one are kept. See them in omni start.');
+    }
+  }
+  git(['update-ref', BASE, after], { cwd: root });
+  return out;
+});
+/** The copy of each open work, made again from what was sent, or brought up to it. */
+function bringCopies(root) {
+  const out = [];
+  for (const work of works(root).filter((w) => !w.ended)) {
+    const copy = at(root, 'copies', work.id), there = `refs/remotes/origin/${work.branch}`;
+    fetchBase(root, work);
+    const sent = work.github && git(['fetch', '-q', '--no-tags', 'origin', `+refs/heads/${work.branch}:${there}`], { cwd: root, may: true }) !== null && refOf(root, there);
+    if (!existsSync(copy)) {
+      if (!refOf(root, headRef(work))) git(['branch', '--no-track', work.branch, sent || baseRef(work)], { cwd: root });
+      git(['worktree', 'prune', '--expire=now'], { cwd: root, may: true });
+      git(['worktree', 'add', '-q', copy, work.branch], { cwd: root });
+      const proof = work.proofs.at(-1);
+      if (proof?.lands && treeOf(root, proof.lands) === null) { proof.gone = true; save(root, work); }
+      out.push(sent ? `The copy of ${work.id} was made again from what was sent.` : `The copy of ${work.id} is empty: nothing of it was sent before its machine went.`);
+    } else if (sent && !isIn(root, sent, headRef(work)) && git(['merge', '-q', '--ff-only', '--no-autostash', sent], { cwd: copy, may: true }) === null) out.push(`${work.branch} on GitHub holds commits that are not in the copy here, and could not be added.`);
+  }
+  return out;
+}
+/** At the start of a session: what other machines left. On one that has no notes yet, only where they were asked for. */
+function takeIn(root) {
+  const out = [];
+  if (!existsSync(at(root))) {
+    if (!thrownAway() || !git(['ls-remote', 'origin', `refs/heads/${NOTES}`], { cwd: root, may: true })) return out;
+    hide(root);
+    out.push('These notes come from the branch of the project.');
+  } else if (!keeps(root)) return out;
+  out.push(...joinNotes(root));
+  const [when, , ...rest] = (refOf(root, BASE) ? git(['log', '-1', '--format=%ct%n%B', BASE], { cwd: root }) : '0').split('\n'), minutes = Math.round((Date.now() / 1000 - when) / 60);
+  if (minutes < 15 && !rest.join('\n').includes(`machine: ${machineOf(root)}`)) out.unshift(`Another machine was at work on this project ${minutes} min ago. Before anything runs, ask the person: is another session still open? Two at once would do the same work twice.`);
+  out.push(...bringCopies(root));
+  rmSync(local(root, 'unread'), { force: true });
+  sendLater(root);
+  return out;
+}
+/** Deletes the branch of the notes, and says when it stays. */
+function deleteNotes(root) {
+  const ref = `refs/heads/${NOTES}`, there = () => git(['ls-remote', 'origin', ref], { cwd: root, may: true });
+  if (!there()) return [];
+  if (git(['push', '-q', 'origin', `:${ref}`], { cwd: root, may: true }) === null) { try { hub(addressOf(root), 'DELETE', `/git/${ref}`); } catch (error) { if (!(error instanceof Refused)) throw error; } }
+  return there() ? [`The branch ${NOTES} stays on GitHub, with the notes: this machine may not delete it. Delete it there.`] : [];
 }
 
 // ---- time
@@ -464,6 +643,12 @@ const excludeFile = (root) => git(['rev-parse', '--path-format=absolute', '--git
 /** Empty: what the person had made ready for their own commit stays ready. */
 const firstCommit = (root) => git(['update-ref', 'HEAD', git(['commit-tree', git(['mktree'], { cwd: root }), '-m', 'First commit'], { cwd: root })], { cwd: root });
 const HIDDEN = '/.omni/';
+/** True when the line is ours, so that `remove` takes out no other. */
+function hide(root) {
+  const file = excludeFile(root), before = text(file), ours = !before.split('\n').includes(HIDDEN);
+  if (ours) write(file, `${before}${before && !before.endsWith('\n') ? '\n' : ''}${HIDDEN}\n`);
+  return ours;
+}
 /** "./migrations/**" and "/migrations" are the place "migrations". */
 const clearPlace = (p) => p.trim().replace(/^(\.?\/)+/, '').replace(/\/?\*+$/, '/');
 const commandsOf = ({ setup, build, test }) => [setup, build, test];
@@ -559,13 +744,11 @@ const COMMANDS = {
     if (existsSync(at(root))) refuse('there is a .omni folder already, and it is not ours: nothing was written');
     if (!flags['ask-before']?.length) refuse('say what the person confirmed: --ask-before "<text>", once for each');
     const found = scan(root), pick = (k) => (flags[k] === undefined ? found.commands[k] : flags[k] === 'none' ? null : flags[k]);
-    const file = excludeFile(root), before = text(file);
-    const hidden = !before.split('\n').includes(HIDDEN);
-    if (hidden) write(file, `${before}${before && !before.endsWith('\n') ? '\n' : ''}${HIDDEN}\n`);
+    const hidden = hide(root);
     write(at(root, 'settings.json'), { decides: ['you'], askBefore: flags['ask-before'], setup: pick('setup'), build: pick('build'), test: pick('test'), riskyPlaces: (flags.risky ?? found.risky.map(([p]) => p)).map(clearPlace), seenPlaces: found.risky.map(([p]) => p), hidden });
     const files = git(['ls-files', '-z'], { cwd: root }).split('\0'), empty = (flags.risky ?? []).map(clearPlace).filter((p) => !riskyIn(files, { riskyPlaces: [p], seenPlaces: found.risky.map(([q]) => q) }).length);
     if (empty.length) return ['Set up.', `No file is in these risky places yet, check how they are written: ${empty.join(', ')}`];
-    return ['Set up. The settings are in .omni/settings.json. The folder stays on this machine: git does not see it.'];
+    return ['Set up. The settings are in .omni/settings.json. The folder stays on this machine: git does not see it.', ...askKeep(root)];
   },
 
   set(args) {
@@ -576,11 +759,11 @@ const COMMANDS = {
   },
 
   start() {
-    const root = project(), settings = settingsOf(root), entries = memory(root), all = works(root), open = all.filter((w) => !w.ended);
+    const root = project(), news = takeIn(root), settings = settingsOf(root), entries = memory(root), all = works(root), open = all.filter((w) => !w.ended);
     const some = (kind) => entries.filter((e) => e.kind === kind);
     const lines = (found, show) => (found.length ? found.map(show) : ['- none']);
     return [
-      '# Handover', text(at(root, 'handover.md')).trim() || 'none',
+      ...askKeep(root), ...(news.length ? ['# First', ...news, ''] : []), '# Handover', text(at(root, 'handover.md')).trim() || 'none',
       '', '# Ask a person before', ...settings.askBefore.map((a) => `- ${a}`),
       '', '# Commands', ...['setup', 'build', 'test'].map((k) => `- ${k}: ${settings[k] ?? 'not known'}`),
       '', '# Corrections: always follow these', ...lines(some('correction'), (e) => `- ${e.text} [${e.id}]`),
@@ -635,7 +818,7 @@ const COMMANDS = {
     git(['worktree', 'add', '-q', '--no-track', '-b', work.branch, at(root, 'copies', id), baseRef(work)], { cwd: root });
     begin(work, 'build');
     save(root, work);
-    return [`Work: ${id}`, `Copy: ${at(root, 'copies', id)}`, `Branch: ${work.branch}`];
+    return [`Work: ${id}`, `Copy: ${at(root, 'copies', id)}`, `Branch: ${work.branch}`, ...(keeps(root) ? [`The builder runs this after each commit: node "${process.argv[1]}" save`] : [])];
   },
 
   built(args) {
@@ -645,20 +828,20 @@ const COMMANDS = {
     if (left) refuse(`not everything is committed in the copy:\n${left}`);
     fetchBase(root, work);
     if (headOf(root, work) === git(['merge-base', headRef(work), baseRef(work)], { cwd: root })) refuse('nothing is committed on its branch yet');
-    const { secrets: found, ours } = readBranch(root, work);
+    const found = readBranch(root, work), { ours } = found;
     if (ours.length) refuse(`the .omni folder never leaves this machine. Take it out of every commit of the branch: ${ours.join(', ')}`);
     if (work.github) {
       const head = headOf(root, work), path = '/pulls', said = work.pull ? words : { title: work.idea, body: `${work.idea}\n\nDone when: ${work.done}`, ...words };
       if (SECRET.test(Object.values(said).join('\n'))) refuse('this looks like a password or a key: it never goes in a pull request. Give a --title and a --body without it');
       // What is pushed cannot be taken back. Read again each time: a repair may have brought one in.
-      const known = settings.notSecret ?? [], secrets = [...found].filter(([id]) => !known.includes(id));
+      const secrets = unknownSecrets(root, work, settings, found);
       if (secrets.length && !notSecret?.trim()) refuse(`this looks like a password or a key, and what is pushed cannot be taken back. Nothing was sent:\n${[...new Set(secrets.map(([, where]) => where))].map((where) => { const n = secrets.filter(([, w]) => w === where).length; return `- ${where}${n > 1 ? `: ${n} of them` : ''}`; }).join('\n')}\nTake it out of every commit, not only the last. If it is no secret, ask the person, then: omni built ${id} --no-secret "<their words>"`);
       if (secrets.length) {
         remember(root, 'decision', `Not a secret: ${secrets.map(([, where]) => where).join('; ')}. Answer: ${notSecret}`, { by: 'person', work: id });
-        write(at(root, 'settings.json'), { ...settings, notSecret: [...known, ...secrets.map(([id]) => id)] });
+        write(at(root, 'settings.json'), { ...settings, notSecret: [...(settings.notSecret ?? []), ...secrets.map(([id]) => id)] });
       }
       if (work.pushed?.head !== head) git(['push', '-q', '--no-follow-tags', '--recurse-submodules=no', 'origin', `${head}:refs/heads/${work.branch}`], { cwd: root });
-      if (work.pushed?.head !== head) work.pushed = { head, at: now() };
+      if (work.pushed?.head !== head || !work.pull) work.pushed = { head, at: now() };
       if (work.pull) { if (words.title || words.body) must(hub(work.github, 'PATCH', `${path}/${work.pull.number}`, said), 'change the pull request'); }
       else {
         // Opened now, so that the project's own checks run beside ours.
@@ -669,6 +852,7 @@ const COMMANDS = {
       }
       delete work.waits;
     }
+    delete work.both;
     begin(work, 'prove and check');
     save(root, work);
     return [`Ready to prove and check: ${git(['rev-parse', '--short', headRef(work)], { cwd: root })}`, ...(work.pull ? [`Pull request: ${work.pull.url}`] : [])];
@@ -807,7 +991,7 @@ const COMMANDS = {
     if (!memory(root).some((e) => e.id === id)) refuse(`nothing called ${id ?? '(nothing)'} in the memory`);
     rmSync(at(root, 'memory', `${id}.md`));
     rmSync(at(root, 'asked', `${id}.json`), { force: true });
-    return [`Forgotten: ${id}`];
+    return [`Forgotten: ${id}`, ...(keeps(root) ? [`Its text stays readable in the history of the branch ${NOTES}. To be rid of it, delete that branch on GitHub: the next change writes it again, without its history.`] : [])];
   },
 
   handover([words]) {
@@ -815,8 +999,27 @@ const COMMANDS = {
     settingsOf(root);
     if (!words?.trim()) refuse('say what the next session must know');
     if (SECRET.test(words)) refuse('this looks like a password or a key: it never goes in the memory');
-    write(at(root, 'handover.md'), `${words.trim()}\n`);
+    write(at(root, 'handover.md'), withUnread(root, words));
     return ['Written.'];
+  },
+
+  keep([said, words]) {
+    const root = project(), settings = settingsOf(root);
+    if (!['yes', 'no'].includes(said) || !words?.trim()) refuse('say yes or no, then their words: omni keep <yes|no> "<their words>"');
+    if (!git(['remote', 'get-url', 'origin'], { cwd: root, may: true })) refuse('this project has no remote called origin to keep them on');
+    const kept = settings.keep === 'yes';
+    write(at(root, 'settings.json'), { ...settings, keep: said });
+    remember(root, 'decision', `Notes kept on a branch of the project: ${said}. Answer: ${words}`, { by: 'person' });
+    if (said === 'no') return ['Written. The notes stay on this machine, and are lost with it.', ...(kept ? alone(root, () => deleteNotes(root)) : [])];
+    const { news, why } = sendNow(root);
+    return [...news, why.length ? 'Written, but nothing could be sent.' : `Written. The notes are on the branch ${NOTES}, and each change follows.`];
+  },
+
+  save() {
+    const root = project();
+    if (!keeps(root)) return ['The notes of this project stay on this machine: nothing to send.'];
+    const why = sendAll(root);
+    return { lines: [why.length ? 'Not sent.' : 'Sent.'], code: why.length ? 1 : 0 };
   },
 
   remove(args) {
@@ -826,7 +1029,9 @@ const COMMANDS = {
     const all = works(root), kept = (w) => w.kept && git(['rev-parse', '-q', '--verify', headRef(w)], { cwd: root, may: true }) === w.kept; // else that branch is the person's own by now
     const open = all.filter((w) => !w.ended || kept(w)), pulls = open.filter((w) => w.pull && !w.ended).map((w) => `- ${w.pull.url}`);
     const stay = pulls.length ? `\nThese pull requests stay open on GitHub:\n${pulls.join('\n')}` : '';
-    if (!flags.yes) refuse(`this deletes the .omni folder: ${memory(root).length} memory entries, ${all.length} records of work${open.length ? `, and work not merged:\n${open.map((w) => `- ${w.idea}`).join('\n')}` : ''}\nYour own files and what was merged stay.${stay}\nTo do it: omni remove --yes`);
+    if (!flags.yes) refuse(`this deletes the .omni folder: ${memory(root).length} memory entries, ${all.length} records of work${open.length ? `, and work not merged:\n${open.map((w) => `- ${w.idea}`).join('\n')}` : ''}\nYour own files and what was merged stay.${keeps(root) ? `\nThe branch ${NOTES} on GitHub goes too.` : ''}${stay}\nTo do it: omni remove --yes`);
+    const left = keeps(root) ? alone(root, () => [...deleteNotes(root), ...open.filter((w) => !w.pull).flatMap((w) => deletePushed(root, w))]).map((l) => `\n${l}`).join('') : '';
+    for (const ref of [BASE, THEIRS]) git(['update-ref', '-d', ref], { cwd: root, may: true });
     for (const work of open) clean(root, work);
     for (const { id } of all) git(['update-ref', '-d', `refs/omni/${id}`], { cwd: root, may: true }); // where the first version kept its proofs
     // The copy of a proof whose terminal was closed is still there.
@@ -834,22 +1039,31 @@ const COMMANDS = {
     const hidden = settingsOf(root).hidden;
     rmSync(at(root), { recursive: true, force: true });
     try { rmdirSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'refs/omni-loop'], { cwd: root })); } catch { /* git took it away, or it was never there */ }
-    if (hidden === false) return [`Removed. Your files and what was merged are untouched.${stay}`];
+    if (hidden === false) return [`Removed. Your files and what was merged are untouched.${stay}${left}`];
     const file = excludeFile(root);
     const rest = text(file).split('\n').filter((l) => l !== HIDDEN).join('\n');
     if (rest) write(file, rest);
     else rmSync(file, { force: true });
-    return [`Removed. Your files and what was merged are untouched.${stay}`];
+    return [`Removed. Your files and what was merged are untouched.${stay}${left}`];
   },
 
   help: () => [HELP],
 };
 
+/** The commands that change the notes, and those of them that wait until these are sent: the end of a piece of work, and of a session. */
+const CHANGES = { set: false, idea: false, built: false, prove: false, verdict: false, ask: false, answer: false, remember: false, forget: false, merge: true, drop: true, handover: true };
+
 try {
   const [name = 'help', ...args] = process.argv.slice(2);
   if (!Object.hasOwn(COMMANDS, name)) refuse(`no command ${name}. See: omni help`);
+  const root = CHANGES[name] !== undefined || name === 'status' ? project() : null;
+  if (root && text(local(root, 'why')).startsWith('behind')) console.log([...joinNotes(root), ...bringCopies(root)].join('\n'));
   const result = COMMANDS[name](args);
   const { lines, code } = Array.isArray(result) ? { lines: result, code: 0 } : result;
+  if (root && keeps(root)) {
+    if (name in CHANGES) { if (!existsSync(local(root, 'changed'))) write(local(root, 'changed'), now()); if (CHANGES[name]) lines.push(...sendNow(root).news); else sendLater(root); }
+    lines.push(...notSent(root));
+  }
   console.log(lines.join('\n'));
   process.exitCode = code;
 } catch (error) {

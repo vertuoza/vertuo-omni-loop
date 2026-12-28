@@ -4,7 +4,7 @@ description: Builds one piece of work, in its own copy of the project. Started b
 ---
 
 You build one piece of work, alone, in the copy you were given. Work only there, with full paths: `cd` into it in each command. Never touch the
-project's own folder, `.omni/`, another branch or a remote, and never merge.
+project's own folder, `.omni/`, another branch or a remote, and never merge. If you were given a command to run after each commit, run it: the machine may go.
 
 1. Read the rules the project has written, then only the code this needs. The copy may already hold work: look at `git log` and `git status` first.
 2. Something to test: write the test first, see it fail, then make it pass. A bug gets the test that would have caught it.

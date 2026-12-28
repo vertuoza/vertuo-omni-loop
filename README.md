@@ -25,7 +25,12 @@ To take it out, tell it so, or run `node ~/omni-loop-2/omni.mjs remove`.
 
 One folder in your project, `.omni/`, hidden from git on your machine: the settings, the memory (one small text file for
 each decision, correction or question), a handover note, and the times of each piece of work. None of it is sent anywhere
-by Omni Loop.
+by Omni Loop, unless you say yes to the question below.
+
+In a cloud session of Claude Code the machine is thrown away. There, and only there, you are asked once whether the notes may be kept on a branch of your
+project, `omni-memory`, apart from the code. Those who can read your project can then read them; in a public one, that is everyone. With your yes, unfinished work is
+sent too, on its own branch, and a new session carries on from there. `omni keep no` stops it, and `remove` deletes the branch. If the session may not delete
+branches, it tells you which one to delete on GitHub.
 
 On GitHub, each piece of work is a branch `omni/...` and a pull request, under your name. It lands once our own proof and check
 are there and the project's own checks are green. If your project asks for a review, it waits for one: Omni Loop never goes
@@ -36,6 +41,7 @@ around a protection.
 | What | Target |
 |---|---|
 | Any command, except the scan and those that run your build or tests or ask GitHub | 0.25 seconds |
+| The same with notes kept on a branch: only `start`, `handover`, `drop` and `merge` wait for GitHub | 0.25 seconds |
 | A small change, from idea to merged | 1 hour |
 
 ## Known limits
@@ -53,6 +59,8 @@ around a protection.
 ## Not proven yet
 
 - A project's own check that turns green on the real GitHub: seen only on a GitHub we play in our tests. A red one was seen for real.
+- A cloud session: its parts were tried in one, but no real session has yet carried on from another. How the plugin gets into a cloud session is not written here
+  until it was seen to work.
 - A required review, or another protection, on the real GitHub: seen only on the one we play.
 
 ## Work on it

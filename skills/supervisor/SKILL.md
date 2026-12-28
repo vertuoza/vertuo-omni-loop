@@ -29,6 +29,10 @@ Run `omni start`.
   question: is this list right? With the answer, `omni init`, one `--ask-before` for each, and `--build`, `--test` or
   `--setup` only to correct the scan. Never set up without that answer. If an idea was said already, go on with it at once.
 
+**When it prints "Ask the person this first"**: this machine will be thrown away. Ask it as it is written, once, with its advice, and write the answer with `omni keep`.
+After a yes, the notes and unfinished work follow on branches of the project by themselves. When a command says that something is on this machine only, tell the
+person in one line, with what would be lost, and never look for a way around. When it says that another machine was at work, ask before you start anything.
+
 ## 2. From an idea to merged
 
 1. **Understand.** Say the idea back in one line, with how we will know it is done. What is not clear and can be undone, you choose.
@@ -36,7 +40,7 @@ Run `omni start`.
 2. `omni idea "<idea>" --done "<how we know>"`. Two ideas in one message are two pieces of work: finish one, then the next. When one waits
    for an answer, go on with the other.
 3. **Build.** Start one `omni:builder` agent, in the background, with: the idea, how we know it is done, the path of its copy, the commands
-   from `omni start`, and the decisions and corrections that matter here. Give no solution, only the goal.
+   from `omni start`, the one to run after each commit when `omni idea` gave it, and the decisions and corrections that matter here. Give no solution, only the goal.
 4. When it is done, `omni built <work>`. On GitHub this opens the pull request, so that the project's own checks run beside ours: if the project has
    rules for its title or text, give them with `--title` and `--body`, with nothing of the memory in them. Then two things **at the same time**:
    - `omni prove <work>`, in the background: it runs the full tests on exactly what would land;

@@ -8,18 +8,20 @@ import { fileURLToPath } from 'node:url';
 const TOOL = fileURLToPath(new URL('../omni.mjs', import.meta.url));
 const FAKE = fileURLToPath(new URL('bin', import.meta.url));
 const env = { ...process.env, PATH: `${FAKE}${delimiter}${process.env.PATH}`, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' };
-for (const name of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(name)) delete env[name];
+for (const name of Object.keys(env)) if (/^(GIT_(DIR|WORK_TREE|INDEX_FILE)|CLAUDE_CODE_REMOTE)$/.test(name)) delete env[name];
 
-export function project(t, files = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-test-')));
+/** `more.cloud`: a machine that is thrown away. `more.from`: another machine on the same project. */
+export function project(t, files = {}, { cloud = false, from } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'omni-test-'))), hubDir = `${from ?? root}-hub`;
   t.after(() => [root, `${root}-hub`].forEach((dir) => rmSync(dir, { recursive: true, force: true })));
   const run = (command, args, cwd = root) => {
-    const r = spawnSync(command, args, { cwd, env: { ...env, HUB: `${root}-hub` }, encoding: 'utf8' });
+    const r = spawnSync(command, args, { cwd, env: { ...env, HUB: hubDir, ...(cloud ? { CLAUDE_CODE_REMOTE: 'true' } : {}) }, encoding: 'utf8' });
     return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() };
   };
   const git = (...args) => run('git', args).out;
   const put = (all, cwd = root) => { for (const [file, content] of Object.entries(all)) { mkdirSync(dirname(join(cwd, file)), { recursive: true }); writeFileSync(join(cwd, file), content); } };
-  git('init', '-q', '-b', 'main');
+  if (from) { const url = 'https://github.com/acme/shop.git'; git('clone', '-q', join(hubDir, 'git'), '.'); git('remote', 'set-url', 'origin', url); git('config', `url.${join(hubDir, 'git')}.insteadOf`, url); }
+  else git('init', '-q', '-b', 'main');
   put(files);
   if (Object.keys(files).length) { git('add', '-A'); git('commit', '-qm', 'start'); }
   const omni = (...args) => run(process.execPath, [TOOL, ...args]);

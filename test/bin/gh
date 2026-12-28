@@ -19,7 +19,7 @@ const end = (data, status = 200) => {
 const head = (pull) => git('rev-parse', '-q', '--verify', `refs/heads/${pull.branch}`) || pull.head.sha;
 const show = (pull) => ({ ...pull, head: { sha: head(pull) }, mergeable_state: state.mergeable });
 
-if (path === '') end({ default_branch: 'main', permissions: { push: state.push } });
+if (path === '') end({ default_branch: 'main', private: !state.public, permissions: { push: state.push } });
 if (path === '/pulls' && method === 'POST') {
   if (state.pulls.some((p) => p.branch === body.head && p.state === 'open')) end({ message: 'Validation Failed', errors: [{ message: 'A pull request already exists' }] }, 422);
   const number = state.pulls.length + 1;

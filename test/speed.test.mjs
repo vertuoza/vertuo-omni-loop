@@ -7,11 +7,12 @@ import { project, SUM } from './project.mjs';
 
 const BUDGET = 0.25;
 
-test(`every quick command answers within ${BUDGET} s`, (t) => {
+for (const kept of [false, true]) test(`every quick command answers within ${BUDGET} s${kept ? ', with the notes kept on a branch' : ''}`, (t) => {
   // Frozen data: 2,000 files, 300 pieces of work landed, 500 memory entries.
   const files = { ...SUM };
   for (let i = 0; i < 2000; i++) files[`src/part-${i % 40}/file-${i}.js`] = `export const n = ${i};\n`;
-  const p = project(t, files);
+  const p = project(t, files, { cloud: kept });
+  if (kept) p.hub();
   p.init();
   const day = (i) => new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString();
   for (const dir of ['work', 'memory']) mkdirSync(join(p.root, '.omni', dir), { recursive: true });
@@ -20,6 +21,7 @@ test(`every quick command answers within ${BUDGET} s`, (t) => {
   }
   for (let i = 0; i < 500; i++) writeFileSync(join(p.root, `.omni/memory/decision-${i}.md`), `kind: decision\nat: ${day(i)}\nby: supervisor\n\nDecision ${i}.\n`);
   p.build('Open work', { 'a.txt': 'a' });
+  if (kept) p.omni('keep', 'yes', 'x');
 
   const times = ([run, before = () => {}]) => {
     const all = Array.from({ length: 9 }, (_, i) => { before(i); const from = performance.now(); const { code, out } = run(i); assert.equal(code, 0, out); return (performance.now() - from) / 1000; });
@@ -43,6 +45,7 @@ test(`every quick command answers within ${BUDGET} s`, (t) => {
     verdict: [() => p.omni('verdict', 'open-work', 'pass', '--saw', 'x'), () => p.omni('check', 'open-work')],
     merge: [(i) => p.omni('merge', `ready-${i}`), ready],
   };
+  if (kept) for (const name of ['start', 'handover', 'idea', 'drop', 'built', 'merge']) delete quick[name]; // these ask GitHub
   const slow = [];
   for (const [name, run] of Object.entries(quick)) {
     const s = times(run);
