@@ -17,7 +17,7 @@ function recording(answer: { data: unknown; error: { message: string; code?: str
     const call: unknown[] = [table];
     calls.push(call);
     const chain: Record<string, unknown> = {};
-    for (const name of ['select', 'update', 'upsert', 'eq', 'is', 'lte', 'or', 'ilike', 'limit', 'maybeSingle']) {
+    for (const name of ['select', 'update', 'upsert', 'eq', 'in', 'is', 'lte', 'or', 'ilike', 'limit', 'maybeSingle']) {
       chain[name] = (...args: unknown[]) => { call.push([name, ...args]); return chain; };
     }
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(answer).then(resolve);
@@ -59,6 +59,16 @@ describe('the store, on Supabase', () => {
     ]);
   });
 
+  it('marks many stale in calls of 100, moving a mark already set', async () => {
+    const { calls, db } = recording();
+    const ids = Array.from({ length: 173 }, (_, i) => `d${String(i)}`);
+    await snapshotStore(db).touchAll(ids, '2026-10-05T09:00:00Z');
+    expect(calls).toEqual([
+      ['dossier_github', ['update', { stale_since: '2026-10-05T09:00:00Z' }], ['in', 'dossier_id', ids.slice(0, 100)]],
+      ['dossier_github', ['update', { stale_since: '2026-10-05T09:00:00Z' }], ['in', 'dossier_id', ids.slice(100)]],
+    ]);
+  });
+
   it('takes the lease only when none holds, and says whether it did', async () => {
     const taken = recording({ data: [{ dossier_id: 'd1' }], error: null });
     expect(await snapshotStore(taken.db).lease('d1', '2026-10-05T09:00:00Z', '2026-10-05T09:01:00Z')).toBe(true);
@@ -85,6 +95,7 @@ describe('the store, on Supabase', () => {
     const { db } = recording({ data: null, error: { message: 'permission denied', code: '42501' } });
     await expect(snapshotStore(db).read('d1')).rejects.toThrow('permission denied (42501)');
     await expect(snapshotStore(db).markStale('d1', 'a')).rejects.toThrow('permission denied (42501)');
+    await expect(snapshotStore(db).touchAll(['d1'], 'a')).rejects.toThrow('permission denied (42501)');
     await expect(snapshotStore(db).lease('d1', 'a', 'b')).rejects.toThrow('permission denied (42501)');
   });
 });

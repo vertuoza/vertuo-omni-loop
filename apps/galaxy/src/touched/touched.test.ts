@@ -8,7 +8,7 @@ import type { SnapshotDeps } from '../dossier/snapshot/snapshot';
 import { STAGE_SIGNATURE_HEADER } from '../stages/event/event';
 import type { FixRef } from '../dossier/github/reader';
 import { parseIssue, parsePr, parsePrd, type PrdNumber } from 'omni-loop/kit/lib/ids.ts';
-import { parseTouch, receiveTouch, refreshAfterTouch, topicOfBranch, type TouchedDeps, type TouchedSnapshot } from './touched';
+import { MAX_REFRESHES, parseTouch, receiveTouch, refreshAfterTouch, topicOfBranch, type TouchedDeps, type TouchedSnapshot } from './touched';
 
 vi.mock('server-only', () => ({}));
 
@@ -104,8 +104,12 @@ describe('parseTouch', () => {
     expect(parseTouch({ repository: REPO, pr: 12, branch: 'feat/x--s1' })).toEqual({ repository: REPO, pr: 12, branch: 'feat/x--s1' });
   });
 
+  it('reads the PRDs a push changed together', () => {
+    expect(parseTouch({ repository: REPO, issues: [902, 903], branch: 'main' })).toEqual({ repository: REPO, issues: [902, 903], branch: 'main' });
+  });
+
   it('refuses anything else', () => {
-    for (const bad of [null, {}, { repository: 'widgets' }, { repository: REPO, pr: 0 }, { repository: REPO, issue: 'x' }, { repository: REPO, branch: '' }]) {
+    for (const bad of [{ repository: REPO, issues: [] }, { repository: REPO, issues: [0] }, null, {}, { repository: 'widgets' }, { repository: REPO, pr: 0 }, { repository: REPO, issue: 'x' }, { repository: REPO, branch: '' }]) {
       expect(parseTouch(bad)).toBeNull();
     }
   });
@@ -236,6 +240,80 @@ describe('POST /api/github/touched', () => {
     keep('d1', summary(parsePrd(902)), { staleSince: '2026-10-05T09:10:00Z' });
     await post({ repository: REPO, issue: 902 });
     expect(store.rows.get('d1')?.staleSince).toBe('2026-10-05T09:10:00Z');
+  });
+});
+
+// A push that removed every shipped PRD folder started 173 refreshes at once and stalled the database for
+// minutes: past MAX_REFRESHES, a touch only marks, and the 15-minute sync refreshes a few at a time.
+describe('a touch that names many PRDs', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
+  const keepMany = (t: ReturnType<typeof setup>, count: number) => { for (const n of many(count)) t.keep(`d${String(n)}`, summary(parsePrd(n))); };
+  const staleOf = (t: ReturnType<typeof setup>) => [...t.store.rows.values()].filter((row) => row.staleSince !== null).length;
+
+  it('refreshes each after the response, up to MAX_REFRESHES of them', async () => {
+    const t = setup();
+    keepMany(t, MAX_REFRESHES + 1);
+    expect(await t.post({ repository: REPO, issues: many(MAX_REFRESHES), branch: 'main' })).toEqual({ status: 200, body: { ok: true, stale: MAX_REFRESHES } });
+    await t.runLater();
+    expect(t.reads.map((r) => r.ref.prd)).toEqual(many(MAX_REFRESHES));
+    expect(staleOf(t)).toBe(0);
+  });
+
+  it('past it, marks them all stale in one call and starts no refresh', async () => {
+    const t = setup();
+    keepMany(t, 173);
+    const all = vi.spyOn(t.store, 'touchAll');
+    const one = vi.spyOn(t.store, 'markStale');
+    expect(await t.post({ repository: REPO, issues: many(173), branch: 'main' })).toEqual({ status: 200, body: { ok: true, stale: 173 } });
+    expect(t.later).toEqual([]);
+    expect(staleOf(t)).toBe(173);
+    expect(all).toHaveBeenCalledTimes(1);
+    expect(one).not.toHaveBeenCalled();
+    expect(JSON.stringify(t.note.mock.calls)).toContain('173 dossiers marked stale, left to the sync');
+  });
+
+  it('counts the dossiers matched, not the PRDs named', async () => {
+    const t = setup();
+    keepMany(t, 1);
+    expect((await t.post({ repository: REPO, issues: many(50) })).body).toEqual({ ok: true, stale: 1 });
+    await t.runLater();
+    expect(t.reads).toHaveLength(1);
+  });
+
+  it('reads the repository\'s snapshots once, whatever the number of PRDs', async () => {
+    const t = setup();
+    keepMany(t, 20);
+    const read = vi.spyOn(t.deps, 'snapshotsOf');
+    await t.post({ repository: REPO, issues: many(20) });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the mark of a dossier being read past that read\'s start, so its end does not clear it', async () => {
+    const t = setup();
+    keepMany(t, 10);
+    t.keep('d1', summary(parsePrd(1)), { staleSince: '2026-10-05T09:10:00Z', refreshingUntil: '2026-10-05T09:31:00Z' });
+    await t.post({ repository: REPO, issues: many(10) });
+    await t.store.current('d1', '2026-10-05T09:30:00.000Z');
+    expect(t.store.rows.get('d1')?.staleSince).not.toBeNull();
+  });
+
+  it('looks up a concept for each issue of a few, and for none of many', async () => {
+    const t = setup();
+    const asked: number[] = [];
+    t.deps.conceptOf = (_workspace, _repository, issue) => { asked.push(issue); return Promise.resolve(null); };
+    t.deps.refreshConcept = () => Promise.resolve();
+    await t.post({ repository: REPO, issues: many(2) });
+    expect(asked).toEqual([1, 2]);
+    await t.post({ repository: REPO, issues: many(MAX_REFRESHES + 1) });
+    expect(asked).toEqual([1, 2]);
+  });
+
+  it('answers 500 when the marks cannot be written', async () => {
+    const t = setup();
+    keepMany(t, 10);
+    t.store.touchAll = () => Promise.reject(new Error('the database said no'));
+    expect((await t.post({ repository: REPO, issues: many(10) })).status).toBe(500);
+    expect(t.log).toHaveBeenCalledWith(expect.stringContaining('the database said no'));
   });
 });
 

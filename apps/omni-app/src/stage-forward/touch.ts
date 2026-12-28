@@ -1,4 +1,4 @@
-// Touches (PRD 902, s3): a webhook event in, what it says changed out — `{ repository, issue?, pr?,
+// Touches (PRD 902, s3): a webhook event in, what it says changed out — `{ repository, issue?, issues?, pr?,
 // branch? }` — forwarded to galaxy's `/api/github/touched`, which marks the PRD pages it names stale and
 // reads GitHub again, once, under their lease.
 //
@@ -6,7 +6,8 @@
 //   - issues: the issue; issue_comment: the issue, or the pull request when the issue is one;
 //   - pull_request (every action) and pull_request_review: the pull request and its head branch;
 //   - check_suite: each pull request it names with its branch, or the branch alone;
-//   - push: one touch per PRD folder its commits change in the delivery folder, else the branch alone
+//   - push: one touch naming every PRD whose folder its commits change in the delivery folder (`issue` for one,
+//     `issues` for more: never a POST per PRD, a push can change hundreds), else the branch alone
 //     when it changes the delivery folder or lands on a feature or phase-0 branch; any other push is none.
 // The delivery folder and the branch shapes are the kit's defaults, as the stage event's are: the webhook
 // reads no GitHub API, so it cannot read the repository's own config.
@@ -20,7 +21,7 @@ import { IssueNumberSchema, PrNumberSchema, type IssueNumber, type PrNumber } fr
 import { parseFolderName } from 'omni-loop/kit/lib/layout.ts';
 import { match, postSigned, type SignedPost } from './stage-forward.ts';
 
-export type Touch = { repository: string; issue?: IssueNumber; pr?: PrNumber; branch?: string };
+export type Touch = { repository: string; issue?: IssueNumber; issues?: IssueNumber[]; pr?: PrNumber; branch?: string };
 
 /** The events a touch is read from: `app.yml` subscribes to each of them. */
 export const TOUCH_EVENTS = Object.freeze(['issues', 'issue_comment', 'pull_request', 'pull_request_review', 'check_suite', 'push']);
@@ -91,8 +92,9 @@ const pushTouches: Reader = (repository, payload) => {
   const inDelivery = (read.data.commits ?? [])
     .flatMap(({ added, modified, removed }) => [added, modified, removed].flatMap((files) => files ?? []))
     .filter((path) => path.startsWith(`${DEFAULTS.delivery}/`));
-  const prds = prdsIn(inDelivery);
-  if (prds.length > 0) return prds.map((issue) => ({ repository, issue, branch }));
+  const issues = prdsIn(inDelivery);
+  const [issue] = issues;
+  if (issue !== undefined) return [issues.length === 1 ? { repository, issue, branch } : { repository, issues, branch }];
   return inDelivery.length > 0 || isFeatureOrPhase0(branch) ? [{ repository, branch }] : [];
 };
 
@@ -120,6 +122,6 @@ export function touchedUrl(galaxyUrl: string): string {
 
 /** POSTs one touch to galaxy, signed. Never throws: a failure is one line in the log. */
 export function forwardTouch(touch: Touch, post: SignedPost): Promise<void> {
-  const what = `touch of ${touch.repository}${touch.issue ? ` #${touch.issue}` : ''}${touch.pr ? ` pull request #${touch.pr}` : ''}${touch.branch ? ` on ${touch.branch}` : ''}`;
+  const what = `touch of ${touch.repository}${touch.issue ? ` #${touch.issue}` : ''}${touch.issues ? ` ${touch.issues.length} PRDs` : ''}${touch.pr ? ` pull request #${touch.pr}` : ''}${touch.branch ? ` on ${touch.branch}` : ''}`;
   return postSigned(touch, post, { name: 'touch', what });
 }

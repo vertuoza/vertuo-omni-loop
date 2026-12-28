@@ -35,6 +35,13 @@ export function fakeSnapshotStore(): FakeSnapshotStore {
       if (row && row.staleSince === null) row.staleSince = at;
       return Promise.resolve();
     },
+    touchAll: (ids, at) => {
+      for (const id of ids) {
+        const row = rows.get(id);
+        if (row) row.staleSince = at;
+      }
+      return Promise.resolve();
+    },
     current: (id, before) => {
       const row = rows.get(id);
       if (row && row.staleSince !== null && row.staleSince <= before) row.staleSince = null;

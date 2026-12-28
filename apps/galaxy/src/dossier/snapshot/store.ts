@@ -12,6 +12,8 @@ import type { PrdNumber } from 'omni-loop/kit/lib/ids.ts';
 import { StoredSummary } from './schema';
 
 const TABLE = 'dossier_github';
+/** How many ids one call names: they travel in its URL. */
+const IDS_PER_CALL = 100;
 
 /** A dossier's snapshot: the summary, when it was read, since when it is known stale (null while
  * current), and until when a refresh holds its lease (null when none runs). Times are ISO. */
@@ -27,6 +29,9 @@ export type SnapshotStore = {
   write(row: SnapshotWrite): Promise<void>;
   /** Marks the snapshot stale since `at`, unless it already is. */
   markStale(dossierId: string, at: string): Promise<void>;
+  /** Marks every one of the snapshots stale since `at`, moving a mark already set: a refresh that started
+   * before `at` then leaves it when it ends. */
+  touchAll(dossierIds: readonly string[], at: string): Promise<void>;
   /** Clears the stale mark set at or before `before`: a mark set during the refresh stays. */
   current(dossierId: string, before: string): Promise<void>;
   /** Takes the refresh lease until `until`, when none holds at `now`; whether it was taken. */
@@ -73,6 +78,13 @@ export function snapshotStore(db: Db): SnapshotStore {
     async markStale(dossierId, at) {
       const { error } = await db.from(TABLE).update({ stale_since: at }).eq('dossier_id', dossierId).is('stale_since', null);
       settle('mark the GitHub snapshot stale', error);
+    },
+
+    async touchAll(dossierIds, at) {
+      for (let from = 0; from < dossierIds.length; from += IDS_PER_CALL) {
+        const { error } = await db.from(TABLE).update({ stale_since: at }).in('dossier_id', dossierIds.slice(from, from + IDS_PER_CALL));
+        settle('mark the GitHub snapshots stale', error);
+      }
     },
 
     async current(dossierId, before) {
