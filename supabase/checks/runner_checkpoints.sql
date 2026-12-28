@@ -4,7 +4,8 @@
 -- runner_checkpoint_record() records a job's save for the runner that holds the job: local with its size and
 -- keep_until (never past 7 days), then portable once its bundle is in the bucket at a path of the job's own folder,
 -- replacing the local one; a local one never replaces a portable one. It refuses another runner, a bundle not
--- uploaded, a path of another job, a manifest of another job or kind, and a bundle over 100 MB. A member reads the
+-- uploaded, a path of another job, a manifest of another job or kind, and a bundle over 100 MB. The service role
+-- also stamps deleted_at, as the App's checkpoints-forget job does, and changes no other column. A member reads the
 -- rows of their workspace, a non-member and anyone signed out nothing; nobody signed in writes a row, calls the
 -- function, or reads, lists or uploads a bundle. Any `FAIL:` stops the run.
 
@@ -140,6 +141,30 @@ begin
     raise exception 'FAIL: the service role wrote a save by hand';
   exception when insufficient_privilege then null; end;
   perform public.runner_checkpoint_record(j2, box3, 'local', pg_temp.manifest(j2::text, 'local'), 4096, null, now() + interval '7 days');
+end $$;
+
+-- ── Forgotten ──
+-- What the App's checkpoints-forget job writes (apps/omni-app/src/checkpoints/store.ts, stamp): deleted_at alone.
+do $$
+declare
+  j1 constant uuid := '00000000-0000-4000-8000-0000028096a1';
+begin
+  begin
+    update public.runner_checkpoints set deleted_at = now() where job_id = j1;
+  exception when insufficient_privilege then
+    raise exception 'FAIL: the service role cannot stamp deleted_at, so checkpoints-forget never finishes';
+  end;
+  if (select c.deleted_at from public.runner_checkpoints c where c.job_id = j1) is distinct from now() then
+    raise exception 'FAIL: the forgotten save has no deleted_at';
+  end if;
+  begin
+    update public.runner_checkpoints set keep_until = now() + interval '1 year' where job_id = j1;
+    raise exception 'FAIL: the service role kept a save longer by hand';
+  exception when insufficient_privilege then null; end;
+  begin
+    delete from public.runner_checkpoints where job_id = j1;
+    raise exception 'FAIL: the service role deleted a save''s row';
+  exception when insufficient_privilege then null; end;
 end $$;
 
 reset role;
