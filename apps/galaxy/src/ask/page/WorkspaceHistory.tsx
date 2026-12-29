@@ -1,6 +1,6 @@
 'use client';
 
-import { Popover, Select } from '@omni/ui';
+import { Button, Heading, Input, Popover, Select, Tag } from '@omni/ui';
 import { useEffect, useRef, useState } from 'react';
 import { PersonChip } from '../../people/PersonChip';
 import { detailsKey, isTyping } from '../../inbox/keys';
@@ -47,12 +47,11 @@ function Bar({ choices, filters, shown, matched, total, categoryLabel }: {
   const more = filters.repo !== undefined || filters.prd !== undefined || filters.skill !== undefined || filters.askedBy !== undefined || filters.answeredBy !== undefined;
   const count = Math.max(matched, shown);
   return (
-    <form className="inbox-toolbar done-bar" method="get" action={DONE_PATH} role="search">
+    <form className="done-bar" method="get" action={DONE_PATH} role="search">
       {filters.category && <input type="hidden" name="category" value={filters.category} />}
-      <input
-        className="omni-input done-search" type="search" name="q" defaultValue={filters.search ?? ''}
-        aria-label="Search questions and answers" placeholder="Search questions and answers"
-      />
+      <span className="done-search">
+        <Input type="search" name="q" defaultValue={filters.search ?? ''} label="Search questions and answers" placeholder="Search questions and answers" />
+      </span>
       <details className="done-more" open={more}>
         <summary className="omni-button omni-button--sm">Filters</summary>
         <div className="done-more-panel">
@@ -61,10 +60,10 @@ function Bar({ choices, filters, shown, matched, total, categoryLabel }: {
           <Pick name="skill" label="Skill" all="All skills" value={filters.skill} options={plain(choices.skills)} />
           <Pick name="asked" label="Asked by" all="Anyone" value={filters.askedBy} options={choices.askedBy.map((c) => ({ value: c.id, label: c.label }))} />
           <Pick name="answered" label="Answered by" all="Anyone" value={filters.answeredBy} options={choices.answeredBy.map((c) => ({ value: c.id, label: c.label }))} />
-          <button type="submit" className="omni-button omni-button--sm omni-button--primary">Apply</button>
+          <Button type="submit" variant="primary" size="sm">Apply</Button>
         </div>
       </details>
-      <span className="inbox-toolbar-end done-count">
+      <span className="done-count">
         {filtered(filters)
           ? <>{number.format(count)} of {number.format(total)}{categoryLabel === null ? '' : ` in ${categoryLabel}`} · <a className="ask-history-clear" href={DONE_PATH}>Clear all</a></>
           : <>{number.format(total)} answered</>}
@@ -149,11 +148,10 @@ function detailsOf(context: readonly string[]) {
 
 const VIA = { page: 'on the page', terminal: 'in the terminal' } as const;
 
-/** The row's one quiet line: the category (under All only), the repository, the PRD, who answered where
+/** The row's one quiet line: the repository, the PRD, who answered where
  * and how fast, and who asked when it is someone else. */
-function quietOf(item: HistoryItem, parts: ReturnType<typeof detailsOf>, showCategory: boolean): string {
+function quietOf(item: HistoryItem, parts: ReturnType<typeof detailsOf>): string {
   const line: string[] = [];
-  if (showCategory) line.push(item.category);
   if (parts.repo !== null) line.push(parts.repo);
   if (parts.prd !== null) line.push(parts.prd);
   if (item.answeredBy === null) line.push('moved to the terminal');
@@ -199,19 +197,20 @@ function Row({ item, now, showCategory, open, onOpenChange, onHover }: {
     : { name: item.askedBy, face: item.askedByFace };
   return (
     <li className="done-item" data-round={item.roundId} onMouseEnter={() => { onHover(true); }} onMouseLeave={() => { onHover(false); }}>
-      <a className="inbox-r done-row" href={item.href} data-category={IDS[item.category] ?? 'unsorted'}>
-        <span className="inbox-r-anchor done-anchor" aria-hidden="true"><PersonChip person={face} size="table" link={false} /></span>
-        <span className="inbox-r-main">
-          <span className="inbox-r-title">
+      <a className="done-row" href={item.href} data-category={IDS[item.category] ?? 'unsorted'}>
+        <span className="done-anchor" aria-hidden="true"><PersonChip person={face} size="table" link={false} /></span>
+        <span className="done-main-col">
+          <span className="done-title">
             {item.question}
             {item.more > 0 && <span className="done-more-count"> (+{item.more} more)</span>}
           </span>
           {item.answer !== null && (
-            <span className="inbox-r-line done-answer"><span aria-hidden="true">✓ </span><span className="ask-history-answer">{item.answer}</span><Screenshots count={item.screenshots} /></span>
+            <span className="done-answer"><span aria-hidden="true">✓ </span><span className="ask-history-answer">{item.answer}</span><Screenshots count={item.screenshots} /></span>
           )}
-          <span className="inbox-r-quiet">{quietOf(item, parts, showCategory)}</span>
+          <span className="done-quiet">{quietOf(item, parts)}</span>
         </span>
-        <span className="inbox-r-end">
+        <span className="done-end">
+          {showCategory && <Tag>{item.category}</Tag>}
           <time className="done-age" dateTime={item.at} title={`${item.at.slice(0, 16).replace('T', ' ')} UTC`} suppressHydrationWarning>{ago(item.at, now)}</time>
         </span>
       </a>
@@ -245,8 +244,8 @@ function Days({ items, now, showCategory }: { items: HistoryItem[]; now: number;
   return (
     <div className="done-days">
       {days.map((day) => (
-        <section key={day.title} className="inbox-group done-day-group" aria-label={day.title}>
-          <h2 className="inbox-group-head done-day">{day.title} <span className="done-day-count">{day.items.length}</span></h2>
+        <section key={day.title} className="done-day-group" aria-label={day.title}>
+          <div className="done-day"><Heading level="2" size="label">{day.title} <span className="done-day-count">{day.items.length}</span></Heading></div>
           <ol className="done-list">
             {day.items.map((item) => (
               <Row
@@ -301,7 +300,7 @@ export function WorkspaceHistory({ items, choices, filters, categories = [], all
         )}
         {(next !== null || filters.before !== undefined) && (
           <p className="done-paging">
-            {next !== null && <a className="omni-button omni-button--sm" href={historyHref(filters, { before: next })}>Show older</a>}
+            {next !== null && <Button size="sm" href={historyHref(filters, { before: next })}>Show older</Button>}
             {filters.before !== undefined && <a className="done-newest" href={historyHref(filters, {})}>Back to the newest</a>}
           </p>
         )}

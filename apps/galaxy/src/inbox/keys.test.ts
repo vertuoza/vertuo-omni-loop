@@ -39,6 +39,10 @@ describe('a key on the list', () => {
     expect(listKey(key('Enter'), false)).toBeNull();
   });
 
+  it('binds neither v nor x: the pattern’s select and bulk keys are not added (PRD omni-loop-39, Q2)', () => {
+    for (const k of ['v', 'V', 'x', 'X']) expect(listKey(key(k), false)).toBeNull();
+  });
+
   it('command-enter or control-enter sends, even from the Other field', () => {
     expect(listKey(key('Enter', { metaKey: true }), false)).toEqual({ kind: 'send' });
     expect(listKey(key('Enter', { ctrlKey: true }), true)).toEqual({ kind: 'send' });

@@ -22,7 +22,7 @@ const page = (filters: HistoryFilters = {}) =>
 describe('the history page', () => {
   it('lists every round, each linking to its own page, newest first', () => {
     const html = page();
-    const links = [...html.matchAll(/<a class="inbox-r done-row" href="([^"]+)"/g)].map((m) => m[1]);
+    const links = [...html.matchAll(/<a class="done-row" href="([^"]+)"/g)].map((m) => m[1]);
     expect(links).toEqual(items().map((item) => item.href));
     expect(links.length).toBeGreaterThan(1);
   });
@@ -35,22 +35,29 @@ describe('the history page', () => {
     expect(text).toMatch(/answered by PAULA/);
     expect(html).toContain('data-category="architecture"');
     expect(html).toContain('data-category="business"');
-    expect(html).toMatch(/<span class="inbox-r-quiet">[^<]*vertuoza\/vertuo-omni-loop · PRD #71 · answered by [^<]*<\/span>/);
+    expect(html).toMatch(/<span class="done-quiet">[^<]*vertuoza\/vertuo-omni-loop · PRD #71 · answered by [^<]*<\/span>/);
+  });
+
+  it('AC-3: draws the history as the Open list does, its days under the Open list group heads and each row\'s category a Tag under All only', () => {
+    const html = page();
+    expect(html).toContain('done-days');
+    expect(html).toMatch(/<div class="done-day"><h2 class="omni-heading omni-heading--label">/);
+    expect(count(page({ category: 'architecture' }), /omni-tag/)).toBe(0);
+    expect(count(html, /omni-tag/)).toBeGreaterThan(0);
   });
 
   it('names who asked on the quiet line only when it is someone else, and the category under All only', () => {
-    const quiet = (html: string) => [...html.matchAll(/<span class="inbox-r-quiet">([^<]*)<\/span>/g)].map((m) => m[1] ?? '');
+    const quiet = (html: string) => [...html.matchAll(/<span class="done-quiet">([^<]*)<\/span>/g)].map((m) => m[1] ?? '');
     const all = quiet(page());
     expect(all.some((line) => line.includes('asked by'))).toBe(true);
-    expect(all.some((line) => line.includes('Architecture'))).toBe(true);
-    const chosen = quiet(page({ category: 'architecture' }));
-    expect(chosen.length).toBeGreaterThan(0);
-    expect(chosen.some((line) => line.includes('Architecture'))).toBe(false);
+    expect(all.some((line) => line.includes('Architecture'))).toBe(false);
+    expect(page()).toMatch(/omni-tag[^>]*>[^<]*Architecture/);
+    expect(page({ category: 'architecture' })).not.toMatch(/omni-tag[^>]*>[^<]*Architecture/);
   });
 
   it('anchors each row on who answered, the face alone, and keeps the name for the quiet line (PRD 652)', () => {
     const html = page();
-    expect(html).toContain('<span class="inbox-r-anchor done-anchor" aria-hidden="true"><span class="person-chip is-table"><span class="person-face is-initial" aria-hidden="true" data-initial="P"></span>PAULA</span></span>');
+    expect(html).toContain('<span class="done-anchor" aria-hidden="true"><span class="person-chip is-table"><span class="person-face is-initial" aria-hidden="true" data-initial="P"></span>PAULA</span></span>');
     const photo = { kind: 'photo' as const, url: 'https://github.com/paula.png?size=48' };
     const faced = DEMO_MEMBERS.map((m) => (m.name === 'PAULA' ? { ...m, face: photo } : m));
     const withPhoto = renderToStaticMarkup(createElement(WorkspaceHistory, { items: items({}, faced), choices: historyChoices(rows, faced), filters: {} }));
