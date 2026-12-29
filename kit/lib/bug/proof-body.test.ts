@@ -160,6 +160,32 @@ describe('proofFaults', () => {
       });
     });
 
+    describe('a proof that was not produced owes level A the same (#3670)', () => {
+      const without = (why: string, ...rest: string[]) =>
+        proofFaults(file('## Proof', `GIF not produced - A: ${why}; B: job story skipped; C: red not proven here`, ...rest), ISSUE, { proofHooks: HOOKS });
+
+      it('refuses "no hook applies" while a hook applies', () => {
+        for (const why of ['no bug-fix.proof hook', 'no `bug-fix.proof` hook applies to this change']) {
+          expect(without(why), why).toEqual([expect.stringContaining(`## Proof's level A reason is not one the ladder gives: "${why}"`)]);
+        }
+      });
+
+      it('refuses a failed hook with no evidence, and takes one whose evidence was published', () => {
+        const why = 'hook failed: not ok bug-fix.proof evidence not captured: docker is not running';
+        expect(without(why)).toEqual([expect.stringContaining('the pull request holds no evidence')]);
+        expect(without(why, ...PUBLISHED)).toEqual([]);
+      });
+
+      it('reads the line written as a list item, so its reason is the one refused', () => {
+        const line = '- GIF not produced - A: no `bug-fix.proof` hook applies to this change; B: job story skipped; C: red not proven here';
+        expect(proofFaults(file('## Proof', line), ISSUE, { proofHooks: HOOKS })).toEqual([expect.stringContaining("run bug-fix.proof's hook (.omni-loop/flow/bug-evidence-service.md)")]);
+      });
+
+      it('takes "no bug-fix.proof hook" when none applies', () => {
+        expect(proofFaults(file('## Proof', D), ISSUE, { proofHooks: [] })).toEqual([]);
+      });
+    });
+
     describe('a hook that failed still owes its evidence', () => {
       const WHY = 'not ok bug-fix.proof evidence unpublished: the screens were not rendered or published';
       const FAILED = `Level A not reached - hook failed: ${WHY}`;

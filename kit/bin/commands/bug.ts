@@ -29,6 +29,10 @@
 // pull request of the target where the bug shows: its `## Proof`, by the same rule as `omni bug <n>`.
 // A product bug has no record pull request, so that is where its proof sits. It needs `--pr <owner/repo>#<n>`
 // (PRD 2741), that fix pull request, and refuses a proof citing any commit but its head.
+//
+// With `--pr`, with or without `--product`, level A is judged by the target's own `bug-fix.proof` hooks
+// (bug #3670): its default branch's config and the files its pull request changes, read through `gh`. A
+// target with no Omni config has no hook; hooks that could not be read are a fault, never none.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Fetch, TokenStore } from '../../lib/ask/client.ts';
@@ -46,6 +50,7 @@ import type { Head, ProofSource } from '../../lib/bug/proof-body.ts';
 import { bugRoot, bugVerdict, parseSections } from '../../lib/bug/verdict.ts';
 import { stillOpenBullets, stillOpenViolations } from '../../lib/bug/still-open.ts';
 import { formatFailure, formatPass } from '../../lib/check-report.ts';
+import { CONFIG_FILE, parseConfig } from '../../lib/config.ts';
 import { resolveFlow, resolveTerritory } from '../../lib/flow/resolve.ts';
 import { parseIssue, type IssueNumber } from '../../lib/ids.ts';
 import { isProductKey } from '../../lib/product/checkout.ts';
@@ -200,6 +205,33 @@ function proofHooksFor(config: Context['config'], changed: readonly string[]): s
   if (changed.length === 0) return [];
   const { before, replace, after } = resolveTerritory(resolveFlow(config), changed).hooks['bug-fix.proof'] ?? { before: [], replace: null, after: [] };
   return [...new Set([...before, ...(replace === null ? [] : [replace]), ...after].map((hook) => hook.path))];
+}
+
+/** The config a repository's default branch commits, read through `gh`; null when it commits none. */
+function targetConfig(repo: string, gh: (args: string[]) => string): Context['config'] | null {
+  let source: string;
+  try {
+    source = gh(['-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${CONFIG_FILE}`]);
+  } catch (error) {
+    if (firstLine(error).includes('HTTP 404')) return null;
+    throw error;
+  }
+  return parseConfig(source, `${repo}'s ${CONFIG_FILE}`, { migrate: true, ignoreUnknownKeys: true });
+}
+
+/** Grades the body of a target's pull request against its head and that repository's own `bug-fix.proof` hooks (bug #3670). */
+function targetProofFaults(body: string, pr: PullRef, { exec, ctx }: Pick<CommandIo, 'exec' | 'ctx'>): string[] {
+  const head = readPullHead({ exec, root: ctx.root, ...pr });
+  const gh = (args: string[]) => exec('gh', ['api', ...args], { cwd: ctx.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const grade = (proofHooks: string[]) => proofFaults({ kind: 'file', body, head }, parseIssue(1), { proofHooks });
+  try {
+    const config = targetConfig(pr.repo, gh);
+    if (config === null) return grade([]);
+    const changed = gh(['--paginate', `repos/${pr.repo}/pulls/${String(pr.number)}/files?per_page=100`, '--jq', '.[].filename']);
+    return grade(proofHooksFor(config, changed.split('\n').filter(Boolean)));
+  } catch (error) {
+    return [...grade([]), `not judged: could not read the target's bug-fix.proof hooks: ${firstLine(error)}`];
+  }
 }
 
 /** Grades the fix of issue `<n>` on the current branch; the exit code. */
@@ -365,8 +397,7 @@ async function checkProduct(rest: string[], io: ProductIo): Promise<number> {
   const prepared = await prepare('check', rest, io);
   if (typeof prepared === 'number') return prepared;
   const { args, graded } = prepared;
-  const head = args.pr === null ? undefined : readPullHead({ exec: io.exec, root: io.ctx.root, ...args.pr });
-  const proof = args.bodyFile === null ? [] : proofFaults({ kind: 'file', body: readUserFile('bug check', io.ctx, args.bodyFile), head }, parseIssue(1));
+  const proof = args.bodyFile === null || args.pr === null ? [] : targetProofFaults(readUserFile('bug check', io.ctx, args.bodyFile), args.pr, io);
   const lines = [...(graded.ok ? graded.violations : graded.lines), ...proof, ...stillOpenLines(args, io, prepared.record)];
   if (lines.length > 0) {
     println(io.stdout, formatFailure(`omni bug check — ${args.file}: violation(s):`, lines.map((line) => `${args.file}: ${line}`)));
@@ -388,8 +419,7 @@ function checkTarget(rest: string[], io: CommandIo): number {
   const pr = pullArg(flags.pr);
   if (pr === null || flags['body-file'] === undefined || positional.length > 0) throw usageError(USAGE);
   const label = `${pr.repo}#${pr.number}`;
-  const head = readPullHead({ exec: io.exec, root: io.ctx.root, ...pr });
-  const faults = proofFaults({ kind: 'file', body: readUserFile('bug check', io.ctx, flags['body-file']), head }, parseIssue(1));
+  const faults = targetProofFaults(readUserFile('bug check', io.ctx, flags['body-file']), pr, io);
   println(io.stdout, faults.length === 0
     ? formatPass(`omni bug check — ${label} carries its proof.`)
     : formatFailure(`omni bug check — ${label}: violation(s):`, faults.map((line) => `${label}: ${line}`)));

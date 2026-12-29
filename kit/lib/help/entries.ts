@@ -1289,7 +1289,8 @@ export const ENTRIES: readonly HelpEntry[] = deepFreeze<readonly HelpEntry[]>([
       "section is checked for its proof against the heads of its rows' pull requests: the commit it " +
       'cites must be the head of one of them. omni bug check --product <key> <file> --body-file <body> ' +
       'grades the body of a product bug\'s fix pull request, which --pr <owner/repo>#<n> names: the commit ' +
-      "the proof cites must be that pull request's head. " + 'It runs no test. Prints ok, or not ok with one line per ' +
+      "the proof cites must be that pull request's head, and level A's reason is judged by the " +
+      "bug-fix.proof hooks of that repository's default branch. " + 'It runs no test. Prints ok, or not ok with one line per ' +
       'failed check; exit 2 when --body-file cannot be read. --base defaults to ' +
       '{remote}/{defaultBranch}. omni bug open-fixes is step 3\'s search for an open fix, before the ' +
       'branch and again before the fix is pushed: one gh read of the open pull requests, by the rule the ' +

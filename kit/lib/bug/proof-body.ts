@@ -64,7 +64,7 @@ const NEXT_HEADING = /^#{1,2}[ \t]/;
 const IMAGE = /!\[[^\]]*\]\([ \t]*https:\/\/[^)\s]+/;
 const BEFORE_LINE = /^[ \t]*- \*\*Before the fix\*\*/m;
 const AFTER_LINE = /^[ \t]*- \*\*After the fix\*\*/m;
-const NOT_PRODUCED = /^[ \t]*GIF not produced - (.*)$/gm;
+const NOT_PRODUCED = /^[ \t]*(?:- )?GIF not produced - (.*)$/gm;
 const AFTER_CITES = /^[ \t]*- \*\*After the fix\*\*[^\n]*?\(green,[ \t]*`([0-9a-f]{7,40})`\)/im;
 const RE_PROVED = /^[ \t]*- \*\*Re-proved\*\*[ \t]*\(green,[ \t]*`([0-9a-f]{7,40})`\)/gim;
 const PROVED_ON = /^[ \t]*- \*\*Proved on:?\*\*:?[ \t]*(.*)$/m;
@@ -300,15 +300,18 @@ function bodyFaults(body: string, head?: Head, proofHooks: readonly string[] = [
   if (hasImage && imageLines) {
     return { faults: [...provedOnFaults(section), ...skippedLevelAFaults(section, proofHooks, body), ...headFaults(section, head)], produced: true };
   }
-  return { faults: notProducedFaults(section, hasImage), produced: false };
+  return { faults: notProducedFaults({ section, hasImage, proofHooks, body }), produced: false };
 }
 
 /** The faults of a `## Proof` that holds no produced proof: its `GIF not produced` line's, or what is missing. */
-function notProducedFaults(section: string, hasImage: boolean): string[] {
+function notProducedFaults({ section, hasImage, proofHooks, body }: { section: string; hasImage: boolean; proofHooks: readonly string[]; body: string }): string[] {
   const reasons = notProducedReasons(section);
   if (reasons.length > 0) {
     const whole = reasons.find((reason) => levelsWithoutReason(reason).length === 0);
-    if (whole !== undefined) return reasonFaults(whole);
+    if (whole !== undefined) {
+      const levelA = proofHooks.length === 0 ? [] : levelAReasonFaults(levelReasons(whole).A ?? '', proofHooks, body);
+      return [...levelA, ...reasonFaults(whole)];
+    }
     return levelsWithoutReason(reasons[0] ?? '').map((level) => `## Proof's "GIF not produced" line has no reason for level ${level}`);
   }
   if (!hasImage) return ['## Proof has no image and no "GIF not produced - <reason>" line'];
