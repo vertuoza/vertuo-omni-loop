@@ -176,6 +176,11 @@ describe('proofFaults', () => {
         expect(without(why, ...PUBLISHED)).toEqual([]);
       });
 
+      it('reads the line written as a list item, so its reason is the one refused', () => {
+        const line = '- GIF not produced - A: no `bug-fix.proof` hook applies to this change; B: job story skipped; C: red not proven here';
+        expect(proofFaults(file('## Proof', line), ISSUE, { proofHooks: HOOKS })).toEqual([expect.stringContaining("run bug-fix.proof's hook (.omni-loop/flow/bug-evidence-service.md)")]);
+      });
+
       it('takes "no bug-fix.proof hook" when none applies', () => {
         expect(proofFaults(file('## Proof', D), ISSUE, { proofHooks: [] })).toEqual([]);
       });

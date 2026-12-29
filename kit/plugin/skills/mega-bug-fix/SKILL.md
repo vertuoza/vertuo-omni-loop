@@ -424,6 +424,10 @@ once per target, in the plan's order:
    gh pr edit <pr> --repo <slug> --body-file <body>
    ```
 
+   The check reads the target's own `bug-fix.proof` hooks, from its default branch's config and the
+   files its PR changes: where one applies, `A: no bug-fix.proof hook` is refused, and level A's reason
+   is what `flow verdict` or `flow show` printed once the hook was run.
+
    Each run folder is the target's own (`<run folder>/<name>/`), so no target reads another's files.
    A target's PR is never marked ready before that check exits 0 and its proof is on it. A commit
    pushed to it later voids its proof: run its reproduction again and add the `Re-proved` line.

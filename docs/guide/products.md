@@ -167,7 +167,9 @@ is made, in a plan repository either.
 
 A bug fix's proof is only good at the head that merges. `omni bug check --product <key> <file>
 --body-file <body> --pr <owner/repo>#<n>` grades the proof's cited commit against that fix pull
-request's head, and refuses any other; `--body-file` without `--pr` is a usage error.
+request's head, and refuses any other; `--body-file` without `--pr` is a usage error. It also reads that
+repository's `bug-fix.proof` hooks: where one applies to the files the pull request changes, a proof
+that says there is no hook is refused.
 
 ### Knowledge packs
 

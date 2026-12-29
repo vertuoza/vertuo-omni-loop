@@ -41,6 +41,9 @@ const record = (repository: string) => [
   `| 1 | ${repository} | #41 | the token is read once |`, '', '## Reproduction', '', `- **${repository}:** api.test.ts — red`, '', '## Guard', '', `- **${repository}:** api.test.ts`, '',
 ].join('\n');
 
+/** What gh answers for a file the repository does not commit: here, a target with no Omni config. */
+const NO_CONFIG = Object.assign(new Error('gh failed'), { stderr: 'gh: Not Found (HTTP 404)' });
+
 async function omni(argv: string[], root: string, fetch: unknown, exec?: FakeExec) {
   const out: string[] = [];
   const err: string[] = [];
@@ -133,6 +136,7 @@ describe('omni bug check --product --body-file (PRD 2578)', () => {
     const exec: FakeExec = (file, args, options) => {
       if (file !== 'gh') return realExec(file, args, options);
       calls.push([file, ...args]);
+      if (args[0] === 'api') throw NO_CONFIG;
       if (answer instanceof Error) throw answer;
       return answer;
     };
@@ -144,7 +148,7 @@ describe('omni bug check --product --body-file (PRD 2578)', () => {
     const { code, out } = await omni([...BODY, ...PR], repoWithBody(withProof(PASSING)), app().fetch, fake.exec);
     expect(code).toBe(0);
     expect(out).toContain('1 Fixes row(s)');
-    expect(fake.calls).toEqual([['gh', 'pr', 'view', '41', '--repo', 'acme/api', '--json', 'headRefOid,commits']]);
+    expect(fake.calls).toContainEqual(['gh', 'pr', 'view', '41', '--repo', 'acme/api', '--json', 'headRefOid,commits']);
   });
 
   it('refuses a proof citing a commit that is not the head of the pull request --pr names', async () => {
@@ -216,8 +220,11 @@ describe('omni bug check --body-file, with no --product: the proof of one target
     '- **After the fix** (green, `a1b2c3d`): `ok`', '',
   ].join('\n');
   const CHECK = ['bug', 'check', '--body-file', 'body.md'];
-  const exec: FakeExec = (file, args, options) =>
-    file === 'gh' ? JSON.stringify({ headRefOid: HEAD, commits: [{ oid: HEAD }] }) : realExec(file, args, options);
+  const exec: FakeExec = (file, args, options) => {
+    if (file !== 'gh') return realExec(file, args, options);
+    if (args[0] === 'api') throw NO_CONFIG;
+    return JSON.stringify({ headRefOid: HEAD, commits: [{ oid: HEAD }] });
+  };
 
   function repoWithBody(body: string) {
     const root = repoWith(record('acme/api'));
