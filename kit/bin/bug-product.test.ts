@@ -245,6 +245,66 @@ describe('omni bug check --body-file, with no --product: the proof of one target
   });
 });
 
+describe("omni bug check --pr reads the target's own bug-fix.proof hooks (#3670)", () => {
+  const HEAD = 'a1b2c3d'.padEnd(40, '0');
+  const HOOK = '.omni-loop/flow/bug-evidence.md';
+  const HOOKED = `kit: 1\nrepo:\n  slug: acme/api\nflow:\n  areas:\n    kernel:\n      paths: ['^packages/kernel/']\n      hooks:\n        bug-fix.proof:\n          after: ${HOOK}\n`;
+  const SKIPPED = 'Part of acme/plan#12\n\n## Proof\n\nGIF not produced - A: no `bug-fix.proof` hook applies to this change; B: job story skipped; C: red not proven here\n';
+  const failed = (stderr: string) => Object.assign(new Error('gh failed'), { stderr });
+
+  /** gh as the target answers it: its pull request, the files it changes and its default branch's config (null: it has none). */
+  function target({ config, files = ['packages/kernel/src/Name.php'] }: { config: string | null | Error; files?: string[] }) {
+    const asked: string[] = [];
+    const exec: FakeExec = (file, args, options) => {
+      if (file !== 'gh') return realExec(file, args, options);
+      const path = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      asked.push(path);
+      if (path.includes('/files')) return `${files.join('\n')}\n`;
+      if (path.includes('/contents/')) {
+        if (config === null) throw failed('gh: Not Found (HTTP 404)');
+        if (config instanceof Error) throw config;
+        return config;
+      }
+      return JSON.stringify({ headRefOid: HEAD, commits: [{ oid: HEAD }] });
+    };
+    return { exec, asked };
+  }
+
+  async function check(exec: FakeExec, args: string[] = []) {
+    const root = repoWith(record('acme/api'));
+    writeFileSync(join(root, 'body.md'), SKIPPED);
+    return omni(['bug', 'check', ...args, '--body-file', 'body.md', '--pr', 'acme/api#41'], root, app().fetch, exec);
+  }
+
+  it("refuses a skipped level A when the target's hook applies to the files its pull request changes", async () => {
+    const { exec, asked } = target({ config: HOOKED });
+    const { code, out } = await check(exec);
+    expect(out).toContain('acme/api#41: ## Proof\'s level A reason is not one the ladder gives: "no `bug-fix.proof` hook applies to this change"');
+    expect(out).toContain(HOOK);
+    expect(code).toBe(1);
+    expect(asked).toContain('repos/acme/api/contents/.omni-loop/config.yml');
+  });
+
+  it("refuses it for a product bug's fix pull request too", async () => {
+    const { code, out } = await check(target({ config: HOOKED }).exec, ['--product', 'mobile', '--new', 'bug.md']);
+    expect(out).toContain(HOOK);
+    expect(code).toBe(1);
+  });
+
+  it('takes it when no hook applies: files outside the area, or a target with no Omni config', async () => {
+    expect((await check(target({ config: HOOKED, files: ['docs/a.md'] }).exec)).code).toBe(0);
+    expect((await check(target({ config: null }).exec)).code).toBe(0);
+  });
+
+  it('never passes on hooks it could not read', async () => {
+    for (const config of [failed('gh: Server Error (HTTP 502)'), 'flow: [']) {
+      const { code, out } = await check(target({ config }).exec);
+      expect(out).toContain("acme/api#41: not judged: could not read the target's bug-fix.proof hooks");
+      expect(code).toBe(1);
+    }
+  });
+});
+
 describe('omni bug push --product', () => {
   it('creates the next bug and prints its id first', async () => {
     const { calls, fetch } = app();
